@@ -13,11 +13,11 @@ import com.facebook.react.bridge.WritableMap
 import com.reactnativestripesdk.EventEmitterCompat
 import com.stripe.android.checkout.CheckoutElementsController
 import com.stripe.android.checkout.CheckoutElementsPresenter
+import com.stripe.android.checkout.CheckoutSessionPreview
 import com.stripe.android.elements.CurrencySelectorElement
 import com.stripe.android.elements.ExpressCheckoutElement
 import com.stripe.android.elements.PaymentElement
 import com.stripe.android.elements.ShippingAddressElement
-import com.stripe.android.paymentelement.CheckoutSessionPreview
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -147,7 +147,7 @@ internal class NativeCheckoutControllerInstance(
       getPresenter(activity).confirm()
       val confirmationResult = result.await()
       if (!destroyed) publishCurrentState()
-      return CheckoutSessionSerializer.serialize(confirmationResult, controller.session.value?.status, context)
+      return CheckoutSessionSerializer.serialize(confirmationResult, context)
     } finally {
       confirmation = null
       context.removeLifecycleEventListener(confirmationHostListener)
@@ -177,7 +177,7 @@ internal class NativeCheckoutControllerInstance(
     val controllerId = controllerId ?: return
     scope.launch {
       publishCurrentState()
-      val serializedResult = CheckoutSessionSerializer.serialize(result, controller.session.value?.status, context)
+      val serializedResult = CheckoutSessionSerializer.serialize(result, context)
       if (!destroyed) {
         eventEmitter.emitCheckoutExpressCheckoutDidComplete(
           Arguments.createMap().apply {
@@ -231,6 +231,8 @@ internal class NativeCheckoutControllerInstance(
 
   /** Publishes the current native snapshot before its status or operation result reaches JS. */
   suspend fun publishCurrentState() {
+    // The SDK clears the session after a successful confirmation, so there is no snapshot to wait for.
+    if (controller.session.value == null) return
     publish(sessionStates().first())
   }
 

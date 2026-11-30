@@ -22,6 +22,10 @@ buildscript {
     }
 }
 
+// Local stripe-android build published to ~/.m2 (overrides StripeSdk_stripeVersion)
+ext.stripeVersion = "99.26.4"
+ext.kotlinVersion = "2.3.21"
+
 allprojects {
     // Google's TapAndPay SDK is private. Download version 18.8.0 from https://developers.google.com/pay/issuers/apis/push-provisioning/android/releases and place it in privateMavenRepository.
     def tapAndPayAar = file("$rootDir/privateMavenRepository/com/google/android/gms/play-services-tapandpay/18.8.0/play-services-tapandpay-18.8.0.aar")
@@ -46,6 +50,7 @@ allprojects {
             // As of 0.80, React Native is no longer installed from npm
         }()
         maven { url uri("$rootDir/privateMavenRepository") }
+        mavenLocal()
         mavenCentral()
         google()
     }
