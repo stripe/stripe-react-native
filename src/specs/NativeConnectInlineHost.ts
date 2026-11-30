@@ -1,11 +1,11 @@
-import type { ColorValue, HostComponent, ViewProps } from 'react-native';
-import type {
-  DirectEventHandler,
-  Double,
-  Int32,
-} from 'react-native/Libraries/Types/CodegenTypes';
-import codegenNativeCommands from 'react-native/Libraries/Utilities/codegenNativeCommands';
-import codegenNativeComponent from 'react-native/Libraries/Utilities/codegenNativeComponent';
+import {
+  codegenNativeCommands,
+  codegenNativeComponent,
+  type CodegenTypes,
+  type ColorValue,
+  type HostComponent,
+  type ViewProps,
+} from 'react-native';
 
 export type AttachEvent = Readonly<{
   attached: boolean;
@@ -17,10 +17,10 @@ export type OpenUrlEvent = Readonly<{
 
 export interface NativeProps extends ViewProps {
   connectJsOrigin: string;
-  scriptsRevision?: Int32;
+  scriptsRevision?: CodegenTypes.Int32;
   sheetBackgroundColor?: ColorValue;
-  onAttach?: DirectEventHandler<AttachEvent>;
-  onOpenUrl?: DirectEventHandler<OpenUrlEvent>;
+  onAttach?: CodegenTypes.DirectEventHandler<AttachEvent>;
+  onOpenUrl?: CodegenTypes.DirectEventHandler<OpenUrlEvent>;
 }
 
 type ComponentType = HostComponent<NativeProps>;
@@ -29,7 +29,7 @@ interface NativeCommands {
   sheetChanged: (
     viewRef: React.ElementRef<ComponentType>,
     sheetId: string,
-    height: Double,
+    height: CodegenTypes.Double,
     dismissible: boolean
   ) => void;
   resetSheets: (viewRef: React.ElementRef<ComponentType>) => void;
