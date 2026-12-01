@@ -10,6 +10,8 @@ export async function runServerUpdate(
   const operationId = createCheckoutBridgeId();
   let active = true;
   let requested = false;
+  // Whether the merchant's callback failed, which then fails the native operation.
+  let serverUpdateFailed = false;
   let rejectCompletion!: (error: unknown) => void;
   const completionFailure = new Promise<never>((_, reject) => {
     rejectCompletion = reject;
@@ -37,8 +39,12 @@ export async function runServerUpdate(
       .then(serverUpdate)
       .then(
         () => complete(null),
-        (error: unknown) =>
-          complete(error instanceof Error ? error.message : String(error))
+        (error: unknown) => {
+          serverUpdateFailed = true;
+          return complete(
+            error instanceof Error ? error.message : String(error)
+          );
+        }
       )
       .catch(rejectCompletion);
   });
@@ -47,6 +53,19 @@ export async function runServerUpdate(
       NativeStripeSdk.runCheckoutServerUpdate(controllerId, operationId),
       completionFailure,
     ]);
+  } catch (error) {
+    if (serverUpdateFailed) {
+      // Native Checkout reports the merchant's failure with a generic customer-facing message.
+      // Merchants can't provide a localized message for their own errors, so omit it and let them
+      // choose what to display.
+      const userInfo = (
+        error as { userInfo?: Record<string, unknown> | null } | null
+      )?.userInfo;
+      if (userInfo) {
+        delete userInfo.localizedMessage;
+      }
+    }
+    throw error;
   } finally {
     active = false;
     subscription.remove();

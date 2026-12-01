@@ -60,14 +60,13 @@ class CheckoutSessionSerializerTest {
   fun `confirmation results preserve native outcomes and completed payment status`() {
     val completed = NativeCheckoutFixtures.completedResult()
     val completedResult =
-      CheckoutSessionSerializer.serialize(completed, context)
+      CheckoutSessionSerializer.serialize(completed)
     assertEquals("completed", completedResult.getString("status"))
     assertEquals("paid", completedResult.getString("paymentStatus"))
-    val canceled = CheckoutSessionSerializer.serialize(NativeCheckoutFixtures.canceledResult(), context)
+    val canceled = CheckoutSessionSerializer.serialize(NativeCheckoutFixtures.canceledResult())
     assertEquals("canceled", canceled.getString("status"))
     val failed = CheckoutSessionSerializer.serialize(
       NativeCheckoutFixtures.failedResult(IllegalStateException("Declined"), "Your card was declined."),
-      context,
     )
     assertEquals("failed", failed.getString("status"))
     assertEquals("Failed", failed.getMap("error")!!.getString("code"))

@@ -70,14 +70,35 @@ it.each([undefined, new Error('Server failed')])(
   }
 );
 
+it('omits the customer-facing message when the callback fails', async () => {
+  const native = deferred();
+  start.mockReturnValue(native.promise);
+  const nativeError = Object.assign(new Error('Server failed'), {
+    code: 'Failed',
+    userInfo: { localizedMessage: 'Something went wrong' },
+  });
+  complete.mockImplementation(async () => native.reject(nativeError));
+  const update = runServerUpdate(controllerId, async () => {
+    throw new Error('Server failed');
+  });
+  request();
+  await expect(update).rejects.toBe(nativeError);
+  expect(nativeError.userInfo).not.toHaveProperty('localizedMessage');
+});
+
 it('cleans up after native failure and ignores a late callback', async () => {
   const native = deferred();
   const callback = deferred();
   start.mockReturnValue(native.promise);
   const update = runServerUpdate(controllerId, () => callback.promise);
   request();
-  native.reject(new Error('Native update failed'));
+  const nativeError = Object.assign(new Error('Native update failed'), {
+    userInfo: { localizedMessage: 'Something went wrong' },
+  });
+  native.reject(nativeError);
   await expect(update).rejects.toThrow('Native update failed');
+  // Native failures keep native Checkout's customer-facing message.
+  expect(nativeError.userInfo.localizedMessage).toBe('Something went wrong');
   callback.resolve();
   await Promise.resolve();
   await Promise.resolve();

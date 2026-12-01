@@ -147,7 +147,7 @@ internal class NativeCheckoutControllerInstance(
       getPresenter(activity).confirm()
       val confirmationResult = result.await()
       if (!destroyed) publishCurrentState()
-      return CheckoutSessionSerializer.serialize(confirmationResult, context)
+      return CheckoutSessionSerializer.serialize(confirmationResult)
     } finally {
       confirmation = null
       context.removeLifecycleEventListener(confirmationHostListener)
@@ -177,7 +177,7 @@ internal class NativeCheckoutControllerInstance(
     val controllerId = controllerId ?: return
     scope.launch {
       publishCurrentState()
-      val serializedResult = CheckoutSessionSerializer.serialize(result, context)
+      val serializedResult = CheckoutSessionSerializer.serialize(result)
       if (!destroyed) {
         eventEmitter.emitCheckoutExpressCheckoutDidComplete(
           Arguments.createMap().apply {
