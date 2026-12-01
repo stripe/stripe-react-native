@@ -12,8 +12,8 @@ import com.reactnativestripesdk.ReactContextRule
 import com.reactnativestripesdk.StripeSdkModule
 import com.stripe.android.checkout.CheckoutElementsController
 import com.stripe.android.checkout.CheckoutElementsPresenter
+import com.stripe.android.checkout.CheckoutSessionPreview
 import com.stripe.android.elements.PaymentElement
-import com.stripe.android.paymentelement.CheckoutSessionPreview
 import com.stripe.android.paymentsheet.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -87,10 +87,9 @@ class StripeSdkModuleCheckoutTest {
       verify(controller).updateShippingAddress("Jenny", null)
       verify(promise).resolve(null)
 
-      val genericMessage = contextRule.context.getString(R.string.stripe_something_went_wrong)
       for ((error, code, displayMessage) in listOf(
         Triple(IllegalStateException("Operation failed"), "Failed", "This promotion code is invalid."),
-        Triple(CancellationException("Operation canceled"), "Canceled", null),
+        Triple(CancellationException("Operation canceled"), "Canceled", "Checkout was canceled."),
       )) {
         `when`(controller.updateEmail(null))
           .thenReturn(NativeCheckoutFixtures.failedOperation(error, displayMessage))
@@ -102,8 +101,8 @@ class StripeSdkModuleCheckoutTest {
         assertEquals(code, rejection.code)
         assertEquals(error.message, rejection.message)
         assertSame(error, rejection.throwable)
-        // JS displays native Checkout's message, or a generic one when native has none.
-        assertEquals(displayMessage ?: genericMessage, rejection.userInfo?.getString("localizedMessage"))
+        // JS displays native Checkout's message (always non-null as of Stripe Android SDK 24.0.0).
+        assertEquals(displayMessage, rejection.userInfo?.getString("localizedMessage"))
       }
     } finally {
       instance.destroy()
