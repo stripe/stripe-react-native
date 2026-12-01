@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Unreleased
+## 0.86.0 - 2026-12-01
 
 See our [migration guide](https://github.com/stripe/stripe-react-native/blob/master/MIGRATING.md) to migrate the breaking changes in 0.86.
 
