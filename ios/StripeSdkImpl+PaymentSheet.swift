@@ -243,6 +243,8 @@ extension StripeSdkImpl {
             let intentConfig = buildIntentConfiguration(
                 modeParams: modeParams,
                 paymentMethodTypes: intentConfiguration["paymentMethodTypes"] as? [String],
+                allowedPaymentMethodTypes: intentConfiguration["allowedPaymentMethodTypes"] as? [String],
+                excludedPaymentMethodTypes: intentConfiguration["excludedPaymentMethodTypes"] as? [String],
                 onBehalfOf: intentConfiguration["onBehalfOf"] as? String,
                 captureMethod: StripeSdkImpl.mapCaptureMethod(captureMethodString),
                 useConfirmationTokenCallback: hasConfirmationTokenHandler
@@ -357,6 +359,8 @@ extension StripeSdkImpl {
     func buildIntentConfiguration(
         modeParams: NSDictionary,
         paymentMethodTypes: [String]?,
+        allowedPaymentMethodTypes: [String]? = nil,
+        excludedPaymentMethodTypes: [String]? = nil,
         onBehalfOf: String?,
         captureMethod: PaymentSheet.IntentConfiguration.CaptureMethod,
         useConfirmationTokenCallback: Bool
@@ -377,10 +381,15 @@ extension StripeSdkImpl {
             )
         }
 
+        // `paymentMethodTypes` can't be combined with allowed/excluded types.
+        let usesAllowedOrExcluded = allowedPaymentMethodTypes != nil || excludedPaymentMethodTypes != nil
+        let legacyPaymentMethodTypes = usesAllowedOrExcluded ? nil : paymentMethodTypes
+
+        var intentConfiguration: PaymentSheet.IntentConfiguration
         if useConfirmationTokenCallback {
-            return PaymentSheet.IntentConfiguration.init(
+            intentConfiguration = PaymentSheet.IntentConfiguration.init(
                 mode: mode,
-                paymentMethodTypes: paymentMethodTypes,
+                paymentMethodTypes: legacyPaymentMethodTypes,
                 onBehalfOf: onBehalfOf,
                 confirmationTokenConfirmHandler: { confirmationToken in
                     return try await withCheckedThrowingContinuation { continuation in
@@ -398,9 +407,9 @@ extension StripeSdkImpl {
                     }
                 })
         } else {
-            return PaymentSheet.IntentConfiguration.init(
+            intentConfiguration = PaymentSheet.IntentConfiguration.init(
                 mode: mode,
-                paymentMethodTypes: paymentMethodTypes,
+                paymentMethodTypes: legacyPaymentMethodTypes,
                 onBehalfOf: onBehalfOf,
                 confirmHandler: { paymentMethod, shouldSavePaymentMethod, intentCreationCallback in
                     self.paymentSheetIntentCreationCallback = intentCreationCallback
@@ -410,6 +419,9 @@ extension StripeSdkImpl {
                     ])
                 })
         }
+        intentConfiguration.allowedPaymentMethodTypes = allowedPaymentMethodTypes
+        intentConfiguration.excludedPaymentMethodTypes = excludedPaymentMethodTypes
+        return intentConfiguration
     }
 
     static func buildPaymentMethodOptions(paymentMethodOptionsParams: NSDictionary) -> PaymentSheet.IntentConfiguration.Mode.PaymentMethodOptions? {
