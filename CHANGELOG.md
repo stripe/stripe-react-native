@@ -15,6 +15,10 @@
 * [Changed] Android: `minSdkVersion` is now 24 (previously 23) and `compileSdkVersion` must be 37 or higher (previously 36).
 * [Changed] The native SDKs now use Stripe API version `2026-09-30.endive` instead of `2020-08-27`. Your server can keep using its current API version.
 
+**Features**
+
+* [Added] Added `allowedPaymentMethodTypes` and `excludedPaymentMethodTypes` to `IntentConfiguration`. If your server creates the PaymentIntent or SetupIntent with `allowed_payment_method_types` or `excluded_payment_method_types`, set the matching property to the same list.
+
 **Fixes**
 
 * [Fixed] iOS: Connect now blocks top-frame WebView navigation away from the hosted Connect page for every navigation type (previously only navigation triggered by a click was blocked), and routes it to the system browser instead.
