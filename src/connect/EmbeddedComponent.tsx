@@ -8,7 +8,6 @@ import React, {
   type RefAttributes,
 } from 'react';
 import {
-  ActivityIndicator,
   AppState,
   Linking,
   Platform,
@@ -28,6 +27,7 @@ import pjson from '../../package.json';
 import NativeStripeSdk from '../specs/NativeStripeSdkModule';
 import { addListener } from '../events';
 import { useConnectComponents } from './ConnectComponentsProvider';
+import { ConnectLoadingIndicator } from './ConnectLoadingIndicator';
 import type {
   LoadError,
   LoaderStart,
@@ -126,12 +126,15 @@ export interface CommonComponentProps {
   style?: StyleProp<ViewStyle>;
 }
 
+// Matches where the native SDKs put their spinner, which lines up with Connect.js's.
+const DEFAULT_LOADING_INDICATOR_TOP = Platform.OS === 'ios' ? 50 : 56;
+
 const styles = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
   loadingIndicatorContainer: {
     position: 'absolute',
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
     height: '100%',
     width: '100%',
   },
@@ -211,6 +214,9 @@ type EmbeddedComponentProps = CommonComponentProps & {
   // Inline components size themselves to their content and open their dialogs in native sheets.
   inline?: boolean;
   onContentHeightChange?: (height: number) => void;
+
+  // Where Connect.js draws its loading spinner, so the SDK's spinner lines up with it.
+  loadingIndicatorTop?: number;
 };
 
 type StripeConnectInitParamsInternal = StripeConnectInitParams & {
@@ -425,7 +431,10 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     style,
     inline = false,
     onContentHeightChange,
+    loadingIndicatorTop = DEFAULT_LOADING_INDICATOR_TOP,
   } = props;
+
+  const [hasLoaderStarted, setHasLoaderStarted] = useState(false);
 
   // Initialize component analytics client
   const componentAnalytics = useMemo(
@@ -900,8 +909,10 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
         const { setter, value } = message.data;
 
         if (setter === 'setOnLoaderStart') {
+          setHasLoaderStarted(true);
           onLoaderStart?.(value as LoaderStart);
         } else if (setter === 'setOnLoadError') {
+          setHasLoaderStarted(true);
           onLoadError?.(value as LoadError);
         } else {
           // remove the 'set' prefix and lowercase the first letter
@@ -1095,7 +1106,8 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
   );
 
   const backgroundColor = appearance?.variables?.colorBackground || '#FFFFFF';
-  const textColor = appearance?.variables?.colorText || '#000000';
+  const loadingIndicatorColor =
+    appearance?.variables?.colorSecondaryText || '#888888';
 
   const mergedStyle = useMemo(
     () => [{ backgroundColor }, style],
@@ -1140,6 +1152,20 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     [injectedObject, bridgeToken, connectURL]
   );
 
+  const loadingIndicator = (
+    <ConnectLoadingIndicator
+      color={loadingIndicatorColor}
+      hidden={hasLoaderStarted}
+      style={{ top: loadingIndicatorTop }}
+    />
+  );
+
+  if (!inline && !WebViewComponent) {
+    return (
+      <View style={[styles.fill, { backgroundColor }]}>{loadingIndicator}</View>
+    );
+  }
+
   if (!WebViewComponent || !isInlineHostRegistered) return null;
 
   const inlineWebViewProps: Partial<WebViewProps> = inline
@@ -1158,7 +1184,10 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       renderLoading={() => {
         return (
           <View style={[styles.loadingIndicatorContainer, { backgroundColor }]}>
-            <ActivityIndicator color={textColor} />
+            <ConnectLoadingIndicator
+              color={loadingIndicatorColor}
+              style={{ top: loadingIndicatorTop }}
+            />
           </View>
         );
       }}
@@ -1189,7 +1218,14 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     />
   );
 
-  if (!inline) return webView;
+  if (!inline) {
+    return (
+      <View style={styles.fill}>
+        {webView}
+        {loadingIndicator}
+      </View>
+    );
+  }
 
   return (
     <NativeConnectInlineHost
