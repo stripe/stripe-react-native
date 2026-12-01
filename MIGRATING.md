@@ -51,6 +51,9 @@ For a SetupIntent, add `type: 'setup'`:
  />
 ```
 
+### Support for `allowedPaymentMethodTypes` & `excludedPaymentMethodTypes` in `IntentConfiguration`
+`IntentConfiguration` now supports `allowedPaymentMethodTypes` and `excludedPaymentMethodTypes`. Set the payment method type properties on `IntentConfiguration` to match the parameters your server uses to create the PaymentIntent or SetupIntent: `paymentMethodTypes` for `payment_method_types`, `allowedPaymentMethodTypes` for `allowed_payment_method_types`, and `excludedPaymentMethodTypes` for `excluded_payment_method_types`.
+
 ## Migrating from versions < 0.78.0
 SDK v0.78.0 introduces breaking changes organized into two categories:
 

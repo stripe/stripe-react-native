@@ -2653,9 +2653,8 @@ export type IntentConfiguration = {
     confirmHandler?: (paymentMethod: Result_3, shouldSavePaymentMethod: boolean, intentCreationCallback: (result: IntentCreationCallbackParams) => void) => void;
     confirmationTokenConfirmHandler?: (confirmationToken: Result, intentCreationCallback: (result: IntentCreationCallbackParams) => void) => void;
     mode: Mode;
-    paymentMethodTypes?: Array<string>;
     onBehalfOf?: string;
-};
+} & PaymentMethodTypesConfiguration;
 
 // @public (undocumented)
 export type IntentCreationCallbackParams = {
@@ -3508,6 +3507,17 @@ type PaymentMethodResult = {
 type PaymentMethodType = 'us_bank_account' | 'link';
 
 // @public (undocumented)
+export type PaymentMethodTypesConfiguration = {
+    paymentMethodTypes?: Array<string>;
+    allowedPaymentMethodTypes?: never;
+    excludedPaymentMethodTypes?: never;
+} | {
+    paymentMethodTypes?: never;
+    allowedPaymentMethodTypes?: Array<string>;
+    excludedPaymentMethodTypes?: Array<string>;
+};
+
+// @public (undocumented)
 export type PaymentMode = {
     type: 'payment';
     amount: number;
@@ -3579,6 +3589,7 @@ declare namespace PaymentSheet {
         IntentCreationError,
         IntentCreationCallbackParams,
         IntentConfiguration,
+        PaymentMethodTypesConfiguration,
         Mode,
         CaptureMethod,
         PaymentMode,

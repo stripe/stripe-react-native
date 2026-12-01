@@ -243,6 +243,8 @@ extension StripeSdkImpl {
             let intentConfig = buildIntentConfiguration(
                 modeParams: modeParams,
                 paymentMethodTypes: intentConfiguration["paymentMethodTypes"] as? [String],
+                allowedPaymentMethodTypes: intentConfiguration["allowedPaymentMethodTypes"] as? [String],
+                excludedPaymentMethodTypes: intentConfiguration["excludedPaymentMethodTypes"] as? [String],
                 onBehalfOf: intentConfiguration["onBehalfOf"] as? String,
                 captureMethod: StripeSdkImpl.mapCaptureMethod(captureMethodString),
                 useConfirmationTokenCallback: hasConfirmationTokenHandler
@@ -357,6 +359,8 @@ extension StripeSdkImpl {
     func buildIntentConfiguration(
         modeParams: NSDictionary,
         paymentMethodTypes: [String]?,
+        allowedPaymentMethodTypes: [String]? = nil,
+        excludedPaymentMethodTypes: [String]? = nil,
         onBehalfOf: String?,
         captureMethod: PaymentSheet.IntentConfiguration.CaptureMethod,
         useConfirmationTokenCallback: Bool
@@ -377,8 +381,9 @@ extension StripeSdkImpl {
             )
         }
 
+        var intentConfiguration: PaymentSheet.IntentConfiguration
         if useConfirmationTokenCallback {
-            return PaymentSheet.IntentConfiguration.init(
+            intentConfiguration = PaymentSheet.IntentConfiguration.init(
                 mode: mode,
                 paymentMethodTypes: paymentMethodTypes,
                 onBehalfOf: onBehalfOf,
@@ -398,7 +403,7 @@ extension StripeSdkImpl {
                     }
                 })
         } else {
-            return PaymentSheet.IntentConfiguration.init(
+            intentConfiguration = PaymentSheet.IntentConfiguration.init(
                 mode: mode,
                 paymentMethodTypes: paymentMethodTypes,
                 onBehalfOf: onBehalfOf,
@@ -410,6 +415,9 @@ extension StripeSdkImpl {
                     ])
                 })
         }
+        intentConfiguration.allowedPaymentMethodTypes = allowedPaymentMethodTypes
+        intentConfiguration.excludedPaymentMethodTypes = excludedPaymentMethodTypes
+        return intentConfiguration
     }
 
     static func buildPaymentMethodOptions(paymentMethodOptionsParams: NSDictionary) -> PaymentSheet.IntentConfiguration.Mode.PaymentMethodOptions? {

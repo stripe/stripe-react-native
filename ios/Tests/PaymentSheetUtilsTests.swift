@@ -733,4 +733,40 @@ class PaymentSheetUtilsTests: XCTestCase {
         let result = StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
         XCTAssertNil(result)
     }
+
+    // MARK: - buildIntentConfiguration allowed/excluded payment method types
+
+    func test_buildIntentConfiguration_allowedAndExcludedPaymentMethodTypes() {
+        let modeParams: NSDictionary = ["type": "payment", "amount": 1099, "currencyCode": "usd"]
+
+        let config = StripeSdkImpl.shared.buildIntentConfiguration(
+            modeParams: modeParams,
+            paymentMethodTypes: nil,
+            allowedPaymentMethodTypes: ["card", "cashapp"],
+            excludedPaymentMethodTypes: ["klarna"],
+            onBehalfOf: nil,
+            captureMethod: .automatic,
+            useConfirmationTokenCallback: false
+        )
+
+        XCTAssertEqual(config.allowedPaymentMethodTypes, ["card", "cashapp"])
+        XCTAssertEqual(config.excludedPaymentMethodTypes, ["klarna"])
+        XCTAssertNil(config.paymentMethodTypes)
+    }
+
+    func test_buildIntentConfiguration_paymentMethodTypesOnly() {
+        let modeParams: NSDictionary = ["type": "payment", "amount": 1099, "currencyCode": "usd"]
+
+        let config = StripeSdkImpl.shared.buildIntentConfiguration(
+            modeParams: modeParams,
+            paymentMethodTypes: ["card"],
+            onBehalfOf: nil,
+            captureMethod: .automatic,
+            useConfirmationTokenCallback: true
+        )
+
+        XCTAssertEqual(config.paymentMethodTypes, ["card"])
+        XCTAssertNil(config.allowedPaymentMethodTypes)
+        XCTAssertNil(config.excludedPaymentMethodTypes)
+    }
 }

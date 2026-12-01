@@ -94,6 +94,93 @@ class PaymentElementConfigTest {
   }
 
   @Test
+  fun buildIntentConfiguration_WithAllowedPaymentMethodTypes_Success() {
+    val params =
+      readableMapOf(
+        "mode" to
+          readableMapOf(
+            "type" to "payment",
+            "amount" to 1000,
+            "currencyCode" to "usd",
+          ),
+        "allowedPaymentMethodTypes" to readableArrayOf("card", "klarna"),
+      )
+
+    val result = buildIntentConfiguration(params)
+
+    assertNotNull(result)
+    assertEquals(listOf("card", "klarna"), result?.field<List<String>?>("allowedPaymentMethodTypes"))
+    assertEquals(emptyList<String>(), result?.field<List<String>?>("excludedPaymentMethodTypes"))
+    assertEquals(0, result?.field<List<String>?>("paymentMethodTypes")?.size)
+  }
+
+  @Test
+  fun buildIntentConfiguration_WithExcludedPaymentMethodTypes_Success() {
+    val params =
+      readableMapOf(
+        "mode" to
+          readableMapOf(
+            "type" to "payment",
+            "amount" to 1000,
+            "currencyCode" to "usd",
+          ),
+        "excludedPaymentMethodTypes" to readableArrayOf("afterpay_clearpay", "klarna"),
+      )
+
+    val result = buildIntentConfiguration(params)
+
+    assertNotNull(result)
+    assertEquals(
+      listOf("afterpay_clearpay", "klarna"),
+      result?.field<List<String>?>("excludedPaymentMethodTypes"),
+    )
+    assertEquals(emptyList<String>(), result?.field<List<String>?>("allowedPaymentMethodTypes"))
+    assertEquals(0, result?.field<List<String>?>("paymentMethodTypes")?.size)
+  }
+
+  @Test
+  fun buildIntentConfiguration_WithAllowedAndExcludedPaymentMethodTypes_Success() {
+    val params =
+      readableMapOf(
+        "mode" to
+          readableMapOf(
+            "type" to "setup",
+            "setupFutureUsage" to "OffSession",
+          ),
+        "allowedPaymentMethodTypes" to readableArrayOf("card", "us_bank_account"),
+        "excludedPaymentMethodTypes" to readableArrayOf("link"),
+      )
+
+    val result = buildIntentConfiguration(params)
+
+    assertNotNull(result)
+    assertEquals(
+      listOf("card", "us_bank_account"),
+      result?.field<List<String>?>("allowedPaymentMethodTypes"),
+    )
+    assertEquals(listOf("link"), result?.field<List<String>?>("excludedPaymentMethodTypes"))
+  }
+
+  @Test
+  fun buildIntentConfiguration_WithoutAllowedOrExcludedPaymentMethodTypes_LeavesThemEmpty() {
+    val params =
+      readableMapOf(
+        "mode" to
+          readableMapOf(
+            "type" to "payment",
+            "amount" to 1000,
+            "currencyCode" to "usd",
+          ),
+      )
+
+    val result = buildIntentConfiguration(params)
+
+    assertNotNull(result)
+    assertEquals(emptyList<String>(), result?.field<List<String>?>("allowedPaymentMethodTypes"))
+    assertEquals(emptyList<String>(), result?.field<List<String>?>("excludedPaymentMethodTypes"))
+  }
+
+  @Test
   fun buildIntentConfiguration_WithOnBehalfOf_Success() {
     val params =
       readableMapOf(
