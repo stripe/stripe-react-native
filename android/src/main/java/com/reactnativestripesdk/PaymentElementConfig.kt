@@ -24,13 +24,21 @@ internal fun buildIntentConfiguration(intentConfigurationParams: ReadableMap?): 
         "If `intentConfiguration` is provided, `intentConfiguration.mode` is required",
       )
 
-  return PaymentSheet.IntentConfiguration(
-    mode = buildIntentConfigurationMode(modeParams),
-    paymentMethodTypes =
-      intentConfigurationParams.getStringList("paymentMethodTypes")?.toList()
-        ?: emptyList(),
-    onBehalfOf = intentConfigurationParams.getString("onBehalfOf"),
-  )
+  return PaymentSheet
+    .IntentConfiguration(
+      mode = buildIntentConfigurationMode(modeParams),
+      paymentMethodTypes =
+        intentConfigurationParams.getStringList("paymentMethodTypes")?.toList()
+          ?: emptyList(),
+      onBehalfOf = intentConfigurationParams.getString("onBehalfOf"),
+    ).apply {
+      intentConfigurationParams.getStringList("allowedPaymentMethodTypes")?.let {
+        allowedPaymentMethodTypes(it.toList())
+      }
+      intentConfigurationParams.getStringList("excludedPaymentMethodTypes")?.let {
+        excludedPaymentMethodTypes(it.toList())
+      }
+    }
 }
 
 @OptIn(PaymentMethodOptionsSetupFutureUsagePreview::class)
