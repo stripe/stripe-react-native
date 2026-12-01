@@ -381,15 +381,11 @@ extension StripeSdkImpl {
             )
         }
 
-        // `paymentMethodTypes` can't be combined with allowed/excluded types.
-        let usesAllowedOrExcluded = allowedPaymentMethodTypes != nil || excludedPaymentMethodTypes != nil
-        let legacyPaymentMethodTypes = usesAllowedOrExcluded ? nil : paymentMethodTypes
-
         var intentConfiguration: PaymentSheet.IntentConfiguration
         if useConfirmationTokenCallback {
             intentConfiguration = PaymentSheet.IntentConfiguration.init(
                 mode: mode,
-                paymentMethodTypes: legacyPaymentMethodTypes,
+                paymentMethodTypes: paymentMethodTypes,
                 onBehalfOf: onBehalfOf,
                 confirmationTokenConfirmHandler: { confirmationToken in
                     return try await withCheckedThrowingContinuation { continuation in
@@ -409,7 +405,7 @@ extension StripeSdkImpl {
         } else {
             intentConfiguration = PaymentSheet.IntentConfiguration.init(
                 mode: mode,
-                paymentMethodTypes: legacyPaymentMethodTypes,
+                paymentMethodTypes: paymentMethodTypes,
                 onBehalfOf: onBehalfOf,
                 confirmHandler: { paymentMethod, shouldSavePaymentMethod, intentCreationCallback in
                     self.paymentSheetIntentCreationCallback = intentCreationCallback

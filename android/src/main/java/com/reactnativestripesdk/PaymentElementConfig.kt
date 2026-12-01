@@ -25,20 +25,14 @@ internal fun buildIntentConfiguration(intentConfigurationParams: ReadableMap?): 
       )
 
   return PaymentSheet
-    .IntentConfiguration(
-      mode = buildIntentConfigurationMode(modeParams),
-      paymentMethodTypes =
-        intentConfigurationParams.getStringList("paymentMethodTypes")?.toList()
-          ?: emptyList(),
-      onBehalfOf = intentConfigurationParams.getString("onBehalfOf"),
-    ).apply {
-      intentConfigurationParams.getStringList("allowedPaymentMethodTypes")?.let {
-        allowedPaymentMethodTypes(it.toList())
-      }
-      intentConfigurationParams.getStringList("excludedPaymentMethodTypes")?.let {
-        excludedPaymentMethodTypes(it.toList())
-      }
-    }
+    .IntentConfiguration(buildIntentConfigurationMode(modeParams))
+    .paymentMethodTypes(
+      intentConfigurationParams.getStringList("paymentMethodTypes")?.toList() ?: emptyList(),
+    ).allowedPaymentMethodTypes(
+      intentConfigurationParams.getStringList("allowedPaymentMethodTypes")?.toList() ?: emptyList(),
+    ).excludedPaymentMethodTypes(
+      intentConfigurationParams.getStringList("excludedPaymentMethodTypes")?.toList() ?: emptyList(),
+    ).onBehalfOf(intentConfigurationParams.getString("onBehalfOf"))
 }
 
 @OptIn(PaymentMethodOptionsSetupFutureUsagePreview::class)
