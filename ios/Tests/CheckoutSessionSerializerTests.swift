@@ -120,6 +120,18 @@ final class CheckoutSessionSerializerTests: XCTestCase {
         XCTAssertEqual(mappedError["code"] as? String, "Failed")
         XCTAssertEqual(mappedError["message"] as? String, "Payment failed")
         XCTAssertTrue(JSONSerialization.isValidJSONObject(result))
+
+        // A native Checkout error shows customers a generic message and keeps its details in the
+        // diagnostic message.
+        let checkoutResult = CheckoutSessionSerializer.serialize(
+            CheckoutElementsController.ConfirmResult.failed(CheckoutError.pollFailedAndSessionRetrievalFailed)
+        )
+        let checkoutError = try XCTUnwrap(checkoutResult["error"] as? [String: Any])
+        XCTAssertEqual(checkoutError["localizedMessage"] as? String, checkoutUnexpectedErrorMessage())
+        XCTAssertEqual(
+            checkoutError["message"] as? String,
+            "Polling reported failed confirmation, and retrieving the Checkout Session for error details failed."
+        )
     }
 
     func test_serialize_preservesCompletionPaymentStatus() throws {

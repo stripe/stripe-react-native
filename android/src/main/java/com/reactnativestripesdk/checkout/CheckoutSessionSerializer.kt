@@ -70,10 +70,7 @@ internal object CheckoutSessionSerializer {
     }
   }
 
-  fun serialize(
-    result: CheckoutElementsController.Result,
-    context: Context,
-  ): WritableMap = when (result) {
+  fun serialize(result: CheckoutElementsController.Result): WritableMap = when (result) {
     is CheckoutElementsController.Result.Completed -> Arguments.createMap().apply {
       putString("status", "completed")
       putString("paymentStatus", serializePaymentStatus(result.paymentStatus))
@@ -85,7 +82,7 @@ internal object CheckoutSessionSerializer {
         code = checkoutErrorCode(result.error),
         message = result.error.message,
         // Checkout reports its customer-facing message separately from the diagnostic error.
-        localizedMessage = checkoutLocalizedMessage(result.displayMessage, context),
+        localizedMessage = result.displayMessage,
         declineCode = stripeError?.declineCode,
         type = stripeError?.type,
         stripeErrorCode = stripeError?.code,
