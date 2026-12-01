@@ -1,5 +1,6 @@
 import Foundation
 import React
+@_spi(ReactNativeSDK) import StripeCore
 @_spi(ReactNativeSDK) import StripePaymentSheet
 
 enum CheckoutBridgeError: LocalizedError {
@@ -38,9 +39,7 @@ func checkoutRejectionError() -> NSError {
 
 /// The generic message customers see when a failure has no customer-facing message of its own.
 func checkoutUnexpectedErrorMessage() -> String {
-    // Temporary workaround until the native SDK exposes `stp_unexpectedErrorMessage()` to React
-    // Native. This public error vends the same localized message.
-    PaymentSheetError.unknown(debugDescription: "").localizedDescription
+    NSError.stp_unexpectedErrorMessage()
 }
 
 /// Returns the message to display to the customer for a Checkout failure.
