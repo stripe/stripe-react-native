@@ -116,7 +116,7 @@ describe('ConnectAccountOnboarding', () => {
       expect(nativeView.props.visible).toBe(true);
     });
 
-    it('shows ActivityIndicator while loading', () => {
+    it('renders the native onboarding view while loading', () => {
       const { queryByTestId } = renderComponent();
 
       // Component should render without error

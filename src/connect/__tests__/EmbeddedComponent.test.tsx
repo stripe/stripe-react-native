@@ -54,16 +54,11 @@ jest.mock('../../specs/NativeStripeSdkModule', () =>
 
 import React from 'react';
 import { render, waitFor, act } from '@testing-library/react-native';
-import {
-  ActivityIndicator,
-  AppState,
-  Linking,
-  Platform,
-  StyleSheet,
-} from 'react-native';
+import { AppState, Linking, Platform, StyleSheet } from 'react-native';
 import 'react-native-webview';
 import vm from 'vm';
 import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
+import { ConnectLoadingIndicator } from '../ConnectLoadingIndicator';
 import {
   EmbeddedComponent,
   isAllowedStripeHost,
@@ -196,7 +191,7 @@ describe('EmbeddedComponent', () => {
         appearance: {
           variables: {
             colorBackground: '#AABBCC',
-            colorText: '#112233',
+            colorSecondaryText: '#112233',
           },
         },
       });
@@ -214,7 +209,7 @@ describe('EmbeddedComponent', () => {
       expect(StyleSheet.flatten(loadingView.props.style)).toMatchObject({
         backgroundColor: '#AABBCC',
       });
-      expect(loadingIndicator.type).toBe(ActivityIndicator);
+      expect(loadingIndicator.type).toBe(ConnectLoadingIndicator);
       expect(loadingIndicator.props.color).toBe('#112233');
     });
 
@@ -237,7 +232,25 @@ describe('EmbeddedComponent', () => {
       expect(StyleSheet.flatten(loadingView.props.style)).toMatchObject({
         backgroundColor: '#FFFFFF',
       });
-      expect(loadingIndicator.props.color).toBe('#000000');
+      expect(loadingIndicator.props.color).toBe('#888888');
+    });
+
+    it('shows the loading indicator until Connect.js starts its loader', async () => {
+      mockLoadWebView = true;
+      const { UNSAFE_getByType } = renderComponent();
+      await waitFor(() => expect(webViewOnMessage).toBeDefined());
+      expect(UNSAFE_getByType(ConnectLoadingIndicator).props.hidden).toBe(
+        false
+      );
+
+      await act(async () => {
+        sendBridgeMessage({
+          type: 'onSetterFunctionCalled',
+          data: { setter: 'setOnLoaderStart', value: {} },
+        });
+      });
+
+      expect(UNSAFE_getByType(ConnectLoadingIndicator).props.hidden).toBe(true);
     });
 
     it('SDK version validation rejects invalid formats', () => {
