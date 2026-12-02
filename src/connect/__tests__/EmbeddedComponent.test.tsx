@@ -256,7 +256,11 @@ describe('EmbeddedComponent', () => {
         });
       });
 
-      expect(UNSAFE_getByType(ConnectLoadingIndicator).props.hidden).toBe(true);
+      await waitFor(() =>
+        expect(UNSAFE_getByType(ConnectLoadingIndicator).props.hidden).toBe(
+          true
+        )
+      );
     });
 
     it('places the loading indicator below the content inset on iOS', async () => {
