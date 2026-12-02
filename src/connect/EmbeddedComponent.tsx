@@ -130,13 +130,10 @@ export interface CommonComponentProps {
 // How long the SDK's spinner stays after Connect.js reports its loader started.
 const LOADING_INDICATOR_HANDOFF_MILLIS = 150;
 // Connect.js's loading state pads its spinner 48px below the top of its content.
-const IOS_LOADING_INDICATOR_BELOW_CONTENT = 48;
-// Matches where the Android SDK puts its spinner, which lines up with Connect.js's.
-const ANDROID_LOADING_INDICATOR_TOP = 56;
-
-// On iOS a full-screen web view moves its content below the bars it runs under, so the spinner follows it.
-const FullScreenContainer =
-  Platform.OS === 'ios' ? NativeConnectContentInsetView : View;
+const LOADING_INDICATOR_BELOW_CONTENT = 48;
+// How long the spinner waits for the native view to report where the content starts. Android's dialog windows
+// get their insets a few hundred milliseconds after they open.
+const CONTENT_INSET_WAIT_MILLIS = 500;
 
 const styles = StyleSheet.create({
   fill: {
@@ -444,6 +441,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
   } = props;
 
   const [hasLoaderStarted, setHasLoaderStarted] = useState(false);
+  const [hasPageFailedToLoad, setHasPageFailedToLoad] = useState(false);
   const [hasLoadingIndicatorHandedOff, setHasLoadingIndicatorHandedOff] =
     useState(false);
   // Connect.js paints its own loading state a couple of frames after it reports it, so the spinners overlap
@@ -456,14 +454,31 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     );
     return () => clearTimeout(timeout);
   }, [hasLoaderStarted]);
-  const [contentInsetTop, setContentInsetTop] = useState<number>();
+  const [nativeContentInset, setNativeContentInset] = useState<{
+    top: number;
+    contentOffset: number;
+  }>();
+  const [pageContentInset, setPageContentInset] = useState<number>();
+  const [hasContentInsetWaitEnded, setHasContentInsetWaitEnded] =
+    useState(false);
+  useEffect(() => {
+    const timeout = setTimeout(
+      () => setHasContentInsetWaitEnded(true),
+      CONTENT_INSET_WAIT_MILLIS
+    );
+    return () => clearTimeout(timeout);
+  }, []);
+  // On Android only the page knows which inset its web view gave it. On iOS the native view reads what WebKit
+  // applies, which the page may only see after it has measured.
+  const contentTop =
+    Platform.OS === 'android' && pageContentInset !== undefined
+      ? Math.max(nativeContentInset?.contentOffset ?? 0, 0) + pageContentInset
+      : (nativeContentInset?.top ?? (hasContentInsetWaitEnded ? 0 : undefined));
   const resolvedLoadingIndicatorTop =
     loadingIndicatorTop ??
-    (Platform.OS === 'ios'
-      ? contentInsetTop === undefined
-        ? undefined
-        : contentInsetTop + IOS_LOADING_INDICATOR_BELOW_CONTENT
-      : ANDROID_LOADING_INDICATOR_TOP);
+    (contentTop === undefined
+      ? undefined
+      : contentTop + LOADING_INDICATOR_BELOW_CONTENT);
 
   // Initialize component analytics client
   const componentAnalytics = useMemo(
@@ -760,6 +775,11 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       } else if (message.type === 'componentLoaded') {
         // Connect JS fully initialized
         componentAnalytics.logComponentLoaded();
+      } else if (message.type === 'pageContentInset') {
+        const top = isRecord(message.data) ? message.data.top : undefined;
+        if (typeof top === 'number' && Number.isFinite(top) && top >= 0) {
+          setPageContentInset(top);
+        }
       } else if (inline && message.type === 'componentHeightChanged') {
         const height = parseComponentHeightChanged(message.data);
         if (height === undefined || height === lastContentHeight.current) {
@@ -1181,33 +1201,34 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     [injectedObject, bridgeToken, connectURL]
   );
 
-  // Hidden until iOS reports the content inset, rather than showing in the wrong place for a frame.
+  // Hidden until there is a position for it, which takes at most CONTENT_INSET_WAIT_MILLIS.
   const loadingIndicator = (
     <ConnectLoadingIndicator
       color={loadingIndicatorColor}
       hidden={
         hasLoadingIndicatorHandedOff ||
+        hasPageFailedToLoad ||
         resolvedLoadingIndicatorTop === undefined
       }
       style={{ top: resolvedLoadingIndicatorTop }}
     />
   );
   const onContentInsetChange = useCallback(
-    (event: { nativeEvent: { top: number } }) =>
-      setContentInsetTop(event.nativeEvent.top),
+    (event: { nativeEvent: { top: number; contentOffset: number } }) =>
+      setNativeContentInset(event.nativeEvent),
     []
   );
 
   // The same container in both states, so the spinner isn't remounted when the web view arrives.
   if (!inline && !WebViewComponent) {
     return (
-      <FullScreenContainer
+      <NativeConnectContentInsetView
         style={[styles.fill, { backgroundColor }]}
         onContentInsetChange={onContentInsetChange}
       >
         {null}
         {loadingIndicator}
-      </FullScreenContainer>
+      </NativeConnectContentInsetView>
     );
   }
 
@@ -1234,6 +1255,8 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
           />
         );
       }}
+      // The web view shows its own error page, which the spinner shouldn't cover.
+      onError={() => setHasPageFailedToLoad(true)}
       webviewDebuggingEnabled={DEVELOPMENT_MODE}
       source={source}
       userAgent={userAgent}
@@ -1263,13 +1286,13 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
 
   if (!inline) {
     return (
-      <FullScreenContainer
+      <NativeConnectContentInsetView
         style={[styles.fill, { backgroundColor }]}
         onContentInsetChange={onContentInsetChange}
       >
         {webView}
         {loadingIndicator}
-      </FullScreenContainer>
+      </NativeConnectContentInsetView>
     );
   }
 
