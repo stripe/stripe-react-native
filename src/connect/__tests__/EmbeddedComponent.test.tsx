@@ -238,8 +238,13 @@ describe('EmbeddedComponent', () => {
 
     it('shows the loading indicator until Connect.js starts its loader', async () => {
       mockLoadWebView = true;
-      const { UNSAFE_getByType } = renderComponent();
+      const { UNSAFE_getByType, UNSAFE_root } = renderComponent();
       await waitFor(() => expect(webViewOnMessage).toBeDefined());
+      act(() => {
+        UNSAFE_root.findAll(
+          (node: any) => node.props.onContentInsetChange
+        )[0].props.onContentInsetChange({ nativeEvent: { top: 0 } });
+      });
       expect(UNSAFE_getByType(ConnectLoadingIndicator).props.hidden).toBe(
         false
       );
@@ -252,6 +257,23 @@ describe('EmbeddedComponent', () => {
       });
 
       expect(UNSAFE_getByType(ConnectLoadingIndicator).props.hidden).toBe(true);
+    });
+
+    it('places the loading indicator below the content inset on iOS', async () => {
+      mockLoadWebView = true;
+      const { UNSAFE_getByType, UNSAFE_root } = renderComponent();
+      await waitFor(() => expect(webViewOnMessage).toBeDefined());
+      expect(UNSAFE_getByType(ConnectLoadingIndicator).props.hidden).toBe(true);
+
+      act(() => {
+        UNSAFE_root.findAll(
+          (node: any) => node.props.onContentInsetChange
+        )[0].props.onContentInsetChange({ nativeEvent: { top: 62 } });
+      });
+
+      const loadingIndicator = UNSAFE_getByType(ConnectLoadingIndicator);
+      expect(loadingIndicator.props.hidden).toBe(false);
+      expect(loadingIndicator.props.style).toEqual({ top: 114 });
     });
 
     it('SDK version validation rejects invalid formats', () => {

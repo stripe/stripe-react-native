@@ -169,8 +169,6 @@ export function ConnectAccountOnboarding({
           onPageDidLoad={onPageDidLoad}
           callbacks={callbacks}
           style={styles.flex1}
-          // The web view runs under the navigation bar, and Connect.js's content starts below it.
-          loadingIndicatorTop={IOS_ONBOARDING_LOADING_INDICATOR_TOP}
         />
       </NativeConnectAccountOnboardingView>
     );
@@ -350,8 +348,6 @@ export function ConnectPaymentDetails({
     />
   );
 }
-
-const IOS_ONBOARDING_LOADING_INDICATOR_TOP = 168;
 
 const styles = StyleSheet.create({
   navBar: {

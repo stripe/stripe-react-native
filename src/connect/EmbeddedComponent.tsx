@@ -41,6 +41,7 @@ import {
   wrapperDocumentCondition,
 } from './injectedObjectScript';
 import { createBridgeToken, isRecord, unwrapBridgeMessage } from './bridgeAuth';
+import NativeConnectContentInsetView from '../specs/NativeConnectContentInsetView';
 import NativeConnectInlineHost, {
   Commands as ConnectInlineHostCommands,
   type AttachEvent,
@@ -126,8 +127,14 @@ export interface CommonComponentProps {
   style?: StyleProp<ViewStyle>;
 }
 
-// Matches where the native SDKs put their spinner, which lines up with Connect.js's.
-const DEFAULT_LOADING_INDICATOR_TOP = Platform.OS === 'ios' ? 50 : 56;
+// How far below the top of its content Connect.js draws its loading spinner.
+const IOS_LOADING_INDICATOR_BELOW_CONTENT = 52;
+// Matches where the Android SDK puts its spinner, which lines up with Connect.js's.
+const ANDROID_LOADING_INDICATOR_TOP = 56;
+
+// On iOS a full-screen web view moves its content below the bars it runs under, so the spinner follows it.
+const FullScreenContainer =
+  Platform.OS === 'ios' ? NativeConnectContentInsetView : View;
 
 const styles = StyleSheet.create({
   fill: {
@@ -215,7 +222,7 @@ type EmbeddedComponentProps = CommonComponentProps & {
   inline?: boolean;
   onContentHeightChange?: (height: number) => void;
 
-  // Where Connect.js draws its loading spinner, so the SDK's spinner lines up with it.
+  // Overrides where the SDK's loading spinner goes, which otherwise lines up with Connect.js's.
   loadingIndicatorTop?: number;
 };
 
@@ -431,10 +438,18 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     style,
     inline = false,
     onContentHeightChange,
-    loadingIndicatorTop = DEFAULT_LOADING_INDICATOR_TOP,
+    loadingIndicatorTop,
   } = props;
 
   const [hasLoaderStarted, setHasLoaderStarted] = useState(false);
+  const [contentInsetTop, setContentInsetTop] = useState<number>();
+  const resolvedLoadingIndicatorTop =
+    loadingIndicatorTop ??
+    (Platform.OS === 'ios'
+      ? contentInsetTop === undefined
+        ? undefined
+        : contentInsetTop + IOS_LOADING_INDICATOR_BELOW_CONTENT
+      : ANDROID_LOADING_INDICATOR_TOP);
 
   // Initialize component analytics client
   const componentAnalytics = useMemo(
@@ -1152,21 +1167,30 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     [injectedObject, bridgeToken, connectURL]
   );
 
+  // Hidden until iOS reports the content inset, rather than showing in the wrong place for a frame.
   const loadingIndicator = (
     <ConnectLoadingIndicator
       color={loadingIndicatorColor}
-      hidden={hasLoaderStarted}
-      style={{ top: loadingIndicatorTop }}
+      hidden={hasLoaderStarted || resolvedLoadingIndicatorTop === undefined}
+      style={{ top: resolvedLoadingIndicatorTop }}
     />
+  );
+  const onContentInsetChange = useCallback(
+    (event: { nativeEvent: { top: number } }) =>
+      setContentInsetTop(event.nativeEvent.top),
+    []
   );
 
   // The same container in both states, so the spinner isn't remounted when the web view arrives.
   if (!inline && !WebViewComponent) {
     return (
-      <View style={[styles.fill, { backgroundColor }]}>
+      <FullScreenContainer
+        style={[styles.fill, { backgroundColor }]}
+        onContentInsetChange={onContentInsetChange}
+      >
         {null}
         {loadingIndicator}
-      </View>
+      </FullScreenContainer>
     );
   }
 
@@ -1222,10 +1246,13 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
 
   if (!inline) {
     return (
-      <View style={[styles.fill, { backgroundColor }]}>
+      <FullScreenContainer
+        style={[styles.fill, { backgroundColor }]}
+        onContentInsetChange={onContentInsetChange}
+      >
         {webView}
         {loadingIndicator}
-      </View>
+      </FullScreenContainer>
     );
   }
 
