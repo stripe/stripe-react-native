@@ -197,20 +197,20 @@ describe('EmbeddedComponent', () => {
       });
 
       mockLoadWebView = true;
-      renderComponent();
+      const { UNSAFE_getByType } = renderComponent();
 
       await waitFor(() => {
         expect(mockWebViewProps?.renderLoading).toEqual(expect.any(Function));
       });
 
       const loadingView = mockWebViewProps.renderLoading();
-      const loadingIndicator = loadingView.props.children;
 
       expect(StyleSheet.flatten(loadingView.props.style)).toMatchObject({
         backgroundColor: '#AABBCC',
       });
-      expect(loadingIndicator.type).toBe(ConnectLoadingIndicator);
-      expect(loadingIndicator.props.color).toBe('#112233');
+      expect(UNSAFE_getByType(ConnectLoadingIndicator).props.color).toBe(
+        '#112233'
+      );
     });
 
     it('uses fallback colors for the loading indicator', async () => {
@@ -220,19 +220,20 @@ describe('EmbeddedComponent', () => {
       });
 
       mockLoadWebView = true;
-      renderComponent();
+      const { UNSAFE_getByType } = renderComponent();
 
       await waitFor(() => {
         expect(mockWebViewProps?.renderLoading).toEqual(expect.any(Function));
       });
 
       const loadingView = mockWebViewProps.renderLoading();
-      const loadingIndicator = loadingView.props.children;
 
       expect(StyleSheet.flatten(loadingView.props.style)).toMatchObject({
         backgroundColor: '#FFFFFF',
       });
-      expect(loadingIndicator.props.color).toBe('#888888');
+      expect(UNSAFE_getByType(ConnectLoadingIndicator).props.color).toBe(
+        '#888888'
+      );
     });
 
     it('shows the loading indicator until Connect.js starts its loader', async () => {

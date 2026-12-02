@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 
@@ -6,7 +6,6 @@ const SIZE = 24;
 const RING_SIZE = 22;
 const STROKE_WIDTH = 1.7;
 const MILLIS_PER_ROTATION = 700;
-const FADE_OUT_MILLIS = 100;
 // The arc runs clockwise from START_DEGREES to END_DEGREES, measured clockwise from 3 o'clock.
 const START_DEGREES = -140.7;
 const END_DEGREES = 90;
@@ -22,27 +21,29 @@ export function ConnectLoadingIndicator({
   style,
 }: {
   color: string;
-  /** Fades the spinner out, as Connect.js shows its own in the same place */
+  /** Removes the spinner in the same frame Connect.js shows its own loading state */
   hidden?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  // In turns, so a value of 1.25 is a quarter turn past the starting point.
   const rotation = useRef(new Animated.Value(0)).current;
-  const opacity = useRef(new Animated.Value(1)).current;
-  const [isGone, setIsGone] = useState(false);
 
-  const rotate = useMemo(() => {
-    const startDegrees =
-      ((Date.now() % MILLIS_PER_ROTATION) / MILLIS_PER_ROTATION) * 360;
-    return rotation.interpolate({
-      inputRange: [0, 1],
-      outputRange: [`${startDegrees}deg`, `${startDegrees + 360}deg`],
-    });
-  }, [rotation]);
+  const rotate = useMemo(
+    () =>
+      rotation.interpolate({
+        inputRange: [0, 2],
+        outputRange: ['0deg', '720deg'],
+      }),
+    [rotation]
+  );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Read the clock as the animation starts, not at render, so it doesn't trail Connect.js's spinner.
+    const startTurn = (Date.now() % MILLIS_PER_ROTATION) / MILLIS_PER_ROTATION;
+    rotation.setValue(startTurn);
     const animation = Animated.loop(
       Animated.timing(rotation, {
-        toValue: 1,
+        toValue: startTurn + 1,
         duration: MILLIS_PER_ROTATION,
         easing: Easing.linear,
         useNativeDriver: true,
@@ -52,18 +53,7 @@ export function ConnectLoadingIndicator({
     return () => animation.stop();
   }, [rotation]);
 
-  useEffect(() => {
-    if (!hidden) return undefined;
-    const animation = Animated.timing(opacity, {
-      toValue: 0,
-      duration: FADE_OUT_MILLIS,
-      useNativeDriver: true,
-    });
-    animation.start(({ finished }) => finished && setIsGone(true));
-    return () => animation.stop();
-  }, [hidden, opacity]);
-
-  if (isGone) return null;
+  if (hidden) return null;
 
   const halfRing = { borderTopColor: color, borderRightColor: color };
   return (
@@ -72,9 +62,7 @@ export function ConnectLoadingIndicator({
       pointerEvents="none"
       style={[styles.container, style]}
     >
-      <Animated.View
-        style={[styles.spinner, { opacity, transform: [{ rotate }] }]}
-      >
+      <Animated.View style={[styles.spinner, { transform: [{ rotate }] }]}>
         <View
           style={[styles.halfRing, halfRing, rotated(START_DEGREES + 135)]}
         />
