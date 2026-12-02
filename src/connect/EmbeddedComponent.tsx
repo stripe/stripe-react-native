@@ -127,8 +127,6 @@ export interface CommonComponentProps {
   style?: StyleProp<ViewStyle>;
 }
 
-// How long the SDK's spinner stays after Connect.js reports its loader started.
-const LOADING_INDICATOR_HANDOFF_MILLIS = 150;
 // Connect.js's loading state pads its spinner 48px below the top of its content.
 const LOADING_INDICATOR_BELOW_CONTENT = 48;
 // How long the spinner waits for the native view to report where the content starts. Android's dialog windows
@@ -442,18 +440,6 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
 
   const [hasLoaderStarted, setHasLoaderStarted] = useState(false);
   const [hasPageFailedToLoad, setHasPageFailedToLoad] = useState(false);
-  const [hasLoadingIndicatorHandedOff, setHasLoadingIndicatorHandedOff] =
-    useState(false);
-  // Connect.js paints its own loading state a couple of frames after it reports it, so the spinners overlap
-  // briefly where they line up instead of leaving a blank frame.
-  useEffect(() => {
-    if (!hasLoaderStarted) return undefined;
-    const timeout = setTimeout(
-      () => setHasLoadingIndicatorHandedOff(true),
-      LOADING_INDICATOR_HANDOFF_MILLIS
-    );
-    return () => clearTimeout(timeout);
-  }, [hasLoaderStarted]);
   const [contentInsetTop, setContentInsetTop] = useState<number>();
   const [hasContentInsetWaitEnded, setHasContentInsetWaitEnded] =
     useState(false);
@@ -1193,7 +1179,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     <ConnectLoadingIndicator
       color={loadingIndicatorColor}
       hidden={
-        hasLoadingIndicatorHandedOff ||
+        hasLoaderStarted ||
         hasPageFailedToLoad ||
         resolvedLoadingIndicatorTop === undefined
       }
