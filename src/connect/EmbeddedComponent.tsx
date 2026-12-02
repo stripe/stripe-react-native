@@ -129,8 +129,8 @@ export interface CommonComponentProps {
 
 // How long the SDK's spinner stays after Connect.js reports its loader started.
 const LOADING_INDICATOR_HANDOFF_MILLIS = 150;
-// How far below the top of its content Connect.js draws its loading spinner.
-const IOS_LOADING_INDICATOR_BELOW_CONTENT = 52;
+// Connect.js's loading state pads its spinner 48px below the top of its content.
+const IOS_LOADING_INDICATOR_BELOW_CONTENT = 48;
 // Matches where the Android SDK puts its spinner, which lines up with Connect.js's.
 const ANDROID_LOADING_INDICATOR_TOP = 56;
 

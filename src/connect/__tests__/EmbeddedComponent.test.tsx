@@ -277,7 +277,7 @@ describe('EmbeddedComponent', () => {
 
       const loadingIndicator = UNSAFE_getByType(ConnectLoadingIndicator);
       expect(loadingIndicator.props.hidden).toBe(false);
-      expect(loadingIndicator.props.style).toEqual({ top: 114 });
+      expect(loadingIndicator.props.style).toEqual({ top: 110 });
     });
 
     it('SDK version validation rejects invalid formats', () => {
