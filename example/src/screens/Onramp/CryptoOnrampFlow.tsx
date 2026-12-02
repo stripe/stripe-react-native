@@ -6,7 +6,9 @@ import {
 } from '@stripe/stripe-react-native';
 import type { Address } from '@stripe/stripe-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Keychain from 'react-native-keychain';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../../App';
 import {
   Alert,
   Platform,
@@ -23,14 +25,11 @@ import {
   createAuthIntent,
   createOnrampSession,
   checkout,
-  signup,
-  login,
-  saveUser,
+  completeAuthIntent,
   createLinkAuthToken,
-  getCryptoCustomerId,
   fetchCustomerWallets,
 } from '../../api/onrampBackend';
-import type { CustomerWallet } from '../../api/onrampBackend';
+import type { ApiError, CustomerWallet } from '../../api/onrampBackend';
 import {
   getDestinationParamsForNetwork,
   formatIdentifierRequirements,
@@ -66,7 +65,6 @@ import { PaymentMethodDisplayData } from '@stripe/stripe-react-native/src/types/
 
 const createInitialUserInfo = (): UserInfo => ({
   email: '',
-  password: '',
   phoneNumber: '',
 });
 
@@ -89,7 +87,24 @@ const createInitialKycInfoInput = (): KycInfoInput => ({
   nationalities: '',
 });
 
-export default function CryptoOnrampFlow() {
+type CryptoOnrampFlowProps = NativeStackScreenProps<
+  RootStackParamList,
+  'CryptoOnrampFlow'
+>;
+
+type BackendSession = {
+  email: string;
+  customerId: string;
+  sessionToken: string;
+};
+
+const sessionKeychain = { service: 'cryptoOnrampBackendSession' };
+
+export default function CryptoOnrampFlow({
+  route,
+  navigation,
+}: CryptoOnrampFlowProps) {
+  const { livemode, link_sso_enabled: linkSsoEnabled } = route.params;
   const {
     hasLinkAccount,
     verifyIdentity,
@@ -120,18 +135,18 @@ export default function CryptoOnrampFlow() {
   const [kycInfoInput, setKycInfoInput] = useState<KycInfoInput>(
     createInitialKycInfoInput
   );
-  const [linkAuthIntentId, setLinkAuthIntentId] = useState('');
-
-  // Seamless sign-in persistence
-  const STORAGE_KEY_DEMO_AUTH = 'demoAuthCredentials';
-  const [storedDemoAuth, setStoredDemoAuth] = useState<{
-    email: string;
-    token: string;
-  } | null>(null);
+  const [session, setSession] = useState<BackendSession | null>(null);
+  const [storedSession, setStoredSession] = useState<BackendSession | null>(
+    null
+  );
+  const customerId = session?.customerId ?? null;
+  const sessionToken = session?.sessionToken ?? null;
   const [isSeamlessSigningIn, setIsSeamlessSigningIn] = useState(false);
 
   const [response, setResponse] = useState<string | null>(null);
-  const [isLinkUser, setIsLinkUser] = useState(false);
+  const [linkEmail, setLinkEmail] = useState<string | null>(null);
+  const email = session?.email ?? userInfo.email.trim();
+  const isLinkUser = linkEmail === email;
   const [identifierInputs, setIdentifierInputs] = useState<
     Array<{ type: string; value: string }>
   >([{ type: '', value: '' }]);
@@ -145,8 +160,6 @@ export default function CryptoOnrampFlow() {
     string | null
   >(null);
 
-  const [customerId, setCustomerId] = useState<string | null>(null);
-
   const [cardPaymentMethod] = useState('Card');
   const [bankAccountPaymentMethod] = useState('BankAccount');
 
@@ -159,9 +172,7 @@ export default function CryptoOnrampFlow() {
 
   const [isPlatformPayAvailable, setIsPlatformPayAvailable] = useState(false);
   const [isSamsungPayAvailable, setIsSamsungPayAvailable] = useState(false);
-  const [authInProgress, setAuthInProgress] = useState<
-    null | 'login' | 'signup'
-  >(null);
+  const [isAuthorizing, setIsAuthorizing] = useState(false);
 
   // Payment method state used to help determine ACH settlement speed segmented control visibility (only available for bank account payments).
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<
@@ -189,9 +200,6 @@ export default function CryptoOnrampFlow() {
     country: 'US',
   });
 
-  // Auth token from SignupResponse, LoginResponse, or CreateAuthIntentResponse
-  const [authToken, setAuthToken] = useState<string | null>(null);
-
   // Wallet address from registration
   const [walletAddress, setWalletAddress] = useState<string | null>(null);
   const [walletNetwork, setWalletNetwork] =
@@ -218,38 +226,16 @@ export default function CryptoOnrampFlow() {
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [sourceCurrency, setSourceCurrency] = useState<SourceCurrency>('usd');
 
-  // Helper function to handle authentication errors with automatic retry
-  const withReauth = useCallback(
-    async <T extends { error?: CryptoOnrampError }>(
-      f: () => Promise<T>,
-      reauth: () => Promise<{ error?: CryptoOnrampError }>
-    ): Promise<T> => {
-      const result = await f();
-      if (isAuthError(result.error)) {
-        const reauthResult = await reauth();
-        if (reauthResult.error) {
-          showError(
-            `Error reauthenticating: ${JSON.stringify(reauthResult.error, null, 2)}`
-          );
-          return result;
-        }
-        return await f();
-      }
-      return result;
-    },
-    [isAuthError]
-  );
-
   const checkIsLinkUser = useCallback(async () => {
     setResponse(null);
-    const result = await hasLinkAccount(userInfo.email);
+    const result = await hasLinkAccount(email);
 
     if (result?.error) {
       setResponse(
         `Error: ${result.error.message || 'An error occurred while checking link user.'}`
       );
     } else {
-      setIsLinkUser(result.hasLinkAccount);
+      setLinkEmail(result.hasLinkAccount ? email : null);
       setResponse(`Is Link User: ${result.hasLinkAccount}`);
       if (!result.hasLinkAccount) {
         Alert.alert(
@@ -258,43 +244,7 @@ export default function CryptoOnrampFlow() {
         );
       }
     }
-  }, [userInfo.email, hasLinkAccount]);
-
-  const handleLogin = useCallback(async () => {
-    if (!userInfo.email || !userInfo.password) {
-      showError('Please enter both email and password.');
-      return;
-    }
-    setAuthInProgress('login');
-    try {
-      const res = await login(userInfo.email, userInfo.password);
-      if (res.success) {
-        setAuthToken(res.data.token);
-      } else {
-        showError(`${res.error.code}: ${res.error.message}`);
-      }
-    } finally {
-      setAuthInProgress(null);
-    }
-  }, [userInfo.email, userInfo.password]);
-
-  const handleSignup = useCallback(async () => {
-    if (!userInfo.email || !userInfo.password) {
-      showError('Please enter both email and password.');
-      return;
-    }
-    setAuthInProgress('signup');
-    try {
-      const res = await signup(userInfo.email, userInfo.password);
-      if (res.success) {
-        setAuthToken(res.data.token);
-      } else {
-        showError(`${res.error.code}: ${res.error.message}`);
-      }
-    } finally {
-      setAuthInProgress(null);
-    }
-  }, [userInfo.email, userInfo.password]);
+  }, [email, hasLinkAccount]);
 
   const showPaymentData = useCallback(async () => {
     const cardParams: Onramp.CryptoPaymentToken = {
@@ -323,76 +273,116 @@ export default function CryptoOnrampFlow() {
     }
   }, [getCryptoTokenDisplayData]);
 
-  const handlePresentVerification = useCallback(async () => {
-    if (!authToken) {
-      showError('Please log in to the demo backend first.');
-      return;
-    }
-
+  const authorizeWithLink = useCallback(async () => {
+    setIsAuthorizing(true);
     try {
-      // Step 1: Create auth intent using OnrampBackend API
-      const authIntentResponse = await createAuthIntent(
-        authToken,
-        'kyc.status:read,crypto:ramp,auth.persist_login:read'
+      const intent = await createAuthIntent(email, livemode);
+      if (!intent.success) {
+        showError(intent.error.message);
+        return false;
+      }
+
+      const result = await authorize(intent.data.auth_intent_id);
+      if (result.error) {
+        if (result.error.code === 'Canceled') {
+          showCanceled(result.error.message);
+        } else {
+          showError(result.error.message);
+        }
+
+        return false;
+      }
+
+      if (result.status !== 'Consented') {
+        showError('Link authorization was declined.');
+        return false;
+      }
+
+      const completed = await completeAuthIntent(
+        intent.data.flow_token,
+        result.customerId
       );
 
-      if (!authIntentResponse.success) {
-        showError(
-          `Code: ${authIntentResponse.error.code}\nMessage: ${authIntentResponse.error.message}`
+      if (!completed.success) {
+        showError(completed.error.message);
+        return false;
+      }
+
+      const nextSession = {
+        email,
+        customerId: result.customerId,
+        sessionToken: completed.data.session_token,
+      };
+
+      if (linkSsoEnabled) {
+        await Keychain.setGenericPassword(
+          email,
+          JSON.stringify(nextSession),
+          sessionKeychain
+        ).catch(() =>
+          console.warn('Could not save the session for seamless sign-in.')
         );
+      }
+
+      setSession(nextSession);
+      return true;
+    } catch (error) {
+      showError(`Failed to authorize with Link: ${String(error)}`);
+      return false;
+    } finally {
+      setIsAuthorizing(false);
+    }
+  }, [authorize, email, livemode, linkSsoEnabled]);
+
+  const withReauth = useCallback(
+    async <T extends { error?: CryptoOnrampError }>(
+      f: () => Promise<T>
+    ): Promise<T> => {
+      const result = await f();
+      if (isAuthError(result.error) && (await authorizeWithLink())) {
+        return f();
+      }
+
+      return result;
+    },
+    [isAuthError, authorizeWithLink]
+  );
+
+  const clearStoredSession = useCallback(async () => {
+    try {
+      await Keychain.resetGenericPassword(sessionKeychain);
+      setStoredSession(null);
+      return true;
+    } catch {
+      showError('Could not clear the saved Link session. Please try again.');
+      return false;
+    }
+  }, []);
+
+  const handleBackendError = useCallback(
+    async (error: ApiError) => {
+      if (
+        [
+          'invalid_session_token',
+          'link_authorization_required',
+          'link_reauthorization_required',
+        ].includes(error.code)
+      ) {
+        if (await clearStoredSession()) {
+          navigation.replace('CryptoOnrampFlow', route.params);
+          showError(`${error.message} Please sign in with Link again.`);
+        }
+
         return;
       }
 
-      // Overwrite stored auth token with the latest token from the response
-      const newToken = authIntentResponse.data.token;
-      if (newToken) {
-        setAuthToken(newToken);
-        // Persist for seamless sign-in (email + token)
-        try {
-          await AsyncStorage.setItem(
-            STORAGE_KEY_DEMO_AUTH,
-            JSON.stringify({ email: userInfo.email, token: newToken })
-          );
-          setStoredDemoAuth({ email: userInfo.email, token: newToken });
-        } catch {}
-      }
-      const latestAuthToken = newToken ?? authToken;
-
-      const authIntentId = authIntentResponse.data.authIntentId;
-
-      // Step 2: Authorize using the created auth intent ID
-      const result = await authorize(authIntentId);
-
-      if (result?.error) {
-        showError(`Authentication Failed: ${result.error.message}.`);
-      } else if (result?.status === 'Consented' && result.customerId) {
-        showSuccess(`Authentication successful!`);
-        setCustomerId(result.customerId);
-        setLinkAuthIntentId(authIntentId);
-
-        // Persist user to demo backend with their crypto customer id
-        const saveUserRes = await saveUser(result.customerId, latestAuthToken);
-        if (!saveUserRes.success) {
-          showError(
-            `Failed to save user: ${saveUserRes.error.code} - ${saveUserRes.error.message}`
-          );
-        }
-      } else if (result?.status === 'Denied') {
-        showError('User denied the authentication request. Please try again.');
-      } else {
-        showCanceled('Authentication cancelled, please try again.');
-      }
-    } catch (error) {
-      console.error('Error in authentication flow:', error);
-      showError('Failed to complete authentication flow.');
-    }
-  }, [authToken, authorize, userInfo.email]);
+      showError(`${error.code}: ${error.message}`);
+    },
+    [clearStoredSession, navigation, route.params]
+  );
 
   const handleVerifyIdentity = useCallback(async () => {
-    const result = await withReauth(
-      () => verifyIdentity(),
-      () => authorize(linkAuthIntentId)
-    );
+    const result = await withReauth(() => verifyIdentity());
 
     if (result?.error) {
       if (result.error.code === 'Canceled') {
@@ -405,7 +395,7 @@ export default function CryptoOnrampFlow() {
     } else {
       showSuccess('Identity Verification completed');
     }
-  }, [verifyIdentity, withReauth, authorize, linkAuthIntentId]);
+  }, [verifyIdentity, withReauth]);
 
   const handleAttachKycInfo = useCallback(async () => {
     const kycInfo = buildKycInfoInput(kycInfoInput);
@@ -414,17 +404,14 @@ export default function CryptoOnrampFlow() {
       return;
     }
 
-    const result = await withReauth(
-      () => attachKycInfo(kycInfo),
-      () => authorize(linkAuthIntentId)
-    );
+    const result = await withReauth(() => attachKycInfo(kycInfo));
 
     if (result?.error) {
       showError(`Failed to attach KYC info: ${result.error.message}.`);
     } else {
       showSuccess('KYC Attached');
     }
-  }, [attachKycInfo, kycInfoInput, withReauth, authorize, linkAuthIntentId]);
+  }, [attachKycInfo, kycInfoInput, withReauth]);
 
   const updateIdentifierType = useCallback((index: number, value: string) => {
     setIdentifierInputs((current) =>
@@ -484,10 +471,7 @@ export default function CryptoOnrampFlow() {
   }, [identifierInputs]);
 
   const handleRetrieveMissingIdentifiers = useCallback(async () => {
-    const result = await withReauth(
-      () => retrieveMissingIdentifiers(),
-      () => authorize(linkAuthIntentId)
-    );
+    const result = await withReauth(() => retrieveMissingIdentifiers());
 
     if (result.error) {
       showError(
@@ -498,7 +482,7 @@ export default function CryptoOnrampFlow() {
 
     setMissingIdentifiersSummary(formatIdentifierRequirements(result));
     showSuccess('Missing identifiers retrieved.');
-  }, [retrieveMissingIdentifiers, withReauth, authorize, linkAuthIntentId]);
+  }, [retrieveMissingIdentifiers, withReauth]);
 
   const handleSubmitIdentifiers = useCallback(async () => {
     const identifiers = buildIdentifiersRequest();
@@ -506,10 +490,7 @@ export default function CryptoOnrampFlow() {
       return;
     }
 
-    const result = await withReauth(
-      () => submitIdentifiers(identifiers),
-      () => authorize(linkAuthIntentId)
-    );
+    const result = await withReauth(() => submitIdentifiers(identifiers));
 
     if (result.error) {
       showError(`Failed to submit identifiers: ${result.error.message}.`);
@@ -522,19 +503,10 @@ export default function CryptoOnrampFlow() {
         ? 'Identifiers submitted successfully.'
         : 'Identifiers submitted. Review the remaining requirements below.'
     );
-  }, [
-    buildIdentifiersRequest,
-    submitIdentifiers,
-    withReauth,
-    authorize,
-    linkAuthIntentId,
-  ]);
+  }, [buildIdentifiersRequest, submitIdentifiers, withReauth]);
 
   const handlePresentUserAttestation = useCallback(async () => {
-    const result = await withReauth(
-      () => presentUserAttestation(),
-      () => authorize(linkAuthIntentId)
-    );
+    const result = await withReauth(() => presentUserAttestation());
 
     if (result.error) {
       if (result.error.code === 'Canceled') {
@@ -547,13 +519,10 @@ export default function CryptoOnrampFlow() {
 
     setUserAttestationStatus(result.status);
     showSuccess('User attestation confirmed.');
-  }, [presentUserAttestation, withReauth, authorize, linkAuthIntentId]);
+  }, [presentUserAttestation, withReauth]);
 
   const handlePresentTermsOfService = useCallback(async () => {
-    const result = await withReauth(
-      () => presentTermsOfServiceIfNeeded(),
-      () => authorize(linkAuthIntentId)
-    );
+    const result = await withReauth(() => presentTermsOfServiceIfNeeded());
 
     if (result.error) {
       if (result.error.code === 'Canceled') {
@@ -571,13 +540,10 @@ export default function CryptoOnrampFlow() {
         ? 'Terms of service accepted.'
         : 'Terms of service acceptance is not required.'
     );
-  }, [presentTermsOfServiceIfNeeded, withReauth, authorize, linkAuthIntentId]);
+  }, [presentTermsOfServiceIfNeeded, withReauth]);
 
   const handlePresentTermsAndConditions = useCallback(async () => {
-    const result = await withReauth(
-      () => presentTermsAndConditionsIfNeeded(),
-      () => authorize(linkAuthIntentId)
-    );
+    const result = await withReauth(() => presentTermsAndConditionsIfNeeded());
 
     if (result.error) {
       if (result.error.code === 'Canceled') {
@@ -595,18 +561,10 @@ export default function CryptoOnrampFlow() {
         ? 'Terms and conditions accepted.'
         : 'Terms and conditions acceptance is not required.'
     );
-  }, [
-    presentTermsAndConditionsIfNeeded,
-    withReauth,
-    authorize,
-    linkAuthIntentId,
-  ]);
+  }, [presentTermsAndConditionsIfNeeded, withReauth]);
 
   const handleFulfillKycRequirements = useCallback(async () => {
-    const result = await withReauth(
-      () => fulfillKycRequirements(),
-      () => authorize(linkAuthIntentId)
-    );
+    const result = await withReauth(() => fulfillKycRequirements());
 
     if (result.error) {
       if (result.error.code === 'Canceled') {
@@ -628,13 +586,12 @@ export default function CryptoOnrampFlow() {
         showSuccess('No additional KYC is required.');
         break;
     }
-  }, [fulfillKycRequirements, withReauth, authorize, linkAuthIntentId]);
+  }, [fulfillKycRequirements, withReauth]);
 
   const handlePresentKycVerification = useCallback(
     async (updatedAddress: Address | null) => {
-      const result = await withReauth(
-        () => presentKycInfoVerification(updatedAddress),
-        () => authorize(linkAuthIntentId)
+      const result = await withReauth(() =>
+        presentKycInfoVerification(updatedAddress)
       );
 
       if (result?.error) {
@@ -655,7 +612,7 @@ export default function CryptoOnrampFlow() {
         showCanceled('KYC verification cancelled.');
       }
     },
-    [presentKycInfoVerification, withReauth, authorize, linkAuthIntentId]
+    [presentKycInfoVerification, withReauth]
   );
 
   const handleUpdatePhoneNumber = useCallback(async () => {
@@ -684,19 +641,17 @@ export default function CryptoOnrampFlow() {
   }, [userInfo.phoneNumber, updatePhoneNumber]);
 
   const handleRefreshWallets = useCallback(async () => {
-    if (!authToken) {
-      showError('Please log in to the demo backend first.');
+    if (!sessionToken || !customerId) {
+      showError('Please sign in with Link first.');
       return;
     }
 
     setIsWalletsLoading(true);
 
     try {
-      const result = await fetchCustomerWallets(authToken);
+      const result = await fetchCustomerWallets(customerId, sessionToken);
       if (!result.success) {
-        showError(
-          `Failed to fetch wallets: ${result.error.code} - ${result.error.message}`
-        );
+        await handleBackendError(result.error);
         return;
       }
 
@@ -704,17 +659,14 @@ export default function CryptoOnrampFlow() {
     } finally {
       setIsWalletsLoading(false);
     }
-  }, [authToken]);
+  }, [customerId, sessionToken, handleBackendError]);
 
   const handleDeleteWallet = useCallback(
     async (wallet: CustomerWallet) => {
       setIsWalletsLoading(true);
 
       try {
-        const result = await withReauth(
-          () => deleteWalletAddress(wallet.id),
-          () => authorize(linkAuthIntentId)
-        );
+        const result = await withReauth(() => deleteWalletAddress(wallet.id));
 
         if (result.error) {
           showError(`Failed to delete wallet: ${result.error.message}.`);
@@ -742,14 +694,7 @@ export default function CryptoOnrampFlow() {
         setIsWalletsLoading(false);
       }
     },
-    [
-      authorize,
-      deleteWalletAddress,
-      linkAuthIntentId,
-      walletAddress,
-      walletNetwork,
-      withReauth,
-    ]
+    [deleteWalletAddress, walletAddress, walletNetwork, withReauth]
   );
 
   const handleGetWalletOwnershipChallenge = useCallback(async () => {
@@ -764,9 +709,8 @@ export default function CryptoOnrampFlow() {
     setIsGettingWalletOwnershipChallenge(true);
 
     try {
-      const result = await withReauth(
-        () => getWalletOwnershipChallenge(address, network),
-        () => authorize(linkAuthIntentId)
+      const result = await withReauth(() =>
+        getWalletOwnershipChallenge(address, network)
       );
 
       if (result.error) {
@@ -782,14 +726,7 @@ export default function CryptoOnrampFlow() {
     } finally {
       setIsGettingWalletOwnershipChallenge(false);
     }
-  }, [
-    walletAddress,
-    walletNetwork,
-    withReauth,
-    getWalletOwnershipChallenge,
-    authorize,
-    linkAuthIntentId,
-  ]);
+  }, [walletAddress, walletNetwork, withReauth, getWalletOwnershipChallenge]);
 
   const handleSubmitWalletOwnershipSignature = useCallback(
     async (walletOwnershipSignature: string) => {
@@ -808,9 +745,8 @@ export default function CryptoOnrampFlow() {
       setIsSubmittingWalletOwnershipSignature(true);
 
       try {
-        const result = await withReauth(
-          () => submitWalletOwnershipSignature(challengeId, signature),
-          () => authorize(linkAuthIntentId)
+        const result = await withReauth(() =>
+          submitWalletOwnershipSignature(challengeId, signature)
         );
 
         if (result.error) {
@@ -829,13 +765,7 @@ export default function CryptoOnrampFlow() {
         setIsSubmittingWalletOwnershipSignature(false);
       }
     },
-    [
-      walletOwnershipChallenge,
-      withReauth,
-      submitWalletOwnershipSignature,
-      authorize,
-      linkAuthIntentId,
-    ]
+    [walletOwnershipChallenge, withReauth, submitWalletOwnershipSignature]
   );
 
   const handleSourceCurrencyChange = useCallback(
@@ -891,9 +821,7 @@ export default function CryptoOnrampFlow() {
         }
       };
 
-      const result = await withReauth(collectPayment, () =>
-        authorize(linkAuthIntentId)
-      );
+      const result = await withReauth(collectPayment);
 
       if (result?.error) {
         showError(`Could not collect payment: ${result.error.message}.`);
@@ -942,7 +870,7 @@ export default function CryptoOnrampFlow() {
         showCanceled('Payment collection cancelled, please try again.');
       }
     },
-    [collectPaymentMethod, withReauth, authorize, linkAuthIntentId]
+    [collectPaymentMethod, withReauth]
   );
 
   const handleCollectCardPayment = useCallback(async () => {
@@ -1029,7 +957,7 @@ export default function CryptoOnrampFlow() {
     if (!currentPaymentDisplayData)
       missingItems.push('payment method selection');
     if (!cryptoPaymentToken) missingItems.push('crypto payment token creation');
-    if (!authToken) missingItems.push('authentication token');
+    if (!sessionToken) missingItems.push('authentication token');
 
     if (missingItems.length === 0) {
       return { isValid: true };
@@ -1043,14 +971,11 @@ export default function CryptoOnrampFlow() {
     walletNetwork,
     currentPaymentDisplayData,
     cryptoPaymentToken,
-    authToken,
+    sessionToken,
   ]);
 
   const handleCreateCryptoPaymentToken = useCallback(async () => {
-    const result = await withReauth(
-      () => createCryptoPaymentToken(),
-      () => authorize(linkAuthIntentId)
-    );
+    const result = await withReauth(() => createCryptoPaymentToken());
 
     if (result?.error) {
       showError(
@@ -1059,7 +984,7 @@ export default function CryptoOnrampFlow() {
     } else {
       setCryptoPaymentToken(result.cryptoPaymentToken);
     }
-  }, [createCryptoPaymentToken, withReauth, authorize, linkAuthIntentId]);
+  }, [createCryptoPaymentToken, withReauth]);
 
   const handleCreateOnrampSession = useCallback(async () => {
     const validation = validateOnrampSessionParams();
@@ -1084,12 +1009,11 @@ export default function CryptoOnrampFlow() {
         cryptoPaymentToken!,
         walletAddress!,
         customerId!,
-        authToken!,
+        sessionToken!,
         destinationParams.destinationNetwork,
         10.0, // sourceAmount
         sourceCurrency,
         destinationParams.destinationCurrency,
-        '127.0.0.1', // customerIpAddress
         settlementSpeed
       );
 
@@ -1101,9 +1025,7 @@ export default function CryptoOnrampFlow() {
           `Onramp Session Created: Session ID: ${result.data.id}\nClient Secret: ${result.data.client_secret.substring(0, 20)}...`
         );
       } else {
-        showError(
-          `Failed to create onramp session: Code: ${result.error.code}\nMessage: ${result.error.message}`
-        );
+        await handleBackendError(result.error);
       }
     } catch {
       showError('Failed to create onramp session.');
@@ -1112,18 +1034,19 @@ export default function CryptoOnrampFlow() {
     }
   }, [
     validateOnrampSessionParams,
+    handleBackendError,
     cryptoPaymentToken,
     walletAddress,
     walletNetwork,
     customerId,
-    authToken,
+    sessionToken,
     achSettlementSpeed,
     selectedPaymentMethod,
     sourceCurrency,
   ]);
 
   const handlePerformCheckout = useCallback(async () => {
-    if (!onrampSessionId) {
+    if (!onrampSessionId || !sessionToken) {
       showError('Please create an onramp session first.');
       return;
     }
@@ -1131,21 +1054,20 @@ export default function CryptoOnrampFlow() {
     setIsCheckingOut(true);
 
     try {
+      let backendError: ApiError | undefined;
       const result = await performCheckout(onrampSessionId, async () => {
-        if (!authToken) {
-          throw new Error('Auth token is required for checkout');
+        const checkoutResult = await checkout(onrampSessionId, sessionToken);
+        if (!checkoutResult.success) {
+          backendError = checkoutResult.error;
+          return null;
         }
 
-        const checkoutResult = await checkout(onrampSessionId, authToken);
-
-        if (checkoutResult.success) {
-          return checkoutResult.data.client_secret;
-        } else {
-          throw new Error(`Checkout failed: ${checkoutResult.error.message}`);
-        }
+        return checkoutResult.data.client_secret;
       });
 
-      if (result?.error) {
+      if (backendError) {
+        await handleBackendError(backendError);
+      } else if (result?.error) {
         showError(`Could not perform checkout: ${result.error.message}.`);
       } else if (result) {
         showSuccess('Checkout succeeded!');
@@ -1157,48 +1079,26 @@ export default function CryptoOnrampFlow() {
     } finally {
       setIsCheckingOut(false);
     }
-  }, [performCheckout, onrampSessionId, authToken]);
+  }, [performCheckout, onrampSessionId, sessionToken, handleBackendError]);
 
   const handleLogOut = useCallback(async () => {
+    if (!(await clearStoredSession())) return;
+
     const result = await logOut();
+    navigation.replace('CryptoOnrampFlow', route.params);
 
     if (result?.error) {
       showError(`Could not log out: ${result.error.message}.`);
     } else {
       showSuccess('Logged out successfully!');
-      // Reset all state to initial values
-      setUserInfo(createInitialUserInfo());
-      setKycInfoInput(createInitialKycInfoInput());
-      setLinkAuthIntentId('');
-      setResponse(null);
-      setIsLinkUser(false);
-      setIdentifierInputs([{ type: '', value: '' }]);
-      setMissingIdentifiersSummary(null);
-      setSubmitIdentifiersSummary(null);
-      setUserAttestationStatus(null);
-      setCustomerId(null);
-      setCurrentPaymentDisplayData(null);
-      setCryptoPaymentToken(null);
-      setAuthToken(null);
-      await AsyncStorage.removeItem(STORAGE_KEY_DEMO_AUTH);
-      setStoredDemoAuth(null);
-      setWalletAddress(null);
-      setWalletNetwork(null);
-      setWallets([]);
-      setWalletOwnershipChallenge(null);
-      setWalletOwnershipVerified(null);
-      setOnrampSessionId(null);
-      setSourceCurrency('usd');
-      setSelectedPaymentMethod(null);
-      setAchSettlementSpeed('instant');
     }
-  }, [logOut]);
+  }, [clearStoredSession, logOut, navigation, route.params]);
 
   useEffect(() => {
-    if (isLinkUser && customerId && authToken) {
+    if (session) {
       handleRefreshWallets();
     }
-  }, [authToken, customerId, handleRefreshWallets, isLinkUser]);
+  }, [session, handleRefreshWallets]);
 
   useEffect(() => {
     let mounted = true;
@@ -1235,83 +1135,65 @@ export default function CryptoOnrampFlow() {
     };
   }, [isPlatformPaySupported, isSamsungPaySupported]);
 
-  // Load persisted demo auth for seamless sign-in
   useEffect(() => {
     (async () => {
-      try {
-        const raw = await AsyncStorage.getItem(STORAGE_KEY_DEMO_AUTH);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed?.email && parsed?.token) {
-            setStoredDemoAuth({ email: parsed.email, token: parsed.token });
-          }
-        }
-      } catch {}
-    })();
-  }, []);
+      if (!linkSsoEnabled) {
+        await Keychain.resetGenericPassword(sessionKeychain);
+        return;
+      }
 
-  const clearPersistedDemoAuth = useCallback(async () => {
-    try {
-      await AsyncStorage.removeItem(STORAGE_KEY_DEMO_AUTH);
-    } catch {}
-    setStoredDemoAuth(null);
-  }, []);
+      const credentials = await Keychain.getGenericPassword(sessionKeychain);
+      if (credentials) {
+        setStoredSession(JSON.parse(credentials.password));
+      }
+    })().catch(() => console.warn('Could not load the saved Onramp session.'));
+  }, [linkSsoEnabled]);
 
   const handleSeamlessSignIn = useCallback(async () => {
-    if (!storedDemoAuth) return;
+    if (!linkSsoEnabled || !storedSession) return;
+
     setIsSeamlessSigningIn(true);
     try {
-      const latRes = await createLinkAuthToken(storedDemoAuth.token);
-      if (!latRes.success) {
-        await clearPersistedDemoAuth();
-        showError(
-          `${latRes.error.code}: ${latRes.error.message}. Please sign in manually.`
-        );
-        return;
+      const token = await createLinkAuthToken(storedSession.sessionToken);
+      if (!token.success) {
+        throw new Error(token.error.message);
       }
 
-      const clientSecret = latRes.data.link_auth_token_client_secret;
-      const result = await authenticateUserWithToken(clientSecret);
-      if (result?.error) {
-        await clearPersistedDemoAuth();
-        showError(
-          `${result.error.code}: ${result.error.message}. Please sign in manually.`
-        );
-        return;
+      const { error } = await authenticateUserWithToken(
+        token.data.link_auth_token_client_secret
+      );
+
+      if (error) {
+        throw new Error(error.message);
       }
 
-      // At this point, Link authentication succeeded. Persist token and fetch crypto customer id.
-      setAuthToken(storedDemoAuth.token);
-      setUserInfo((u) => ({ ...u, email: storedDemoAuth.email }));
+      setSession(storedSession);
+    } catch (error) {
+      if (!(await clearStoredSession())) return;
 
-      const customerResponse = await getCryptoCustomerId(storedDemoAuth.token);
-      if (!customerResponse.success) {
-        await clearPersistedDemoAuth();
-        showError(
-          `${customerResponse.error.code}: ${customerResponse.error.message}. Please sign in manually.`
-        );
-        return;
-      }
-
-      setCustomerId(customerResponse.data.crypto_customer_id);
-      setIsLinkUser(true); // user is authenticated with Link
-    } catch (e: any) {
-      await clearPersistedDemoAuth();
-      showError(`Please sign in manually. ${e?.message ?? ''}`);
+      setUserInfo((u) => ({ ...u, email: storedSession.email }));
+      showError(
+        `${error instanceof Error ? error.message : String(error)} Please sign in manually.`
+      );
     } finally {
       setIsSeamlessSigningIn(false);
     }
-  }, [storedDemoAuth, authenticateUserWithToken, clearPersistedDemoAuth]);
+  }, [
+    linkSsoEnabled,
+    storedSession,
+    authenticateUserWithToken,
+    clearStoredSession,
+  ]);
 
   return (
     <ScrollView accessibilityLabel="onramp-flow" style={styles.container}>
       <Collapse title="User Information" initialExpanded={true}>
-        {!authToken ? (
-          storedDemoAuth ? (
+        {!session ? (
+          linkSsoEnabled && storedSession ? (
             <>
               <Text style={[styles.infoText, styles.previouslySignedInLabel]}>
                 Previously signed in as{' '}
-                <Text style={styles.boldText}>{storedDemoAuth.email}</Text>.
+                <Text style={styles.boldText}>{storedSession.email}</Text>.
               </Text>
               <Button
                 title={
@@ -1323,7 +1205,7 @@ export default function CryptoOnrampFlow() {
               />
               <Button
                 title="Manual Sign-In"
-                onPress={clearPersistedDemoAuth}
+                onPress={clearStoredSession}
                 variant="primary"
                 disabled={isSeamlessSigningIn}
               />
@@ -1337,45 +1219,24 @@ export default function CryptoOnrampFlow() {
                   setUserInfo((u) => ({ ...u, email: text }))
                 }
                 placeholder="Email"
+                keyboardType="email-address"
                 autoCapitalize="none"
+                autoCorrect={false}
               />
-              <FormField
-                label="Password"
-                value={userInfo.password}
-                onChangeText={(text) =>
-                  setUserInfo((u) => ({ ...u, password: text }))
-                }
-                placeholder="Password"
-                secureTextEntry
-                autoCapitalize="none"
-              />
-              <Button
-                title={authInProgress === 'login' ? 'Logging In...' : 'Log In'}
-                onPress={handleLogin}
-                variant="primary"
-                disabled={authInProgress !== null}
-              />
-              <Button
-                title={
-                  authInProgress === 'signup' ? 'Signing Up...' : 'Sign Up'
-                }
-                onPress={handleSignup}
-                variant="primary"
-                disabled={authInProgress !== null}
-              />
+              {!isLinkUser && (
+                <Button
+                  title="Verify Link User"
+                  onPress={checkIsLinkUser}
+                  variant="primary"
+                  disabled={!email}
+                />
+              )}
             </>
           )
         ) : (
           <Text style={styles.authenticatedLabel}>
-            Authenticated with demo backend
+            Signed in as {session.email}
           </Text>
-        )}
-        {authToken && isLinkUser === false && (
-          <Button
-            title="Verify Link User"
-            onPress={checkIsLinkUser}
-            variant="primary"
-          />
         )}
       </Collapse>
 
@@ -1384,13 +1245,13 @@ export default function CryptoOnrampFlow() {
         customerId={customerId}
         paymentDisplayData={currentPaymentDisplayData}
         cryptoPaymentToken={cryptoPaymentToken}
-        authToken={authToken}
+        sessionToken={sessionToken}
         walletAddress={walletAddress}
         walletNetwork={walletNetwork}
         onrampSessionId={onrampSessionId}
       />
 
-      {isLinkUser === true && customerId === null && (
+      {isLinkUser && !session && (
         <>
           <PhoneNumberUpdateSection
             userInfo={userInfo}
@@ -1398,12 +1259,17 @@ export default function CryptoOnrampFlow() {
             handleUpdatePhoneNumber={handleUpdatePhoneNumber}
           />
           <LinkAuthenticationSection
-            handlePresentVerification={handlePresentVerification}
+            isAuthorizing={isAuthorizing}
+            handlePresentVerification={async () => {
+              if (await authorizeWithLink()) {
+                showSuccess('Authentication successful!');
+              }
+            }}
           />
         </>
       )}
 
-      {isLinkUser === true && customerId != null && (
+      {session && (
         <>
           <View style={{ paddingHorizontal: 16 }}>
             <Button
