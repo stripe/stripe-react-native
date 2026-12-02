@@ -454,11 +454,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     );
     return () => clearTimeout(timeout);
   }, [hasLoaderStarted]);
-  const [nativeContentInset, setNativeContentInset] = useState<{
-    top: number;
-    contentOffset: number;
-  }>();
-  const [pageContentInset, setPageContentInset] = useState<number>();
+  const [contentInsetTop, setContentInsetTop] = useState<number>();
   const [hasContentInsetWaitEnded, setHasContentInsetWaitEnded] =
     useState(false);
   useEffect(() => {
@@ -468,12 +464,8 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     );
     return () => clearTimeout(timeout);
   }, []);
-  // On Android only the page knows which inset its web view gave it. On iOS the native view reads what WebKit
-  // applies, which the page may only see after it has measured.
   const contentTop =
-    Platform.OS === 'android' && pageContentInset !== undefined
-      ? Math.max(nativeContentInset?.contentOffset ?? 0, 0) + pageContentInset
-      : (nativeContentInset?.top ?? (hasContentInsetWaitEnded ? 0 : undefined));
+    contentInsetTop ?? (hasContentInsetWaitEnded ? 0 : undefined);
   const resolvedLoadingIndicatorTop =
     loadingIndicatorTop ??
     (contentTop === undefined
@@ -775,11 +767,6 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       } else if (message.type === 'componentLoaded') {
         // Connect JS fully initialized
         componentAnalytics.logComponentLoaded();
-      } else if (message.type === 'pageContentInset') {
-        const top = isRecord(message.data) ? message.data.top : undefined;
-        if (typeof top === 'number' && Number.isFinite(top) && top >= 0) {
-          setPageContentInset(top);
-        }
       } else if (inline && message.type === 'componentHeightChanged') {
         const height = parseComponentHeightChanged(message.data);
         if (height === undefined || height === lastContentHeight.current) {
@@ -1214,8 +1201,8 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     />
   );
   const onContentInsetChange = useCallback(
-    (event: { nativeEvent: { top: number; contentOffset: number } }) =>
-      setNativeContentInset(event.nativeEvent),
+    (event: { nativeEvent: { top: number } }) =>
+      setContentInsetTop(event.nativeEvent.top),
     []
   );
 

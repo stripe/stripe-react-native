@@ -15,7 +15,6 @@ using namespace facebook::react;
 
 @implementation ConnectContentInsetComponentView {
   CGFloat _reportedTop;
-  CGFloat _reportedContentOffset;
   BOOL _isReportScheduled;
 }
 
@@ -31,7 +30,6 @@ using namespace facebook::react;
     static const auto defaultProps = std::make_shared<const StripeConnectContentInsetViewProps>();
     _props = defaultProps;
     _reportedTop = -1;
-    _reportedContentOffset = -2;
   }
 
   return self;
@@ -60,7 +58,6 @@ using namespace facebook::react;
   [super updateEventEmitter:eventEmitter];
   // The first inset can arrive before React has an event emitter to send it with.
   _reportedTop = -1;
-  _reportedContentOffset = -2;
   [self reportContentInset];
 }
 
@@ -68,7 +65,6 @@ using namespace facebook::react;
 {
   [super prepareForRecycle];
   _reportedTop = -1;
-  _reportedContentOffset = -2;
 }
 
 - (void)reportContentInset
@@ -101,13 +97,11 @@ using namespace facebook::react;
   CGFloat scrollInset = webView ? webView.scrollView.adjustedContentInset.top : 0;
   CGFloat webViewTop = webView ? [webView convertPoint:CGPointZero toView:self].y : 0;
   CGFloat top = scrollInset > 0 ? webViewTop + scrollInset : MAX(webViewTop, self.safeAreaInsets.top);
-  CGFloat contentOffset = webView ? webViewTop + scrollInset : -1;
-  if (top == _reportedTop && contentOffset == _reportedContentOffset) {
+  if (top == _reportedTop) {
     return;
   }
   _reportedTop = top;
-  _reportedContentOffset = contentOffset;
-  StripeConnectContentInsetViewEventEmitter::OnContentInsetChange event = {.top = top, .contentOffset = contentOffset};
+  StripeConnectContentInsetViewEventEmitter::OnContentInsetChange event = {.top = top};
   std::static_pointer_cast<const StripeConnectContentInsetViewEventEmitter>(_eventEmitter)
       ->onContentInsetChange(std::move(event));
 }

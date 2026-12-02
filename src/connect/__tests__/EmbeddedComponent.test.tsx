@@ -263,7 +263,7 @@ describe('EmbeddedComponent', () => {
       );
     });
 
-    it('places the loading indicator below the native content inset', async () => {
+    it('places the loading indicator below the content inset', async () => {
       mockLoadWebView = true;
       const { UNSAFE_getByType, UNSAFE_root } = renderComponent();
       await waitFor(() => expect(webViewOnMessage).toBeDefined());
@@ -272,37 +272,13 @@ describe('EmbeddedComponent', () => {
         UNSAFE_root.findAll(
           (node: any) => node.props.onContentInsetChange
         )[0].props.onContentInsetChange({
-          nativeEvent: { top: 62, contentOffset: 0 },
+          nativeEvent: { top: 62 },
         });
       });
 
       const loadingIndicator = UNSAFE_getByType(ConnectLoadingIndicator);
       expect(loadingIndicator.props.hidden).toBe(false);
       expect(loadingIndicator.props.style).toEqual({ top: 110 });
-    });
-
-    it('places the loading indicator below the inset the page reports on Android', async () => {
-      const previousPlatform = Platform.OS;
-      Platform.OS = 'android' as any;
-      mockLoadWebView = true;
-      const { UNSAFE_getByType, UNSAFE_root } = renderComponent();
-      await waitFor(() => expect(webViewOnMessage).toBeDefined());
-
-      act(() => {
-        UNSAFE_root.findAll(
-          (node: any) => node.props.onContentInsetChange
-        )[0].props.onContentInsetChange({
-          nativeEvent: { top: 62, contentOffset: 26 },
-        });
-      });
-      await act(async () => {
-        sendBridgeMessage({ type: 'pageContentInset', data: { top: 90 } });
-      });
-
-      expect(UNSAFE_getByType(ConnectLoadingIndicator).props.style).toEqual({
-        top: 164,
-      });
-      Platform.OS = previousPlatform;
     });
 
     it('shows the loading indicator without an inset when none arrives', async () => {
