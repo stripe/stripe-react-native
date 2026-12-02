@@ -1,31 +1,3 @@
-import { Platform } from 'react-native';
-
-// Android's web view decides the page's top inset itself, so the page reports it.
-const CONTENT_INSET_REPORTER = `
-          var lastContentInset;
-          var reportContentInset = function() {
-            try {
-              var probe = document.createElement('div');
-              probe.style.cssText = 'position:fixed;top:0;height:0;visibility:hidden;padding-top:env(safe-area-inset-top)';
-              document.documentElement.appendChild(probe);
-              var top = parseFloat(getComputedStyle(probe).paddingTop) || 0;
-              probe.remove();
-              if (top === lastContentInset) return;
-              lastContentInset = top;
-              replacement.postMessage(JSON.stringify({ type: 'pageContentInset', data: { top: top } }));
-            } catch (e) {
-              /* The SDK keeps its own estimate. */
-            }
-          };
-          // Measured once the document has parsed, as there may be nothing to measure with at document start.
-          if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', reportContentInset);
-          } else {
-            reportContentInset();
-          }
-          window.addEventListener('resize', reportContentInset);
-`;
-
 export type BridgeAuth = {
   token: string;
   origin: string;
@@ -85,7 +57,6 @@ export function buildInjectedObjectScript(
             configurable: false,
             enumerable: true,
           });
-${Platform.OS === 'android' ? CONTENT_INSET_REPORTER : ''}
         }
       } catch (e) {
         /* Already replaced in this document, or not replaceable: leave it as is. */
