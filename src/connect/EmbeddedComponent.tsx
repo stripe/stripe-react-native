@@ -1160,9 +1160,13 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     />
   );
 
+  // The same container in both states, so the spinner isn't remounted when the web view arrives.
   if (!inline && !WebViewComponent) {
     return (
-      <View style={[styles.fill, { backgroundColor }]}>{loadingIndicator}</View>
+      <View style={[styles.fill, { backgroundColor }]}>
+        {null}
+        {loadingIndicator}
+      </View>
     );
   }
 
@@ -1182,13 +1186,11 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       ref={ref}
       style={inline ? inlineWebViewStyle : mergedStyle}
       renderLoading={() => {
+        // The spinner above the web view keeps turning, so this only covers the page while it reloads.
         return (
-          <View style={[styles.loadingIndicatorContainer, { backgroundColor }]}>
-            <ConnectLoadingIndicator
-              color={loadingIndicatorColor}
-              style={{ top: loadingIndicatorTop }}
-            />
-          </View>
+          <View
+            style={[styles.loadingIndicatorContainer, { backgroundColor }]}
+          />
         );
       }}
       webviewDebuggingEnabled={DEVELOPMENT_MODE}
@@ -1220,7 +1222,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
 
   if (!inline) {
     return (
-      <View style={styles.fill}>
+      <View style={[styles.fill, { backgroundColor }]}>
         {webView}
         {loadingIndicator}
       </View>

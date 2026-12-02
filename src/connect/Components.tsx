@@ -351,7 +351,7 @@ export function ConnectPaymentDetails({
   );
 }
 
-const IOS_ONBOARDING_LOADING_INDICATOR_TOP = 160;
+const IOS_ONBOARDING_LOADING_INDICATOR_TOP = 164;
 
 const styles = StyleSheet.create({
   navBar: {
