@@ -1,16 +1,16 @@
-import type { HostComponent, ViewProps } from 'react-native';
-import type {
-  DirectEventHandler,
-  Double,
-} from 'react-native/Libraries/Types/CodegenTypes';
-import codegenNativeComponent from 'react-native/Libraries/Utilities/codegenNativeComponent';
+import {
+  codegenNativeComponent,
+  type CodegenTypes,
+  type HostComponent,
+  type ViewProps,
+} from 'react-native';
 
 export type ContentInsetChangeEvent = Readonly<{
-  top: Double;
+  top: CodegenTypes.Double;
 }>;
 
 export interface NativeProps extends ViewProps {
-  onContentInsetChange?: DirectEventHandler<ContentInsetChangeEvent>;
+  onContentInsetChange?: CodegenTypes.DirectEventHandler<ContentInsetChangeEvent>;
 }
 
 type ComponentType = HostComponent<NativeProps>;
