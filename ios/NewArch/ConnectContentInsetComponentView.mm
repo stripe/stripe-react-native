@@ -6,6 +6,7 @@
 #import <react/renderer/components/rnstripe/RCTComponentViewHelpers.h>
 
 #import <React/RCTFabricComponentsPlugins.h>
+#import <WebKit/WebKit.h>
 
 using namespace facebook::react;
 
@@ -90,7 +91,12 @@ using namespace facebook::react;
   if (!_eventEmitter || !self.window) {
     return;
   }
-  CGFloat top = self.safeAreaInsets.top;
+  // A web view that insets its scroll view moves the page down itself. Otherwise the page gets the safe area and
+  // lays itself out below it, which this view knows before the web view does.
+  WKWebView *webView = [self findWebViewIn:self];
+  CGFloat scrollInset = webView ? webView.scrollView.adjustedContentInset.top : 0;
+  CGFloat webViewTop = webView ? [webView convertPoint:CGPointZero toView:self].y : 0;
+  CGFloat top = scrollInset > 0 ? webViewTop + scrollInset : MAX(webViewTop, self.safeAreaInsets.top);
   if (top == _reportedTop) {
     return;
   }
@@ -98,6 +104,21 @@ using namespace facebook::react;
   StripeConnectContentInsetViewEventEmitter::OnContentInsetChange event = {.top = top};
   std::static_pointer_cast<const StripeConnectContentInsetViewEventEmitter>(_eventEmitter)
       ->onContentInsetChange(std::move(event));
+}
+
+// The web view's own inset is what moves Connect.js's content, and can differ from this view's safe area.
+- (nullable WKWebView *)findWebViewIn:(UIView *)view
+{
+  for (UIView *subview in view.subviews) {
+    if ([subview isKindOfClass:WKWebView.class]) {
+      return (WKWebView *)subview;
+    }
+    WKWebView *webView = [self findWebViewIn:subview];
+    if (webView) {
+      return webView;
+    }
+  }
+  return nil;
 }
 
 + (ComponentDescriptorProvider)componentDescriptorProvider

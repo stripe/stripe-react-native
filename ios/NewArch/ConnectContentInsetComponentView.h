@@ -3,7 +3,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Reports its top safe area inset, which is how far a web view filling it moves its content down.
+/// Reports how far the web view inside it moves its content down, or its own top safe area inset until there is one.
 @interface ConnectContentInsetComponentView : RCTViewComponentView
 
 @end
