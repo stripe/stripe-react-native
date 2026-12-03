@@ -283,6 +283,23 @@ const SettingsScreen: React.FC = () => {
               </TouchableOpacity>
             </Section>
 
+            <View style={styles.headerlessSection}>
+              <Section>
+                <SelectableRow
+                  title="Require Stripe sign-in"
+                  selected={localRequireStripeSignIn}
+                  onPress={toggleRequireStripeSignIn}
+                  showCheckmark={false}
+                  showToggle={true}
+                />
+              </Section>
+              <Text style={styles.sectionFooter}>
+                When on, embedded components ask the user to sign in with Stripe
+                before sensitive actions, even for accounts where the platform
+                could skip it. Express and Standard accounts always require it.
+              </Text>
+            </View>
+
             {/* API Server Settings section */}
             <SectionHeader>API Server Settings</SectionHeader>
             <Section>
@@ -300,15 +317,6 @@ const SettingsScreen: React.FC = () => {
                   onSubmitEditing={Keyboard.dismiss}
                 />
               </View>
-              <Separator />
-              <SelectableRow
-                title="Require Stripe sign-in"
-                subtitle="Embedded components ask the user to sign in with Stripe before sensitive actions, even for accounts where the platform could skip it. Express and Standard accounts always require it."
-                selected={localRequireStripeSignIn}
-                onPress={toggleRequireStripeSignIn}
-                showCheckmark={false}
-                showToggle={true}
-              />
             </Section>
 
             {/* Reset backend URL button */}
@@ -371,6 +379,16 @@ const styles = StyleSheet.create({
     color: '#FF3B30',
     fontSize: 13,
     marginTop: 4,
+  },
+  headerlessSection: {
+    paddingTop: 20,
+    backgroundColor: Colors.background.secondary,
+  },
+  sectionFooter: {
+    fontSize: 13,
+    color: Colors.text.secondary,
+    paddingHorizontal: 26,
+    paddingTop: 8,
   },
   menuOption: {
     flexDirection: 'row',
