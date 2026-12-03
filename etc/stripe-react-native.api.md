@@ -87,8 +87,6 @@ export interface AddressSheetProps extends AccessibilityProps {
     appearance?: PaymentSheet.AppearanceParams;
     autocompleteCountries?: Array<string>;
     defaultValues?: AddressDetails;
-    // @deprecated
-    googlePlacesApiKey?: string;
     onError: (error: StripeError<AddressSheetError>) => void;
     // Warning: (ae-forgotten-export) The symbol "CollectAddressResult" needs to be exported by the entry point index.d.ts
     onSubmit: (result: CollectAddressResult) => void;
@@ -2657,9 +2655,8 @@ export type IntentConfiguration = {
     confirmHandler?: (paymentMethod: Result_3, shouldSavePaymentMethod: boolean, intentCreationCallback: (result: IntentCreationCallbackParams) => void) => void;
     confirmationTokenConfirmHandler?: (confirmationToken: Result, intentCreationCallback: (result: IntentCreationCallbackParams) => void) => void;
     mode: Mode;
-    paymentMethodTypes?: Array<string>;
     onBehalfOf?: string;
-};
+} & PaymentMethodTypesConfiguration;
 
 // @public (undocumented)
 export type IntentCreationCallbackParams = {
@@ -3512,11 +3509,23 @@ type PaymentMethodResult = {
 type PaymentMethodType = 'us_bank_account' | 'link';
 
 // @public (undocumented)
+export type PaymentMethodTypesConfiguration = {
+    paymentMethodTypes?: Array<string>;
+    allowedPaymentMethodTypes?: never;
+    excludedPaymentMethodTypes?: never;
+} | {
+    paymentMethodTypes?: never;
+    allowedPaymentMethodTypes?: Array<string>;
+    excludedPaymentMethodTypes?: Array<string>;
+};
+
+// @public (undocumented)
 export type PaymentMode = {
+    type: 'payment';
     amount: number;
     currencyCode: string;
     setupFutureUsage?: FutureUsage;
-    captureMethod?: CaptureMethod;
+    captureMethod: CaptureMethod;
     paymentMethodOptions?: PaymentMethodOptions;
 };
 
@@ -3582,6 +3591,7 @@ declare namespace PaymentSheet {
         IntentCreationError,
         IntentCreationCallbackParams,
         IntentConfiguration,
+        PaymentMethodTypesConfiguration,
         Mode,
         CaptureMethod,
         PaymentMode,
@@ -4154,6 +4164,7 @@ export { SetupIntent }
 
 // @public (undocumented)
 export type SetupMode = {
+    type: 'setup';
     currencyCode?: string;
     setupFutureUsage: FutureUsage;
 };

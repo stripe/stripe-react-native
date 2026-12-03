@@ -630,8 +630,6 @@ export type IntentConfiguration = {
 
   /* Information about the payment (PaymentIntent) or setup (SetupIntent).*/
   mode: Mode;
-  /* A list of payment method types to display to the customer. If undefined or empty, we dynamically determine the payment methods using your Stripe Dashboard settings. */
-  paymentMethodTypes?: Array<string>;
   /** The connected account whose payment method configurations will apply to the PaymentSheet session.
    * Affects the allowed payment methods and whether card brand choice is enabled.
    * If saved, the payment method will be saved to your platform account. See our
@@ -639,7 +637,43 @@ export type IntentConfiguration = {
    * for more information.
    */
   onBehalfOf?: string;
-};
+} & PaymentMethodTypesConfiguration;
+
+export type PaymentMethodTypesConfiguration =
+  | {
+      /*
+       * A list of payment method types to display to the customer. If not set, we
+       * dynamically determine the payment methods using your [Stripe
+       * Dashboard](https://dashboard.stripe.com/settings/payment_methods) settings.
+       *
+       * Set this to the same list you pass as `payment_method_types` when
+       * creating the PaymentIntent or SetupIntent on your server. If you don't set
+       * that parameter on your server, leave this option undefined.
+       */
+      paymentMethodTypes?: Array<string>;
+      allowedPaymentMethodTypes?: never;
+      excludedPaymentMethodTypes?: never;
+    }
+  | {
+      paymentMethodTypes?: never;
+      /**
+       * A list of allowed payment method types to display. Incompatible types
+       * are filtered out.
+       *
+       * Set this to the same list you pass as `allowed_payment_method_types`
+       * when creating the PaymentIntent or SetupIntent on your server. If you
+       * don't set that parameter on your server, leave this option undefined.
+       */
+      allowedPaymentMethodTypes?: Array<string>;
+      /**
+       * A list of payment method types to exclude from dynamic payment methods.
+       *
+       * Set this to the same list you pass as `excluded_payment_method_types` when
+       * creating the PaymentIntent or SetupIntent on your server. If you don't
+       * set that parameter on your server, leave this option unset.
+       */
+      excludedPaymentMethodTypes?: Array<string>;
+    };
 
 export type Mode = PaymentMode | SetupMode;
 
@@ -647,7 +681,7 @@ export type Mode = PaymentMode | SetupMode;
  * Controls when the funds will be captured. Seealso: https://stripe.com/docs/api/payment_intents/create#create_payment_intent-capture_method
  */
 export enum CaptureMethod {
-  /** (Default) Stripe automatically captures funds when the customer authorizes the payment. */
+  /** Stripe automatically captures funds when the customer authorizes the payment. */
   Automatic = 'Automatic',
   /** Place a hold on the funds when the customer authorizes the payment, but don't capture the funds until later. (Not all payment methods support this.) */
   Manual = 'Manual',
@@ -659,6 +693,7 @@ export enum CaptureMethod {
 
 /* Use this if your integration creates a PaymentIntent */
 export type PaymentMode = {
+  type: 'payment';
   /* Amount intended to be collected in the smallest currency unit (e.g. 100 cents to charge $1.00). Shown in Apple Pay, Google Pay, Buy now pay later UIs, the Pay button, and influences available payment methods.
   Seealso: https://stripe.com/docs/api/payment_intents/create#create_payment_intent-amount */
   amount: number;
@@ -670,7 +705,7 @@ export type PaymentMode = {
   setupFutureUsage?: FutureUsage;
   /* Controls when the funds will be captured.
   Seealso: https://stripe.com/docs/api/payment_intents/create#create_payment_intent-capture_method */
-  captureMethod?: CaptureMethod;
+  captureMethod: CaptureMethod;
   /** Additional payment method options params.
   Seealso: https://docs.stripe.com/api/payment_intents/create#create_payment_intent-payment_method_options */
   paymentMethodOptions?: PaymentMethodOptions;
@@ -686,6 +721,7 @@ export type PaymentMethodOptions = {
 
 /* Use this if your integration creates a SetupIntent */
 export type SetupMode = {
+  type: 'setup';
   /*  Three-letter ISO currency code. Filters out payment methods based on supported currency.
   Seealso: https://stripe.com/docs/api/payment_intents/create#create_payment_intent-currency */
   currencyCode?: string;

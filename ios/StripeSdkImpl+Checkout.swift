@@ -81,7 +81,11 @@ extension StripeSdkImpl {
                         "isCurrencySelectorAvailable": currencySelectorElement != nil,
                     ])
                 } catch {
-                    reject("Failed", error.localizedDescription, checkoutRejectionError(error))
+                    reject(
+                        "Failed",
+                        checkoutDebugDescription(for: error) ?? error.localizedDescription,
+                        checkoutRejectionError(error)
+                    )
                 }
             }
         }
@@ -186,7 +190,11 @@ extension StripeSdkImpl {
                     resolve(CheckoutSessionSerializer.serialize(result))
                 }
             } catch {
-                reject(checkoutErrorCode(for: error), error.localizedDescription, checkoutRejectionError(error))
+                reject(
+                    checkoutErrorCode(for: error),
+                    checkoutDebugDescription(for: error) ?? error.localizedDescription,
+                    checkoutRejectionError(error)
+                )
             }
         }
     }
@@ -303,7 +311,11 @@ extension StripeSdkImpl {
                 }
                 resolve(nil)
             } catch {
-                reject(checkoutErrorCode(for: error), error.localizedDescription, checkoutRejectionError(error))
+                reject(
+                    checkoutErrorCode(for: error),
+                    checkoutDebugDescription(for: error) ?? error.localizedDescription,
+                    checkoutRejectionError(error)
+                )
             }
         }
     }

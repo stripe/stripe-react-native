@@ -10,11 +10,11 @@ import React, {
 import {
   ActivityIndicator,
   AppState,
-  AppStateStatus,
   Linking,
   Platform,
   StyleProp,
   StyleSheet,
+  UIManager,
   View,
   ViewStyle,
 } from 'react-native';
@@ -36,7 +36,21 @@ import type {
 import type { FinancialConnections, StripeError } from '../types';
 import { FinancialConnectionsSheetError } from '../types/FinancialConnections';
 import { ComponentAnalyticsClient } from './analytics/ComponentAnalyticsClient';
-import { buildInjectedObjectScript } from './injectedObjectScript';
+import {
+  buildInjectedObjectScript,
+  wrapperDocumentCondition,
+} from './injectedObjectScript';
+import { createBridgeToken, isRecord, unwrapBridgeMessage } from './bridgeAuth';
+import NativeConnectInlineHost, {
+  Commands as ConnectInlineHostCommands,
+  type AttachEvent,
+  type OpenUrlEvent,
+} from '../specs/NativeConnectInlineHost';
+import {
+  parseComponentHeightChanged,
+  parseSheetChanged,
+  scriptsRevision,
+} from './inline';
 
 // react-native-webview 14 declares WebView<P = undefined>, which collapses
 // Component props to never when used as typeof WebView. Type the dynamic
@@ -57,6 +71,8 @@ const BASE_URL = DEVELOPMENT_MODE ? DEVELOPMENT_URL : PRODUCTION_URL;
 
 // RN's global URL is a regex polyfill, so match URLs as strings.
 const WRAPPER_PATH = '/v1.0/react_native_webview.html';
+
+const INLINE_HOST_NAME = 'StripeConnectInlineHost';
 
 const EXTERNAL_LINK_SCHEMES = ['mailto:', 'tel:'];
 
@@ -119,6 +135,19 @@ const styles = StyleSheet.create({
     height: '100%',
     width: '100%',
   },
+  inlineContainer: {
+    flexGrow: 0,
+    flexShrink: 0,
+    overflow: 'hidden',
+  },
+  inlineWebView: {
+    // Shows the app's screen around what Connect.js draws, like its rounded corners.
+    backgroundColor: 'transparent',
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+  },
 });
 
 type EmbeddedComponentType =
@@ -178,6 +207,10 @@ type EmbeddedComponentProps = CommonComponentProps & {
   componentProps?: Record<string, unknown>;
 
   callbacks?: Record<string, ((data: any) => void) | undefined>;
+
+  // Inline components size themselves to their content and open their dialogs in native sheets.
+  inline?: boolean;
+  onContentHeightChange?: (height: number) => void;
 };
 
 type StripeConnectInitParamsInternal = StripeConnectInitParams & {
@@ -214,7 +247,8 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     Map<
       string,
       {
-        callback: (id: string, url: string | null) => void;
+        documentId: string;
+        callback: (id: string, url: string | null, documentId: string) => void;
         timeoutId?: NodeJS.Timeout;
       }
     >
@@ -252,7 +286,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     loadWebViewComponent();
   }, [loadWebViewComponent]);
 
-  const appState = useRef<AppStateStatus>(AppState.currentState);
+  const appState = useRef<string | null | undefined>(AppState.currentState);
 
   // Android deep link polling mechanism (Android-only)
   //
@@ -309,7 +343,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
 
                 // Remove from Map and invoke callback
                 pendingAuthWebViewPromises.current.delete(id);
-                promiseData.callback(id, url);
+                promiseData.callback(id, url, promiseData.documentId);
 
                 // Reset the Android flag
                 NativeStripeSdk.authWebViewDeepLinkHandled(id).catch(() => {
@@ -319,7 +353,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
             }
           });
         }
-      } catch (_error) {
+      } catch {
         // Intentionally silent - polling will retry on next interval
       }
     }, POLLING_INTERVAL_MS);
@@ -333,7 +367,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextAppState) => {
       if (
-        appState.current.match(/inactive|background/) &&
+        appState.current?.match(/inactive|background/) &&
         nextAppState === 'active'
       ) {
         if (pendingAuthWebViewPromises.current.size > 0) {
@@ -346,7 +380,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
                 const stillPending = pendingAuthWebViewPromises.current.get(id);
                 if (stillPending) {
                   pendingAuthWebViewPromises.current.delete(id);
-                  stillPending.callback(id, null);
+                  stillPending.callback(id, null, stillPending.documentId);
                 }
               }, DEEP_LINK_GRACE_PERIOD_MS);
 
@@ -389,6 +423,8 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     onPageDidLoad,
     callbacks,
     style,
+    inline = false,
+    onContentHeightChange,
   } = props;
 
   // Initialize component analytics client
@@ -425,9 +461,28 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     .join('&');
 
   const connectURL = `${BASE_URL}${WRAPPER_PATH}#${hash}`;
-  const source = useMemo(() => ({ uri: connectURL }), [connectURL]);
+
+  const [isInlineHostRegistered] = useState(
+    () => !inline || UIManager.hasViewManagerConfig(INLINE_HOST_NAME)
+  );
+  const [inlineHostState, setInlineHostState] = useState<
+    'pending' | 'attached' | 'failed'
+  >('pending');
+  const [contentHeight, setContentHeight] = useState(0);
+  const lastContentHeight = useRef<number | undefined>(undefined);
+  const hostRef =
+    useRef<React.ElementRef<typeof NativeConnectInlineHost>>(null);
+  // Inline components load only once the native host has attached, so it sees their first window.
+  const loadsComponentPage = !inline || inlineHostState === 'attached';
+
+  const source = useMemo(
+    () => (loadsComponentPage ? { uri: connectURL } : { html: '' }),
+    [connectURL, loadsComponentPage]
+  );
 
   const ref = useRef<WebViewHandle>(null);
+  const [bridgeToken] = useState(createBridgeToken);
+  const hasLoggedUnauthorizedMessage = useRef(false);
   const hasTriedSourceReload = useRef(false);
 
   const [prevAppearance, setPrevAppearance] = useState(appearance);
@@ -502,6 +557,24 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
 
   const WebViewComponent = dynamicWebview?.WebView;
 
+  const reportInlineUnavailable = useCallback(() => {
+    setInlineHostState('failed');
+    onLoadError?.({
+      elementTagName: `stripe-connect-${component}`,
+      error: {
+        type: 'render_error',
+        message:
+          'Native sheets are unavailable, so this component cannot load inline.',
+      },
+    });
+  }, [component, onLoadError]);
+
+  useEffect(() => {
+    if (!isInlineHostRegistered && inlineHostState === 'pending') {
+      reportInlineUnavailable();
+    }
+  }, [isInlineHostRegistered, inlineHostState, reportInlineUnavailable]);
+
   // Workaround for react-native-webview new architecture bug on iOS
   // https://github.com/react-native-webview/react-native-webview/pull/3880
   // The source prop doesn't get set properly on iOS with new architecture,
@@ -538,20 +611,26 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     }
   }, [hasBeenViewed, componentAnalytics]);
 
-  const handleAuthWebViewResult = (id: string, resultUrl: string | null) => {
+  const handleAuthWebViewResult = (
+    id: string,
+    resultUrl: string | null,
+    documentId: string
+  ) => {
     ref.current?.injectJavaScript(
       deliverToWrapper(
         `window.returnedFromAuthenticatedWebView(${JSON.stringify({
           id,
           url: resultUrl,
-        })});`
+        })});`,
+        documentId
       )
     );
   };
 
   const handleFinancialConnectionsResult = (
     id: string,
-    result: EmbeddedFinancialConnectionsResult
+    result: EmbeddedFinancialConnectionsResult,
+    documentId: string
   ) => {
     let value;
     if (result.error) {
@@ -584,16 +663,33 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
         `window.callSetterWithSerializableValue(${JSON.stringify({
           setter: 'setCollectMobileFinancialConnectionsResult',
           value,
-        })});`
+        })});`,
+        documentId
       )
     );
   };
 
   const onMessageCallback = useCallback(
     async (event: WebViewMessageEvent) => {
+      // Only messages sent through the wrapper document's bridge are enveloped.
+      const unwrapped = unwrapBridgeMessage(
+        event?.nativeEvent?.data,
+        bridgeToken
+      );
+      if (unwrapped === null) {
+        if (!hasLoggedUnauthorizedMessage.current) {
+          hasLoggedUnauthorizedMessage.current = true;
+          componentAnalytics.logUnauthorizedMessage();
+        }
+        return;
+      }
+
+      const { documentId } = unwrapped;
       let message: { type: string; data?: unknown };
       try {
-        message = JSON.parse(event.nativeEvent.data);
+        const parsed: unknown = JSON.parse(unwrapped.message);
+        if (!isRecord(parsed)) return;
+        message = parsed as { type: string; data?: unknown };
       } catch (error) {
         componentAnalytics.logDeserializeMessageError(
           'unknown',
@@ -611,7 +707,8 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
 
         ref.current?.injectJavaScript(
           deliverToWrapper(
-            `window.clientSecretDeferred.resolve(${JSON.stringify(clientSecret)});`
+            `window.clientSecretDeferred.resolve(${JSON.stringify(clientSecret)});`,
+            documentId
           )
         );
       } else if (message.type === 'debug') {
@@ -625,36 +722,75 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       } else if (message.type === 'componentLoaded') {
         // Connect JS fully initialized
         componentAnalytics.logComponentLoaded();
+      } else if (inline && message.type === 'componentHeightChanged') {
+        const height = parseComponentHeightChanged(message.data);
+        if (height === undefined || height === lastContentHeight.current) {
+          return;
+        }
+        lastContentHeight.current = height;
+        onContentHeightChange?.(height);
+        setContentHeight(height);
+      } else if (inline && message.type === 'sheetChanged') {
+        const sheet = parseSheetChanged(message.data);
+        if (sheet && hostRef.current) {
+          ConnectInlineHostCommands.sheetChanged(
+            hostRef.current,
+            sheet.sheetId,
+            sheet.height,
+            sheet.dismissible
+          );
+        }
       } else if (message.type === 'accountSessionClaimed') {
         // message.data is of type {elementTagName: string, merchantId: string}
       } else if (message.type === 'openFinancialConnections') {
-        const messageData = message.data as {
-          clientSecret: string;
-          id: string;
-          connectedAccountId: string;
-        };
-
-        const { clientSecret, id, connectedAccountId } = messageData;
+        if (!isRecord(message.data)) return;
+        const { clientSecret, id, connectedAccountId } = message.data;
+        if (typeof id !== 'string') return;
 
         // Validate client secret
         if (!clientSecret || typeof clientSecret !== 'string') {
-          handleFinancialConnectionsResult(id, {
-            error: {
-              code: 'InvalidClientSecret',
-              message: 'Invalid or missing clientSecret parameter',
+          handleFinancialConnectionsResult(
+            id,
+            {
+              error: {
+                code: 'InvalidClientSecret',
+                message: 'Invalid or missing clientSecret parameter',
+              },
             },
-          });
+            documentId
+          );
+          return;
+        }
+
+        if (
+          connectedAccountId != null &&
+          typeof connectedAccountId !== 'string'
+        ) {
+          handleFinancialConnectionsResult(
+            id,
+            {
+              error: {
+                code: 'InvalidConnectedAccountId',
+                message: 'Invalid connectedAccountId parameter',
+              },
+            },
+            documentId
+          );
           return;
         }
 
         // Prevent multiple simultaneous flows
         if (pendingFinancialConnectionsPromise.current) {
-          handleFinancialConnectionsResult(id, {
-            error: {
-              code: 'AlreadyInProgress',
-              message: 'Financial Connections flow already in progress',
+          handleFinancialConnectionsResult(
+            id,
+            {
+              error: {
+                code: 'AlreadyInProgress',
+                message: 'Financial Connections flow already in progress',
+              },
             },
-          });
+            documentId
+          );
           return;
         }
 
@@ -688,7 +824,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
 
         const resultPromise: Promise<FinancialConnections.TokenResult> =
           NativeStripeSdk.collectBankAccountToken(clientSecret, {
-            connectedAccountId,
+            connectedAccountId: connectedAccountId ?? undefined,
           });
 
         resultPromise
@@ -697,44 +833,61 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
               if (
                 result.error.code === FinancialConnectionsSheetError.Canceled
               ) {
-                handleFinancialConnectionsResult(id, {});
+                handleFinancialConnectionsResult(id, {}, documentId);
                 return;
               }
 
-              handleFinancialConnectionsResult(id, {
-                error: result.error,
-              });
+              handleFinancialConnectionsResult(
+                id,
+                {
+                  error: result.error,
+                },
+                documentId
+              );
               return;
             }
 
             if (!result.session) {
-              handleFinancialConnectionsResult(id, {
-                error: {
-                  code: 'UnexpectedError',
-                  message: 'Financial Connections completed without a session',
+              handleFinancialConnectionsResult(
+                id,
+                {
+                  error: {
+                    code: 'UnexpectedError',
+                    message:
+                      'Financial Connections completed without a session',
+                  },
                 },
-              });
+                documentId
+              );
               return;
             }
 
-            handleFinancialConnectionsResult(id, {
-              session: result.session,
-              token: result.token
-                ? toStripeJsBankAccountToken(result.token)
-                : null,
-            });
+            handleFinancialConnectionsResult(
+              id,
+              {
+                session: result.session,
+                token: result.token
+                  ? toStripeJsBankAccountToken(result.token)
+                  : null,
+              },
+              documentId
+            );
           })
           .catch((unexpectedError) => {
             handleUnexpectedError(unexpectedError);
-            handleFinancialConnectionsResult(id, {
-              error: {
-                code: 'UnexpectedError',
-                message:
-                  unexpectedError instanceof Error
-                    ? unexpectedError.message
-                    : 'An unexpected error occurred during Financial Connections',
+            handleFinancialConnectionsResult(
+              id,
+              {
+                error: {
+                  code: 'UnexpectedError',
+                  message:
+                    unexpectedError instanceof Error
+                      ? unexpectedError.message
+                      : 'An unexpected error occurred during Financial Connections',
+                },
               },
-            });
+              documentId
+            );
           })
           .finally(cleanup);
       } else if (message.type === 'closeWebView') {
@@ -743,10 +896,8 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       } else if (message.type === 'callSupplementalFunction') {
         // message.data is of type {[key]: {functionName: string; args: unknown[]; invocationId: string;}}
       } else if (message.type === 'onSetterFunctionCalled') {
-        const { setter, value } = message.data as {
-          setter: string;
-          value: unknown;
-        };
+        if (!isRecord(message.data)) return;
+        const { setter, value } = message.data;
 
         if (setter === 'setOnLoaderStart') {
           onLoaderStart?.(value as LoaderStart);
@@ -755,16 +906,28 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
         } else {
           // remove the 'set' prefix and lowercase the first letter
           const functionName =
-            setter.charAt(3).toLowerCase() + setter.substring(4);
-          if (callbacks?.[functionName]) {
-            callbacks[functionName](value);
+            typeof setter === 'string' && setter.startsWith('set')
+              ? setter.charAt(3).toLowerCase() + setter.substring(4)
+              : undefined;
+          // Own properties only: 'constructor' and '__proto__' must not resolve.
+          const callback =
+            callbacks &&
+            functionName !== undefined &&
+            Object.prototype.hasOwnProperty.call(callbacks, functionName)
+              ? callbacks[functionName]
+              : undefined;
+          if (typeof callback === 'function') {
+            callback(value);
           } else {
-            // Unrecognized setter function
-            componentAnalytics.logUnrecognizedSetter(setter);
+            componentAnalytics.logUnrecognizedSetter(
+              typeof setter === 'string' ? setter : 'unknown'
+            );
           }
         }
       } else if (message.type === 'openAuthenticatedWebView') {
-        const { url, id } = message.data as { id: string; url: string };
+        if (!isRecord(message.data)) return;
+        const { url, id } = message.data;
+        if (typeof url !== 'string' || typeof id !== 'string') return;
 
         // Validate URL before opening. Never log `url` itself.
         if (!isValidUrl(url)) {
@@ -789,11 +952,16 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
               } else {
                 componentAnalytics.logAuthenticatedWebViewCanceled(id);
               }
-              handleAuthWebViewResult(id, resultUrl);
+              handleAuthWebViewResult(id, resultUrl, documentId);
             } else {
               // Android: Store promise in Map to be resolved by deep link listener
               pendingAuthWebViewPromises.current.set(id, {
-                callback: (authId: string, resultUrl: string | null) => {
+                documentId,
+                callback: (
+                  authId: string,
+                  resultUrl: string | null,
+                  replyDocumentId: string
+                ) => {
                   if (resultUrl) {
                     componentAnalytics.logAuthenticatedWebViewRedirected(
                       authId
@@ -801,7 +969,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
                   } else {
                     componentAnalytics.logAuthenticatedWebViewCanceled(authId);
                   }
-                  handleAuthWebViewResult(authId, resultUrl);
+                  handleAuthWebViewResult(authId, resultUrl, replyDocumentId);
                 },
               });
             }
@@ -824,11 +992,14 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       }
     },
     [
+      bridgeToken,
       callbacks,
       component,
       componentAnalytics,
       fetchClientSecret,
       handleUnexpectedError,
+      inline,
+      onContentHeightChange,
       onLoadError,
       onLoaderStart,
       onPageDidLoad,
@@ -873,12 +1044,15 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
         return false;
       }
 
-      // Android reports every navigation as a top-frame 'other', so only
-      // host checks apply.
-      if (
-        isTrustedWrapperDocument(url, connectURL) ||
-        isAllowedStripeHost(url)
-      ) {
+      // Android reports every navigation as a top-frame 'other'; the wrapper page
+      // loads only at its configured URL.
+      if (isTrustedWrapperDocument(url, connectURL)) {
+        return true;
+      }
+      if (isWrapperPageUrl(url)) {
+        return false;
+      }
+      if (isAllowedStripeHost(url)) {
         return true;
       }
       routeOutside(url);
@@ -886,6 +1060,32 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     },
     [connectURL, routeOutside]
   );
+
+  const onInlineHostAttach = useCallback(
+    (event: { nativeEvent: AttachEvent }) => {
+      if (inlineHostState !== 'pending') return;
+      if (event.nativeEvent.attached) {
+        setInlineHostState('attached');
+      } else {
+        reportInlineUnavailable();
+      }
+    },
+    [inlineHostState, reportInlineUnavailable]
+  );
+
+  const onInlineHostOpenUrl = useCallback(
+    (event: { nativeEvent: OpenUrlEvent }) => {
+      routeOutside(event.nativeEvent.url);
+    },
+    [routeOutside]
+  );
+
+  // The Android hook can't see navigations, so the component's own page loads tell it to drop the previous page's sheets.
+  const onInlineLoadStart = useCallback(() => {
+    if (hostRef.current) {
+      ConnectInlineHostCommands.resetSheets(hostRef.current);
+    }
+  }, []);
 
   const onOpenWindow = useCallback(
     (event: WebViewOpenWindowEvent) => {
@@ -902,6 +1102,20 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     [backgroundColor, style]
   );
 
+  const inlineContainerStyle = useMemo(
+    () => [style, styles.inlineContainer, { height: contentHeight }],
+    [style, contentHeight]
+  );
+
+  const inlineWebViewStyle = useMemo(
+    () => [
+      styles.inlineWebView,
+      // A web view with no height doesn't lay out, so it could never report its first height.
+      { height: Math.max(1, contentHeight) },
+    ],
+    [contentHeight]
+  );
+
   const injectedObject = useMemo(
     () => ({
       initParams: {
@@ -916,16 +1130,31 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
   );
 
   const injectedObjectScript = useMemo(
-    () => buildInjectedObjectScript(injectedObject),
-    [injectedObject]
+    () =>
+      buildInjectedObjectScript(injectedObject, {
+        token: bridgeToken,
+        origin: BASE_URL,
+        path: WRAPPER_PATH,
+        url: connectURL,
+      }),
+    [injectedObject, bridgeToken, connectURL]
   );
 
-  if (!WebViewComponent) return null;
+  if (!WebViewComponent || !isInlineHostRegistered) return null;
 
-  return (
+  const inlineWebViewProps: Partial<WebViewProps> = inline
+    ? {
+        // Sail opens a dialog's window after the tap that opened it has been handled.
+        javaScriptCanOpenWindowsAutomatically: true,
+        scrollEnabled: false,
+        onLoadStart: Platform.OS === 'android' ? onInlineLoadStart : undefined,
+      }
+    : {};
+
+  const webView = (
     <WebViewComponent
       ref={ref}
-      style={mergedStyle}
+      style={inline ? inlineWebViewStyle : mergedStyle}
       renderLoading={() => {
         return (
           <View style={[styles.loadingIndicatorContainer, { backgroundColor }]}>
@@ -956,7 +1185,24 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       mediaCapturePermissionGrantType="grantIfSameHostElsePrompt"
       allowsInlineMediaPlayback={true}
       mediaPlaybackRequiresUserAction={false}
+      {...inlineWebViewProps}
     />
+  );
+
+  if (!inline) return webView;
+
+  return (
+    <NativeConnectInlineHost
+      ref={hostRef}
+      style={inlineContainerStyle}
+      connectJsOrigin={BASE_URL}
+      scriptsRevision={scriptsRevision(injectedObjectScript)}
+      sheetBackgroundColor={backgroundColor}
+      onAttach={onInlineHostAttach}
+      onOpenUrl={onInlineHostOpenUrl}
+    >
+      {webView}
+    </NativeConnectInlineHost>
   );
 }
 
@@ -1089,13 +1335,15 @@ function isCsvExportUrl(url: string): boolean {
 }
 
 // Runs the payload only in a document on the wrapper origin and path.
-function deliverToWrapper(payloadScript: string): string {
+// Replies run only in the document that sent the request.
+function deliverToWrapper(payloadScript: string, documentId?: string): string {
+  const documentCheck =
+    documentId === undefined
+      ? ''
+      : ` && window.ReactNativeWebView && window.ReactNativeWebView.documentId === ${JSON.stringify(documentId)}`;
   return `
     (function() {
-      if (
-        window.location.origin === ${JSON.stringify(BASE_URL)} &&
-        window.location.pathname === ${JSON.stringify(WRAPPER_PATH)}
-      ) {
+      if (${wrapperDocumentCondition(BASE_URL, WRAPPER_PATH)}${documentCheck}) {
         ${payloadScript}
       }
       true;
@@ -1105,4 +1353,18 @@ function deliverToWrapper(payloadScript: string): string {
 
 function isTrustedWrapperDocument(url: string, connectURL: string): boolean {
   return url === connectURL;
+}
+
+// True for any URL on the wrapper page, whatever its query or fragment.
+function isWrapperPageUrl(url: string): boolean {
+  const match = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)/i.exec(url);
+  if (!match) return false;
+  const scheme = match[1]!.toLowerCase();
+  const authority = match[2]!
+    .toLowerCase()
+    .replace(scheme === 'https' ? /:443$/ : /:80$/, '');
+  return (
+    `${scheme}://${authority}` === BASE_URL &&
+    match[3]!.toLowerCase() === WRAPPER_PATH.toLowerCase()
+  );
 }

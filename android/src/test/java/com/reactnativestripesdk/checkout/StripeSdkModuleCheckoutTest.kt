@@ -12,8 +12,8 @@ import com.reactnativestripesdk.ReactContextRule
 import com.reactnativestripesdk.StripeSdkModule
 import com.stripe.android.checkout.CheckoutElementsController
 import com.stripe.android.checkout.CheckoutElementsPresenter
+import com.stripe.android.checkout.CheckoutSessionPreview
 import com.stripe.android.elements.PaymentElement
-import com.stripe.android.paymentelement.CheckoutSessionPreview
 import com.stripe.android.paymentsheet.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -87,14 +87,12 @@ class StripeSdkModuleCheckoutTest {
       verify(controller).updateShippingAddress("Jenny", null)
       verify(promise).resolve(null)
 
-      val genericMessage = contextRule.context.getString(R.string.stripe_something_went_wrong)
       for ((error, code, displayMessage) in listOf(
         Triple(IllegalStateException("Operation failed"), "Failed", "This promotion code is invalid."),
-        Triple(CancellationException("Operation canceled"), "Canceled", genericMessage),
+        Triple(CancellationException("Operation canceled"), "Canceled", "Checkout was canceled."),
       )) {
-        val failedOperation = NativeCheckoutFixtures.failedOperation(error, displayMessage)
         `when`(controller.updateEmail(null))
-          .thenReturn(failedOperation)
+          .thenReturn(NativeCheckoutFixtures.failedOperation(error, displayMessage))
         val failedPromise = FakePromise()
         module.updateCheckoutEmail(controllerId, null, failedPromise)
         shadowOf(Looper.getMainLooper()).idle()
@@ -103,7 +101,7 @@ class StripeSdkModuleCheckoutTest {
         assertEquals(code, rejection.code)
         assertEquals(error.message, rejection.message)
         assertSame(error, rejection.throwable)
-        // Native Checkout supplies a customer-facing message, including its generic fallback.
+        // JS displays native Checkout's message (always non-null as of Stripe Android SDK 24.0.0).
         assertEquals(displayMessage, rejection.userInfo?.getString("localizedMessage"))
       }
     } finally {

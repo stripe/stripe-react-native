@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.compose.ui.text.AnnotatedString
 import androidx.test.core.app.ApplicationProvider
 import com.stripe.android.checkout.CheckoutElementsController
-import com.stripe.android.paymentelement.CheckoutSessionPreview
+import com.stripe.android.checkout.CheckoutSessionPreview
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -12,7 +12,6 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,18 +60,13 @@ class CheckoutSessionSerializerTest {
   fun `confirmation results preserve native outcomes and completed payment status`() {
     val completed = NativeCheckoutFixtures.completedResult()
     val completedResult =
-      CheckoutSessionSerializer.serialize(completed, NativeCheckoutFixtures.completeStatus(), context)
+      CheckoutSessionSerializer.serialize(completed)
     assertEquals("completed", completedResult.getString("status"))
     assertEquals("paid", completedResult.getString("paymentStatus"))
-    assertThrows(IllegalStateException::class.java) {
-      CheckoutSessionSerializer.serialize(completed, NativeCheckoutFixtures.openStatus(), context)
-    }
-    val canceled = CheckoutSessionSerializer.serialize(NativeCheckoutFixtures.canceledResult(), null, context)
+    val canceled = CheckoutSessionSerializer.serialize(NativeCheckoutFixtures.canceledResult())
     assertEquals("canceled", canceled.getString("status"))
     val failed = CheckoutSessionSerializer.serialize(
       NativeCheckoutFixtures.failedResult(IllegalStateException("Declined"), "Your card was declined."),
-      null,
-      context,
     )
     assertEquals("failed", failed.getString("status"))
     assertEquals("Failed", failed.getMap("error")!!.getString("code"))

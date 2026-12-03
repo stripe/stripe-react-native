@@ -17,19 +17,15 @@ internal fun checkoutErrorCode(error: Throwable): String = when (error) {
 /** Carries a failed native operation's customer-facing message alongside its diagnostic error. */
 internal class CheckoutOperationException(
   val error: Throwable,
-  val displayMessage: String?,
+  val displayMessage: String,
 ) : Exception(error.message, error)
 
 /**
- * Returns the message to display to the customer for a Checkout failure. Failures raised by this
- * bridge have no display message, so customers see a generic message.
- *
- * Stopgap: the pinned SDK also returns a `null` display message for some native failures, such as
- * when the server omits a message or the failure didn't come from the Stripe API. Native Checkout
- * should vend a generic localized message in those cases; once it does, only bridge failures
- * should need this fallback.
+ * Returns the message to display to the customer for a Checkout failure. Native Checkout always
+ * provides a display message, but failures raised by this bridge have none, so customers see the
+ * same generic message native Checkout falls back to.
  */
-internal fun checkoutLocalizedMessage(displayMessage: String?, context: Context): String =
+private fun checkoutLocalizedMessage(displayMessage: String?, context: Context): String =
   displayMessage ?: context.getString(R.string.stripe_something_went_wrong)
 
 /**

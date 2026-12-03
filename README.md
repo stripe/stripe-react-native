@@ -75,7 +75,7 @@ to your `app.json` file, where `merchantIdentifier` is the Apple merchant ID obt
 
 #### React Native
 
-React Native 0.75 or later is required.
+React Native 0.87 or later is required.
 The React Native **new architecture** (TurboModules and Fabric) is required.
 
 - **Android:** Set `newArchEnabled=true` in `android/gradle.properties`.
@@ -84,8 +84,8 @@ The React Native **new architecture** (TurboModules and Fabric) is required.
 
 #### Android
 
-- Android 6.0 (API level 23) and above
-  - Your `compileSdkVersion` must be `36` or higher.
+- Android 7.0 (API level 24) and above
+  - Your `compileSdkVersion` must be `37` or higher.
 - Android gradle plugin 4.x and above
 - Kotlin 2.x and above. See [this issue](https://github.com/stripe/stripe-react-native/issues/1924#issuecomment-2867227374) for how to update the Kotlin version when using react-native 0.77 and below or Expo SDK 52.
 

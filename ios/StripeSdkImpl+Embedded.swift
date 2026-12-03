@@ -38,10 +38,17 @@ extension StripeSdkImpl {
       resolve(nil)
       return
     }
+    if let modeError = StripeSdkImpl.validateModeType(modeParams) {
+      emitLoadingFailed(message: modeError)
+      resolve(nil)
+      return
+    }
     let captureMethodString = modeParams["captureMethod"] as? String
     let intentConfig = buildIntentConfiguration(
       modeParams: modeParams,
       paymentMethodTypes: intentConfig["paymentMethodTypes"] as? [String],
+      allowedPaymentMethodTypes: intentConfig["allowedPaymentMethodTypes"] as? [String],
+      excludedPaymentMethodTypes: intentConfig["excludedPaymentMethodTypes"] as? [String],
       onBehalfOf: intentConfig["onBehalfOf"] as? String,
       captureMethod: StripeSdkImpl.mapCaptureMethod(captureMethodString),
       useConfirmationTokenCallback: hasConfirmationTokenHandler
@@ -158,10 +165,16 @@ extension StripeSdkImpl {
       resolve(Errors.createError(ErrorType.Failed, "You must provide either `confirmHandler` or `confirmationTokenConfirmHandler`, but not both"))
       return
     }
+    if let modeError = StripeSdkImpl.validateModeType(modeParams) {
+      resolve(Errors.createError(ErrorType.Failed, modeError))
+      return
+    }
     let captureMethodString = modeParams["captureMethod"] as? String
     let intentConfiguration = buildIntentConfiguration(
       modeParams: modeParams,
       paymentMethodTypes: intentConfig["paymentMethodTypes"] as? [String],
+      allowedPaymentMethodTypes: intentConfig["allowedPaymentMethodTypes"] as? [String],
+      excludedPaymentMethodTypes: intentConfig["excludedPaymentMethodTypes"] as? [String],
       onBehalfOf: intentConfig["onBehalfOf"] as? String,
       captureMethod: StripeSdkImpl.mapCaptureMethod(captureMethodString),
       useConfirmationTokenCallback: hasConfirmationTokenHandler

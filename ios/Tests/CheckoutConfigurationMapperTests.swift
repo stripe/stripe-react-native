@@ -345,7 +345,7 @@ final class CheckoutConfigurationMapperTests: XCTestCase {
 
         let paymentElement = try XCTUnwrap(configuration.paymentElement)
         XCTAssertEqual(paymentElement.cardBrandAcceptance, .allowed(brands: [.visa]))
-        XCTAssertEqual(paymentElement.linkConfiguration?.display, .walletButtonHidden)
+        XCTAssertEqual(paymentElement.linkConfiguration.display, .walletButtonHidden)
     }
 
     func test_map_mapsApplePayDisplay() throws {

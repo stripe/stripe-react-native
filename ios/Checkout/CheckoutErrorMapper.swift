@@ -1,5 +1,6 @@
 import Foundation
 import React
+@_spi(ReactNativeSDK) import StripeCore
 @_spi(ReactNativeSDK) import StripePaymentSheet
 
 enum CheckoutBridgeError: LocalizedError {
@@ -38,22 +39,35 @@ func checkoutRejectionError() -> NSError {
 
 /// The generic message customers see when a failure has no customer-facing message of its own.
 func checkoutUnexpectedErrorMessage() -> String {
-    // Temporary workaround until the native SDK exposes `stp_unexpectedErrorMessage()` to React
-    // Native. This public error vends the same localized message.
-    PaymentSheetError.unknown(debugDescription: "").localizedDescription
+    NSError.stp_unexpectedErrorMessage()
 }
 
 /// Returns the message to display to the customer for a Checkout failure.
 func checkoutLocalizedMessage(for error: Error) -> String {
     switch error {
     case is CancellationError, is CheckoutBridgeError, is CheckoutConfigurationMapperError:
-        // Bridge errors describe integration problems, so customers see a generic message.
+        // Bridge errors describe integration problems, so customers see the same generic message
+        // native Checkout falls back to.
         return checkoutUnexpectedErrorMessage()
     default:
-        // Native Checkout vends its customer-facing message as the localized description.
-        // TODO: Native Checkout doesn't yet fall back to a generic message when the server's error
-        // message is null, so this can be a system placeholder such as "The operation couldn’t be
-        // completed." Remove this note once the native SDK provides that fallback.
+        // Native Checkout vends its customer-facing message as the localized description. It uses the
+        // server's message for Stripe API errors and a generic message otherwise.
         return error.localizedDescription
     }
+}
+
+/// Returns the debug description of a native Checkout error whose localized description is the generic
+/// customer-facing message, so JavaScript can expose what went wrong as the error's diagnostic
+/// `message`. Returns `nil` for other errors, whose localized description already describes the
+/// failure, and for `NSError`s, whose debug description only restates their domain, code, and user info.
+func checkoutDebugDescription(for error: Error) -> String? {
+    // Check the error type's own conformance. The compiler treats a conditional cast as always
+    // succeeding, because every Swift error bridges to `NSError`, which conforms.
+    let errorType = type(of: error)
+    guard error.localizedDescription == checkoutUnexpectedErrorMessage(),
+          !(errorType is NSError.Type),
+          errorType is CustomDebugStringConvertible.Type else {
+        return nil
+    }
+    return String(reflecting: error)
 }
