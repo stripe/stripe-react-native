@@ -9,7 +9,6 @@ import {
 import { useSettings } from '../contexts/SettingsContext';
 import { createAPIClient } from '../api/StripeConnectAPI';
 import { APPEARANCE_PRESETS } from '../constants/appearancePresets';
-import { SIGN_IN_REQUIRED_COMPONENTS } from '../constants';
 import { Colors } from '../constants/colors';
 import { getCustomFont } from '../fonts/preloadedFonts';
 
@@ -42,7 +41,7 @@ const ConnectScreen: React.FC<Props> = ({ children }) => {
       const response = await apiClient.accountSession(
         selectedMerchant?.merchant_id,
         undefined,
-        requireStripeSignIn ? SIGN_IN_REQUIRED_COMPONENTS : undefined
+        requireStripeSignIn
       );
       return response.client_secret;
     };

@@ -50,53 +50,6 @@ export const REQUIREMENTS_OPTIONS = Object.entries(REQUIREMENTS_CONFIG).map(
   ([value, label]) => ({ value, label })
 );
 
-// Sent as the account_session `components` param, which replaces the backend's defaults
-export const SIGN_IN_REQUIRED_COMPONENTS = {
-  account_onboarding: {
-    enabled: true,
-    features: {
-      external_account_collection: true,
-      disable_stripe_user_authentication: false,
-    },
-  },
-  payouts: {
-    enabled: true,
-    features: {
-      external_account_collection: true,
-      disable_stripe_user_authentication: false,
-      instant_payouts: true,
-      standard_payouts: true,
-      edit_payout_schedule: true,
-    },
-  },
-  payments: { enabled: true },
-  check_scanning: { enabled: true },
-  notification_banner: {
-    enabled: true,
-    features: {
-      external_account_collection: true,
-      disable_stripe_user_authentication: false,
-    },
-  },
-  account_management: {
-    enabled: true,
-    features: {
-      external_account_collection: true,
-      disable_stripe_user_authentication: false,
-    },
-  },
-  balances: {
-    enabled: true,
-    features: {
-      external_account_collection: true,
-      disable_stripe_user_authentication: false,
-      instant_payouts: true,
-      standard_payouts: true,
-      edit_payout_schedule: true,
-    },
-  },
-};
-
 export const DEFAULT_ONBOARDING_SETTINGS: OnboardingSettings = {
   fullTermsOfServiceUrl: '',
   recipientTermsOfServiceUrl: '',
