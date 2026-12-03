@@ -18,7 +18,7 @@ Retrieves application information including the publishable key and available me
 
 **Request:**
 ```typescript
-// No request body
+// Optional body: { accountId: string, components: object } (replaces the backend's default components)
 // Headers:
 {
   'Content-Type': 'application/json'

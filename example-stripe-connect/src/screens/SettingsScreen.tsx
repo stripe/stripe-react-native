@@ -28,13 +28,17 @@ const SettingsScreen: React.FC = () => {
     selectedMerchant,
     backendUrl,
     availableMerchants,
+    requireStripeSignIn,
     setSelectedMerchant,
     setBackendUrl,
+    setRequireStripeSignIn,
   } = useSettings();
 
   const [localSelectedMerchant, setLocalSelectedMerchant] =
     useState<MerchantInfo | null>(selectedMerchant);
   const [localBackendUrl, setLocalBackendUrl] = useState(backendUrl);
+  const [localRequireStripeSignIn, setLocalRequireStripeSignIn] =
+    useState(requireStripeSignIn);
   const [customMerchantId, setCustomMerchantId] = useState(
     selectedMerchant &&
       !availableMerchants.find(
@@ -51,12 +55,15 @@ const SettingsScreen: React.FC = () => {
       await setSelectedMerchant(localSelectedMerchant);
     }
     await setBackendUrl(localBackendUrl);
+    await setRequireStripeSignIn(localRequireStripeSignIn);
     router.back();
   }, [
     localSelectedMerchant,
     localBackendUrl,
+    localRequireStripeSignIn,
     setSelectedMerchant,
     setBackendUrl,
+    setRequireStripeSignIn,
     router,
   ]);
 
@@ -64,7 +71,7 @@ const SettingsScreen: React.FC = () => {
     setCustomMerchantId(''); // Clear custom input
     setMerchantIdError(null); // Clear any validation error
     setLocalSelectedMerchant(merchant);
-    checkForChanges(merchant, localBackendUrl);
+    checkForChanges(merchant, localBackendUrl, localRequireStripeSignIn);
   };
 
   const validateMerchantId = (merchantId: string): string | null => {
@@ -94,35 +101,58 @@ const SettingsScreen: React.FC = () => {
         display_name: 'Other',
       };
       setLocalSelectedMerchant(customMerchant);
-      checkForChanges(customMerchant, localBackendUrl);
+      checkForChanges(
+        customMerchant,
+        localBackendUrl,
+        localRequireStripeSignIn
+      );
     } else {
       // User cleared the input - select first merchant if available
       if (availableMerchants.length > 0) {
         const firstMerchant = availableMerchants[0];
         setLocalSelectedMerchant(firstMerchant);
-        checkForChanges(firstMerchant, localBackendUrl);
+        checkForChanges(
+          firstMerchant,
+          localBackendUrl,
+          localRequireStripeSignIn
+        );
       } else {
         setLocalSelectedMerchant(null);
-        checkForChanges(null, localBackendUrl);
+        checkForChanges(null, localBackendUrl, localRequireStripeSignIn);
       }
     }
   };
 
   const handleBackendUrlChange = (text: string) => {
     setLocalBackendUrl(text);
-    checkForChanges(localSelectedMerchant, text);
+    checkForChanges(localSelectedMerchant, text, localRequireStripeSignIn);
   };
 
-  const checkForChanges = (merchant: MerchantInfo | null, url: string) => {
+  const toggleRequireStripeSignIn = () => {
+    const enabled = !localRequireStripeSignIn;
+    setLocalRequireStripeSignIn(enabled);
+    checkForChanges(localSelectedMerchant, localBackendUrl, enabled);
+  };
+
+  const checkForChanges = (
+    merchant: MerchantInfo | null,
+    url: string,
+    signInRequired: boolean
+  ) => {
     const merchantChanged =
       merchant?.merchant_id !== selectedMerchant?.merchant_id;
     const urlChanged = url !== backendUrl;
-    setHasChanges(merchantChanged || urlChanged);
+    const signInChanged = signInRequired !== requireStripeSignIn;
+    setHasChanges(merchantChanged || urlChanged || signInChanged);
   };
 
   const handleResetBackendUrl = () => {
     setLocalBackendUrl(DEFAULT_BACKEND_URL);
-    checkForChanges(localSelectedMerchant, DEFAULT_BACKEND_URL);
+    checkForChanges(
+      localSelectedMerchant,
+      DEFAULT_BACKEND_URL,
+      localRequireStripeSignIn
+    );
   };
 
   const isMerchantSelected = (merchant: MerchantInfo): boolean => {
@@ -270,6 +300,15 @@ const SettingsScreen: React.FC = () => {
                   onSubmitEditing={Keyboard.dismiss}
                 />
               </View>
+              <Separator />
+              <SelectableRow
+                title="Require Stripe sign-in"
+                subtitle="Embedded components ask the user to sign in with Stripe before sensitive actions, even for accounts where the platform could skip it. Express and Standard accounts always require it."
+                selected={localRequireStripeSignIn}
+                onPress={toggleRequireStripeSignIn}
+                showCheckmark={false}
+                showToggle={true}
+              />
             </Section>
 
             {/* Reset backend URL button */}

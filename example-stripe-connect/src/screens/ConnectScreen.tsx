@@ -9,6 +9,7 @@ import {
 import { useSettings } from '../contexts/SettingsContext';
 import { createAPIClient } from '../api/StripeConnectAPI';
 import { APPEARANCE_PRESETS } from '../constants/appearancePresets';
+import { SIGN_IN_REQUIRED_COMPONENTS } from '../constants';
 import { Colors } from '../constants/colors';
 import { getCustomFont } from '../fonts/preloadedFonts';
 
@@ -17,8 +18,13 @@ interface Props {
 }
 
 const ConnectScreen: React.FC<Props> = ({ children }) => {
-  const { publishableKey, selectedMerchant, backendUrl, appearancePreset } =
-    useSettings();
+  const {
+    publishableKey,
+    selectedMerchant,
+    backendUrl,
+    appearancePreset,
+    requireStripeSignIn,
+  } = useSettings();
 
   const customFont = getCustomFont();
 
@@ -34,7 +40,9 @@ const ConnectScreen: React.FC<Props> = ({ children }) => {
     const fetchClientSecret = async () => {
       const apiClient = createAPIClient(backendUrl);
       const response = await apiClient.accountSession(
-        selectedMerchant?.merchant_id
+        selectedMerchant?.merchant_id,
+        undefined,
+        requireStripeSignIn ? SIGN_IN_REQUIRED_COMPONENTS : undefined
       );
       return response.client_secret;
     };
@@ -57,6 +65,7 @@ const ConnectScreen: React.FC<Props> = ({ children }) => {
     publishableKey,
     selectedMerchant?.merchant_id,
     backendUrl,
+    requireStripeSignIn,
     appearancePreset,
     customFont,
   ]);
