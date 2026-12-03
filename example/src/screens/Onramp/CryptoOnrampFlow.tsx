@@ -1085,13 +1085,13 @@ export default function CryptoOnrampFlow({
     if (!(await clearStoredSession())) return;
 
     const result = await logOut();
-    navigation.replace('CryptoOnrampFlow', route.params);
-
     if (result?.error) {
       showError(`Could not log out: ${result.error.message}.`);
-    } else {
-      showSuccess('Logged out successfully!');
+      return;
     }
+
+    navigation.replace('CryptoOnrampFlow', route.params);
+    showSuccess('Logged out successfully!');
   }, [clearStoredSession, logOut, navigation, route.params]);
 
   useEffect(() => {
