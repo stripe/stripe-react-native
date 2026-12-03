@@ -128,10 +128,12 @@ export class StripeConnectAPI {
    * Create an account session for a merchant
    * @param merchantId - Optional merchant ID to create session for
    * @param baseURL - Optional override for the base URL
+   * @param requireStripeUserAuthentication - Asks the backend to keep Stripe user authentication on
    */
   async accountSession(
     merchantId?: string,
-    baseURL?: string
+    baseURL?: string,
+    requireStripeUserAuthentication?: boolean
   ): Promise<AccountSessionResponse> {
     const url = `${baseURL || this.baseURL}/account_session`;
     const headers: Record<string, string> = {
@@ -146,6 +148,12 @@ export class StripeConnectAPI {
       const response = await fetch(url, {
         method: 'POST',
         headers,
+        body: requireStripeUserAuthentication
+          ? JSON.stringify({
+              accountId: merchantId,
+              requireStripeUserAuthentication: true,
+            })
+          : undefined,
       });
 
       if (!response.ok) {
