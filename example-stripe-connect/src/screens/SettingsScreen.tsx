@@ -294,9 +294,7 @@ const SettingsScreen: React.FC = () => {
                 />
               </Section>
               <Text style={styles.sectionFooter}>
-                When on, embedded components ask the user to sign in with Stripe
-                before sensitive actions, even for accounts where the platform
-                could skip it. Express and Standard accounts always require it.
+                Only applies when the platform collects requirements.
               </Text>
             </View>
 
