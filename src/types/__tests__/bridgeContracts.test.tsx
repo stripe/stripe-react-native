@@ -40,6 +40,8 @@ import {
   createStripeClient,
   installStripeClient,
 } from '@stripe/react-native-core';
+// eslint-disable-next-line import/no-relative-packages
+import { createLinkController } from '../../../packages/payments/link';
 import { CustomerSheet } from '../../components/CustomerSheet';
 import { createCheckoutElements } from '../../checkout/createCheckoutElements';
 import { useOnramp } from '../../hooks/useOnramp';
@@ -649,15 +651,38 @@ function checkoutAndVerticalAdapters(): typeof adapters {
       ['token']
     ),
     'StripeSdk.initLinkController': async ({ params }) => {
-      await stripe.initLinkController(toJs(params));
-      return { mock: native.initLinkController, args: [params] };
+      const configuration = toJs(params);
+      const linkClient = createStripeClient({
+        publishableKey: 'pk_test_link_controller_bridge',
+      });
+      if (configuration.merchantDisplayName == null) {
+        await stripe.initLinkController(configuration);
+        return { mock: native.initLinkController, args: [params, null] };
+      }
+      await createLinkController(linkClient, configuration);
+      return {
+        mock: native.initLinkController,
+        args: [params, { publishableKey: 'pk_test_link_controller_bridge' }],
+      };
     },
     'StripeSdk.presentLinkController': async () => {
-      await stripe.presentLinkController();
+      const link = await createLinkController(
+        createStripeClient({
+          publishableKey: 'pk_test_link_controller_bridge',
+        }),
+        { merchantDisplayName: 'Bridge Contracts, Inc.' }
+      );
+      await link.present();
       return { mock: native.presentLinkController, args: [] };
     },
     'StripeSdk.confirmLinkControllerSetupIntent': async ({ params }) => {
-      await stripe.confirmLinkControllerSetupIntent(params.clientSecret);
+      const link = await createLinkController(
+        createStripeClient({
+          publishableKey: 'pk_test_link_controller_bridge',
+        }),
+        { merchantDisplayName: 'Bridge Contracts, Inc.' }
+      );
+      await link.confirmSetupIntent(params.clientSecret);
       return { mock: native.confirmLinkControllerSetupIntent, args: [params] };
     },
   };
@@ -815,7 +840,7 @@ beforeEach(() => {
   jest.spyOn(TurboModuleRegistry, 'getEnforcing').mockImplementation(((
     name: string
   ) => {
-    if (name === 'StripeSdk') {
+    if (name === 'StripeSdk' || name === 'StripePayments') {
       return NativeStripeSdk;
     }
     return originalGetEnforcing(name);
@@ -959,7 +984,6 @@ const callClientMethods = new Set([
   'StripeSdk.confirmPlatformPayDeferred',
   'StripeSdk.initCustomerSheet',
   'StripeSdk.createEmbeddedPaymentElement',
-  'StripeSdk.initLinkController',
   'StripeSdk.createCheckout',
   'OnrampSdk.configureOnramp',
 ]);

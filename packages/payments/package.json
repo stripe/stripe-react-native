@@ -10,6 +10,7 @@
   "files": [
     "src",
     "checkout.ts",
+    "link.ts",
     "types",
     "android",
     "ios",

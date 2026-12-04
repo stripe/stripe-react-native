@@ -72,6 +72,12 @@ internal class LinkControllerManager(
             if (result.isSuccess) {
                 // Create once: presenter may register ActivityResultLaunchers, which must happen before onStart().
                 if (linkPresenter == null) {
+                    // The RestrictedApi suppress on this method is temporary.
+                    // https://github.com/stripe/stripe-android/pull/15453 adds the public
+                    // createPresenter overload that takes the SetupIntent callback. Switch
+                    // this call to that overload and drop the suppress when that pull request ships.
+                    // upstream planned change to annotation `@ReactNativeSdkInternal` for non-suppressed use
+                    // https://github.com/stripe/stripe-android/pull/15453#issuecomment-7136720285
                     linkPresenter = controller.createPresenter(
                         activity = activity,
                         presentPaymentMethodsCallback = { },

@@ -116,5 +116,10 @@ export type {
   UsePlatformPayResult,
 } from './types/platformPayApi';
 export type { PlatformPayButtonProps } from './PlatformPayButton';
+export type {
+  ApplePayBaseParams,
+  ApplePayPaymentMethodParams,
+} from './types/platformPay';
+export type { LinkAppearance } from './types/linkAppearance';
 
 export { PaymentIntent, PaymentMethod, PlatformPay, SetupIntent };

@@ -273,6 +273,35 @@ Configure the currency selector with `currencySelectorElement` on create. Read `
 
 There is no `updateBillingAddress`. Shipping Address Element is not part of this checkout. Do not pass a checkout handle to `createPaymentSheet` or `createEmbeddedPaymentElement`.
 
+Link Controller is in preview and may be removed. Import it from `@stripe/react-native-payments/link`. `createLinkController`, `useLinkController`, and `LinkAppearance` are in preview and may be removed.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import {
+  createLinkController,
+  useLinkController,
+} from '@stripe/react-native-payments/link';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const link = await createLinkController(client, {
+  merchantDisplayName: 'Example Ltd.',
+  email: 'jenny@example.com',
+});
+
+const presented = await link.present();
+const confirmed = await link.confirmSetupIntent('seti_..._secret_...');
+await link.destroy();
+```
+
+`useLinkController` reports `status` of `idle`, `loading`, `ready`, or `error`. Pass `{ client }`, or mount `StripeClientProvider`. `getConfiguration` runs on mount. The hook creates the controller when it mounts and destroys that controller when it unmounts.
+
+`present` resolves `{ status: 'completed', paymentMethod, paymentMethodPreview? }`, `{ status: 'canceled' }`, or `{ status: 'failed', error }`. `confirmSetupIntent` resolves `{ status: 'completed' }`, `{ status: 'canceled' }`, or `{ status: 'failed', error }`. `failed` carries a `StripeError`. `confirmSetupIntent` confirms with the payment method from the last completed `present()`. These create calls throw `StripeError`. They do not return `{ error }`.
+
+A missing `merchantDisplayName` throws `FailedError` with `merchantDisplayName is required.` One controller is live. Creating another destroys the previous. `present` and `confirmSetupIntent` on a destroyed controller resolve `{ status: 'failed', error }`.
+
+`initLinkController`, `presentLinkController`, `confirmLinkControllerSetupIntent`, and the `loading` flag are not part of this package.
+
 ## Native module
 
 This package publishes `stripe-react-native-payments.podspec`, the Android library under `android/`, and the iOS sources under `ios/`. `npm install @stripe/react-native-payments` followed by `pod install` links that native module. The TurboModule name is `StripePayments`.

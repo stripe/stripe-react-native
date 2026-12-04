@@ -4,5 +4,5 @@
     "noEmit": true,
     "types": ["node", "jest"]
   },
-  "include": ["src", "__tests__", "types", "checkout.ts"]
+  "include": ["src", "__tests__", "types", "checkout.ts", "link.ts"]
 }

@@ -40,6 +40,9 @@ export {
 } from '../src';
 
 export type {
+  ApplePayBaseParams,
+  ApplePayPaymentMethodParams,
+  LinkAppearance,
   ConfirmHandler,
   ConfirmationTokenConfirmHandler,
   CreatePaymentSheetOptions,

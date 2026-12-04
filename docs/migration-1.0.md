@@ -566,3 +566,35 @@ This checkout has no `updateBillingAddress`, no Shipping Address Element, no Exp
 `createCheckout`, `useCheckout`, `CheckoutPaymentElement`, `CheckoutPaymentElementView`, and `CheckoutCurrencySelectorElementView` are in preview and may be removed.
 
 `@stripe/stripe-react-native` still exposes `createCheckoutElements` and `useCheckoutElements` until an app switches imports.
+
+### Link Controller
+
+Old: `initLinkController`, `presentLinkController`, and `confirmLinkControllerSetupIntent` from `@stripe/stripe-react-native`. A failed init, present, or confirm resolves `{ error }`. `useLinkController()` returns `{ loading, initLinkController, presentLinkController, confirmLinkControllerSetupIntent }`.
+
+New: `createLinkController(client, config)` and `useLinkController({ getConfiguration, client })` from `@stripe/react-native-payments/link`. These calls throw `StripeError`. They do not return `{ error }`. `present` resolves `{ status: 'completed', paymentMethod, paymentMethodPreview? }`, `{ status: 'canceled' }`, or `{ status: 'failed', error }`. `confirmSetupIntent` resolves `{ status: 'completed' }`, `{ status: 'canceled' }`, or `{ status: 'failed', error }`. `failed` carries a `StripeError`. `confirmSetupIntent` confirms with the payment method from the last completed `present()`.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import { createLinkController } from '@stripe/react-native-payments/link';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const link = await createLinkController(client, {
+  merchantDisplayName: 'Example Ltd.',
+  email: 'jenny@example.com',
+});
+
+const presented = await link.present();
+const confirmed = await link.confirmSetupIntent('seti_..._secret_...');
+await link.destroy();
+```
+
+A missing `merchantDisplayName` throws `FailedError` with `merchantDisplayName is required.` One controller is live. Creating another destroys the previous. `present` and `confirmSetupIntent` on a destroyed controller resolve `{ status: 'failed', error }`.
+
+`useLinkController` reports `status` of `idle`, `loading`, `ready`, or `error`. The hook creates the controller when it mounts and destroys that controller when it unmounts. Pass `{ client }`, or mount `StripeClientProvider`.
+
+`initLinkController`, `presentLinkController`, `confirmLinkControllerSetupIntent`, and the `loading` flag are not part of the 1.0 payments API.
+
+`createLinkController`, `useLinkController`, and `LinkAppearance` are in preview and may be removed.
+
+`@stripe/stripe-react-native` still exposes `initLinkController`, `presentLinkController`, `confirmLinkControllerSetupIntent`, and `useLinkController` until an app switches imports.
