@@ -72,7 +72,7 @@ await controller.present();
 await controller.confirm();
 ```
 
-`usePaymentSheet` reports `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. `useFlowController` adds `selected` and `confirming`. Pass `{ client }`, or mount `StripeClientProvider`. `getConfiguration` runs when `enabled` is not `false`. `enabled: false` is idle during render, and present, update, and confirm reject immediately while disabled. `resetPaymentSheetCustomer(client)` clears the native customer session for that client.
+`usePaymentSheet` reports `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. `useFlowController` adds `selected` and `confirming`. Pass `{ client }`, or mount `StripeClientProvider`. `getConfiguration` runs when `enabled` is not `false`. `enabled: false` is idle during render, and present, update, and confirm reject immediately while disabled. `resetPaymentSheetCustomer(client)` clears the native customer session for that client. Payment Sheet stays intent-driven. Do not pass a Checkout handle.
 
 Init rejects an empty `merchantDisplayName` with `merchantDisplayName cannot be empty or null.` It rejects a PaymentIntent client secret in the wrong format with `` `secret` format does not match expected client secret formatting. `` It rejects an intent configuration that sets both `confirmHandler` and `confirmationTokenConfirmHandler`. Those failures throw `FailedError`. The codes stay `Failed`.
 
@@ -237,7 +237,41 @@ await sheet.destroy();
 
 `createAddressSheet` validates and stores the configuration without a native call; a configuration error (for example a bad `appearance`) surfaces on `present()` as `{ status: 'failed' }` rather than a throw from `createAddressSheet`. `present` accepts `defaultValues`, and on iOS `iosPresentationStyle` and `iosAnimationStyle`. Those iOS options are ignored on Android. `defaultValues` passed to `present` overrides the prefill for that presentation. Each call uses the controller's own `StripeClient`: on Android that is the publishable key only (no `stripeAccountId`); on iOS the call's `publishableKey`/`stripeAccountId` set `configuration.apiClient`, falling back to `STPAPIClient.shared` only when the process has no client installed.
 
-Checkout still ships from `@stripe/stripe-react-native`.
+Checkout is in preview and may be removed. Import it from `@stripe/react-native-payments/checkout`. `createCheckout`, `useCheckout`, `CheckoutPaymentElement`, `CheckoutPaymentElementView`, and `CheckoutCurrencySelectorElementView` are in preview and may be removed.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import {
+  CheckoutPaymentElementView,
+  createCheckout,
+  useCheckout,
+} from '@stripe/react-native-payments/checkout';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const checkout = await createCheckout(client, {
+  clientSecret: 'cs_test_...',
+  returnURL: 'myapp://stripe-redirect',
+  paymentElement: {},
+  currencySelectorElement: {},
+});
+
+await checkout.paymentElement.present();
+const result = await checkout.confirm();
+await checkout.destroy();
+```
+
+`useCheckout` reports `status` of `idle`, `loading`, `ready`, `updating`, `confirming`, or `error`. Pass `{ client }`, or mount `StripeClientProvider`. `getConfiguration` runs on mount when `enabled` is not `false`, and again on `reload()`. `enabled: false` is idle during render, and the controller methods reject immediately while disabled. Status is `confirming` while `confirm()` runs.
+
+`checkout.paymentElement` is the only `CheckoutPaymentElement`. It is the same instance for the life of the controller. Render it with `CheckoutPaymentElementView` and the `element` prop. `paymentElement.present()` shows it as a sheet.
+
+`confirm` resolves a `CheckoutResult`: `succeeded` (with `paymentStatus` of `paid`, `unpaid`, or `noPaymentRequired`), `canceled`, or `failed`. `failed` carries a `StripeError`. These calls throw `StripeError`. They do not return `{ error }`.
+
+Configure the currency selector with `currencySelectorElement` on create. Read `checkout.currencySelectorElement` and render `CheckoutCurrencySelectorElementView`. There is no client `adaptivePricing` flag. The currency selector is in preview and may be removed.
+
+`runServerUpdate` keeps the native Checkout timeout. On Android that timeout is 20 seconds.
+
+There is no `updateBillingAddress`. Shipping Address Element is not part of this checkout. Do not pass a checkout handle to `createPaymentSheet` or `createEmbeddedPaymentElement`.
 
 ## Native module
 

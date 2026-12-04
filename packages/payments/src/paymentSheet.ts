@@ -136,6 +136,7 @@ function nativeParams(
   const { intent, applePay, customPaymentMethodConfiguration, ...rest } =
     options;
   const params: Record<string, unknown> = { ...rest, customFlow };
+  delete params.checkout;
   if (intent) {
     const {
       onConfirm,

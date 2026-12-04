@@ -348,7 +348,7 @@ Setup confirmation, next action, creating a PaymentMethod, and creating a CVC up
 
 Old: `initPaymentSheet`, `presentPaymentSheet`, `confirmPaymentSheetPayment`, and `resetPaymentSheetCustomer` from `@stripe/stripe-react-native`. A failed init or present resolves `{ error }`. `usePaymentSheet()` returns `{ loading, initPaymentSheet, presentPaymentSheet, confirmPaymentSheetPayment, resetPaymentSheetCustomer }`. Custom flow is `customFlow: true` on `initPaymentSheet`, then `confirmPaymentSheetPayment()`.
 
-New: `createPaymentSheet(client, options)` and `createFlowController(client, options)` from `@stripe/react-native-payments`. There is no `customFlow` flag and no `createCustomPaymentSheet`. `resetPaymentSheetCustomer()` takes no client. These calls throw `StripeError`. They do not return `{ error }`. `present` and `confirm` resolve a `PaymentSheetResult`: `completed`, `canceled`, `failed`, or `selected`.
+New: `createPaymentSheet(client, options)` and `createFlowController(client, options)` from `@stripe/react-native-payments`. There is no `customFlow` flag and no `createCustomPaymentSheet`. Do not pass a Checkout handle. `resetPaymentSheetCustomer()` takes no client. These calls throw `StripeError`. They do not return `{ error }`. `present` and `confirm` resolve a `PaymentSheetResult`: `completed`, `canceled`, `failed`, or `selected`.
 
 ```tsx
 import { createStripeClient } from '@stripe/react-native-core';
@@ -535,4 +535,34 @@ Each call reads the controller's own `StripeClient` when the sheet opens. On And
 
 `@stripe/stripe-react-native` still exposes `<AddressSheet visible onSubmit onError />` until an app switches imports.
 
-Checkout still ships from `@stripe/stripe-react-native`.
+### Checkout
+
+Old: `createCheckoutElements` and `useCheckoutElements` from `@stripe/stripe-react-native`. `confirm` resolves `{ status: 'completed', paymentStatus }`, `{ status: 'canceled' }`, or `{ status: 'failed', error }`. The controller can expose a Shipping Address Element, an Express Checkout Element, and `clearLocalCustomerData`.
+
+New: `createCheckout(client, options)` and `useCheckout({ getConfiguration, client, enabled })` from `@stripe/react-native-payments/checkout`. These calls throw `StripeError`. They do not return `{ error }`. `confirm` resolves a `CheckoutResult`: `succeeded` (with `paymentStatus` of `paid`, `unpaid`, or `noPaymentRequired`), `canceled`, or `failed`. `failed` carries a `StripeError`.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import { createCheckout } from '@stripe/react-native-payments/checkout';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const checkout = await createCheckout(client, {
+  clientSecret: 'cs_test_...',
+  returnURL: 'myapp://stripe-redirect',
+  paymentElement: {},
+  currencySelectorElement: {},
+});
+
+const result = await checkout.confirm();
+```
+
+`useCheckout` reports `status` of `idle`, `loading`, `ready`, `updating`, `confirming`, or `error`. The hook loads when `enabled` is not `false`, and `reload` runs `getConfiguration` again. Status is `confirming` while `confirm()` runs. `checkout.paymentElement` is the only Payment Element for that controller, and it is the same instance for the controller's life. `CheckoutPaymentElementView` takes that element. `paymentElement.present()` shows it as a sheet.
+
+`currencySelectorElement` on create, `checkout.currencySelectorElement`, and `CheckoutCurrencySelectorElementView` are the currency selector. There is no client `adaptivePricing` flag. `runServerUpdate` keeps the native timeout, which is 20 seconds on Android.
+
+This checkout has no `updateBillingAddress`, no Shipping Address Element, no Express Checkout Element, and no `clearLocalCustomerData`. Do not pass a checkout handle to `createPaymentSheet` or `createEmbeddedPaymentElement`.
+
+`createCheckout`, `useCheckout`, `CheckoutPaymentElement`, `CheckoutPaymentElementView`, and `CheckoutCurrencySelectorElementView` are in preview and may be removed.
+
+`@stripe/stripe-react-native` still exposes `createCheckoutElements` and `useCheckoutElements` until an app switches imports.

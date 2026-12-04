@@ -97,6 +97,26 @@ describe('createPaymentSheet', () => {
     expect(sheet).not.toHaveProperty('confirm');
   });
 
+  it('does not pass a checkout handle to native', async () => {
+    const stripe = client();
+    await createPaymentSheet(stripe, {
+      ...ready,
+      checkout: { id: 'cs_test' },
+    } as CreatePaymentSheetOptions);
+    expect(native.initPaymentSheet).toHaveBeenCalledWith(
+      {
+        merchantDisplayName: 'Example Ltd.',
+        paymentIntentClientSecret: secret,
+        returnURL: 'myapp://stripe-redirect',
+        customFlow: false,
+      },
+      resolveClientArgs(stripe)
+    );
+    expect(native.initPaymentSheet.mock.calls[0][0]).not.toHaveProperty(
+      'checkout'
+    );
+  });
+
   it('rejects an empty merchantDisplayName before native init', async () => {
     await expect(
       createPaymentSheet(client(), {
