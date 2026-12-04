@@ -1,6 +1,10 @@
 import fs from 'fs';
 import path from 'path';
-import { ANDROID_MIN_SDK, IOS_DEPLOYMENT_TARGET } from '../src';
+import {
+  ANDROID_MIN_SDK,
+  IOS_DEPLOYMENT_TARGET,
+  rejectDisabledNewArchitecture,
+} from '../src';
 
 const repoRoot = path.join(__dirname, '..', '..', '..');
 
@@ -81,6 +85,13 @@ describe('native platform floor', () => {
     const gradle = readRepo('android/build.gradle');
     expect(gradle).toContain(
       'apply from: file("$projectDir/requireNewArchitecture.gradle")'
+    );
+  });
+
+  it('rejects a disabled new architecture', () => {
+    expect(() => rejectDisabledNewArchitecture(true)).not.toThrow();
+    expect(() => rejectDisabledNewArchitecture(false)).toThrow(
+      'stripe-react-native requires the React Native new architecture. Set newArchEnabled=true in android/gradle.properties and RCT_NEW_ARCH_ENABLED=1 in your Podfile.'
     );
   });
 

@@ -30,6 +30,10 @@
   "include": [
     "src",
     "packages/core/src",
-    "packages/core/__tests__"
+    "packages/core/__tests__",
+    "packages/payments/src",
+    "packages/payments/checkout.ts",
+    "packages/payments/link.ts",
+    "packages/payments/__tests__"
   ]
 }

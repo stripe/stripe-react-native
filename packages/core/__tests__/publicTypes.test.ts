@@ -117,6 +117,7 @@ const RUNTIME_EXPORTS = [
   'installStripeClient',
   'installedClientUrlScheme',
   'pendingClientUrlScheme',
+  'rejectDisabledNewArchitecture',
   'resolveClientArgs',
   'stripeErrorFromNative',
   'useLegacyClientGuard',

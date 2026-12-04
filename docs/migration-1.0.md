@@ -277,7 +277,7 @@ try {
 }
 ```
 
-Payment and sheet methods on `@stripe/stripe-react-native` still resolve `{ error }` until those APIs move to a product package.
+Payment and sheet methods on `@stripe/stripe-react-native` still resolve `{ error }` until those APIs move to `@stripe/react-native-payments`.
 
 `nativeErrorCode` is `<NSError domain>:<code>` on iOS and the exception class name on Android. `cause` is the value native returned.
 
@@ -292,3 +292,11 @@ New: pass `returnURL` on the payment or UI call that needs an Android return URL
 ```tsx
 confirmPayment(secret, params, { returnURL: 'myapp://safepay' });
 ```
+
+## @stripe/react-native-payments
+
+Payment APIs, including Platform Pay, belong to `@stripe/react-native-payments`. There is no separate wallets package.
+
+This package depends on `@stripe/react-native-core` and uses the platform floor that package owns: iOS 15.0, Android `minSdkVersion` 24, and the React Native new architecture. It does not define a second floor.
+
+Those methods still ship from `@stripe/stripe-react-native` until they move.

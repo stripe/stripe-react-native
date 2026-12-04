@@ -1,7 +1,10 @@
 module.exports = {
   presets: ['module:@react-native/babel-preset'],
   plugins: [
-    function ModifyPackageJsonImportForTranspilation() {
+    function ModifyPackageJsonImportForTranspilation(api) {
+      if (api.env('test')) {
+        return {};
+      }
       return {
         visitor: {
           ImportDeclaration(path) {
