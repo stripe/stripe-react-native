@@ -78,4 +78,53 @@ Init rejects an empty `merchantDisplayName` with `merchantDisplayName cannot be 
 
 `update()` resolves `'succeeded'`, `'canceled'` when a newer update supersedes it, or `'failed'` on an operational init failure. A client-secret update throws `FailedError`, and a destroyed controller throws `FailedError` from `update`.
 
-Embedded Payment Element, Platform Pay, Customer Sheet, Address Sheet, and Checkout still ship from `@stripe/stripe-react-native`.
+Embedded Payment Element takes a `StripeClient` and throws `StripeError`. It requires `intent`. It does not take a Checkout handle.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import {
+  EmbeddedPaymentElementView,
+  createEmbeddedPaymentElement,
+  useEmbeddedPaymentElement,
+} from '@stripe/react-native-payments';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const element = await createEmbeddedPaymentElement(client, {
+  intent: {
+    mode: { amount: 1099, currencyCode: 'USD' },
+    onConfirm: async () => ({ clientSecret: 'pi_..._secret_...' }),
+  },
+  merchantDisplayName: 'Example Ltd.',
+  returnURL: 'myapp://stripe-redirect',
+});
+
+const result = await element.confirm();
+await element.update({ mode: { amount: 2099, currencyCode: 'USD' } });
+await element.destroy();
+```
+
+`useEmbeddedPaymentElement` reports `status` of `idle`, `loading`, `ready`, `confirming`, or `error`. Pass `{ client }`, or mount `StripeClientProvider`. `getConfiguration` runs when `enabled` is not `false`. `enabled: false` is idle during render, and confirm, update, clear, and reload reject immediately while disabled. Render `EmbeddedPaymentElementView` with the hook result, or with the controller from `createEmbeddedPaymentElement`.
+
+```tsx
+const element = useEmbeddedPaymentElement({
+  getConfiguration: async () => ({
+    intent: {
+      mode: { amount: 1099, currencyCode: 'USD' },
+      onConfirm: async () => ({ clientSecret: 'pi_..._secret_...' }),
+    },
+    merchantDisplayName: 'Example Ltd.',
+    returnURL: 'myapp://stripe-redirect',
+  }),
+});
+
+return <EmbeddedPaymentElementView element={element} />;
+```
+
+`createEmbeddedPaymentElement` rejects an empty `merchantDisplayName` with `merchantDisplayName cannot be empty or null.` It rejects a missing `intent`. It rejects an intent configuration that sets both `confirmHandler` and `confirmationTokenConfirmHandler`. Those failures throw `FailedError`. The codes stay `Failed`. `useEmbeddedPaymentElement` stores that error and sets `status` to `error`.
+
+`confirm` resolves an `EmbeddedPaymentElementResult`: `completed`, `canceled`, or `failed`. `update()` resolves `'succeeded'`, `'canceled'` when a newer update supersedes it, or `'failed'` on an operational failure. A destroyed controller throws `FailedError` from `update`, `confirm`, and `clear`.
+
+`customPaymentMethodResultCallback` resolves code `Failed` and `Internal error: no custom payment method callback` on iOS and Android when nothing is waiting.
+
+Platform Pay, Customer Sheet, Address Sheet, and Checkout still ship from `@stripe/stripe-react-native`.

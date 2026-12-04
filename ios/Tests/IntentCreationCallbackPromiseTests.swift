@@ -57,4 +57,48 @@ final class IntentCreationCallbackPromiseTests: XCTestCase {
         wait(for: [resolved], timeout: 1)
         XCTAssertTrue(callbackInvoked)
     }
+
+    func test_customPaymentMethodResultCallbackWithoutWaiterResolvesFailed() {
+        let sdk = StripeSdkImpl()
+        let resolved = expectation(description: "customPaymentMethodResultCallback resolves an error")
+        sdk.customPaymentMethodResultCallback(
+            result: ["status": "completed"],
+            resolver: { value in
+                let error = (value as? NSDictionary)?["error"] as? NSDictionary
+                XCTAssertEqual(error?["code"] as? String, "Failed")
+                XCTAssertEqual(
+                    error?["message"] as? String,
+                    "Internal error: no custom payment method callback"
+                )
+                resolved.fulfill()
+            },
+            rejecter: { _, _, _ in
+                XCTFail("customPaymentMethodResultCallback should resolve the error")
+            }
+        )
+        wait(for: [resolved], timeout: 1)
+    }
+
+    func test_customPaymentMethodResultCallbackCompletesTheWaitingHandler() {
+        let sdk = StripeSdkImpl()
+        var completed = false
+        sdk.customPaymentMethodResultCallback = { result in
+            if case .completed = result {
+                completed = true
+            }
+        }
+        let resolved = expectation(description: "customPaymentMethodResultCallback resolves")
+        sdk.customPaymentMethodResultCallback(
+            result: ["status": "completed"],
+            resolver: { value in
+                XCTAssertTrue(value is NSNull)
+                resolved.fulfill()
+            },
+            rejecter: { _, _, _ in
+                XCTFail("customPaymentMethodResultCallback should not reject")
+            }
+        )
+        wait(for: [resolved], timeout: 1)
+        XCTAssertTrue(completed)
+    }
 }

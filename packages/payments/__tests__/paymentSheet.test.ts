@@ -169,7 +169,12 @@ describe('createPaymentSheet', () => {
         merchantDisplayName: 'Example Ltd.',
         returnURL: 'myapp://stripe-redirect',
         intent: {
-          mode: { amount: 100, currencyCode: 'usd' },
+          mode: {
+            type: 'payment',
+            amount: 100,
+            currencyCode: 'usd',
+            captureMethod: 'Automatic',
+          },
           confirmHandler: jest.fn(),
           confirmationTokenConfirmHandler: jest.fn(),
         },
@@ -288,7 +293,14 @@ describe('createPaymentSheet', () => {
   it('refuses update for a client secret and after destroy', async () => {
     const sheet = await createPaymentSheet(client(), ready);
     await expect(
-      sheet.update({ mode: { amount: 1, currencyCode: 'usd' } })
+      sheet.update({
+        mode: {
+          type: 'payment',
+          amount: 1,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+      })
     ).rejects.toMatchObject({
       message:
         'update is not supported when the sheet was created with a client secret.',
@@ -336,7 +348,12 @@ describe('createFlowController', () => {
       merchantDisplayName: 'Example Ltd.',
       returnURL: 'myapp://stripe-redirect',
       intent: {
-        mode: { amount: 1099, currencyCode: 'usd' },
+        mode: {
+          type: 'payment',
+          amount: 1099,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
         onConfirm,
       },
     });
@@ -345,7 +362,12 @@ describe('createFlowController', () => {
       returnURL: 'myapp://stripe-redirect',
       customFlow: true,
       intentConfiguration: {
-        mode: { amount: 1099, currencyCode: 'usd' },
+        mode: {
+          type: 'payment',
+          amount: 1099,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
         confirmHandler: true,
       },
     }, resolveClientArgs(stripe));
@@ -386,7 +408,14 @@ describe('createFlowController', () => {
     const controller = await createFlowController(client(), {
       merchantDisplayName: 'Example Ltd.',
       returnURL: 'myapp://stripe-redirect',
-      intent: { mode: { currencyCode: 'usd' }, onConfirm },
+      intent: {
+        mode: {
+          type: 'setup',
+          currencyCode: 'usd',
+          setupFutureUsage: 'OffSession',
+        },
+        onConfirm,
+      },
     });
     DeviceEventEmitter.emit('onConfirmHandlerCallback', {
       paymentMethod: { id: 'pm_123' },
@@ -446,7 +475,12 @@ describe('createFlowController', () => {
       merchantDisplayName: 'Example Ltd.',
       returnURL: 'myapp://stripe-redirect',
       intent: {
-        mode: { amount: 100, currencyCode: 'usd' },
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
         paymentMethodTypes: ['card'],
         confirmHandler,
       },
@@ -455,7 +489,12 @@ describe('createFlowController', () => {
       expect.objectContaining({
         customFlow: true,
         intentConfiguration: {
-          mode: { amount: 100, currencyCode: 'usd' },
+          mode: {
+            type: 'payment',
+            amount: 100,
+            currencyCode: 'usd',
+            captureMethod: 'Automatic',
+          },
           paymentMethodTypes: ['card'],
           confirmHandler: true,
         },
@@ -491,14 +530,24 @@ describe('createFlowController', () => {
       merchantDisplayName: 'Example Ltd.',
       returnURL: 'myapp://stripe-redirect',
       intent: {
-        mode: { amount: 100, currencyCode: 'usd' },
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
         confirmationTokenConfirmHandler,
       },
     });
     expect(native.initPaymentSheet).toHaveBeenCalledWith(
       expect.objectContaining({
         intentConfiguration: {
-          mode: { amount: 100, currencyCode: 'usd' },
+          mode: {
+            type: 'payment',
+            amount: 100,
+            currencyCode: 'usd',
+            captureMethod: 'Automatic',
+          },
           confirmationTokenConfirmHandler: true,
         },
       }),
@@ -526,7 +575,12 @@ describe('createFlowController', () => {
       merchantDisplayName: 'Example Ltd.',
       returnURL: 'myapp://stripe-redirect',
       intent: {
-        mode: { amount: 100, currencyCode: 'usd' },
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
         onBehalfOf: 'acct_1',
       },
     });
@@ -535,7 +589,12 @@ describe('createFlowController', () => {
       returnURL: 'myapp://stripe-redirect',
       customFlow: false,
       intentConfiguration: {
-        mode: { amount: 100, currencyCode: 'usd' },
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
         onBehalfOf: 'acct_1',
       },
     }, resolveClientArgs(client()));
@@ -545,7 +604,14 @@ describe('createFlowController', () => {
     const controller = await createFlowController(client(), {
       merchantDisplayName: 'Example Ltd.',
       returnURL: 'myapp://stripe-redirect',
-      intent: { mode: { amount: 100, currencyCode: 'usd' } },
+      intent: {
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+      },
     });
     let releaseBlocked: () => void = () => undefined;
     let blockNextUpdate = true;
@@ -558,16 +624,35 @@ describe('createFlowController', () => {
       }
       return {};
     });
-    const first = controller.update({ mode: { amount: 200, currencyCode: 'usd' } });
+    const first = controller.update({
+      mode: {
+        type: 'payment',
+        amount: 200,
+        currencyCode: 'usd',
+        captureMethod: 'Automatic',
+      },
+    });
     await Promise.resolve();
-    const second = controller.update({ mode: { amount: 300, currencyCode: 'usd' } });
+    const second = controller.update({
+      mode: {
+        type: 'payment',
+        amount: 300,
+        currencyCode: 'usd',
+        captureMethod: 'Automatic',
+      },
+    });
     await expect(second).resolves.toBe('succeeded');
     releaseBlocked();
     await expect(first).resolves.toBe('canceled');
     expect(native.initPaymentSheet).toHaveBeenLastCalledWith(
       expect.objectContaining({
         intentConfiguration: expect.objectContaining({
-          mode: { amount: 300, currencyCode: 'usd' },
+          mode: {
+            type: 'payment',
+            amount: 300,
+            currencyCode: 'usd',
+            captureMethod: 'Automatic',
+          },
         }),
       }),
       resolveClientArgs(client())
@@ -578,7 +663,14 @@ describe('createFlowController', () => {
     const controller = await createFlowController(client(), {
       merchantDisplayName: 'Example Ltd.',
       returnURL: 'myapp://stripe-redirect',
-      intent: { mode: { amount: 100, currencyCode: 'usd' } },
+      intent: {
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+      },
     });
     let releaseBlocked: () => void = () => undefined;
     let blockNextUpdate = true;
@@ -592,9 +684,23 @@ describe('createFlowController', () => {
       }
       return {};
     });
-    const first = controller.update({ mode: { amount: 200, currencyCode: 'usd' } });
+    const first = controller.update({
+      mode: {
+        type: 'payment',
+        amount: 200,
+        currencyCode: 'usd',
+        captureMethod: 'Automatic',
+      },
+    });
     await Promise.resolve();
-    const second = controller.update({ mode: { amount: 300, currencyCode: 'usd' } });
+    const second = controller.update({
+      mode: {
+        type: 'payment',
+        amount: 300,
+        currencyCode: 'usd',
+        captureMethod: 'Automatic',
+      },
+    });
     await expect(second).resolves.toBe('succeeded');
     releaseBlocked();
     await expect(first).resolves.toBe('canceled');
@@ -610,17 +716,37 @@ describe('createFlowController', () => {
     const controller = await createFlowController(client(), {
       merchantDisplayName: 'Example Ltd.',
       returnURL: 'myapp://stripe-redirect',
-      intent: { mode: { amount: 100, currencyCode: 'usd' }, onConfirm: first },
+      intent: {
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+        onConfirm: first,
+      },
     });
-    await expect(controller.update({ mode: { amount: 250 } })).resolves.toBe(
-      'succeeded'
-    );
+    await expect(
+      controller.update({
+        mode: {
+          type: 'payment',
+          amount: 250,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+      })
+    ).resolves.toBe('succeeded');
     expect(native.initPaymentSheet).toHaveBeenLastCalledWith({
       merchantDisplayName: 'Example Ltd.',
       returnURL: 'myapp://stripe-redirect',
       customFlow: true,
       intentConfiguration: {
-        mode: { amount: 250, currencyCode: 'usd' },
+        mode: {
+          type: 'payment',
+          amount: 250,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
         confirmHandler: true,
       },
     }, resolveClientArgs(client()));
@@ -655,13 +781,28 @@ describe('createFlowController', () => {
     const controller = await createFlowController(client(), {
       merchantDisplayName: 'Example Ltd.',
       returnURL: 'myapp://stripe-redirect',
-      intent: { mode: { amount: 100, currencyCode: 'usd' }, onConfirm },
+      intent: {
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+        onConfirm,
+      },
     });
     native.initPaymentSheet.mockResolvedValueOnce({
       error: { code: 'Failed', message: 'amount changed' },
     });
     await expect(
-      controller.update({ mode: { amount: 1, currencyCode: 'usd' } })
+      controller.update({
+        mode: {
+          type: 'payment',
+          amount: 1,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+      })
     ).resolves.toBe('failed');
     DeviceEventEmitter.emit('onConfirmHandlerCallback', {
       paymentMethod: { id: 'pm_123' },

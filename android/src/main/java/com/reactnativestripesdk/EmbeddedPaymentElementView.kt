@@ -129,13 +129,10 @@ class EmbeddedPaymentElementView(
               // Give the CustomPaymentMethodActivity a moment to fully initialize
               delay(CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS)
 
-              // Emit event so JS can show the Alert and eventually respond via `customPaymentMethodResultCallback`.
-              stripeSdkModule.eventEmitter.emitOnCustomPaymentMethodConfirmHandlerCallback(
-                mapFromCustomPaymentMethod(customPaymentMethod, billingDetails),
-              )
-
-              // Await JS result.
-              val resultFromJs = stripeSdkModule.customPaymentMethodResultCallback.await()
+              val resultFromJs =
+                stripeSdkModule.awaitCustomPaymentMethodConfirmHandlerResult(
+                  mapFromCustomPaymentMethod(customPaymentMethod, billingDetails),
+                )
 
               keepJsAwakeTask.stop()
 

@@ -25,6 +25,10 @@ export {
   resetPaymentSheetCustomer,
 } from './paymentSheet';
 
+export { createEmbeddedPaymentElement } from './embeddedPaymentElement';
+export { EmbeddedPaymentElementView } from './EmbeddedPaymentElementView';
+export { useEmbeddedPaymentElement } from './useEmbeddedPaymentElement';
+
 export {
   useConfirmPayment,
   useConfirmSetupIntent,
@@ -52,5 +56,16 @@ export type {
   UpdateResult,
   UsePaymentSheetOptions,
 } from './types/paymentSheet';
+
+export type {
+  CreateEmbeddedPaymentElementOptions,
+  EmbeddedFormSheetAction,
+  EmbeddedPaymentElementController,
+  EmbeddedPaymentElementHookStatus,
+  EmbeddedPaymentElementResult,
+  EmbeddedRowSelectionBehavior,
+  UseEmbeddedPaymentElementOptions,
+  UseEmbeddedPaymentElementResult,
+} from './types/embeddedPaymentElement';
 
 export { PaymentIntent, PaymentMethod, SetupIntent };

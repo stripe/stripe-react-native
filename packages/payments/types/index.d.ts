@@ -20,10 +20,13 @@ export {
   useConfirmSetupIntent,
   useCreatePaymentMethod,
   useCreateTokenForCVCUpdate,
+  useEmbeddedPaymentElement,
   useFlowController,
   useHandleNextAction,
   useHandleNextActionForSetup,
   usePaymentSheet,
+  EmbeddedPaymentElementView,
+  createEmbeddedPaymentElement,
 } from '../src';
 
 export type {
@@ -43,4 +46,12 @@ export type {
   PresentPaymentSheetOptions,
   UpdateResult,
   UsePaymentSheetOptions,
+  CreateEmbeddedPaymentElementOptions,
+  EmbeddedFormSheetAction,
+  EmbeddedPaymentElementController,
+  EmbeddedPaymentElementHookStatus,
+  EmbeddedPaymentElementResult,
+  EmbeddedRowSelectionBehavior,
+  UseEmbeddedPaymentElementOptions,
+  UseEmbeddedPaymentElementResult,
 } from '../src';

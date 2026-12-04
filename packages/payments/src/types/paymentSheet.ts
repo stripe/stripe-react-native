@@ -1,9 +1,13 @@
 import type { StripeClient } from '@stripe/react-native-core';
+import type { FutureUsage } from './paymentIntent';
 import type { Result as PaymentMethodResult } from './paymentMethod';
 
 export type PaymentOptionDisplayData = {
   label: string;
   image: string;
+  billingDetails?: Record<string, unknown>;
+  paymentMethodType?: string;
+  mandateHTML?: string;
 };
 
 export type PaymentSheetResult =
@@ -53,12 +57,30 @@ export type OnConfirm = (
   event: PaymentMethodEvent | ConfirmationTokenEvent
 ) => Promise<{ clientSecret: string }>;
 
-export type IntentMode = {
-  amount?: number;
-  currencyCode?: string;
-  setupFutureUsage?: string;
-  captureMethod?: string;
+export type CaptureMethod = 'Automatic' | 'Manual' | 'AutomaticAsync';
+
+export type PaymentMethodOptions = {
+  setupFutureUsageValues: {
+    [key: string]: FutureUsage;
+  };
 };
+
+export type PaymentMode = {
+  type: 'payment';
+  amount: number;
+  currencyCode: string;
+  setupFutureUsage?: FutureUsage;
+  captureMethod: CaptureMethod;
+  paymentMethodOptions?: PaymentMethodOptions;
+};
+
+export type SetupMode = {
+  type: 'setup';
+  currencyCode?: string;
+  setupFutureUsage: FutureUsage;
+};
+
+export type IntentMode = PaymentMode | SetupMode;
 
 export type IntentConfiguration = {
   mode: IntentMode;

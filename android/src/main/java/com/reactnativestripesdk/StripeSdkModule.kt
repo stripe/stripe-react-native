@@ -173,7 +173,29 @@ class StripeSdkModule(
 
   internal var embeddedIntentCreationCallback = CompletableDeferred<ReadableMap>()
   internal var embeddedConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
-  internal var customPaymentMethodResultCallback = CompletableDeferred<ReadableMap>()
+  internal var customPaymentMethodResultCallback: CompletableDeferred<ReadableMap>? = null
+
+  internal fun prepareCustomPaymentMethodResult(): CompletableDeferred<ReadableMap> {
+    val current = customPaymentMethodResultCallback
+    if (current != null && !current.isCompleted) {
+      return current
+    }
+    val deferred = CompletableDeferred<ReadableMap>()
+    customPaymentMethodResultCallback = deferred
+    return deferred
+  }
+
+  internal suspend fun awaitCustomPaymentMethodConfirmHandlerResult(
+    payload: ReadableMap,
+    emit: (ReadableMap) -> Unit = { value ->
+      eventEmitter.emitOnCustomPaymentMethodConfirmHandlerCallback(value)
+    },
+  ): ReadableMap {
+    val pendingResult = prepareCustomPaymentMethodResult()
+    emit(payload)
+    return pendingResult.await()
+  }
+
   internal var paymentSheetConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
 
   internal var composeCompatView: StripeAbstractComposeView.CompatView? = null
@@ -334,10 +356,18 @@ class StripeSdkModule(
     promise: Promise?,
   ) {
     bindInstalledClient()
-    // Complete the deferred with the result from JavaScript
-    customPaymentMethodResultCallback.complete(result ?: Arguments.createMap())
-    // Reset for next use
-    customPaymentMethodResultCallback = CompletableDeferred()
+    val waiting = customPaymentMethodResultCallback
+    if (waiting == null || waiting.isCompleted) {
+      promise?.resolve(
+        createError(
+          ErrorType.Failed.toString(),
+          "Internal error: no custom payment method callback",
+        ),
+      )
+      return
+    }
+    waiting.complete(result ?: Arguments.createMap())
+    customPaymentMethodResultCallback = null
     promise?.resolve(null)
   }
 

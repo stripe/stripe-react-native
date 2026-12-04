@@ -247,7 +247,15 @@ describe('usePaymentSheet', () => {
       resolveConfiguration({
         merchantDisplayName: 'Example Ltd.',
         returnURL: 'myapp://stripe-redirect',
-        intent: { mode: { amount: 100, currencyCode: 'usd' }, onConfirm },
+        intent: {
+          mode: {
+            type: 'payment',
+            amount: 100,
+            currencyCode: 'usd',
+            captureMethod: 'Automatic',
+          },
+          onConfirm,
+        },
       });
       await Promise.resolve();
       await Promise.resolve();
@@ -324,7 +332,12 @@ describe('useFlowController', () => {
           merchantDisplayName: 'Example Ltd.',
           returnURL: 'myapp://stripe-redirect',
           intent: {
-            mode: { amount: 100, currencyCode: 'usd' },
+            mode: {
+              type: 'payment',
+              amount: 100,
+              currencyCode: 'usd',
+              captureMethod: 'Automatic',
+            },
             onConfirm: async () => ({ clientSecret: 'pi_new_secret_value' }),
           },
         }),
@@ -409,12 +422,24 @@ describe('useFlowController', () => {
     });
 
     await act(async () => {
-      await result.current.update({ mode: { amount: 250 } });
+      await result.current.update({
+        mode: {
+          type: 'payment',
+          amount: 250,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+      });
     });
     expect(native.initPaymentSheet).toHaveBeenLastCalledWith(
       expect.objectContaining({
         intentConfiguration: expect.objectContaining({
-          mode: { amount: 250, currencyCode: 'usd' },
+          mode: {
+            type: 'payment',
+            amount: 250,
+            currencyCode: 'usd',
+            captureMethod: 'Automatic',
+          },
         }),
       }),
       resolveClientArgs(stripe)
@@ -429,7 +454,14 @@ describe('useFlowController', () => {
         getConfiguration: async () => ({
           merchantDisplayName: 'Example Ltd.',
           returnURL: 'myapp://stripe-redirect',
-          intent: { mode: { amount: 100, currencyCode: 'usd' } },
+          intent: {
+            mode: {
+              type: 'payment',
+              amount: 100,
+              currencyCode: 'usd',
+              captureMethod: 'Automatic',
+            },
+          },
         }),
       })
     );
@@ -460,7 +492,14 @@ describe('useFlowController', () => {
         getConfiguration: async () => ({
           merchantDisplayName: 'Example Ltd.',
           returnURL: 'myapp://stripe-redirect',
-          intent: { mode: { amount: 100, currencyCode: 'usd' } },
+          intent: {
+            mode: {
+              type: 'payment',
+              amount: 100,
+              currencyCode: 'usd',
+              captureMethod: 'Automatic',
+            },
+          },
         }),
       })
     );

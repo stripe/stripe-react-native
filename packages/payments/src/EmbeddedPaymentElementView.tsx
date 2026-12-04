@@ -1,0 +1,96 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as ReactNative from 'react-native';
+import {
+  Platform,
+  requireNativeComponent,
+  StyleSheet,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+import {
+  attachEmbeddedPaymentElementView,
+  embeddedEmitter,
+  embeddedPaymentElementViewProps,
+} from './embeddedPaymentElement';
+import type {
+  EmbeddedPaymentElementController,
+  UseEmbeddedPaymentElementResult,
+} from './types/embeddedPaymentElement';
+
+const NativeEmbeddedPaymentElement = requireNativeComponent<{
+  configuration: Record<string, unknown>;
+  intentConfiguration: Record<string, unknown>;
+  style?: StyleProp<ViewStyle>;
+}>('EmbeddedPaymentElementView');
+
+function dispatchEmbeddedCommand(
+  ref: object | null,
+  command: string,
+  args: string[] = []
+): void {
+  const tag = ReactNative.findNodeHandle(ref as never);
+  ReactNative.UIManager.dispatchViewManagerCommand(tag, command, args);
+}
+
+export function EmbeddedPaymentElementView({
+  element,
+  style,
+}: {
+  element: EmbeddedPaymentElementController | UseEmbeddedPaymentElementResult;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const props = embeddedPaymentElementViewProps(element);
+  const [height, setHeight] = useState<number | undefined>();
+  const nativeRef = useRef<React.ElementRef<
+    typeof NativeEmbeddedPaymentElement
+  > | null>(null);
+  const composedStyle = useMemo(
+    () => [styles.element, height == null ? null : { height }, style],
+    [height, style]
+  );
+
+  useEffect(() => {
+    return attachEmbeddedPaymentElementView({
+      confirm: () => dispatchEmbeddedCommand(nativeRef.current, 'confirm'),
+      clear: () =>
+        dispatchEmbeddedCommand(nativeRef.current, 'clearPaymentOption'),
+      update: (intentJson) =>
+        dispatchEmbeddedCommand(nativeRef.current, 'update', [intentJson]),
+    });
+  }, []);
+
+  useEffect(() => {
+    const subscription = embeddedEmitter().addListener(
+      'embeddedPaymentElementDidUpdateHeight',
+      (payload) => {
+        const next = payload.height;
+        if (typeof next !== 'number') {
+          return;
+        }
+        if (next > 0 || (Platform.OS === 'android' && next === 0)) {
+          setHeight(next);
+        }
+      }
+    );
+    return () => subscription.remove();
+  }, []);
+
+  if (props == null) {
+    return null;
+  }
+
+  return (
+    <NativeEmbeddedPaymentElement
+      ref={nativeRef}
+      style={composedStyle}
+      configuration={props.configuration}
+      intentConfiguration={props.intentConfiguration}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  element: {
+    width: '100%',
+  },
+});

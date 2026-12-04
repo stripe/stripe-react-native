@@ -377,4 +377,48 @@ iOS and Android use those messages. The error code stays `Failed`.
 
 `@stripe/stripe-react-native` still exposes `initPaymentSheet`, `presentPaymentSheet`, `confirmPaymentSheetPayment`, and `resetPaymentSheetCustomer`, which resolve `{ error }`, until an app switches imports.
 
-Embedded Payment Element, Platform Pay, Customer Sheet, Address Sheet, and Checkout still ship from `@stripe/stripe-react-native`.
+### Embedded Payment Element
+
+Old: `useEmbeddedPaymentElement(intentConfig, configuration)` from `@stripe/stripe-react-native`. A failed load sets `loadingError` and does not throw. `update` resolves the native result, such as `{ status: 'succeeded' }` or `{ status: 'canceled' }`. A failed update sets `loadingError` and does not resolve `'failed'`.
+
+New: `createEmbeddedPaymentElement(client, options)` and `useEmbeddedPaymentElement({ getConfiguration, client, enabled })` from `@stripe/react-native-payments`. Pass `intent` on the options. Do not pass a Checkout handle. `createEmbeddedPaymentElement` throws `StripeError` and does not return `{ error }`. The hook reports a failed load on `error` with `status` `error`. Render with `EmbeddedPaymentElementView` and the hook result, or the controller from `createEmbeddedPaymentElement`.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import {
+  EmbeddedPaymentElementView,
+  useEmbeddedPaymentElement,
+} from '@stripe/react-native-payments';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const element = useEmbeddedPaymentElement({
+  client,
+  getConfiguration: async () => ({
+    intent: {
+      mode: { amount: 1099, currencyCode: 'USD' },
+      onConfirm: async () => ({ clientSecret: 'pi_..._secret_...' }),
+    },
+    merchantDisplayName: 'Example Ltd.',
+    returnURL: 'myapp://stripe-redirect',
+  }),
+});
+
+return <EmbeddedPaymentElementView element={element} />;
+```
+
+`useEmbeddedPaymentElement` reports `status` of `idle`, `loading`, `ready`, `confirming`, or `error`. The hook loads when `enabled` is not `false`. `enabled: false` is idle during render, and confirm, update, clear, and reload reject immediately while disabled.
+
+`createEmbeddedPaymentElement` throws `FailedError` with `merchantDisplayName cannot be empty or null.` when `merchantDisplayName` is empty. It throws `FailedError` when `intent` is missing. It throws `FailedError` when the intent configuration sets both confirm handlers, with:
+
+    You must provide either `confirmHandler` or `confirmationTokenConfirmHandler`, but not both
+
+iOS and Android use those messages. The error code stays `Failed`.
+
+`confirm` resolves an `EmbeddedPaymentElementResult`: `completed`, `canceled`, or `failed`. `update()` resolves `'succeeded'`, `'canceled'` when a newer update supersedes it, or `'failed'` on an operational failure. A destroyed controller throws `FailedError` from `update`, `confirm`, and `clear`.
+
+`customPaymentMethodResultCallback` resolves code `Failed` and `Internal error: no custom payment method callback` on iOS and Android when nothing is waiting.
+
+`@stripe/stripe-react-native` still exposes `useEmbeddedPaymentElement`, which reports `loadingError`, until an app switches imports.
+
+Platform Pay, Customer Sheet, Address Sheet, and Checkout still ship from `@stripe/stripe-react-native`.

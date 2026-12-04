@@ -38,6 +38,95 @@ import org.robolectric.util.ReflectionHelpers
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class StripeSdkModulePromiseTest {
   @Test
+  fun customPaymentMethodResultCallback_resolvesFailedWhenNothingIsWaiting() = runTest {
+    runWithModule { module ->
+      val promise = FakePromise()
+      module.customPaymentMethodResultCallback(
+        JavaOnlyMap.of("status", "completed"),
+        promise,
+      )
+      val result = promise.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(result.getMap("error")?.getString("code")).isEqualTo("Failed")
+      assertThat(result.getMap("error")?.getString("message"))
+        .isEqualTo("Internal error: no custom payment method callback")
+      promise.ensureAllEventsConsumed()
+    }
+  }
+
+  @Test
+  fun customPaymentMethodResultCallback_completesTheWaitingDeferred() = runTest {
+    runWithModule { module ->
+      val first = module.prepareCustomPaymentMethodResult()
+      val second = module.prepareCustomPaymentMethodResult()
+      assertThat(second).isSameInstanceAs(first)
+
+      val promise = FakePromise()
+      module.customPaymentMethodResultCallback(null, promise)
+      assertThat(promise.resolveCalls.awaitItem().value).isNull()
+      promise.ensureAllEventsConsumed()
+      assertThat(first.isCompleted).isTrue()
+      assertThat((first.getCompleted() as ReadableMap).toHashMap()).isEmpty()
+
+      val after = FakePromise()
+      module.customPaymentMethodResultCallback(
+        JavaOnlyMap.of("status", "completed"),
+        after,
+      )
+      val error = after.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(error.getMap("error")?.getString("code")).isEqualTo("Failed")
+      after.ensureAllEventsConsumed()
+    }
+  }
+
+  @Test
+  fun customPaymentMethodResultCallback_resolvesFailedWhenTheDeferredAlreadyCompleted() =
+    runTest {
+      runWithModule { module ->
+        val pending = module.prepareCustomPaymentMethodResult()
+        pending.complete(JavaOnlyMap.of("status", "completed"))
+        val promise = FakePromise()
+        module.customPaymentMethodResultCallback(
+          JavaOnlyMap.of("status", "canceled"),
+          promise,
+        )
+        val result = promise.resolveCalls.awaitItem().value as ReadableMap
+        assertThat(result.getMap("error")?.getString("code")).isEqualTo("Failed")
+        assertThat(result.getMap("error")?.getString("message"))
+          .isEqualTo("Internal error: no custom payment method callback")
+        promise.ensureAllEventsConsumed()
+
+        val replacement = module.prepareCustomPaymentMethodResult()
+        assertThat(replacement).isNotSameInstanceAs(pending)
+      }
+    }
+
+  @Test
+  fun awaitCustomPaymentMethodConfirmHandlerResult_preparesBeforeEmitAndReturnsTheJsResult() =
+    runTest {
+      runWithModule { module ->
+        val payload = JavaOnlyMap.of("id", "cpmt_1")
+        val jsResult = JavaOnlyMap.of("status", "completed")
+        val promise = FakePromise()
+        val result =
+          module.awaitCustomPaymentMethodConfirmHandlerResult(payload) { emitted ->
+            assertThat(emitted.getString("id")).isEqualTo("cpmt_1")
+            val pending =
+              ReflectionHelpers.getField<CompletableDeferred<ReadableMap>?>(
+                module,
+                "customPaymentMethodResultCallback",
+              )
+            assertThat(pending).isNotNull()
+            assertThat(pending!!.isCompleted).isFalse()
+            module.customPaymentMethodResultCallback(jsResult, promise)
+          }
+        assertThat(result.getString("status")).isEqualTo("completed")
+        assertThat(result).isSameInstanceAs(jsResult)
+        assertThat(promise.resolveCalls.awaitItem().value).isNull()
+        promise.ensureAllEventsConsumed()
+      }
+    }
+
+  @Test
   fun updateEmbeddedPaymentElement_resolvesFailedInsteadOfHanging() = runTest {
     runWithModule { module ->
       val promise = FakePromise()
