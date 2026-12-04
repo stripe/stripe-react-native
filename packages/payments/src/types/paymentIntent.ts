@@ -1,0 +1,341 @@
+import type {
+  Address,
+  BankAcccountHolderType,
+  BankAcccountType,
+  BillingDetails,
+  FormDetails,
+} from './common';
+import type { NextAction } from './nextAction';
+import type {
+  ConfirmOptions as PaymentMethodConfirmOptions,
+  Result as PaymentMethodResult,
+} from './paymentMethod';
+
+export type { BillingDetails, NextAction };
+
+export interface Result {
+  id: string;
+  amount: number;
+  created: string;
+  currency: string;
+  status: Status;
+  description: string | null;
+  receiptEmail: string | null;
+  canceledAt: string | null;
+  clientSecret: string;
+  livemode: boolean;
+  paymentMethodId: string;
+  paymentMethod: PaymentMethodResult | null;
+  captureMethod: CaptureMethod;
+  confirmationMethod: CaptureMethod;
+  lastPaymentError: LastPaymentError | null;
+  shipping: ShippingDetails | null;
+  nextAction: NextAction | null;
+}
+
+export type CaptureMethod = 'Automatic' | 'Manual';
+
+export type ConfirmParams =
+  | CardParams
+  | IdealParams
+  | OxxoParams
+  | MultibancoParams
+  | P24Params
+  | AlipayParams
+  | AlmaParams
+  | SepaParams
+  | EpsParams
+  | AuBecsDebitParams
+  | GrabPayParams
+  | FPXParams
+  | AfterpayClearpayParams
+  | KlarnaParams
+  | BancontactParams
+  | BillieParams
+  | USBankAccountParams
+  | PayPalParams
+  | AffirmParams
+  | CashAppParams
+  | RevolutPayParams
+  | PayByBankParams
+  | TwintParams;
+
+export type ConfirmOptions = PaymentMethodConfirmOptions;
+
+export type ApiErrorType =
+  | 'api_connection_error'
+  | 'api_error'
+  | 'authentication_error'
+  | 'card_error'
+  | 'idempotency_error'
+  | 'invalid_request_error'
+  | 'rate_limit_error';
+
+export type LastPaymentError = {
+  code: string;
+  message: string;
+  localizedMessage?: string;
+  declineCode?: string;
+  stripeErrorCode?: string;
+  type?: ApiErrorType;
+  paymentMethod: PaymentMethodResult;
+};
+
+export type FutureUsage = 'OffSession' | 'OnSession' | 'None';
+
+export interface ShippingDetails {
+  address: Required<Address>;
+  name: string;
+  carrier: string;
+  phone: string;
+  trackingNumber: string;
+}
+
+export enum Status {
+  Succeeded = 'Succeeded',
+  RequiresPaymentMethod = 'RequiresPaymentMethod',
+  RequiresConfirmation = 'RequiresConfirmation',
+  Canceled = 'Canceled',
+  Processing = 'Processing',
+  RequiresAction = 'RequiresAction',
+  RequiresCapture = 'RequiresCapture',
+  Unknown = 'Unknown',
+}
+
+export type MandateData = {
+  customerAcceptance: {
+    online: {
+      ipAddress: string;
+      userAgent: string;
+    };
+  };
+};
+
+type MetaData = {
+  [key: string]: string;
+};
+
+export type CardParams =
+  | {
+      paymentMethodType: 'Card';
+      paymentMethodData?: {
+        token?: string;
+        billingDetails?: BillingDetails;
+        shippingDetails?: BillingDetails;
+        mandateData?: MandateData;
+        metadata?: MetaData;
+      };
+    }
+  | {
+      paymentMethodType: 'Card';
+      paymentMethodData: {
+        paymentMethodId: string;
+        cvc?: string;
+        billingDetails?: BillingDetails;
+        shippingDetails?: BillingDetails;
+        mandateData?: MandateData;
+        metadata?: MetaData;
+      };
+    };
+
+export interface IdealParams {
+  paymentMethodType: 'Ideal';
+  paymentMethodData?: {
+    bankName?: string;
+    billingDetails?: BillingDetails;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+}
+
+export interface FPXParams {
+  paymentMethodType: 'Fpx';
+  paymentMethodData?: {
+    testOfflineBank?: boolean;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+}
+
+export interface AlipayParams {
+  paymentMethodType: 'Alipay';
+  paymentMethodData?: {
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+}
+
+export type AlmaParams = {
+  paymentMethodType: 'Alma';
+  paymentMethodData?: {
+    billingDetails?: BillingDetails;
+    metadata?: MetaData;
+  };
+};
+
+export interface OxxoParams {
+  paymentMethodType: 'Oxxo';
+  paymentMethodData: {
+    billingDetails: BillingDetails;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+}
+
+export interface MultibancoParams {
+  paymentMethodType: 'Multibanco';
+  paymentMethodData: {
+    billingDetails: BillingDetails & { email: string };
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+}
+
+export interface GrabPayParams {
+  paymentMethodType: 'GrabPay';
+  paymentMethodData?: {
+    billingDetails?: BillingDetails;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+}
+
+export interface BancontactParams {
+  paymentMethodType: 'Bancontact';
+  paymentMethodData: {
+    billingDetails: BillingDetails;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+}
+
+export interface TwintParams {
+  paymentMethodType: 'Twint';
+  paymentMethodData: {
+    billingDetails: BillingDetails;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+}
+
+export type BillieParams = {
+  paymentMethodType: 'Billie';
+  paymentMethodData: {
+    billingDetails?: BillingDetails;
+    shippingDetails?: BillingDetails;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+};
+
+export interface SepaParams {
+  paymentMethodType: 'SepaDebit';
+  paymentMethodData: {
+    iban: string;
+    billingDetails: BillingDetails;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+}
+
+export interface AfterpayClearpayParams {
+  paymentMethodType: 'AfterpayClearpay';
+  paymentMethodData: {
+    shippingDetails: BillingDetails;
+    billingDetails: BillingDetails;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+}
+
+export type KlarnaParams = {
+  paymentMethodType: 'Klarna';
+  paymentMethodData: {
+    billingDetails?: BillingDetails;
+    shippingDetails?: BillingDetails;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+};
+
+export interface EpsParams {
+  paymentMethodType: 'Eps';
+  paymentMethodData: {
+    billingDetails: BillingDetails;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+}
+
+export interface P24Params {
+  paymentMethodType: 'P24';
+  paymentMethodData: {
+    billingDetails: BillingDetails;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+}
+
+export interface AuBecsDebitParams {
+  paymentMethodType: 'AuBecsDebit';
+  paymentMethodData: { formDetails: FormDetails; mandateData?: MandateData };
+}
+
+export type AffirmParams = {
+  paymentMethodType: 'Affirm';
+  paymentMethodData?: {
+    shippingDetails?: BillingDetails;
+    billingDetails?: BillingDetails;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+};
+
+export type USBankAccountParams = {
+  paymentMethodType: 'USBankAccount';
+  paymentMethodData?: {
+    billingDetails: Pick<Required<BillingDetails>, 'name'> & BillingDetails;
+    accountNumber: string;
+    routingNumber: string;
+    accountHolderType?: BankAcccountHolderType;
+    accountType?: BankAcccountType;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+};
+
+export type PayPalParams = {
+  paymentMethodType: 'PayPal';
+  paymentMethodData?: {
+    billingDetails?: BillingDetails;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+};
+
+export type CashAppParams = {
+  paymentMethodType: 'CashApp';
+  paymentMethodData?: {
+    billingDetails?: BillingDetails;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+};
+
+export type RevolutPayParams = {
+  paymentMethodType: 'RevolutPay';
+  paymentMethodData?: {
+    billingDetails?: BillingDetails;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+};
+
+export type PayByBankParams = {
+  paymentMethodType: 'PayByBank';
+  paymentMethodData?: {
+    billingDetails?: BillingDetails;
+    mandateData?: MandateData;
+    metadata?: MetaData;
+  };
+};

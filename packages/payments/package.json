@@ -1,7 +1,7 @@
 {
   "name": "@stripe/react-native-payments",
   "version": "0.0.0",
-  "description": "Payment APIs for Stripe React Native, including Platform Pay. The platform floor comes from @stripe/react-native-core.",
+  "description": "Headless payment calls for Stripe React Native. The platform floor comes from @stripe/react-native-core.",
   "repository": "https://github.com/stripe/stripe-react-native",
   "main": "src/index.ts",
   "types": "types/index.d.ts",
@@ -34,7 +34,8 @@
   "jest": {
     "preset": "react-native",
     "testMatch": [
-      "<rootDir>/__tests__/**/*.test.ts"
+      "<rootDir>/__tests__/**/*.test.ts",
+      "<rootDir>/__tests__/**/*.test.tsx"
     ]
   }
 }

@@ -295,8 +295,53 @@ confirmPayment(secret, params, { returnURL: 'myapp://safepay' });
 
 ## @stripe/react-native-payments
 
-Payment APIs, including Platform Pay, belong to `@stripe/react-native-payments`. There is no separate wallets package.
+Headless payment calls belong to `@stripe/react-native-payments`. There is no separate wallets package.
 
 This package depends on `@stripe/react-native-core` and uses the platform floor that package owns: iOS 15.0, Android `minSdkVersion` 24, and the React Native new architecture. It does not define a second floor.
 
-Those methods still ship from `@stripe/stripe-react-native` until they move.
+### Headless payment calls
+
+These calls take the client from `createStripeClient` and throw `StripeError` (`Canceled`, `Failed`, `Timeout`, `Unknown`). They return the PaymentIntent, SetupIntent, PaymentMethod, or CVC token id. They do not return `{ error }`.
+
+`confirmPayment`, `confirmSetupIntent`, `handleNextAction`, `handleNextActionForSetup`, `retrievePaymentIntent`, `retrieveSetupIntent`, `createPaymentMethod`, and `createTokenForCVCUpdate` are the headless calls. `retrievePaymentIntent` and `retrieveSetupIntent` stay functions. The others also have a hook. The hook reads the client from `StripeClientProvider`, or from `{ client }` when you pass one. It reports `status` of `idle`, `loading`, or `error`.
+
+`createToken` is not on this package. Create a PaymentMethod with `createPaymentMethod` instead. `createTokenForCVCUpdate` is the CVC update path. It resolves to the token id string.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import { confirmPayment } from '@stripe/react-native-payments';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const paymentIntent = await confirmPayment(client, clientSecret, {
+  paymentMethodType: 'Card',
+});
+```
+
+```tsx
+import { FailedError } from '@stripe/react-native-core';
+import { useConfirmPayment } from '@stripe/react-native-payments';
+
+const { confirmPayment, status, error } = useConfirmPayment();
+
+try {
+  const paymentIntent = await confirmPayment(clientSecret, {
+    paymentMethodType: 'Card',
+  });
+} catch (caught) {
+  if (caught instanceof FailedError) {
+    return;
+  }
+  throw caught;
+}
+```
+
+Old: `confirmPayment(clientSecret, params, options)` from `@stripe/stripe-react-native` resolves `{ paymentIntent, error }`. `useConfirmPayment()` returns `{ confirmPayment, loading }`.
+
+New: `confirmPayment(client, clientSecret, params, options)` from `@stripe/react-native-payments` resolves the PaymentIntent or throws. `useConfirmPayment()` returns `{ confirmPayment, status, error }`. The bound function does not take a client.
+
+Setup confirmation, next action, creating a PaymentMethod, and creating a CVC update token use that same shape: the call takes the client and throws, and the matching hook binds the client. `retrievePaymentIntent` and `retrieveSetupIntent` take the client and throw, and they have no hook. Pass `returnURL` to `handleNextAction` and `handleNextActionForSetup` when the next action redirects.
+
+`@stripe/stripe-react-native` still exposes the previous functions, which resolve `{ error }`, until an app switches imports.
+
+Payment Sheet, Flow Controller, Embedded Payment Element, Platform Pay, Customer Sheet, Address Sheet, and Checkout still ship from `@stripe/stripe-react-native`.
