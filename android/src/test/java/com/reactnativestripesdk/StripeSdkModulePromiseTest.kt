@@ -184,6 +184,45 @@ class StripeSdkModulePromiseTest {
   }
 
   @Test
+  fun customerAdapterFetchPaymentMethodsCallback_resolvesFailedWhenNothingIsWaiting() = runTest {
+    runWithModule { module ->
+      val missing = FakePromise()
+      module.customerAdapterFetchPaymentMethodsCallback(JavaOnlyArray(), missing)
+      val missingResult = missing.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(missingResult.getMap("error")?.getString("code")).isEqualTo("Failed")
+      assertThat(missingResult.getMap("error")?.getString("message"))
+        .isEqualTo("Internal error: no customer adapter fetch payment methods callback")
+      missing.ensureAllEventsConsumed()
+
+      val adapter = mock(ReactNativeCustomerAdapter::class.java)
+      val manager = mock(CustomerSheetManager::class.java)
+      `when`(manager.customerAdapter).thenReturn(adapter)
+      `when`(adapter.fetchPaymentMethodsCallback).thenReturn(null)
+      ReflectionHelpers.setField(module, "customerSheetManager", manager)
+
+      val idle = FakePromise()
+      module.customerAdapterFetchPaymentMethodsCallback(JavaOnlyArray(), idle)
+      val idleResult = idle.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(idleResult.getMap("error")?.getString("code")).isEqualTo("Failed")
+      assertThat(idleResult.getMap("error")?.getString("message"))
+        .isEqualTo("Internal error: no customer adapter fetch payment methods callback")
+      idle.ensureAllEventsConsumed()
+
+      val completed = CompletableDeferred<List<PaymentMethod>>()
+      completed.complete(emptyList())
+      `when`(adapter.fetchPaymentMethodsCallback).thenReturn(completed)
+      val done = FakePromise()
+      module.customerAdapterFetchPaymentMethodsCallback(JavaOnlyArray(), done)
+      val doneResult = done.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(doneResult.getMap("error")?.getString("code")).isEqualTo("Failed")
+      assertThat(doneResult.getMap("error")?.getString("message"))
+        .isEqualTo("Internal error: no customer adapter fetch payment methods callback")
+      assertThat(completed.getCompleted()).isEmpty()
+      done.ensureAllEventsConsumed()
+    }
+  }
+
+  @Test
   fun customerAdapterCallbacks_resolveOnceAfterComplete() = runTest {
     runWithModule { module ->
       val adapter = mock(ReactNativeCustomerAdapter::class.java)

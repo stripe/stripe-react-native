@@ -101,4 +101,47 @@ final class IntentCreationCallbackPromiseTests: XCTestCase {
         wait(for: [resolved], timeout: 1)
         XCTAssertTrue(completed)
     }
+
+    func test_customerAdapterFetchPaymentMethodsCallbackWithoutWaiterResolvesFailed() {
+        let sdk = StripeSdkImpl()
+        let resolved = expectation(description: "customerAdapterFetchPaymentMethodsCallback resolves an error")
+        sdk.customerAdapterFetchPaymentMethodsCallback(
+            paymentMethods: [],
+            resolver: { value in
+                let error = (value as? NSDictionary)?["error"] as? NSDictionary
+                XCTAssertEqual(error?["code"] as? String, "Failed")
+                XCTAssertEqual(
+                    error?["message"] as? String,
+                    "Internal error: no customer adapter fetch payment methods callback"
+                )
+                resolved.fulfill()
+            },
+            rejecter: { _, _, _ in
+                XCTFail("customerAdapterFetchPaymentMethodsCallback should resolve the error")
+            }
+        )
+        wait(for: [resolved], timeout: 1)
+    }
+
+    func test_customerAdapterFetchPaymentMethodsCallbackCompletesTheWaitingHandler() {
+        let sdk = StripeSdkImpl()
+        var delivered = -1
+        sdk.fetchPaymentMethodsCallback = { methods in
+            delivered = methods.count
+        }
+        let resolved = expectation(description: "customerAdapterFetchPaymentMethodsCallback resolves")
+        sdk.customerAdapterFetchPaymentMethodsCallback(
+            paymentMethods: [],
+            resolver: { value in
+                XCTAssertTrue(value is NSArray)
+                XCTAssertEqual((value as? NSArray)?.count, 0)
+                resolved.fulfill()
+            },
+            rejecter: { _, _, _ in
+                XCTFail("customerAdapterFetchPaymentMethodsCallback should not reject")
+            }
+        )
+        wait(for: [resolved], timeout: 1)
+        XCTAssertEqual(delivered, 0)
+    }
 }

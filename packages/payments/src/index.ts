@@ -49,6 +49,8 @@ export {
 export type { HeadlessOptions, HeadlessStatus } from './hooks';
 
 export { useFlowController, usePaymentSheet } from './usePaymentSheet';
+export { createCustomerSheet } from './customerSheet';
+export { useCustomerSheet } from './useCustomerSheet';
 export type {
   ConfirmHandler,
   ConfirmationTokenConfirmHandler,
@@ -65,6 +67,18 @@ export type {
   UpdateResult,
   UsePaymentSheetOptions,
 } from './types/paymentSheet';
+
+export type {
+  ClientSecretProvider,
+  CreateCustomerSheetOptions,
+  CustomerAdapter,
+  CustomerSheetController,
+  CustomerSheetHookStatus,
+  CustomerSheetIntentConfiguration,
+  CustomerSheetResult,
+  PresentCustomerSheetOptions,
+  UseCustomerSheetOptions,
+} from './types/customerSheet';
 
 export type {
   CreateEmbeddedPaymentElementOptions,

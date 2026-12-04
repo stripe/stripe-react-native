@@ -348,7 +348,7 @@ Setup confirmation, next action, creating a PaymentMethod, and creating a CVC up
 
 Old: `initPaymentSheet`, `presentPaymentSheet`, `confirmPaymentSheetPayment`, and `resetPaymentSheetCustomer` from `@stripe/stripe-react-native`. A failed init or present resolves `{ error }`. `usePaymentSheet()` returns `{ loading, initPaymentSheet, presentPaymentSheet, confirmPaymentSheetPayment, resetPaymentSheetCustomer }`. Custom flow is `customFlow: true` on `initPaymentSheet`, then `confirmPaymentSheetPayment()`.
 
-New: `createPaymentSheet(client, options)` and `createFlowController(client, options)` from `@stripe/react-native-payments`. There is no `customFlow` flag and no `createCustomPaymentSheet`. `resetPaymentSheetCustomer(client)` takes the client. These calls throw `StripeError`. They do not return `{ error }`. `present` and `confirm` resolve a `PaymentSheetResult`: `completed`, `canceled`, `failed`, or `selected`.
+New: `createPaymentSheet(client, options)` and `createFlowController(client, options)` from `@stripe/react-native-payments`. There is no `customFlow` flag and no `createCustomPaymentSheet`. `resetPaymentSheetCustomer()` takes no client. These calls throw `StripeError`. They do not return `{ error }`. `present` and `confirm` resolve a `PaymentSheetResult`: `completed`, `canceled`, `failed`, or `selected`.
 
 ```tsx
 import { createStripeClient } from '@stripe/react-native-core';
@@ -464,4 +464,39 @@ Pass `intent` instead of a client secret when the PaymentIntent or SetupIntent i
 
 `@stripe/stripe-react-native` still exposes the previous Platform Pay functions, which resolve `{ error }`, until an app switches imports.
 
-Customer Sheet, Address Sheet, and Checkout still ship from `@stripe/stripe-react-native`.
+### Customer Sheet
+
+Old: `CustomerSheet.initialize`, `CustomerSheet.present`, and `CustomerSheet.retrievePaymentOptionSelection` from `@stripe/stripe-react-native`. A failed call resolves `{ error }` on a flat `{ paymentOption?, paymentMethod?, error? }` result. `CustomerSheet.Component` presents when `visible` is true. Present options use `presentationStyle` and `animationStyle`.
+
+New: `createCustomerSheet(client, options)` and `useCustomerSheet({ getConfiguration, client, enabled })` from `@stripe/react-native-payments`. These calls throw `StripeError`. They do not return `{ error }`. There is no `CustomerSheet.initialize`, no `CustomerSheet.Component`, and no Customer Sheet `resetCustomer`. `resetPaymentSheetCustomer()` stays the process-wide Payment Sheet call.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import { createCustomerSheet } from '@stripe/react-native-payments';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const sheet = await createCustomerSheet(client, {
+  customerId,
+  customerEphemeralKeySecret,
+  setupIntentClientSecret,
+  merchantDisplayName: 'Example Ltd.',
+  returnURL: 'myapp://stripe-redirect',
+});
+
+const result = await sheet.present();
+```
+
+Pass either `customerId` with `customerEphemeralKeySecret` (optional `setupIntentClientSecret` and `customerAdapter`) or a Customer Session with `intentConfiguration` and `clientSecretProvider`. Passing both is a type error.
+
+`present` and `retrievePaymentOptionSelection` resolve a `CustomerSheetResult`: `selected`, `canceled`, or `failed`. `failed` carries a `StripeError`. `selected` carries the payment option and, when there is one, the PaymentMethod. `present` takes `timeout`, `iosPresentationStyle`, and `iosAnimationStyle`. `presentationStyle` and `animationStyle` are not on this package.
+
+`useCustomerSheet` reports `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. The hook loads when `enabled` is not `false`, and `reload` runs `getConfiguration` again. `enabled: false` is idle during render, and present, retrieve, and reload reject immediately while disabled. The hook destroys the native sheet on unmount and on reload.
+
+`allowsRemovalOfLastSavedPaymentMethod` is in preview and may be removed.
+
+`customerAdapterFetchPaymentMethodsCallback` resolves code `Failed` and `Internal error: no customer adapter fetch payment methods callback` on iOS and Android when nothing is waiting.
+
+`@stripe/stripe-react-native` still exposes `CustomerSheet.initialize`, `CustomerSheet.present`, `CustomerSheet.retrievePaymentOptionSelection`, and `CustomerSheet.Component`, which resolve `{ error }`, until an app switches imports.
+
+Address Sheet and Checkout still ship from `@stripe/stripe-react-native`.

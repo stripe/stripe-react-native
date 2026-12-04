@@ -1443,24 +1443,36 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
-    customerSheetManager?.let { fragment ->
-      if (fragment.rejectedFollowOnCallback(fragment.customerAdapter?.fetchPaymentMethodsCallback, promise)) return
-      val paymentMethods = mutableListOf<PaymentMethod>()
-      for (paymentMethodJson in paymentMethodJsonObjects.toArrayList()) {
-        PaymentMethod.fromJson(JSONObject((paymentMethodJson as HashMap<*, *>)))?.let {
-          paymentMethods.add(it)
-        } ?: run {
-          Log.e(
-            "StripeReactNative",
-            "There was an error converting Payment Method JSON to a Stripe Payment Method",
-          )
-        }
-      }
-      fragment.customerAdapter?.fetchPaymentMethodsCallback?.complete(paymentMethods)
-      promise.resolve(Arguments.createMap())
-    } ?: run {
-      promise.resolve(CustomerSheetManager.createMissingInitError())
+    val fragment = customerSheetManager
+    if (
+      fragment != null &&
+      fragment.rejectedFollowOnCallback(fragment.customerAdapter?.fetchPaymentMethodsCallback, promise)
+    ) {
+      return
     }
+    val waiting = fragment?.customerAdapter?.fetchPaymentMethodsCallback
+    if (waiting == null || waiting.isCompleted) {
+      promise.resolve(
+        createError(
+          ErrorType.Failed.toString(),
+          "Internal error: no customer adapter fetch payment methods callback",
+        ),
+      )
+      return
+    }
+    val paymentMethods = mutableListOf<PaymentMethod>()
+    for (paymentMethodJson in paymentMethodJsonObjects.toArrayList()) {
+      PaymentMethod.fromJson(JSONObject((paymentMethodJson as HashMap<*, *>)))?.let {
+        paymentMethods.add(it)
+      } ?: run {
+        Log.e(
+          "StripeReactNative",
+          "There was an error converting Payment Method JSON to a Stripe Payment Method",
+        )
+      }
+    }
+    waiting.complete(paymentMethods)
+    promise.resolve(Arguments.createMap())
   }
 
   @ReactMethod

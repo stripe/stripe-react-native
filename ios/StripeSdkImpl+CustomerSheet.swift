@@ -178,8 +178,12 @@ extension StripeSdkImpl {
     public func customerAdapterFetchPaymentMethodsCallback(paymentMethods: [NSDictionary],
                                                            resolver resolve: @escaping RCTPromiseResolveBlock,
                                                            rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let fetchPaymentMethodsCallback = self.fetchPaymentMethodsCallback else {
+            resolve(Errors.createError(ErrorType.Failed, "Internal error: no customer adapter fetch payment methods callback"))
+            return
+        }
         let decodedPaymentMethods = paymentMethods.compactMap { STPPaymentMethod.decodedObject(fromAPIResponse: $0 as? [AnyHashable: Any]) }
-        self.fetchPaymentMethodsCallback?(decodedPaymentMethods)
+        fetchPaymentMethodsCallback(decodedPaymentMethods)
         resolve([])
     }
 

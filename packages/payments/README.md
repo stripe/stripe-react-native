@@ -175,4 +175,37 @@ await platformPay.destroy();
 
 `createPlatformPayPaymentMethod(client, params)` returns `{ paymentMethod, shippingContact? }`. It throws `StripeError`. A shopper cancel throws `CanceledError`. `useCreatePlatformPayPaymentMethod` reports `status` of `idle`, `loading`, or `error`.
 
-Customer Sheet, Address Sheet, and Checkout still ship from `@stripe/stripe-react-native`.
+Customer Sheet takes a `StripeClient` and throws `StripeError`. It does not return `{ error }`.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import {
+  createCustomerSheet,
+  useCustomerSheet,
+} from '@stripe/react-native-payments';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const sheet = await createCustomerSheet(client, {
+  customerId: 'cus_...',
+  customerEphemeralKeySecret: 'ek_...',
+  setupIntentClientSecret: 'seti_..._secret_...',
+  merchantDisplayName: 'Example Ltd.',
+  returnURL: 'myapp://stripe-redirect',
+});
+
+const result = await sheet.present();
+await sheet.destroy();
+```
+
+Pass `intentConfiguration` and `clientSecretProvider` for a Customer Session. Do not pass those together with `customerId` and `customerEphemeralKeySecret`.
+
+`useCustomerSheet` reports `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. Pass `{ client }`, or mount `StripeClientProvider`. `getConfiguration` runs when `enabled` is not `false`. `enabled: false` is idle during render, and present, retrieve, and reload reject immediately while disabled. `reload()` runs `getConfiguration` again and replaces the native sheet.
+
+`present` and `retrievePaymentOptionSelection` resolve a `CustomerSheetResult`: `selected`, `canceled`, or `failed`. `failed` carries a `StripeError`. `present` accepts `timeout`, and on iOS `iosPresentationStyle` and `iosAnimationStyle`. There is no `CustomerSheet.initialize`, no `CustomerSheet.Component`, and no Customer Sheet `resetCustomer`. `resetPaymentSheetCustomer(client)` remains the client-wide Payment Sheet call.
+
+`allowsRemovalOfLastSavedPaymentMethod` is in preview and may be removed.
+
+`customerAdapterFetchPaymentMethodsCallback` resolves code `Failed` and `Internal error: no customer adapter fetch payment methods callback` on iOS and Android when nothing is waiting.
+
+Address Sheet and Checkout still ship from `@stripe/stripe-react-native`.
