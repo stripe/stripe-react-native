@@ -1,0 +1,4 @@
+def extMinSdk = findProperty("extMinSdk")
+if (extMinSdk != null) {
+  ext.minSdkVersion = extMinSdk.toString().toInteger()
+}

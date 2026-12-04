@@ -197,6 +197,12 @@ def stripeVersion = getExtOrDefault("stripeVersion")
 
 dependencies {
   implementation project(":stripe_react-native-core")
+  // Present when the example includes @stripe/react-native-payments. Apps that
+  // only build the legacy package do not have that project.
+  def paymentsProject = rootProject.subprojects.find { it.path == ':stripe_react-native-payments' }
+  if (paymentsProject != null) {
+    implementation paymentsProject
+  }
   // noinspection GradleDynamicVersion
   api "com.facebook.react:react-native:+"
   implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion"

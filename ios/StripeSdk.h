@@ -13,7 +13,9 @@ NS_ASSUME_NONNULL_BEGIN
 // The class must not be named StripeSdk. RCTTurboModuleManager resolves a
 // requested module with NSClassFromString before the exported module name,
 // and the core module exports StripeSdk.
-@interface StripePaymentsModule : StripeSdkEventEmitterCompat <NativeStripeSdkModuleSpec>
+// The class must not be named StripePaymentsModule. That name belongs to
+// the payments package, whose tests construct it with NSClassFromString.
+@interface StripeLegacySdkModule : StripeSdkEventEmitterCompat <NativeStripeSdkModuleSpec>
 
 @end
 

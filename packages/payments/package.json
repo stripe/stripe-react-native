@@ -10,6 +10,11 @@
   "files": [
     "src",
     "types",
+    "android",
+    "ios",
+    "plugin",
+    "app.plugin.js",
+    "stripe-react-native-payments.podspec",
     "README.md"
   ],
   "scripts": {
@@ -30,6 +35,18 @@
   },
   "dependencies": {
     "@stripe/react-native-core": "0.0.0"
+  },
+  "peerDependencies": {
+    "react": "*",
+    "react-native": ">=0.82.0"
+  },
+  "codegenConfig": {
+    "name": "rnstripepayments",
+    "type": "modules",
+    "jsSrcsDir": "src/specs",
+    "android": {
+      "javaPackageName": "com.reactnativestripe.payments"
+    }
   },
   "jest": {
     "preset": "react-native",

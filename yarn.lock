@@ -3745,6 +3745,9 @@ __metadata:
   resolution: "@stripe/react-native-payments@workspace:packages/payments"
   dependencies:
     "@stripe/react-native-core": "npm:0.0.0"
+  peerDependencies:
+    react: "*"
+    react-native: ">=0.82.0"
   languageName: unknown
   linkType: soft
 

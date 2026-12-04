@@ -1,0 +1,79 @@
+buildscript {
+  def kotlinVersion = rootProject.ext.has("kotlinVersion")
+    ? rootProject.ext.get("kotlinVersion")
+    : "2.2.21"
+
+  repositories {
+    google()
+    mavenCentral()
+  }
+
+  dependencies {
+    classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion"
+  }
+}
+
+def libraryMinSdk = 24
+
+def isNewArchitectureEnabled =
+  project.findProperty("newArchEnabled")?.toString()?.toBoolean() ||
+    project.findProperty("react.newArchEnabled")?.toString()?.toBoolean()
+
+if (!isNewArchitectureEnabled) {
+  throw new GradleException("stripe-react-native-payments requires the React Native new architecture. Set newArchEnabled=true in android/gradle.properties.")
+}
+
+def configuredMinSdk = rootProject.ext.has("minSdkVersion")
+  ? rootProject.ext.get("minSdkVersion").toString().toInteger()
+  : libraryMinSdk
+
+if (configuredMinSdk < libraryMinSdk) {
+  throw new GradleException("stripe-react-native-payments requires Android minSdk ${libraryMinSdk} or higher (configured ${configuredMinSdk}). Raise minSdkVersion in your app.")
+}
+
+// The legacy stripe-react-native library also registers StripePayments. The
+// example sets StripeLegacyPaymentsModule=true so this library does not
+// register a second module under that name.
+def legacyRootAlsoInstalled =
+  rootProject.hasProperty("StripeLegacyPaymentsModule") &&
+    rootProject.property("StripeLegacyPaymentsModule").toString() == "true"
+
+apply plugin: "com.android.library"
+apply plugin: "kotlin-android"
+apply plugin: "com.facebook.react"
+
+android {
+  namespace "com.reactnativestripe.payments"
+
+  compileSdkVersion rootProject.ext.has("compileSdkVersion")
+    ? rootProject.ext.get("compileSdkVersion").toString().toInteger()
+    : 36
+
+  buildFeatures {
+    buildConfig true
+  }
+
+  defaultConfig {
+    minSdkVersion configuredMinSdk
+    targetSdkVersion 36
+    buildConfigField "boolean", "LEGACY_ROOT_ALSO_INSTALLED", legacyRootAlsoInstalled.toString()
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_1_8
+    targetCompatibility JavaVersion.VERSION_1_8
+  }
+
+  sourceSets.main {
+    java.srcDirs = ["src/main/java"]
+  }
+}
+
+repositories {
+  mavenCentral()
+  google()
+}
+
+dependencies {
+  implementation "com.facebook.react:react-native:+"
+}

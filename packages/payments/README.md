@@ -238,3 +238,25 @@ await sheet.destroy();
 `createAddressSheet` validates and stores the configuration without a native call; a configuration error (for example a bad `appearance`) surfaces on `present()` as `{ status: 'failed' }` rather than a throw from `createAddressSheet`. `present` accepts `defaultValues`, and on iOS `iosPresentationStyle` and `iosAnimationStyle`. Those iOS options are ignored on Android. `defaultValues` passed to `present` overrides the prefill for that presentation. Each call uses the controller's own `StripeClient`: on Android that is the publishable key only (no `stripeAccountId`); on iOS the call's `publishableKey`/`stripeAccountId` set `configuration.apiClient`, falling back to `STPAPIClient.shared` only when the process has no client installed.
 
 Checkout still ships from `@stripe/stripe-react-native`.
+
+## Native module
+
+This package publishes `stripe-react-native-payments.podspec`, the Android library under `android/`, and the iOS sources under `ios/`. `npm install @stripe/react-native-payments` followed by `pod install` links that native module. The TurboModule name is `StripePayments`.
+
+The Expo config plugin accepts `merchantIdentifier` and `enableGooglePay`. It does not change the iOS deployment target chosen by the Expo SDK.
+
+```json
+{
+  "plugins": [
+    [
+      "@stripe/react-native-payments",
+      {
+        "merchantIdentifier": "merchant.com.example",
+        "enableGooglePay": true
+      }
+    ]
+  ]
+}
+```
+
+`merchantIdentifier` is a string or an array of strings. `enableGooglePay: true` sets `com.google.android.gms.wallet.api.enabled` to `true`. `false` removes that metadata. Run `npx expo prebuild` after adding the plugin.

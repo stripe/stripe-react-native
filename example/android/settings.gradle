@@ -29,3 +29,13 @@ if (settings.findProject(coreProjectPath) == null) {
     include coreProjectPath
     project(coreProjectPath).projectDir = new File(settingsDir, '../../packages/core/android')
 }
+
+// The example depends on @stripe/react-native-payments so codegen emits the
+// payments header. Autolinking still only includes the legacy package, so
+// point this project at the workspace package. StripeLegacyPaymentsModule in
+// gradle.properties keeps this library from registering a second StripePayments.
+def paymentsProjectPath = ':stripe_react-native-payments'
+if (settings.findProject(paymentsProjectPath) == null) {
+    include paymentsProjectPath
+    project(paymentsProjectPath).projectDir = new File(settingsDir, '../../packages/payments/android')
+}

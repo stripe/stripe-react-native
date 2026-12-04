@@ -1,10 +1,10 @@
 #import "StripeSdk.h"
 #import "StripeSwiftInterop.h"
 
-@interface StripePaymentsModule () <StripeSdkEmitter>
+@interface StripeLegacySdkModule () <StripeSdkEmitter>
 @end
 
-@implementation StripePaymentsModule
+@implementation StripeLegacySdkModule
 
 RCT_EXPORT_MODULE(StripePayments)
 
