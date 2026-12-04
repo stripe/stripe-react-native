@@ -18,7 +18,7 @@ Retrieves application information including the publishable key and available me
 
 **Request:**
 ```typescript
-// No request body
+// Optional body: { accountId: string, requireStripeUserAuthentication: true }
 // Headers:
 {
   'Content-Type': 'application/json'

@@ -17,8 +17,13 @@ interface Props {
 }
 
 const ConnectScreen: React.FC<Props> = ({ children }) => {
-  const { publishableKey, selectedMerchant, backendUrl, appearancePreset } =
-    useSettings();
+  const {
+    publishableKey,
+    selectedMerchant,
+    backendUrl,
+    appearancePreset,
+    requireStripeSignIn,
+  } = useSettings();
 
   const customFont = getCustomFont();
 
@@ -34,7 +39,9 @@ const ConnectScreen: React.FC<Props> = ({ children }) => {
     const fetchClientSecret = async () => {
       const apiClient = createAPIClient(backendUrl);
       const response = await apiClient.accountSession(
-        selectedMerchant?.merchant_id
+        selectedMerchant?.merchant_id,
+        undefined,
+        requireStripeSignIn
       );
       return response.client_secret;
     };
@@ -57,6 +64,7 @@ const ConnectScreen: React.FC<Props> = ({ children }) => {
     publishableKey,
     selectedMerchant?.merchant_id,
     backendUrl,
+    requireStripeSignIn,
     appearancePreset,
     customFont,
   ]);
