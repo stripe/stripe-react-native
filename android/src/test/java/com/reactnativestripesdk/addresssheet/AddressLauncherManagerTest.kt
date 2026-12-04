@@ -75,7 +75,41 @@ class AddressLauncherManagerTest {
     assertThat(errors.single()?.getMap("error")?.getString("message")).startsWith("No publishable key set.")
   }
 
-  private fun newManager() =
+  @Test
+  fun presentUsesTheCallsPublishableKeyWhenItDiffersFromTheInstalledKey() {
+    StripeClientHolder.publishableKey = "pk_test_installed"
+    val manager = newManager(callPublishableKey = "pk_test_call")
+
+    val presentedKeys =
+      mockConstruction(AddressLauncher::class.java).use { construction ->
+        manager.present()
+        idle()
+        construction.constructed().flatMap { launcher ->
+          mockingDetails(launcher).invocations.filter { it.method.name == "present" }.map { it.arguments[0] }
+        }
+      }
+
+    assertThat(presentedKeys).containsExactly("pk_test_call")
+    assertThat(errors).isEmpty()
+  }
+
+  @Test
+  fun presentWithoutACallOrInstalledKeyReportsNotInitialized() {
+    StripeClientHolder.publishableKey = null
+    val manager = newManager(callPublishableKey = null)
+
+    val constructed =
+      mockConstruction(AddressLauncher::class.java).use { construction ->
+        manager.present()
+        idle()
+        construction.constructed().size
+      }
+
+    assertThat(constructed).isEqualTo(0)
+    assertThat(errors.single()?.getMap("error")?.getString("message")).startsWith("No publishable key set.")
+  }
+
+  private fun newManager(callPublishableKey: String? = null) =
     AddressLauncherManager(
       context,
       PaymentSheet.Appearance(),
@@ -85,6 +119,7 @@ class AddressLauncherManagerTest {
       null,
       emptySet(),
       null,
+      callPublishableKey,
     ) { error, _ -> errors.add(error) }
 
   private fun idle() = shadowOf(Looper.getMainLooper()).idle()

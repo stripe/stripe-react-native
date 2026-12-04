@@ -14,6 +14,13 @@ export interface Address {
   state?: string;
 }
 
+export type AddressDetails = {
+  name?: string;
+  address?: Address;
+  phone?: string;
+  isCheckboxSelected?: boolean;
+};
+
 export interface FormDetails {
   accountNumber: string;
   bsbNumber: string;

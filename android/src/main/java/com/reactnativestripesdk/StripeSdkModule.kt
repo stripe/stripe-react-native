@@ -34,6 +34,8 @@ import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.modules.systeminfo.ReactNativeVersion
 import com.reactnativestripe.core.ProcessClientGuard
 import com.reactnativestripe.core.StripeClientHolder
+import com.reactnativestripesdk.addresssheet.AddressLauncherManager
+import com.reactnativestripesdk.addresssheet.AddressSheetView
 import com.reactnativestripesdk.checkout.CheckoutConfigurationMapper
 import com.reactnativestripesdk.checkout.CheckoutOperationException
 import com.reactnativestripesdk.checkout.CheckoutSessionSerializer
@@ -49,6 +51,7 @@ import com.reactnativestripesdk.utils.CreateTokenErrorType
 import com.reactnativestripesdk.utils.DefaultActivityLifecycleCallbacks
 import com.reactnativestripesdk.utils.ErrorType
 import com.reactnativestripesdk.utils.GooglePayErrorType
+import com.reactnativestripesdk.utils.PaymentSheetAppearanceException
 import com.reactnativestripesdk.utils.RetrievePaymentIntentErrorType
 import com.reactnativestripesdk.utils.RetrieveSetupIntentErrorType
 import com.reactnativestripesdk.utils.StripeUIManager
@@ -159,6 +162,7 @@ class StripeSdkModule(
   private var googlePayLauncherManager: GooglePayLauncherManager? = null
   private var googlePayPaymentMethodLauncherManager: GooglePayPaymentMethodLauncherManager? = null
   private var customerSheetManager: CustomerSheetManager? = null
+  private var addressLauncherManager: AddressLauncherManager? = null
   private var linkControllerManager: LinkControllerManager? = null
   internal val checkoutControllers = mutableMapOf<String, NativeCheckoutControllerInstance>()
   private val pendingCheckoutCreationScopes = mutableSetOf<CoroutineScope>()
@@ -1435,6 +1439,66 @@ class StripeSdkModule(
     customerSheetManager?.retrievePaymentOptionSelection(promise) ?: run {
       promise.resolve(CustomerSheetManager.createMissingInitError())
     }
+  }
+
+  @ReactMethod
+  override fun presentAddressSheet(
+    params: ReadableMap,
+    client: ReadableMap?,
+    promise: Promise,
+  ) {
+    bindInstalledClient()
+    val callPublishableKey = ProcessClientGuard.callClientOrNull(client)?.publishableKey
+
+    val appearance =
+      try {
+        buildPaymentSheetAppearance(params.getMap("appearance"), reactApplicationContext)
+      } catch (error: PaymentSheetAppearanceException) {
+        promise.resolve(createError(ErrorType.Failed.toString(), error))
+        return
+      }
+    val defaultAddress = params.getMap("defaultValues")?.let { AddressSheetView.buildAddressDetails(it) }
+    val allowedCountries =
+      params.getArray("allowedCountries")?.toArrayList()?.filterIsInstance<String>()?.toSet()
+        ?: emptySet()
+    val autocompleteCountries =
+      params.getArray("autocompleteCountries")?.toArrayList()?.filterIsInstance<String>()?.toSet()
+        ?: emptySet()
+    val additionalFields =
+      params.getMap("additionalFields")?.let { AddressSheetView.buildAdditionalFieldsConfiguration(it) }
+    val buttonTitle = params.getString("primaryButtonTitle")
+    val sheetTitle = params.getString("sheetTitle")
+
+    unregisterStripeUIManager(addressLauncherManager)
+    addressLauncherManager =
+      AddressLauncherManager(
+        reactApplicationContext,
+        appearance,
+        defaultAddress,
+        allowedCountries,
+        buttonTitle,
+        sheetTitle,
+        autocompleteCountries,
+        additionalFields,
+        callPublishableKey,
+      ) { error, address ->
+        if (address != null) {
+          promise.resolve(AddressSheetView.buildResult(address))
+        } else {
+          promise.resolve(error ?: createError(ErrorType.Failed.toString(), "Unknown error"))
+        }
+      }.also {
+        registerStripeUIManager(it)
+        it.present()
+      }
+  }
+
+  @ReactMethod
+  override fun dismissAddressSheet(promise: Promise) {
+    bindInstalledClient()
+    unregisterStripeUIManager(addressLauncherManager)
+    addressLauncherManager = null
+    promise.resolve(null)
   }
 
   @ReactMethod

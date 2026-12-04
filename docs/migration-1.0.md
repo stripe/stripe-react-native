@@ -499,4 +499,40 @@ Pass either `customerId` with `customerEphemeralKeySecret` (optional `setupInten
 
 `@stripe/stripe-react-native` still exposes `CustomerSheet.initialize`, `CustomerSheet.present`, `CustomerSheet.retrievePaymentOptionSelection`, and `CustomerSheet.Component`, which resolve `{ error }`, until an app switches imports.
 
-Address Sheet and Checkout still ship from `@stripe/stripe-react-native`.
+### Address Sheet
+
+Old: `<AddressSheet visible onSubmit onError />` from `@stripe/stripe-react-native`. Submit calls `onSubmit` with the address. Cancel and failure both call `onError` (`AddressSheetError.Canceled` or `AddressSheetError.Failed`). `presentationStyle` and `animationStyle` sit on the component. The host keeps `visible` in sync with dismiss.
+
+New: `createAddressSheet(client, options)` and `useAddressSheet({ getConfiguration, client, enabled })` from `@stripe/react-native-payments`. These calls throw `StripeError`. They do not return `{ error }`. There is no Address Sheet component and no `visible` prop.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import { createAddressSheet } from '@stripe/react-native-payments';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const sheet = await createAddressSheet(client, {
+  sheetTitle: 'Shipping address',
+  primaryButtonTitle: 'Use this address',
+  defaultValues: { name: 'Jane Doe', address: { country: 'US' } },
+  additionalFields: { phoneNumber: 'optional' },
+  allowedCountries: ['US', 'GB'],
+});
+
+const result = await sheet.present();
+await sheet.destroy();
+```
+
+`createAddressSheet` validates and stores the configuration synchronously and does not call native. A configuration error (for example a bad `appearance`) surfaces on `present()` as `{ status: 'failed' }` instead of a throw from `createAddressSheet`.
+
+`present` resolves an `AddressSheetResult`: `completed`, `canceled`, or `failed`. `completed` carries the collected address (`CollectAddressResult`). `failed` carries a `StripeError`. Cancel is `canceled`, not an error. `present` resolves when the sheet is dismissed.
+
+`iosPresentationStyle` and `iosAnimationStyle` are arguments to `present`, not create options, and are ignored on Android. `present({ defaultValues })` overrides the prefill for that presentation.
+
+Each call reads the controller's own `StripeClient` when the sheet opens. On Android that is the publishable key only; `stripeAccountId` is not sent. On iOS the call's `publishableKey`/`stripeAccountId` set `configuration.apiClient`, falling back to the process-wide `STPAPIClient.shared` only when no client has been installed.
+
+`useAddressSheet` reports `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. The hook loads when `enabled` is not `false`, and `reload` runs `getConfiguration` again. `enabled: false` is idle during render, and present and reload reject immediately while disabled. The hook destroys the native sheet on unmount and on reload.
+
+`@stripe/stripe-react-native` still exposes `<AddressSheet visible onSubmit onError />` until an app switches imports.
+
+Checkout still ships from `@stripe/stripe-react-native`.

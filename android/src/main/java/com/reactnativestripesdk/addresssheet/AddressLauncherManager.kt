@@ -23,6 +23,8 @@ class AddressLauncherManager(
   title: String?,
   autocompleteCountries: Set<String>,
   additionalFields: AddressLauncher.AdditionalFieldsConfiguration?,
+  /** The call's publishable key, read when the sheet opens. Falls back to [StripeClientHolder.publishableKey]. */
+  private val callPublishableKey: String? = null,
   private var callback: ((error: WritableMap?, address: AddressDetails?) -> Unit),
 ) : StripeUIManager(context) {
   private lateinit var addressLauncher: AddressLauncher
@@ -39,11 +41,12 @@ class AddressLauncherManager(
 
   override fun onPresent() {
     val activity = getCurrentActivityOrResolveWithError(promise) ?: return
-    StripeClientHolder.publishableKey?.let { publishableKey ->
+    val publishableKey = callPublishableKey ?: StripeClientHolder.publishableKey
+    publishableKey?.let { key ->
       @SuppressLint("RestrictedApi")
       addressLauncher =
         AddressLauncher(activity, signal, ::onAddressLauncherResult).also {
-          it.present(publishableKey = publishableKey, configuration = configuration)
+          it.present(publishableKey = key, configuration = configuration)
         }
     }
       ?: run {
