@@ -47,6 +47,30 @@ class PaymentElementConfigTest {
   }
 
   @Test
+  fun buildIntentConfiguration_BothConfirmHandlers_ThrowsTheSharedMessage() {
+    val params =
+      readableMapOf(
+        "mode" to
+          readableMapOf(
+            "amount" to 100,
+            "currencyCode" to "usd",
+          ),
+        "confirmHandler" to true,
+        "confirmationTokenConfirmHandler" to true,
+      )
+
+    try {
+      buildIntentConfiguration(params)
+      throw AssertionError("expected PaymentSheetException")
+    } catch (error: PaymentSheetException) {
+      assertEquals(
+        "You must provide either `confirmHandler` or `confirmationTokenConfirmHandler`, but not both",
+        error.message,
+      )
+    }
+  }
+
+  @Test
   fun buildIntentConfiguration_WithPaymentMode_Success() {
     val params =
       readableMapOf(

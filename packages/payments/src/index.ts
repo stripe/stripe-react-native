@@ -20,6 +20,12 @@ export {
 } from './headless';
 
 export {
+  createFlowController,
+  createPaymentSheet,
+  resetPaymentSheetCustomer,
+} from './paymentSheet';
+
+export {
   useConfirmPayment,
   useConfirmSetupIntent,
   useCreatePaymentMethod,
@@ -28,5 +34,23 @@ export {
   useHandleNextActionForSetup,
 } from './hooks';
 export type { HeadlessOptions, HeadlessStatus } from './hooks';
+
+export { useFlowController, usePaymentSheet } from './usePaymentSheet';
+export type {
+  ConfirmHandler,
+  ConfirmationTokenConfirmHandler,
+  CreatePaymentSheetOptions,
+  FlowController,
+  FlowControllerHookStatus,
+  IntentConfiguration,
+  OnConfirm,
+  PaymentOptionDisplayData,
+  PaymentSheetController,
+  PaymentSheetHookStatus,
+  PaymentSheetResult,
+  PresentPaymentSheetOptions,
+  UpdateResult,
+  UsePaymentSheetOptions,
+} from './types/paymentSheet';
 
 export { PaymentIntent, PaymentMethod, SetupIntent };

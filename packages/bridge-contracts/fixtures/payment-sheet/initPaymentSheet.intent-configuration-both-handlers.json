@@ -18,25 +18,14 @@
   },
   "expect": {
     "shared": {
-      "configuration.merchantDisplayName": "Bridge Contracts, Inc."
-    },
-    "ios": {
+      "configuration.merchantDisplayName": "Bridge Contracts, Inc.",
       "result.error.code": "Failed",
       "result.error.message": "You must provide either `confirmHandler` or `confirmationTokenConfirmHandler`, but not both",
       "intentConfiguration.mode.amount": null
-    },
-    "android": {
-      "result.error.code": null,
-      "result.error.message": null,
-      "intentConfiguration.mode.amount": 100
     }
   },
-  "parityGaps": {
-    "result.error.code": "G5: iOS rejects an intentConfiguration with both handlers; Android accepts it and uses the confirmation-token handler (PaymentSheetManager.configureMode).",
-    "result.error.message": "G5: See result.error.code.",
-    "intentConfiguration.mode.amount": "G5: See result.error.code; iOS builds no IntentConfiguration."
-  },
   "covers": {
+    "params.intentConfiguration.mode.amount": "result.error.code",
     "params.intentConfiguration.mode.currencyCode": "result.error.code",
     "params.intentConfiguration.confirmHandler": "result.error.code",
     "params.intentConfiguration.confirmationTokenConfirmHandler": "result.error.code"

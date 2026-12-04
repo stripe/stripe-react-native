@@ -127,7 +127,20 @@ class PaymentSheetManager(
       return
     }
 
-    paymentIntentClientSecret = args.getString("paymentIntentClientSecret").orEmpty()
+    val paymentIntentClientSecretValue = args.getString("paymentIntentClientSecret")
+    if (
+      !paymentIntentClientSecretValue.isNullOrEmpty() &&
+      !PAYMENT_INTENT_CLIENT_SECRET.matches(paymentIntentClientSecretValue)
+    ) {
+      promise.resolve(
+        createError(
+          ErrorType.Failed.toString(),
+          "`secret` format does not match expected client secret formatting.",
+        ),
+      )
+      return
+    }
+    paymentIntentClientSecret = paymentIntentClientSecretValue.orEmpty()
     setupIntentClientSecret = args.getString("setupIntentClientSecret").orEmpty()
     intentConfiguration =
       resolvePaymentSheetValue(promise) {
@@ -893,6 +906,7 @@ internal fun handleFlowControllerConfigured(
   }
 }
 
+private val PAYMENT_INTENT_CLIENT_SECRET = Regex("^pi_[^_]+_secret_[^_]+$")
 private const val BITMAP_COMPRESS_QUALITY = 100
 private const val PAYMENT_SHEET_ACTIVITY = "com.stripe.android.paymentsheet.PaymentSheetActivity"
 private const val PAYMENT_OPTIONS_ACTIVITY = "com.stripe.android.paymentsheet.PaymentOptionsActivity"

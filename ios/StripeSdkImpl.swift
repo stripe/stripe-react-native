@@ -255,6 +255,17 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                                  client: NSDictionary?,
                                  resolver resolve: @escaping RCTPromiseResolveBlock,
                                  rejecter reject: @escaping RCTPromiseRejectBlock) {
+        let merchantDisplayName = params["merchantDisplayName"] as? String
+        if merchantDisplayName == nil || merchantDisplayName?.isEmpty == true {
+            resolve(
+                Errors.createError(
+                    ErrorType.Failed,
+                    "merchantDisplayName cannot be empty or null."
+                )
+            )
+            return
+        }
+
         let (error, configuration) = buildPaymentSheetConfiguration(params: params, client: client)
         guard var configuration = configuration else {
             resolve(error)

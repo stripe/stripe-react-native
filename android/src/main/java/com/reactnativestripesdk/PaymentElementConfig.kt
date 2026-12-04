@@ -33,6 +33,15 @@ internal fun buildIntentConfiguration(intentConfigurationParams: ReadableMap?): 
         "If `intentConfiguration` is provided, `intentConfiguration.mode` is required",
       )
 
+  val hasConfirmHandler = intentConfigurationParams.hasKey("confirmHandler")
+  val hasConfirmationTokenHandler =
+    intentConfigurationParams.hasKey("confirmationTokenConfirmHandler")
+  if (hasConfirmHandler && hasConfirmationTokenHandler) {
+    throw PaymentSheetException(
+      "You must provide either `confirmHandler` or `confirmationTokenConfirmHandler`, but not both",
+    )
+  }
+
   return PaymentSheet
     .IntentConfiguration(buildIntentConfigurationMode(modeParams))
     .paymentMethodTypes(

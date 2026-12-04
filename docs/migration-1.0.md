@@ -344,4 +344,37 @@ Setup confirmation, next action, creating a PaymentMethod, and creating a CVC up
 
 `@stripe/stripe-react-native` still exposes the previous functions, which resolve `{ error }`, until an app switches imports.
 
-Payment Sheet, Flow Controller, Embedded Payment Element, Platform Pay, Customer Sheet, Address Sheet, and Checkout still ship from `@stripe/stripe-react-native`.
+### Payment Sheet and Flow Controller
+
+Old: `initPaymentSheet`, `presentPaymentSheet`, `confirmPaymentSheetPayment`, and `resetPaymentSheetCustomer` from `@stripe/stripe-react-native`. A failed init or present resolves `{ error }`. `usePaymentSheet()` returns `{ loading, initPaymentSheet, presentPaymentSheet, confirmPaymentSheetPayment, resetPaymentSheetCustomer }`. Custom flow is `customFlow: true` on `initPaymentSheet`, then `confirmPaymentSheetPayment()`.
+
+New: `createPaymentSheet(client, options)` and `createFlowController(client, options)` from `@stripe/react-native-payments`. There is no `customFlow` flag and no `createCustomPaymentSheet`. `resetPaymentSheetCustomer(client)` takes the client. These calls throw `StripeError`. They do not return `{ error }`. `present` and `confirm` resolve a `PaymentSheetResult`: `completed`, `canceled`, `failed`, or `selected`.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import { createPaymentSheet } from '@stripe/react-native-payments';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const sheet = await createPaymentSheet(client, {
+  paymentIntentClientSecret,
+  merchantDisplayName: 'Example Ltd.',
+  returnURL: 'myapp://stripe-redirect',
+});
+
+const result = await sheet.present();
+```
+
+`usePaymentSheet({ getConfiguration, client, enabled })` reports `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. `useFlowController` uses the same options and adds `selected`, `confirming`, `confirm`, and `paymentOption`. The hook loads when `enabled` is not `false`, and `reload` runs `getConfiguration` again. `enabled: false` is idle during render, and present, update, and confirm reject immediately while disabled.
+
+An empty `merchantDisplayName` throws `FailedError` with `merchantDisplayName cannot be empty or null.` A PaymentIntent client secret in the wrong format throws `FailedError` with `` `secret` format does not match expected client secret formatting. `` An intent configuration that sets both confirm handlers throws `FailedError` with:
+
+    You must provide either `confirmHandler` or `confirmationTokenConfirmHandler`, but not both
+
+iOS and Android use those messages. The error code stays `Failed`.
+
+`update()` resolves `'succeeded'`, `'canceled'` when a newer update supersedes it, or `'failed'` on an operational init failure. A sheet created with a client secret throws `FailedError` from `update`. Destroy that sheet and create it again. A destroyed controller also throws `FailedError` from `update`.
+
+`@stripe/stripe-react-native` still exposes `initPaymentSheet`, `presentPaymentSheet`, `confirmPaymentSheetPayment`, and `resetPaymentSheetCustomer`, which resolve `{ error }`, until an app switches imports.
+
+Embedded Payment Element, Platform Pay, Customer Sheet, Address Sheet, and Checkout still ship from `@stripe/stripe-react-native`.
