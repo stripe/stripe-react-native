@@ -12,6 +12,9 @@ import {
   handleNextAction,
   handleNextActionForSetup,
 } from './headless';
+import { createPlatformPayPaymentMethod } from './platformPay';
+import type { PaymentMethodParams } from './types/platformPay';
+import type { PlatformPayPaymentMethod } from './types/platformPayApi';
 import type * as PaymentIntent from './types/paymentIntent';
 import type * as PaymentMethod from './types/paymentMethod';
 import type * as SetupIntent from './types/setupIntent';
@@ -167,6 +170,25 @@ export function useCreateTokenForCVCUpdate(options?: HeadlessOptions): {
   );
   return {
     createTokenForCVCUpdate: bound.call,
+    status: bound.status,
+    error: bound.error,
+  };
+}
+
+export function useCreatePlatformPayPaymentMethod(options?: HeadlessOptions): {
+  createPlatformPayPaymentMethod: (
+    params: PaymentMethodParams
+  ) => Promise<PlatformPayPaymentMethod>;
+  status: HeadlessStatus;
+  error: Error | null;
+} {
+  const bound = useBoundCall(
+    options,
+    'createPlatformPayPaymentMethod',
+    createPlatformPayPaymentMethod
+  );
+  return {
+    createPlatformPayPaymentMethod: bound.call,
     status: bound.status,
     error: bound.error,
   };

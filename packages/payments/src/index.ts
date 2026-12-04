@@ -1,5 +1,6 @@
 import * as PaymentIntent from './types/paymentIntent';
 import * as PaymentMethod from './types/paymentMethod';
+import * as PlatformPay from './types/platformPay';
 import * as SetupIntent from './types/setupIntent';
 
 export {
@@ -30,12 +31,20 @@ export { EmbeddedPaymentElementView } from './EmbeddedPaymentElementView';
 export { useEmbeddedPaymentElement } from './useEmbeddedPaymentElement';
 
 export {
+  createPlatformPay,
+  createPlatformPayPaymentMethod,
+} from './platformPay';
+export { PlatformPayButton } from './PlatformPayButton';
+export { usePlatformPay } from './usePlatformPay';
+
+export {
   useConfirmPayment,
   useConfirmSetupIntent,
   useCreatePaymentMethod,
   useCreateTokenForCVCUpdate,
   useHandleNextAction,
   useHandleNextActionForSetup,
+  useCreatePlatformPayPaymentMethod,
 } from './hooks';
 export type { HeadlessOptions, HeadlessStatus } from './hooks';
 
@@ -68,4 +77,19 @@ export type {
   UseEmbeddedPaymentElementResult,
 } from './types/embeddedPaymentElement';
 
-export { PaymentIntent, PaymentMethod, SetupIntent };
+export type {
+  CreatePlatformPayOptions,
+  PlatformPayButtonAppearance,
+  PlatformPayButtonType,
+  PlatformPayController,
+  PlatformPayHookStatus,
+  PlatformPayPaymentMethod,
+  PlatformPayResult,
+  PlatformPayUpdateOptions,
+  PresentPlatformPayOptions,
+  UsePlatformPayOptions,
+  UsePlatformPayResult,
+} from './types/platformPayApi';
+export type { PlatformPayButtonProps } from './PlatformPayButton';
+
+export { PaymentIntent, PaymentMethod, PlatformPay, SetupIntent };

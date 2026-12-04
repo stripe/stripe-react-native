@@ -421,4 +421,47 @@ iOS and Android use those messages. The error code stays `Failed`.
 
 `@stripe/stripe-react-native` still exposes `useEmbeddedPaymentElement`, which reports `loadingError`, until an app switches imports.
 
-Platform Pay, Customer Sheet, Address Sheet, and Checkout still ship from `@stripe/stripe-react-native`.
+### Platform Pay
+
+Old: `isPlatformPaySupported`, `confirmPlatformPayPayment`, `confirmPlatformPaySetupIntent`, `createPlatformPayPaymentMethod`, `createPlatformPayToken`, `dismissPlatformPay`, `updatePlatformPaySheet`, and `openPlatformPaySetup` from `@stripe/stripe-react-native`. A failed call resolves `{ error }`. `usePlatformPay()` returns `{ loading }` and those functions. `PlatformPayButton` takes `onPress`.
+
+New: `createPlatformPay(client, options)`, `usePlatformPay({ getConfiguration, client, enabled })`, and `createPlatformPayPaymentMethod(client, params)` from `@stripe/react-native-payments`. These calls throw `StripeError`. They do not return `{ error }`. `createPlatformPayToken` is not on this package. Create a PaymentMethod with `createPlatformPayPaymentMethod` instead.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import { createPlatformPay } from '@stripe/react-native-payments';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const platformPay = await createPlatformPay(client, {
+  paymentIntentClientSecret,
+  applePay: {
+    merchantCountryCode: 'US',
+    currencyCode: 'USD',
+    cartItems: [
+      { paymentType: 'Immediate', label: 'Example Ltd.', amount: '10.99' },
+    ],
+  },
+  googlePay: {
+    testEnv: true,
+    merchantCountryCode: 'US',
+    currencyCode: 'USD',
+  },
+});
+
+const result = await platformPay.present();
+```
+
+Pass `intent` instead of a client secret when the PaymentIntent or SetupIntent is created after the wallet authorizes. `onConfirm` receives the PaymentMethod and returns `{ clientSecret }`. `confirmHandler` does the same through its callback. Do not pass `confirmationTokenConfirmHandler`. Do not pass more than one of `intent`, `paymentIntentClientSecret`, and `setupIntentClientSecret`.
+
+`present` resolves a `PlatformPayResult`: `completed`, `canceled`, or `failed`. iOS requires `applePay`. Android requires `googlePay`. `isSupported` is on the controller. `update`, `dismiss`, and `openSetup` run on iOS. On Android they do nothing. A destroyed controller throws `FailedError` from `This Platform Pay has been destroyed.`
+
+`usePlatformPay` reports `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. It also reports `supported`. The hook loads when `enabled` is not `false`. `enabled: false` is idle during render, and present, update, dismiss, openSetup, and reload reject immediately while disabled. `PlatformPayButton` takes a `platformPay` prop with `present` from the hook, presents on press, and calls `onComplete`. It does not take `onPress`.
+
+`ButtonType` and `ButtonStyle` were replaced by `PlatformPayButtonType` and `PlatformPayButtonAppearance`. `IsGooglePaySupportedParams` was removed. Pass `testEnv` and `existingPaymentMethodRequired` on `googlePay` when creating the controller, then call `isSupported()` with no arguments. The wallet `ConfirmParams` was removed with `confirmPlatformPayPayment` and `confirmPlatformPaySetupIntent`. Use `applePay` and `googlePay` on the create options. `ApplePaySheetError`, `ApplePaySheetErrorType`, and `InvalidShippingField` have no 1.0 replacement. `update()` accepts only cart items and shipping methods.
+
+`createPlatformPayPaymentMethod` returns `{ paymentMethod, shippingContact? }`. A shopper cancel throws `CanceledError`. `useCreatePlatformPayPaymentMethod` reports `status` of `idle`, `loading`, or `error`.
+
+`@stripe/stripe-react-native` still exposes the previous Platform Pay functions, which resolve `{ error }`, until an app switches imports.
+
+Customer Sheet, Address Sheet, and Checkout still ship from `@stripe/stripe-react-native`.

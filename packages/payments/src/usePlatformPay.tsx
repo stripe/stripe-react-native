@@ -1,0 +1,194 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FailedError, useStripeClient } from '@stripe/react-native-core';
+import { createPlatformPay } from './platformPay';
+import type {
+  PlatformPayController,
+  PlatformPayHookStatus,
+  PresentPlatformPayOptions,
+  UsePlatformPayOptions,
+  UsePlatformPayResult,
+} from './types/platformPayApi';
+
+const DISABLED = 'Platform Pay is disabled.';
+const NOT_READY = 'Platform Pay is not ready.';
+const MISSING_CLIENT =
+  'usePlatformPay requires a StripeClient. Pass { client } or mount StripeClientProvider.';
+
+export function usePlatformPay(
+  hookOptions: UsePlatformPayOptions
+): UsePlatformPayResult {
+  const contextClient = useStripeClient();
+  const client = hookOptions.client ?? contextClient;
+  const enabled = hookOptions.enabled !== false;
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
+  const getConfigurationRef = useRef(hookOptions.getConfiguration);
+  getConfigurationRef.current = hookOptions.getConfiguration;
+  const handleRef = useRef<PlatformPayController | null>(null);
+  const loadToken = useRef(0);
+  const reloadWaiters = useRef<Array<() => void>>([]);
+  const [generation, setGeneration] = useState(0);
+  const [status, setStatus] = useState<PlatformPayHookStatus>(
+    enabled ? 'loading' : 'idle'
+  );
+  const statusRef = useRef(status);
+  const [error, setError] = useState<Error | null>(null);
+  const [supported, setSupported] = useState<boolean | null>(null);
+  const [controller, setController] = useState<PlatformPayController | null>(
+    null
+  );
+
+  const setLiveStatus = useCallback((next: PlatformPayHookStatus) => {
+    statusRef.current = next;
+    setStatus(next);
+  }, []);
+
+  const settleReload = () => {
+    const waiters = reloadWaiters.current;
+    reloadWaiters.current = [];
+    waiters.forEach((resolve) => resolve());
+  };
+
+  useEffect(() => {
+    const token = ++loadToken.current;
+    if (!enabled) {
+      settleReload();
+      return;
+    }
+    let alive = true;
+    setLiveStatus('loading');
+    setError(null);
+    setSupported(null);
+    void (async () => {
+      let created: PlatformPayController | null = null;
+      try {
+        if (client == null) {
+          throw new FailedError(MISSING_CLIENT);
+        }
+        const configuration = await getConfigurationRef.current();
+        created = await createPlatformPay(client, configuration);
+        if (!alive) {
+          await created.destroy();
+          return;
+        }
+        const deviceSupported = await created.isSupported();
+        if (!alive) {
+          await created.destroy();
+          return;
+        }
+        handleRef.current = created;
+        setController(created);
+        setSupported(deviceSupported);
+        setError(null);
+        setLiveStatus('ready');
+      } catch (caught) {
+        if (created != null) {
+          await created.destroy();
+        }
+        if (!alive) {
+          return;
+        }
+        handleRef.current = null;
+        setController(null);
+        setSupported(null);
+        setError(
+          caught instanceof Error
+            ? caught
+            : new FailedError('The operation failed')
+        );
+        setLiveStatus('error');
+      } finally {
+        if (loadToken.current === token) {
+          settleReload();
+        }
+      }
+    })();
+    return () => {
+      alive = false;
+      const current = handleRef.current;
+      handleRef.current = null;
+      setController(null);
+      if (current) {
+        void current.destroy();
+      }
+    };
+  }, [client, enabled, generation, setLiveStatus]);
+
+  const rejectIfDisabled = useCallback((): void => {
+    if (!enabledRef.current) {
+      throw new FailedError(DISABLED);
+    }
+  }, []);
+
+  const requireReady = useCallback((): PlatformPayController => {
+    rejectIfDisabled();
+    const current = handleRef.current;
+    if (current == null || statusRef.current !== 'ready') {
+      throw new FailedError(NOT_READY);
+    }
+    return current;
+  }, [rejectIfDisabled]);
+
+  const present = useCallback(
+    async (presentOptions?: PresentPlatformPayOptions) => {
+      const current = requireReady();
+      setLiveStatus('presenting');
+      try {
+        const result = await current.present(presentOptions);
+        setLiveStatus('ready');
+        return result;
+      } catch (caught) {
+        const failure = caught as Error;
+        setError(failure);
+        setLiveStatus('error');
+        throw failure;
+      }
+    },
+    [requireReady, setLiveStatus]
+  );
+
+  const update = useCallback(
+    async (patch: Parameters<PlatformPayController['update']>[0]) => {
+      const current = requireReady();
+      await current.update(patch);
+    },
+    [requireReady]
+  );
+
+  const dismiss = useCallback(async () => {
+    const current = requireReady();
+    await current.dismiss();
+  }, [requireReady]);
+
+  const openSetup = useCallback(async () => {
+    const current = requireReady();
+    await current.openSetup();
+  }, [requireReady]);
+
+  const reload = useCallback(() => {
+    if (!enabledRef.current) {
+      return Promise.reject(new FailedError(DISABLED));
+    }
+    return new Promise<void>((resolve) => {
+      reloadWaiters.current.push(resolve);
+      setGeneration((value) => value + 1);
+    });
+  }, []);
+
+  const visibleSupported =
+    enabled && (status === 'ready' || status === 'presenting')
+      ? supported
+      : null;
+
+  return {
+    supported: visibleSupported,
+    status: enabled ? status : 'idle',
+    error: enabled && status === 'error' ? error : null,
+    reload,
+    dismiss,
+    openSetup,
+    present,
+    update,
+    controller: enabled ? controller : null,
+  };
+}
