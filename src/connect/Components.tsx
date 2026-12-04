@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Modal,
   Platform,
   SafeAreaView,
@@ -11,7 +10,6 @@ import {
 } from 'react-native';
 import type {
   CollectionOptions,
-  LoaderStart,
   PaymentsListDefaultFilters,
   StepChange,
 } from './connectTypes';
@@ -104,16 +102,11 @@ export function ConnectAccountOnboarding({
     };
 
   const [visible, setVisible] = useState(true);
-  const [loading, setLoading] = useState(true);
   const { appearance } = useConnectComponents();
 
   // Extract colors from appearance
   const backgroundColor = useMemo(() => {
     return appearance?.variables?.colorBackground || '#FFFFFF';
-  }, [appearance]);
-
-  const loadingIndicatorColor = useMemo(() => {
-    return appearance?.variables?.colorSecondaryText || '#888888';
   }, [appearance]);
 
   const componentProps = useMemo(() => {
@@ -151,16 +144,6 @@ export function ConnectAccountOnboarding({
     };
   }, [onExitCallback, onStepChange, onAuthChallengeRequired]);
 
-  const onLoaderStartCallback = useCallback(
-    (event: LoaderStart) => {
-      setLoading(false);
-      if (onLoaderStart) {
-        onLoaderStart(event);
-      }
-    },
-    [onLoaderStart]
-  );
-
   const { width, height } = useWindowDimensions();
 
   const containerStyle = useMemo(
@@ -178,17 +161,10 @@ export function ConnectAccountOnboarding({
         onExitAction={onExitCallback}
         style={containerStyle}
       >
-        {loading ? (
-          <ActivityIndicator
-            size="large"
-            color={loadingIndicatorColor}
-            style={styles.iosActivityIndicator}
-          />
-        ) : null}
         <EmbeddedComponent
           component="account-onboarding"
           componentProps={componentProps}
-          onLoaderStart={onLoaderStartCallback}
+          onLoaderStart={onLoaderStart}
           onLoadError={onLoadError}
           onPageDidLoad={onPageDidLoad}
           callbacks={callbacks}
@@ -220,17 +196,10 @@ export function ConnectAccountOnboarding({
           />
         </View>
         <View style={styles.onboardingWrapper}>
-          {loading ? (
-            <ActivityIndicator
-              size="large"
-              color={loadingIndicatorColor}
-              style={styles.activityIndicator}
-            />
-          ) : null}
           <EmbeddedComponent
             component="account-onboarding"
             componentProps={componentProps}
-            onLoaderStart={onLoaderStartCallback}
+            onLoaderStart={onLoaderStart}
             onLoadError={onLoadError}
             onPageDidLoad={onPageDidLoad}
             callbacks={callbacks}
@@ -386,20 +355,6 @@ const styles = StyleSheet.create({
   },
   flex1: {
     flex: 1,
-  },
-  activityIndicator: {
-    zIndex: 1,
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 48,
-  },
-  iosActivityIndicator: {
-    zIndex: 1,
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 160,
   },
   onboardingWrapper: {
     position: 'relative',
