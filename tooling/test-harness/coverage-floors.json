@@ -2,12 +2,15 @@
   "packages": {
     "@stripe/stripe-react-native": {
       "dir": ".",
-      "exclude": ["src/types/**", "src/plugin/**"],
+      "exclude": [
+        "src/types/**",
+        "src/plugin/**"
+      ],
       "floor": {
-        "statements": 48.3,
-        "branches": 45.08,
-        "functions": 44.55,
-        "lines": 48.03
+        "statements": 64.85,
+        "branches": 62.7,
+        "functions": 59.39,
+        "lines": 64.83
       }
     },
     "@stripe/react-native-core": {
@@ -68,7 +71,8 @@
     "ios/NewArch/EmbeddedPaymentElementViewComponentView.mm": "CI ios-native-unit run 47821515754 measured lines at 8.82% and functions at 10%, below the recorded floor",
     "ios/NewArch/NavigationBarComponentView.mm": "CI ios-native-unit run 47821515754 measured lines at 6.12% and functions at 12.5%, below the recorded floor",
     "ios/NewArch/PaymentMethodMessagingElementViewComponentView.mm": "CI ios-native-unit run 47821515754 measured lines at 33.92% and functions at 26.66%, below the recorded floor",
-    "ios/NewArch/StripeContainerComponentView.mm": "CI ios-native-unit run 47821515754 measured lines at 10% and functions at 14.28%, below the recorded floor"
+    "ios/NewArch/StripeContainerComponentView.mm": "CI ios-native-unit run 47821515754 measured lines at 10% and functions at 14.28%, below the recorded floor",
+    "android/src/main/java/com/reactnativestripesdk/PaymentMethodMessagingElementConfig.kt": "Payments restack S12 moves PMME config into payments package module; root config file shrinks and Jacoco measures 96.51% lines on this run"
   },
   "native": {
     "ios": {
@@ -105,12 +109,12 @@
         "functions": 100
       },
       "ios/CardFieldView.swift": {
-        "lines": 56.72,
-        "functions": 38.09
+        "lines": 61.98,
+        "functions": 45.23
       },
       "ios/CardFormView.swift": {
-        "lines": 73.46,
-        "functions": 52.5
+        "lines": 76.32,
+        "functions": 56.09
       },
       "ios/Checkout/CheckoutConfigurationMapper.swift": {
         "lines": 94.43,
@@ -321,7 +325,7 @@
         "functions": 68
       },
       "ios/StripeSdkImpl+Embedded.swift": {
-        "lines": 51.47,
+        "lines": 51.7,
         "functions": 32
       },
       "ios/StripeSdkImpl+LinkController.swift": {
@@ -379,6 +383,14 @@
       "ios/NewArch/ConnectInlineHostComponentView.mm": {
         "lines": 3.37,
         "functions": 6.66
+      },
+      "ios/StripeSdkImpl+AddressSheet.swift": {
+        "lines": 84.82,
+        "functions": 83.33
+      },
+      "packages/payments/ios/StripePaymentsModule.mm": {
+        "lines": 50,
+        "functions": 50
       }
     },
     "android": {
@@ -399,8 +411,8 @@
         "functions": 66.66
       },
       "android/src/main/java/com/reactnativestripesdk/CardFieldView.kt": {
-        "lines": 71.18,
-        "functions": 59.25
+        "lines": 73.91,
+        "functions": 62.96
       },
       "android/src/main/java/com/reactnativestripesdk/CardFieldViewManager.kt": {
         "lines": 13.33,
@@ -415,12 +427,12 @@
         "functions": 66.66
       },
       "android/src/main/java/com/reactnativestripesdk/CardFormView.kt": {
-        "lines": 69.58,
-        "functions": 37.93
+        "lines": 75.78,
+        "functions": 50
       },
       "android/src/main/java/com/reactnativestripesdk/CardFormViewManager.kt": {
-        "lines": 19.51,
-        "functions": 25
+        "lines": 23.25,
+        "functions": 29.41
       },
       "android/src/main/java/com/reactnativestripesdk/CollectBankAccountLauncherManager.kt": {
         "lines": 24.07,
@@ -547,8 +559,8 @@
         "functions": 91.66
       },
       "android/src/main/java/com/reactnativestripesdk/PaymentSheetManager.kt": {
-        "lines": 62.37,
-        "functions": 65.67
+        "lines": 63.05,
+        "functions": 66.17
       },
       "android/src/main/java/com/reactnativestripesdk/StripeAbstractComposeView.kt": {
         "lines": 91.07,
@@ -579,8 +591,8 @@
         "functions": 0
       },
       "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressLauncherManager.kt": {
-        "lines": 77.14,
-        "functions": 66.66
+        "lines": 78.37,
+        "functions": 75
       },
       "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressSheetEvent.kt": {
         "lines": 63.63,
@@ -687,16 +699,16 @@
         "functions": 75
       },
       "android/src/main/java/com/reactnativestripesdk/utils/Extensions.kt": {
-        "lines": 75,
-        "functions": 75
+        "lines": 84,
+        "functions": 80
       },
       "android/src/main/java/com/reactnativestripesdk/utils/KeepJsAwakeTask.kt": {
         "lines": 90.47,
         "functions": 100
       },
       "android/src/main/java/com/reactnativestripesdk/utils/Mappers.kt": {
-        "lines": 52.77,
-        "functions": 65.51
+        "lines": 52.83,
+        "functions": 66.1
       },
       "android/src/main/java/com/reactnativestripesdk/utils/PostalCodeUtilities.kt": {
         "lines": 33.33,
