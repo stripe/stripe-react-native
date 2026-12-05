@@ -98,7 +98,7 @@ export function embeddedEmitter(): {
         TurboModuleRegistry.getEnforcing('StripePayments') as never
       );
     }
-    return iosEmitter;
+    return iosEmitter as unknown as ReturnType<typeof embeddedEmitter>;
   }
   return DeviceEventEmitter;
 }
@@ -324,9 +324,7 @@ function warnMissingReturnURL(
   }
 }
 
-async function callNative<T>(
-  call: (sdk: NativeSdk) => Promise<T>
-): Promise<T> {
+async function callNative<T>(call: (sdk: NativeSdk) => Promise<T>): Promise<T> {
   try {
     return await call(nativeSdk());
   } catch (error) {
@@ -419,9 +417,7 @@ export async function createEmbeddedPaymentElement(
         () => view.confirm()
       );
     }
-    return callNative((native) =>
-      native.confirmEmbeddedPaymentElement(-1)
-    );
+    return callNative((native) => native.confirmEmbeddedPaymentElement(-1));
   }
 
   async function nativeUpdate(
@@ -433,9 +429,7 @@ export async function createEmbeddedPaymentElement(
         view.update(JSON.stringify(intent))
       );
     }
-    return callNative((native) =>
-      native.updateEmbeddedPaymentElement(intent)
-    );
+    return callNative((native) => native.updateEmbeddedPaymentElement(intent));
   }
 
   const confirm: EmbeddedPaymentElementController['confirm'] = async () => {

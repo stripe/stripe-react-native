@@ -95,7 +95,7 @@ function checkoutEmitter(): {
         TurboModuleRegistry.getEnforcing('StripePayments') as never
       );
     }
-    return iosEmitter;
+    return iosEmitter as unknown as ReturnType<typeof checkoutEmitter>;
   }
   return DeviceEventEmitter;
 }

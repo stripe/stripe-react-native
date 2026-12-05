@@ -96,7 +96,7 @@ function sheetEmitter(): {
         TurboModuleRegistry.getEnforcing('StripePayments') as never
       );
     }
-    return iosSheetEmitter;
+    return iosSheetEmitter as unknown as ReturnType<typeof sheetEmitter>;
   }
   return DeviceEventEmitter;
 }
@@ -301,7 +301,10 @@ function warnMissingReturnURL(
 }
 
 async function callNative<T>(
-  call: (sdk: NativeSdk, nativeClient: ReturnType<typeof resolveClientArgs>) => Promise<T>,
+  call: (
+    sdk: NativeSdk,
+    nativeClient: ReturnType<typeof resolveClientArgs>
+  ) => Promise<T>,
   client: StripeClient
 ): Promise<T> {
   try {
@@ -333,8 +336,10 @@ async function initNative(
 ): Promise<PaymentOptionDisplayData | undefined> {
   assertSheetOptions(options);
   warnMissingReturnURL(apiName, options);
-  const result = await callNative((sdk, nativeClient) =>
-    sdk.initPaymentSheet(nativeParams(options, customFlow), nativeClient), client
+  const result = await callNative(
+    (sdk, nativeClient) =>
+      sdk.initPaymentSheet(nativeParams(options, customFlow), nativeClient),
+    client
   );
   if (result?.error) {
     throw stripeErrorFromNative(result);
@@ -370,8 +375,9 @@ function createController(
     requireLive();
     status = 'presenting';
     try {
-      const result = await callNative((sdk) =>
-        sdk.presentPaymentSheet(presentOptions ?? {}), client
+      const result = await callNative(
+        (sdk) => sdk.presentPaymentSheet(presentOptions ?? {}),
+        client
       );
       const mapped = toSheetResult(result);
       if (mapped.status === 'selected') {
@@ -421,8 +427,9 @@ function createController(
 
   const confirm: FlowController['confirm'] = async () => {
     requireLive();
-    const result = await callNative((sdk) =>
-      sdk.confirmPaymentSheetPayment(), client
+    const result = await callNative(
+      (sdk) => sdk.confirmPaymentSheetPayment(),
+      client
     );
     return toSheetResult(result);
   };

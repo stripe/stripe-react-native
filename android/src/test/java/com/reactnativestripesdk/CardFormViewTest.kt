@@ -120,7 +120,7 @@ class CardFormViewTest {
 
   private fun cardFormView(): Pair<CardFormView, BridgeReactContext> {
     val app = RuntimeEnvironment.getApplication()
-    val bridgeContext = BridgeReactContext(app)
+    val bridgeContext = EventDispatcherBridgeReactContext(app)
     val themed =
       ContextThemeWrapper(app, com.google.android.material.R.style.Theme_MaterialComponents_Light)
     val themedContext = ThemedReactContext(bridgeContext, themed, null, -1)

@@ -288,7 +288,9 @@ describe('createAddressSheet', () => {
     await flush();
     expect(native.dismissAddressSheet).toHaveBeenCalledTimes(1);
 
-    release({ error: { code: 'Canceled', message: 'The flow has been canceled.' } });
+    release({
+      error: { code: 'Canceled', message: 'The flow has been canceled.' },
+    });
     await expect(pending).resolves.toEqual({ status: 'canceled' });
     await destroyed;
     expect(sheet.status).toBe('destroyed');

@@ -2,15 +2,12 @@
   "packages": {
     "@stripe/stripe-react-native": {
       "dir": ".",
-      "exclude": [
-        "src/types/**",
-        "src/plugin/**"
-      ],
+      "exclude": ["src/types/**", "src/plugin/**"],
       "floor": {
-        "statements": 64.85,
-        "branches": 62.7,
-        "functions": 59.39,
-        "lines": 64.83
+        "statements": 69.93,
+        "branches": 65.81,
+        "functions": 67.02,
+        "lines": 71.44
       }
     },
     "@stripe/react-native-core": {
@@ -24,7 +21,12 @@
     },
     "@stripe/react-native-payments": {
       "dir": "packages/payments",
-      "floor": null
+      "floor": {
+        "statements": 99.95,
+        "branches": 99.91,
+        "functions": 100,
+        "lines": 99.95
+      }
     },
     "@stripe/react-native-financial-connections": {
       "dir": "packages/financial-connections",

@@ -1448,6 +1448,16 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
+    if (StripeClientHolder.publishableKey == null) {
+      promise.resolve(
+        createError(
+          ErrorType.Failed.toString(),
+          "No publishable key set. Stripe has not been initialized. " +
+            "Initialize Stripe in your app with the StripeProvider component or the initStripe method.",
+        ),
+      )
+      return
+    }
     val callPublishableKey = ProcessClientGuard.callClientOrNull(client)?.publishableKey
 
     val appearance =

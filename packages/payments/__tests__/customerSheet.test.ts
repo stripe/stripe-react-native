@@ -244,14 +244,12 @@ describe('createCustomerSheet', () => {
           'Customer Sheet on Android can only use the installed Stripe client.',
       },
     });
-    await expect(createCustomerSheet(client(), legacy)).rejects.toMatchObject(
-      {
-        code: 'Failed',
-        stripeErrorCode: 'client_mismatch',
-        message:
-          'Customer Sheet on Android can only use the installed Stripe client.',
-      }
-    );
+    await expect(createCustomerSheet(client(), legacy)).rejects.toMatchObject({
+      code: 'Failed',
+      stripeErrorCode: 'client_mismatch',
+      message:
+        'Customer Sheet on Android can only use the installed Stripe client.',
+    });
   });
 
   it('resolves selected, canceled, and failed from present', async () => {
@@ -493,11 +491,12 @@ describe('createCustomerSheet', () => {
     jest
       .spyOn(NativeEventEmitter.prototype, 'addListener')
       .mockImplementation((event, handler) => {
+        const name = event as string;
         handlers.set(
-          event,
+          name,
           handler as (payload: Record<string, unknown>) => void
         );
-        return { remove: () => remove(event) } as never;
+        return { remove: () => remove(name) } as never;
       });
     const fetchPaymentMethods = jest.fn(async () => [{ id: 'pm_ios' }]);
     const sheet = await createCustomerSheet(client(), {

@@ -10,5 +10,11 @@ export function dispatchCardViewCommand(
   if (typeof tag !== 'number') {
     return;
   }
-  ReactNative.UIManager.dispatchViewManagerCommand(tag, command, []);
+  (
+    ReactNative.UIManager.dispatchViewManagerCommand as unknown as (
+      reactTag: number,
+      commandID: string,
+      commandArgs?: unknown[]
+    ) => void
+  )(tag, command, []);
 }

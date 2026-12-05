@@ -122,9 +122,10 @@ function captureIosEvents(): (
   jest
     .spyOn(NativeEventEmitter.prototype, 'addListener')
     .mockImplementation((event, handler) => {
-      const list = handlers.get(event) ?? [];
+      const name = event as string;
+      const list = handlers.get(name) ?? [];
       list.push(handler as (payload: Record<string, unknown>) => void);
-      handlers.set(event, list);
+      handlers.set(name, list);
       return { remove: jest.fn() } as never;
     });
   return (name, payload) => {

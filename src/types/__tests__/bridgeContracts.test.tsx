@@ -42,6 +42,8 @@ import {
 } from '@stripe/react-native-core';
 // eslint-disable-next-line import/no-relative-packages
 import { createLinkController } from '../../../packages/payments/link';
+// eslint-disable-next-line import/no-relative-packages
+import { createAddressSheet } from '../../../packages/payments/addressSheet';
 import { CustomerSheet } from '../../components/CustomerSheet';
 import { createCheckoutElements } from '../../checkout/createCheckoutElements';
 import { useOnramp } from '../../hooks/useOnramp';
@@ -718,6 +720,14 @@ function customerSheetAndPlatformPayAdapters(): typeof adapters {
       await CustomerSheet.present(toJs(params));
       return { mock: native.presentCustomerSheet, args: [params] };
     },
+    'StripeSdk.presentAddressSheet': async ({ params, client }) => {
+      const controller = await createAddressSheet(
+        createStripeClient(toJs(client)),
+        toJs(params)
+      );
+      await controller.present();
+      return { mock: native.presentAddressSheet, args: [params, client] };
+    },
     'StripeSdk.customerAdapterFetchPaymentMethodsCallback': async ({
       paymentMethods,
     }) => {
@@ -853,6 +863,13 @@ beforeEach(() => {
   }) as typeof TurboModuleRegistry.get);
   (native.createRadarSession as jest.Mock).mockResolvedValue({
     id: 'rse_bridge',
+  });
+  (native.presentAddressSheet as jest.Mock).mockResolvedValue({
+    error: {
+      code: 'Failed',
+      message:
+        'No publishable key set. Stripe has not been initialized. Initialize Stripe in your app with the StripeProvider component or the initStripe method.',
+    },
   });
 });
 

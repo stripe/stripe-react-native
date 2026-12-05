@@ -19,7 +19,9 @@ const dispatch = jest.fn();
 beforeEach(() => {
   Platform.OS = 'ios';
   dispatch.mockReset();
-  ReactNative.UIManager.dispatchViewManagerCommand = dispatch;
+  jest
+    .spyOn(ReactNative.UIManager, 'dispatchViewManagerCommand')
+    .mockImplementation(dispatch);
 });
 
 afterEach(() => {

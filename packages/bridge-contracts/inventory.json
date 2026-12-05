@@ -82,6 +82,8 @@
   "OnrampSdk.collectPaymentMethod": { "family": "onramp" },
   "OnrampSdk.getCryptoTokenDisplayData": { "family": "onramp" },
 
+  "StripeSdk.presentAddressSheet": { "family": "payments-components" },
+  "StripeSdk.presentAddressSheet#result": { "family": "payments-components" },
   "component:AddressSheetView": { "family": "payments-components" },
   "component:CardField": { "family": "payments-components" },
   "component:CardForm": { "family": "payments-components" },

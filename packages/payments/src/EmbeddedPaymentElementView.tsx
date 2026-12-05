@@ -29,7 +29,16 @@ function dispatchEmbeddedCommand(
   args: string[] = []
 ): void {
   const tag = ReactNative.findNodeHandle(ref as never);
-  ReactNative.UIManager.dispatchViewManagerCommand(tag, command, args);
+  if (typeof tag !== 'number') {
+    return;
+  }
+  (
+    ReactNative.UIManager.dispatchViewManagerCommand as unknown as (
+      reactTag: number,
+      commandID: string,
+      commandArgs?: string[]
+    ) => void
+  )(tag, command, args);
 }
 
 export function EmbeddedPaymentElementView({

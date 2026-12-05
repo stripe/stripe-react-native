@@ -69,7 +69,9 @@ beforeEach(() => {
   install.mockResolvedValue(undefined);
   (useStripeClient as jest.Mock).mockReturnValue(null);
   dispatch.mockReset();
-  ReactNative.UIManager.dispatchViewManagerCommand = dispatch;
+  jest
+    .spyOn(ReactNative.UIManager, 'dispatchViewManagerCommand')
+    .mockImplementation(dispatch);
   Object.values(native).forEach((method) => method.mockReset());
   native.createEmbeddedPaymentElement.mockResolvedValue(null);
   jest.spyOn(TurboModuleRegistry, 'getEnforcing').mockImplementation(((

@@ -20,18 +20,17 @@
     "shared": {
       "configuration.merchantDisplayName": "Bridge Contracts, Inc.",
       "result.error.code": "Failed",
-      "result.error.message": "You must provide either `confirmHandler` or `confirmationTokenConfirmHandler`, but not both",
-      "intentConfiguration.mode.amount": null
+      "result.error.message": "You must provide either `confirmHandler` or `confirmationTokenConfirmHandler`, but not both"
     }
   },
   "covers": {
-    "params.intentConfiguration.mode.amount": "result.error.code",
     "params.intentConfiguration.mode.currencyCode": "result.error.code",
     "params.intentConfiguration.confirmHandler": "result.error.code",
     "params.intentConfiguration.confirmationTokenConfirmHandler": "result.error.code"
   },
   "unasserted": {
     "params.intentConfiguration.mode.type": "The builder consumes mode.type to choose payment or setup. Native code asserts the resulting mode, not this discriminator.",
-    "params.intentConfiguration.mode.captureMethod": "Both handlers are rejected before a configuration is built, so captureMethod is not observed."
+    "params.intentConfiguration.mode.captureMethod": "Both handlers are rejected before a configuration is built, so captureMethod is not observed.",
+    "params.intentConfiguration.mode.amount": "Both handlers are rejected before an IntentConfiguration is built, so amount is not observed."
   }
 }

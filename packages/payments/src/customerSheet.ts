@@ -85,7 +85,7 @@ function sheetEmitter(): {
         TurboModuleRegistry.getEnforcing('StripePayments') as never
       );
     }
-    return iosSheetEmitter;
+    return iosSheetEmitter as unknown as ReturnType<typeof sheetEmitter>;
   }
   return DeviceEventEmitter;
 }
@@ -326,9 +326,7 @@ function bindListeners(
   return subscriptions;
 }
 
-async function callNative<T>(
-  call: (sdk: NativeSdk) => Promise<T>
-): Promise<T> {
+async function callNative<T>(call: (sdk: NativeSdk) => Promise<T>): Promise<T> {
   try {
     return await call(nativeSdk());
   } catch (error) {

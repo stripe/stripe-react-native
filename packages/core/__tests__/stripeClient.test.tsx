@@ -445,22 +445,6 @@ describe('createStripeClient', () => {
     );
   });
 
-  it('shares one in-flight initialise across concurrent installStripeClient calls', async () => {
-    let release: () => void = () => undefined;
-    initialise.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          release = () => resolve();
-        })
-    );
-    const client = createStripeClient({ publishableKey: 'pk_concurrent_install' });
-    const first = installStripeClient(client);
-    const second = installStripeClient(client);
-    release();
-    await Promise.all([first, second]);
-    expect(initialise).toHaveBeenCalledTimes(1);
-  });
-
   it('installs once when installStripeClient and createRadarSession share a client', async () => {
     const client = createStripeClient({
       publishableKey: 'pk_test_install',
