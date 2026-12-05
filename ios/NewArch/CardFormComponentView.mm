@@ -59,22 +59,9 @@ using namespace stripe::react;
     if (!strongSelf || !strongSelf->_eventEmitter) {
       return;
     }
-    NSString *focusedField = event[@"focusedField"];
-    if (focusedField.length == 0) {
-      return;
-    }
-    CardFormEventEmitter::OnFocusChange emitterEvent;
-    if ([focusedField isEqualToString:@"CardNumber"]) {
-      emitterEvent.focusedField = CardFormEventEmitter::OnFocusChangeFocusedField::CardNumber;
-    } else if ([focusedField isEqualToString:@"Cvc"]) {
-      emitterEvent.focusedField = CardFormEventEmitter::OnFocusChangeFocusedField::Cvc;
-    } else if ([focusedField isEqualToString:@"ExpiryDate"]) {
-      emitterEvent.focusedField = CardFormEventEmitter::OnFocusChangeFocusedField::ExpiryDate;
-    } else if ([focusedField isEqualToString:@"PostalCode"]) {
-      emitterEvent.focusedField = CardFormEventEmitter::OnFocusChangeFocusedField::PostalCode;
-    } else {
-      return;
-    }
+    NSString *focusedField = event[@"focusedField"] ?: @"";
+    CardFormEventEmitter::OnFocusChange emitterEvent = {
+        .focusedField = RCTStringFromNSString(focusedField)};
     std::static_pointer_cast<const CardFormEventEmitter>(strongSelf->_eventEmitter)
         ->onFocusChange(std::move(emitterEvent));
   };
@@ -122,6 +109,11 @@ using namespace stripe::react;
 - (void)focus
 {
   [_view focus];
+}
+
+- (void)clear
+{
+  [_view clear];
 }
 
 @end

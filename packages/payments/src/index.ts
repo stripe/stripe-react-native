@@ -37,6 +37,10 @@ export {
 export { PlatformPayButton } from './PlatformPayButton';
 export { usePlatformPay } from './usePlatformPay';
 
+export { AuBECSDebitForm } from './AuBECSDebitForm';
+export { CardField } from './CardField';
+export { CardForm } from './CardForm';
+
 export {
   useConfirmPayment,
   useConfirmSetupIntent,
@@ -121,5 +125,10 @@ export type {
   ApplePayPaymentMethodParams,
 } from './types/platformPay';
 export type { LinkAppearance } from './types/linkAppearance';
+export type { AuBECSDebitFormProps } from './AuBECSDebitForm';
+export type { CardFieldProps } from './CardField';
+export type { CardFormProps } from './CardForm';
+export { CardBrand, CardFieldInput } from './types/cardEntry';
+export type { AuBECSDebitFormComponent, CardFormView } from './types/cardEntry';
 
 export { PaymentIntent, PaymentMethod, PlatformPay, SetupIntent };

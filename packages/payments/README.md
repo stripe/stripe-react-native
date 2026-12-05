@@ -302,6 +302,43 @@ A missing `merchantDisplayName` throws `FailedError` with `merchantDisplayName i
 
 `initLinkController`, `presentLinkController`, `confirmLinkControllerSetupIntent`, and the `loading` flag are not part of this package.
 
+Card entry views are `CardField`, `CardForm`, and `AuBECSDebitForm`. They collect card or BECS details for `createPaymentMethod` and `confirmPayment`. They have no `create`, `present`, or `getConfiguration`. `StripeContainer` is not part of this package.
+
+```tsx
+import { useRef } from 'react';
+import { Button, ScrollView } from 'react-native';
+import { CardField, CardForm } from '@stripe/react-native-payments';
+import type { CardFieldInput, CardFormView } from '@stripe/react-native-payments';
+
+const cardField = useRef<CardFieldInput.Methods>(null);
+const cardForm = useRef<CardFormView.Methods>(null);
+
+<ScrollView keyboardShouldPersistTaps="handled">
+  <CardField
+    ref={cardField}
+    postalCodeEnabled={false}
+    onCardChange={(card) => {
+      setCardComplete(card.complete);
+    }}
+    style={{ height: 50 }}
+  />
+  <CardForm
+    ref={cardForm}
+    androidPlaceholders={{ number: 'Card number' }}
+    androidDefaultValues={{ countryCode: 'US' }}
+    onFormComplete={(card) => {
+      setFormComplete(card.complete);
+    }}
+    style={{ height: 260 }}
+  />
+  <Button title="Dismiss" onPress={() => cardField.current?.blur()} />
+</ScrollView>
+```
+
+`CardField` ref methods are `focus`, `blur`, and `clear`. `CardForm` ref methods are `focus`, `blur`, and `clear` on iOS and Android. On Android, `clear()` sets the country back to `androidDefaultValues.countryCode` when that default is set. iOS has no country field on `CardForm`, and `clear()` rebuilds the native form. `androidPlaceholders` and `androidDefaultValues` apply on Android. iOS ignores them. `placeholders` and `defaultValues` are not props. `CardForm` has no `postalCodeEnabled`. `AuBECSDebitForm` has no ref methods. `dangerouslyGetFullCardDetails` defaults to false. `onCardChange`, `onFormComplete`, and `onComplete` keep their names.
+
+`AuBECSDebitForm` takes `companyName` and `onComplete`.
+
 ## Native module
 
 This package publishes `stripe-react-native-payments.podspec`, the Android library under `android/`, and the iOS sources under `ios/`. `npm install @stripe/react-native-payments` followed by `pod install` links that native module. The TurboModule name is `StripePayments`.

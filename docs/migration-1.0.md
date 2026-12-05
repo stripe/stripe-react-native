@@ -598,3 +598,35 @@ A missing `merchantDisplayName` throws `FailedError` with `merchantDisplayName i
 `createLinkController`, `useLinkController`, and `LinkAppearance` are in preview and may be removed.
 
 `@stripe/stripe-react-native` still exposes `initLinkController`, `presentLinkController`, `confirmLinkControllerSetupIntent`, and `useLinkController` until an app switches imports.
+
+### Card entry
+
+Old: `CardField`, `CardForm`, `AuBECSDebitForm`, and `StripeContainer` from `@stripe/stripe-react-native`. `CardForm` takes `placeholders` and `defaultValues`. Its ref methods are `focus` and `blur`. Keyboard dismissal uses `StripeContainer`.
+
+New: `CardField`, `CardForm`, and `AuBECSDebitForm` from `@stripe/react-native-payments`. `StripeContainer` is not part of this package. Put the card view in a `ScrollView` with `keyboardShouldPersistTaps` and call `blur()` on `CardField` or `CardForm` to dismiss the keyboard. `CardField` ref methods are `focus`, `blur`, and `clear`. `CardForm` ref methods are `focus`, `blur`, and `clear` on iOS and Android. On Android, `clear()` sets the country back to `androidDefaultValues.countryCode` when that default is set. Android placeholders and default values are `androidPlaceholders` and `androidDefaultValues`. `placeholders` and `defaultValues` are not props. iOS ignores `androidPlaceholders` and `androidDefaultValues`. `CardForm` has no `postalCodeEnabled`. `AuBECSDebitForm` has no ref methods. `dangerouslyGetFullCardDetails` defaults to false. These views pair with `createPaymentMethod` and `confirmPayment`. They have no `create`, `present`, or `getConfiguration`.
+
+`onCardChange`, `onFormComplete`, and `onComplete` keep their names. The nested style and details types keep their fields.
+
+```tsx
+import { useRef } from 'react';
+import { Button, ScrollView } from 'react-native';
+import { CardForm } from '@stripe/react-native-payments';
+import type { CardFormView } from '@stripe/react-native-payments';
+
+const cardForm = useRef<CardFormView.Methods>(null);
+
+<ScrollView keyboardShouldPersistTaps="handled">
+  <CardForm
+    ref={cardForm}
+    androidDefaultValues={{ countryCode: 'US' }}
+    onFormComplete={(card) => {
+      setComplete(card.complete);
+    }}
+    style={{ height: 260 }}
+  />
+  <Button title="Clear" onPress={() => cardForm.current?.clear()} />
+</ScrollView>
+```
+
+`@stripe/stripe-react-native` still exposes `CardField`, `CardForm`, `AuBECSDebitForm`, and `StripeContainer` until an app switches imports.
+

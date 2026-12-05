@@ -17,10 +17,10 @@ import com.google.android.material.shape.CornerFamily
 import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.shape.ShapeAppearanceModel
 import com.reactnativestripesdk.utils.PostalCodeUtilities
+import com.reactnativestripesdk.utils.dismissFocusedInput
 import com.reactnativestripesdk.utils.getIntOr
 import com.reactnativestripesdk.utils.getIntOrNull
 import com.reactnativestripesdk.utils.getValOr
-import com.reactnativestripesdk.utils.hideSoftKeyboard
 import com.reactnativestripesdk.utils.mapCardBrand
 import com.reactnativestripesdk.utils.mapToPreferredNetworks
 import com.reactnativestripesdk.utils.showSoftKeyboard
@@ -33,6 +33,7 @@ import com.stripe.android.view.CardFormView
 import com.stripe.android.view.CardInputListener
 
 @SuppressLint("ViewConstructor")
+@Suppress("TooManyFunctions")
 class CardFormView(
   private val context: ThemedReactContext,
 ) : FrameLayout(context) {
@@ -40,6 +41,7 @@ class CardFormView(
   private var cardForm: CardFormView =
     CardFormView(context, null, com.stripe.android.R.style.StripeCardFormView_Borderless)
   private var dangerouslyGetFullCardDetails: Boolean = false
+  private var defaultCountryCode: String? = null
   private var currentFocusedField: String? = null
   var cardParams: PaymentMethodCreateParams.Card? = null
   var cardAddress: Address? = null
@@ -67,7 +69,13 @@ class CardFormView(
   }
 
   fun setDefaultValues(defaults: ReadableMap?) {
-    setCountry(defaults?.getString("countryCode"))
+    defaultCountryCode =
+      if (defaults?.hasKey("countryCode") == true) {
+        defaults.getString("countryCode")
+      } else {
+        null
+      }
+    setCountry(defaultCountryCode)
   }
 
   fun setDisabled(isDisabled: Boolean) {
@@ -122,9 +130,25 @@ class CardFormView(
   }
 
   fun requestBlurFromJS() {
-    val cardNumberEditText = multilineWidgetBinding.etCardNumber
-    cardNumberEditText.hideSoftKeyboard()
-    cardNumberEditText.clearFocus()
+    dismissFocusedInput(
+      listOf(
+        multilineWidgetBinding.etCardNumber,
+        multilineWidgetBinding.etExpiry,
+        multilineWidgetBinding.etCvc,
+        cardFormViewBinding.postalCode,
+      ),
+      cardFormViewBinding.cardMultilineWidgetContainer,
+    )
+  }
+
+  fun requestClearFromJS() {
+    multilineWidgetBinding.etCardNumber.setText("")
+    multilineWidgetBinding.etExpiry.setText("")
+    multilineWidgetBinding.etCvc.setText("")
+    cardFormViewBinding.postalCode.setText("")
+    cardParams = null
+    cardAddress = null
+    defaultCountryCode?.let { setCountry(it) }
   }
 
   private fun onChangeFocus() {

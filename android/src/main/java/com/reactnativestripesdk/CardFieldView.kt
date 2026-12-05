@@ -19,10 +19,10 @@ import com.google.android.material.shape.CornerFamily
 import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.shape.ShapeAppearanceModel
 import com.reactnativestripesdk.utils.PostalCodeUtilities
+import com.reactnativestripesdk.utils.dismissFocusedInput
 import com.reactnativestripesdk.utils.getIntOr
 import com.reactnativestripesdk.utils.getIntOrNull
 import com.reactnativestripesdk.utils.getValOr
-import com.reactnativestripesdk.utils.hideSoftKeyboard
 import com.reactnativestripesdk.utils.mapCardBrand
 import com.reactnativestripesdk.utils.mapToPreferredNetworks
 import com.reactnativestripesdk.utils.showSoftKeyboard
@@ -83,9 +83,15 @@ class CardFieldView(
   }
 
   fun requestBlurFromJS() {
-    cardInputWidgetBinding.cardNumberEditText.hideSoftKeyboard()
-    cardInputWidgetBinding.cardNumberEditText.clearFocus()
-    cardInputWidgetBinding.container.requestFocus()
+    dismissFocusedInput(
+      listOf(
+        cardInputWidgetBinding.cardNumberEditText,
+        cardInputWidgetBinding.cvcEditText,
+        cardInputWidgetBinding.expiryDateEditText,
+        cardInputWidgetBinding.postalCodeEditText,
+      ),
+      cardInputWidgetBinding.container,
+    )
   }
 
   fun requestClearFromJS() {

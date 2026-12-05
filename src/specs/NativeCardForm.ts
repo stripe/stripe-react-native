@@ -13,7 +13,7 @@ interface FormCompleteEvent {
 }
 
 export interface FocusChangeEvent {
-  focusedField: 'CardNumber' | 'Cvc' | 'ExpiryDate' | 'PostalCode' | null;
+  focusedField: string;
 }
 
 export interface NativeProps extends ViewProps {
@@ -33,11 +33,12 @@ type ComponentType = HostComponent<NativeProps>;
 
 interface NativeCommands {
   blur: (viewRef: React.ElementRef<ComponentType>) => void;
+  clear: (viewRef: React.ElementRef<ComponentType>) => void;
   focus: (viewRef: React.ElementRef<ComponentType>) => void;
 }
 
 export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
-  supportedCommands: ['blur', 'focus'],
+  supportedCommands: ['blur', 'clear', 'focus'],
 });
 
 export default codegenNativeComponent<NativeProps>('CardForm') as ComponentType;

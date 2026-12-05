@@ -127,7 +127,7 @@ public class CardFieldView: UIView, STPPaymentCardTextFieldDelegate {
     }
 
     @objc public func blur() {
-        cardField.resignFirstResponder()
+        endEditing(true)
     }
 
     @objc public func clear() {

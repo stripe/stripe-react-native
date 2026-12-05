@@ -90,7 +90,20 @@ public class CardFormView: UIView, STPCardFormViewDelegate {
     }
 
     @objc public func blur() {
-        _ = cardForm?.resignFirstResponder()
+        endEditing(true)
+    }
+
+    /// STPCardFormView has no public clear. Rebuild the form so the fields drop their text.
+    @objc public func clear() {
+        cardParams = nil
+        guard cardForm != nil else {
+            return
+        }
+        removeFocusObservers()
+        cardForm?.removeFromSuperview()
+        cardForm = nil
+        configuredCardStyleType = nil
+        didSetProps()
     }
 
     func setStyles() {

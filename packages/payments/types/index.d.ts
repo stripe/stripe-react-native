@@ -37,6 +37,11 @@ export {
   createPlatformPayPaymentMethod,
   EmbeddedPaymentElementView,
   createEmbeddedPaymentElement,
+  AuBECSDebitForm,
+  CardField,
+  CardForm,
+  CardBrand,
+  CardFieldInput,
 } from '../src';
 
 export type {
@@ -94,4 +99,9 @@ export type {
   PresentPlatformPayOptions,
   UsePlatformPayOptions,
   UsePlatformPayResult,
+  AuBECSDebitFormProps,
+  CardFieldProps,
+  CardFormProps,
+  AuBECSDebitFormComponent,
+  CardFormView,
 } from '../src';

@@ -21,11 +21,15 @@ fun View.showSoftKeyboard() {
   }
 }
 
-fun View.hideSoftKeyboard() {
-  if (this.requestFocus()) {
-    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager?
-    imm?.hideSoftInputFromWindow(windowToken, 0)
-  }
+fun dismissFocusedInput(
+  fields: List<View>,
+  fallback: View,
+) {
+  val focused = fields.firstOrNull { it.hasFocus() } ?: fallback
+  val imm = focused.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager?
+  imm?.hideSoftInputFromWindow(focused.windowToken, 0)
+  fields.forEach { it.clearFocus() }
+  fallback.requestFocus()
 }
 
 fun ReadableMap?.getBooleanOr(
