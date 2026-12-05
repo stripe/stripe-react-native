@@ -68,7 +68,7 @@ class PaymentMethodMessagingElementConfigTests: XCTestCase {
         let appearance = PaymentMethodMessagingElementConfig.buildAppearanceFromParams(params: nil)
 
         // Should return default appearance
-        XCTAssertEqual(appearance.style, PaymentMethodMessagingElement.Appearance().style)
+        XCTAssertEqual(appearance.style, .automatic)
         XCTAssertEqual(appearance.font, PaymentMethodMessagingElement.Appearance().font)
     }
 
@@ -78,7 +78,7 @@ class PaymentMethodMessagingElementConfigTests: XCTestCase {
         let appearance = PaymentMethodMessagingElementConfig.buildAppearanceFromParams(params: params)
 
         // Should return default appearance
-        XCTAssertEqual(appearance.style, PaymentMethodMessagingElement.Appearance().style)
+        XCTAssertEqual(appearance.style, .automatic)
         XCTAssertEqual(appearance.font, PaymentMethodMessagingElement.Appearance().font)
     }
 
@@ -418,6 +418,55 @@ class PaymentMethodMessagingElementConfigTests: XCTestCase {
             XCTAssertNil(error)
             XCTAssertEqual(configuration?.apiClient, STPAPIClient.shared)
         }
+    }
+
+    func test_buildConfiguration_dropsUnknownPaymentMethodTypes() throws {
+        let params: NSDictionary = [
+            "amount": 1000,
+            "currency": "usd",
+            "paymentMethodTypes": ["klarna", "not_a_real_type", "affirm"],
+        ]
+
+        let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
+            params: params,
+            client: nil
+        )
+
+        XCTAssertNil(error)
+        XCTAssertEqual(configuration?.paymentMethodTypes, [.klarna, .affirm])
+        XCTAssertFalse(configuration?.paymentMethodTypes?.contains(.unknown) ?? true)
+    }
+
+    func test_buildConfiguration_amountExceedsIntMax_fails() throws {
+        let params: NSDictionary = [
+            "amount": NSNumber(value: Double(Int.max) * 2),
+            "currency": "usd",
+        ]
+
+        let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
+            params: params,
+            client: nil
+        )
+
+        XCTAssertNil(configuration)
+        XCTAssertEqual(error?["code"] as? String, "InvalidConfiguration")
+        XCTAssertEqual(error?["message"] as? String, "amount must be an integer")
+    }
+
+    func test_buildConfiguration_fractionalAmount_fails() throws {
+        let params: NSDictionary = [
+            "amount": NSNumber(value: 10.5),
+            "currency": "usd",
+        ]
+
+        let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
+            params: params,
+            client: nil
+        )
+
+        XCTAssertNil(configuration)
+        XCTAssertEqual(error?["code"] as? String, "InvalidConfiguration")
+        XCTAssertEqual(error?["message"] as? String, "amount must be an integer")
     }
 
     // MARK: - Integration Tests

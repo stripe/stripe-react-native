@@ -630,3 +630,45 @@ const cardForm = useRef<CardFormView.Methods>(null);
 
 `@stripe/stripe-react-native` still exposes `CardField`, `CardForm`, `AuBECSDebitForm`, and `StripeContainer` until an app switches imports.
 
+### Payment method messaging
+
+Old: `<PaymentMethodMessagingElement configuration appearance onStateChange />` from `@stripe/stripe-react-native`. The host keeps `configuration` in state and reads `onStateChange` (`loading`, `loaded`, `no_content`, or `failed`).
+
+New: `createPaymentMethodMessaging(client, options)` and `usePaymentMethodMessaging({ getConfiguration, client, enabled })` from `@stripe/react-native-payments`. Render `<PaymentMethodMessagingElement element={…} appearance={…} />`. The view has no `configuration` prop and no `onStateChange` prop. Options are `amount`, `currency`, and optional `locale`, `country`, and `paymentMethodTypes`. `appearance` stays on the view. `PaymentMethodMessagingElementStyle` stays, and the default style is `automatic`. The view height follows the native content. `createPaymentMethodMessaging` does not call `installStripeClient`. The view passes that client to `PaymentMethodMessagingElementView`. `PaymentMethodMessagingElementView` configures on iOS with the client you pass. On Android, `PaymentMethodMessagingElementView` fails with `stripeErrorCode: 'client_mismatch'` when its client differs from the process client, including after `PaymentConfiguration` drift.
+
+`usePaymentMethodMessaging` reports `status` of `idle`, `loading`, `loaded`, `no_content`, or `error`. `idle` means `enabled` is false. `error` is set when `status` is `error`. `reload()` runs `getConfiguration` again and replaces the native handle. The hook destroys that handle on unmount. Pass `{ client }`, or mount `StripeClientProvider`.
+
+`createPaymentMethodMessaging` returns a controller with `status` (`loading`, `loaded`, `no_content`, or `destroyed`), `error`, `update(options)`, and `destroy()`. A non-integer `amount` fails configuration. Unknown `paymentMethodTypes` entries are dropped. In development, that drop is logged.
+
+iOS and Android both require `amount` and `currency`, reject a non-integer, NaN, or infinite `amount` with `amount must be an integer`, and drop unknown `paymentMethodTypes` in development. iOS also rejects an `amount` outside the signed 64-bit integer range with that message. Android reads `amount` as a double and stores a long, and it does not reject a finite integral value above that range.
+
+`createPaymentMethodMessaging`, `usePaymentMethodMessaging`, `PaymentMethodMessagingElement`, and `PaymentMethodMessagingElementStyle` are in preview and may be removed.
+
+```tsx
+import {
+  PaymentMethodMessagingElement,
+  PaymentMethodMessagingElementStyle,
+  usePaymentMethodMessaging,
+} from '@stripe/react-native-payments';
+
+const messaging = usePaymentMethodMessaging({
+  getConfiguration: async () => ({
+    amount: 5000,
+    currency: 'usd',
+    country: 'US',
+    paymentMethodTypes: ['klarna', 'affirm', 'afterpay_clearpay'],
+  }),
+});
+
+if (messaging.status === 'error') {
+  return <Text>{messaging.error?.message}</Text>;
+}
+
+<PaymentMethodMessagingElement
+  element={messaging}
+  appearance={{ style: PaymentMethodMessagingElementStyle.Light }}
+/>
+```
+
+`@stripe/stripe-react-native` still exposes `<PaymentMethodMessagingElement configuration appearance onStateChange />` until an app switches imports.
+

@@ -42,6 +42,10 @@ export {
   CardForm,
   CardBrand,
   CardFieldInput,
+  PaymentMethodMessagingElement,
+  PaymentMethodMessagingElementStyle,
+  createPaymentMethodMessaging,
+  usePaymentMethodMessaging,
 } from '../src';
 
 export type {
@@ -104,4 +108,14 @@ export type {
   CardFormProps,
   AuBECSDebitFormComponent,
   CardFormView,
+  PaymentMethodMessagingElementProps,
+  CreatePaymentMethodMessagingOptions,
+  PaymentMethodMessagingController,
+  PaymentMethodMessagingControllerStatus,
+  PaymentMethodMessagingElementAppearance,
+  PaymentMethodMessagingElementFont,
+  PaymentMethodMessagingHookStatus,
+  PaymentMethodMessagingThemedColor,
+  UsePaymentMethodMessagingOptions,
+  UsePaymentMethodMessagingResult,
 } from '../src';

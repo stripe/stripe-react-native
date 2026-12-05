@@ -32,6 +32,8 @@ export enum PaymentMethodMessagingElementStyle {
   Dark = 'dark',
   /** A light style */
   Light = 'light',
+  /** Follows the device appearance. This is the default. */
+  Automatic = 'automatic',
 }
 
 export interface PaymentMethodMessagingElementFont {

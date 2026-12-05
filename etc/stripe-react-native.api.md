@@ -3363,6 +3363,7 @@ export type PaymentMethodMessagingElementState = {
 
 // @public
 export enum PaymentMethodMessagingElementStyle {
+    Automatic = "automatic",
     Dark = "dark",
     Flat = "flat",
     Light = "light"

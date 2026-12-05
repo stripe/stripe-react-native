@@ -339,6 +339,39 @@ const cardForm = useRef<CardFormView.Methods>(null);
 
 `AuBECSDebitForm` takes `companyName` and `onComplete`.
 
+Payment method messaging is `createPaymentMethodMessaging`, `usePaymentMethodMessaging`, and `PaymentMethodMessagingElement`. These exports are in preview and may be removed. The view takes `element` and `appearance`. It does not take `configuration` or `onStateChange`. The height follows the native content. `PaymentMethodMessagingElementView` configures on iOS with the client you pass. On Android, `PaymentMethodMessagingElementView` fails with `stripeErrorCode: 'client_mismatch'` when its client differs from the process client, including after `PaymentConfiguration` drift. `createPaymentMethodMessaging` does not call `installStripeClient`. Pass `{ client }`, or mount `StripeClientProvider`.
+
+```tsx
+import {
+  PaymentMethodMessagingElement,
+  PaymentMethodMessagingElementStyle,
+  usePaymentMethodMessaging,
+} from '@stripe/react-native-payments';
+
+const messaging = usePaymentMethodMessaging({
+  getConfiguration: async () => ({
+    amount: 5000,
+    currency: 'usd',
+    country: 'US',
+    paymentMethodTypes: ['klarna', 'affirm', 'afterpay_clearpay'],
+  }),
+});
+
+<PaymentMethodMessagingElement
+  element={messaging}
+  appearance={{
+    style: PaymentMethodMessagingElementStyle.Automatic,
+    textColor: '#111111',
+  }}
+/>
+```
+
+`usePaymentMethodMessaging` reports `status` of `idle`, `loading`, `loaded`, `no_content`, or `error`. `idle` means `enabled` is false. `error` is set when `status` is `error`. `reload()` runs `getConfiguration` again. The hook destroys the native handle on unmount and on reload. Pass `{ client }`, or mount `StripeClientProvider`.
+
+Options are `amount`, `currency`, and optional `locale`, `country`, and `paymentMethodTypes`. A non-integer `amount` fails configuration. Unknown `paymentMethodTypes` entries are dropped, and that drop is logged in development. The default style is `automatic`.
+
+iOS and Android both require `amount` and `currency`, reject a non-integer, NaN, or infinite `amount` with `amount must be an integer`, and drop unknown `paymentMethodTypes` in development. iOS also rejects an `amount` outside the signed 64-bit integer range with that message. Android reads `amount` as a double and stores a long, and it does not reject a finite integral value above that range.
+
 ## Native module
 
 This package publishes `stripe-react-native-payments.podspec`, the Android library under `android/`, and the iOS sources under `ios/`. `npm install @stripe/react-native-payments` followed by `pod install` links that native module. The TurboModule name is `StripePayments`.

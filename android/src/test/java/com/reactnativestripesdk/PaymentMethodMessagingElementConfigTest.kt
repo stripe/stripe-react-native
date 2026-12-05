@@ -3,6 +3,8 @@
 package com.reactnativestripesdk
 
 import android.content.Context
+import android.content.res.Configuration
+import android.util.Log
 import androidx.core.graphics.toColorInt
 import androidx.test.core.app.ApplicationProvider
 import com.reactnativestripesdk.utils.PaymentMethodMessagingElementAppearanceException
@@ -14,13 +16,23 @@ import com.stripe.android.paymentmethodmessaging.element.PaymentMethodMessagingE
 import com.stripe.android.paymentmethodmessaging.element.PaymentMethodMessagingElementPreview
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLog
 
 @RunWith(RobolectricTestRunner::class)
 class PaymentMethodMessagingElementConfigTest {
   private val context: Context = ApplicationProvider.getApplicationContext()
+
+  private fun nightContext(): Context {
+    val configuration = Configuration(context.resources.configuration)
+    configuration.uiMode =
+      configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or
+      Configuration.UI_MODE_NIGHT_YES
+    return context.createConfigurationContext(configuration)
+  }
 
   // ============================================
   // parseElementConfiguration Tests
@@ -171,6 +183,81 @@ class PaymentMethodMessagingElementConfigTest {
     parseElementConfiguration(params)
   }
 
+  @Test
+  fun parseElementConfiguration_WithNaNAmount_ThrowsException() {
+    val params =
+      readableMapOf(
+        "amount" to Double.NaN,
+        "currency" to "usd",
+      )
+
+    try {
+      parseElementConfiguration(params)
+      throw AssertionError("expected configuration exception")
+    } catch (error: PaymentMethodMessagingElementConfigurationException) {
+      assertEquals("amount must be an integer", error.message)
+    }
+  }
+
+  @Test
+  fun parseElementConfiguration_WithInfiniteAmount_ThrowsException() {
+    val params =
+      readableMapOf(
+        "amount" to Double.POSITIVE_INFINITY,
+        "currency" to "usd",
+      )
+
+    try {
+      parseElementConfiguration(params)
+      throw AssertionError("expected configuration exception")
+    } catch (error: PaymentMethodMessagingElementConfigurationException) {
+      assertEquals("amount must be an integer", error.message)
+    }
+  }
+
+  @Test
+  fun parseElementConfiguration_WithFractionalAmount_ThrowsException() {
+    val params =
+      readableMapOf(
+        "amount" to 10.5,
+        "currency" to "usd",
+      )
+
+    try {
+      parseElementConfiguration(params)
+      throw AssertionError("expected configuration exception")
+    } catch (error: PaymentMethodMessagingElementConfigurationException) {
+      assertEquals("amount must be an integer", error.message)
+    }
+  }
+
+  @Test
+  fun parseElementConfiguration_WithUnknownPaymentMethodType_DropsItAndWarns() {
+    ShadowLog.clear()
+    val params =
+      readableMapOf(
+        "amount" to 1000,
+        "currency" to "usd",
+        "paymentMethodTypes" to readableArrayOf("klarna", "not_a_real_type"),
+      )
+
+    val result = parseElementConfiguration(params)
+    val expected =
+      PaymentMethodMessagingElement
+        .Configuration()
+        .amount(1000)
+        .currency("usd")
+        .paymentMethodTypes(listOf(PaymentMethod.Type.Klarna))
+
+    checkEquals(expected, result)
+    assertTrue(
+      ShadowLog.getLogs().any { log ->
+        log.type == Log.WARN &&
+          log.msg.contains("Dropping unknown paymentMethodTypes entry \"not_a_real_type\".")
+      },
+    )
+  }
+
   @Test(expected = PaymentMethodMessagingElementConfigurationException::class)
   fun parseElementConfiguration_WithNullCurrency_ThrowsException() {
     val params =
@@ -245,6 +332,43 @@ class PaymentMethodMessagingElementConfigTest {
     val expected =
       PaymentMethodMessagingElement.Appearance().apply {
         theme(PaymentMethodMessagingElement.Appearance.Theme.FLAT)
+        colors(PaymentMethodMessagingElement.Appearance.Colors())
+      }
+
+    checkEquals(expected, result)
+  }
+
+  @Test
+  fun parseAppearance_WithAutomaticStyle_FollowsNightMode() {
+    val nightContext = nightContext()
+    val result = parseAppearance(readableMapOf("style" to "automatic"), nightContext)
+    val expected =
+      PaymentMethodMessagingElement.Appearance().apply {
+        theme(PaymentMethodMessagingElement.Appearance.Theme.DARK)
+        colors(PaymentMethodMessagingElement.Appearance.Colors())
+      }
+
+    checkEquals(expected, result)
+  }
+
+  @Test
+  fun parseAppearance_WithOmittedStyle_FollowsNightMode() {
+    val result = parseAppearance(readableMapOf(), nightContext())
+    val expected =
+      PaymentMethodMessagingElement.Appearance().apply {
+        theme(PaymentMethodMessagingElement.Appearance.Theme.DARK)
+        colors(PaymentMethodMessagingElement.Appearance.Colors())
+      }
+
+    checkEquals(expected, result)
+  }
+
+  @Test
+  fun parseAppearance_WithLightStyle_StaysLightAtNight() {
+    val result = parseAppearance(readableMapOf("style" to "light"), nightContext())
+    val expected =
+      PaymentMethodMessagingElement.Appearance().apply {
+        theme(PaymentMethodMessagingElement.Appearance.Theme.LIGHT)
         colors(PaymentMethodMessagingElement.Appearance.Colors())
       }
 

@@ -41,6 +41,10 @@ export { AuBECSDebitForm } from './AuBECSDebitForm';
 export { CardField } from './CardField';
 export { CardForm } from './CardForm';
 
+export { PaymentMethodMessagingElement } from './PaymentMethodMessagingElement';
+export { createPaymentMethodMessaging } from './paymentMethodMessaging';
+export { usePaymentMethodMessaging } from './usePaymentMethodMessaging';
+
 export {
   useConfirmPayment,
   useConfirmSetupIntent,
@@ -128,6 +132,21 @@ export type { LinkAppearance } from './types/linkAppearance';
 export type { AuBECSDebitFormProps } from './AuBECSDebitForm';
 export type { CardFieldProps } from './CardField';
 export type { CardFormProps } from './CardForm';
+export type { PaymentMethodMessagingElementProps } from './PaymentMethodMessagingElement';
+export type {
+  UsePaymentMethodMessagingOptions,
+  UsePaymentMethodMessagingResult,
+} from './usePaymentMethodMessaging';
+export { PaymentMethodMessagingElementStyle } from './paymentMethodMessaging';
+export type {
+  CreatePaymentMethodMessagingOptions,
+  PaymentMethodMessagingController,
+  PaymentMethodMessagingControllerStatus,
+  PaymentMethodMessagingElementAppearance,
+  PaymentMethodMessagingElementFont,
+  PaymentMethodMessagingHookStatus,
+  PaymentMethodMessagingThemedColor,
+} from './paymentMethodMessaging';
 export { CardBrand, CardFieldInput } from './types/cardEntry';
 export type { AuBECSDebitFormComponent, CardFormView } from './types/cardEntry';
 

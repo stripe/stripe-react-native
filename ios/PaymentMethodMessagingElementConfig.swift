@@ -10,6 +10,7 @@
 internal class PaymentMethodMessagingElementConfig {
     class func buildAppearanceFromParams(params: NSDictionary?) -> PaymentMethodMessagingElement.Appearance {
         var appearance = PaymentMethodMessagingElement.Appearance()
+        appearance.style = .automatic
 
         guard let params = params else { return appearance }
 
@@ -80,13 +81,24 @@ internal class PaymentMethodMessagingElementConfig {
     ) -> (error: NSDictionary?, configuration: PaymentMethodMessagingElement.Configuration?) {
 
         // Parse required parameters
-        guard let amount = params["amount"] as? Int else {
+        guard let amountNumber = params["amount"] as? NSNumber else {
             let error: NSDictionary = [
                 "code": "InvalidConfiguration",
                 "message": "amount is required",
             ]
             return (error, nil)
         }
+        let amountDouble = amountNumber.doubleValue
+        if amountDouble.rounded() != amountDouble
+            || amountDouble < Double(Int.min)
+            || amountDouble > Double(Int.max) {
+            let error: NSDictionary = [
+                "code": "InvalidConfiguration",
+                "message": "amount must be an integer",
+            ]
+            return (error, nil)
+        }
+        let amount = Int(amountDouble)
 
         guard let currency = params["currency"] as? String else {
             let error: NSDictionary = [
@@ -102,8 +114,15 @@ internal class PaymentMethodMessagingElementConfig {
 
         var paymentMethodTypes: [STPPaymentMethodType]?
         if let paymentMethodTypesArray = params["paymentMethodTypes"] as? [String] {
-            paymentMethodTypes = paymentMethodTypesArray.map {
-                STPPaymentMethodType.fromIdentifier($0)
+            paymentMethodTypes = paymentMethodTypesArray.compactMap { identifier in
+                let type = STPPaymentMethodType.fromIdentifier(identifier)
+                if type == .unknown {
+                    #if DEBUG
+                    NSLog("%@", "Dropping unknown paymentMethodTypes entry \"\(identifier)\".")
+                    #endif
+                    return nil
+                }
+                return type
             }
         }
 

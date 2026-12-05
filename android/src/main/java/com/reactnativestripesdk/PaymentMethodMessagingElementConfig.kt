@@ -3,6 +3,8 @@
 package com.reactnativestripesdk
 
 import android.content.Context
+import android.content.res.Configuration
+import android.util.Log
 import androidx.core.graphics.toColorInt
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.ReadableType
@@ -16,19 +18,26 @@ import com.stripe.android.paymentmethodmessaging.element.PaymentMethodMessagingE
 
 @Throws(PaymentMethodMessagingElementConfigurationException::class)
 fun parseElementConfiguration(map: ReadableMap): PaymentMethodMessagingElement.Configuration {
-  val amount =
-    map.getDoubleOrNull("amount")?.toLong()
-      ?: throw PaymentMethodMessagingElementConfigurationException("`amount` is required")
+  val rawAmount =
+    map.getDoubleOrNull("amount")
+      ?: configurationError("`amount` is required")
+  if (rawAmount.isNaN() || rawAmount.isInfinite() || rawAmount % 1.0 != 0.0) {
+    configurationError("amount must be an integer")
+  }
+  val amount = rawAmount.toLong()
   val currency =
-    map.getString("currency")
-      ?: throw PaymentMethodMessagingElementConfigurationException("`currency` is required")
+    map.getString("currency") ?: configurationError("`currency` is required")
 
   val locale = map.getString("locale")
   val countryCode = map.getString("country")
   val stringPaymentMethodTypes = map.getStringList("paymentMethodTypes")
   val paymentMethodTypes =
-    stringPaymentMethodTypes?.mapNotNull {
-      PaymentMethod.Type.fromCode(it)
+    stringPaymentMethodTypes?.mapNotNull { code ->
+      val type = PaymentMethod.Type.fromCode(code)
+      if (type == null && BuildConfig.DEBUG) {
+        Log.w(TAG, "Dropping unknown paymentMethodTypes entry \"$code\".")
+      }
+      type
     }
 
   val config = PaymentMethodMessagingElement.Configuration()
@@ -53,7 +62,7 @@ fun parseAppearance(
       )
     }
 
-  val theme = getTheme(map)
+  val theme = getTheme(map, context)
   val textColor = dynamicColorFromParams(map, "textColor", theme)
   val linkTextColor = dynamicColorFromParams(map, "linkTextColor", theme)
   val appearance = PaymentMethodMessagingElement.Appearance()
@@ -66,6 +75,9 @@ fun parseAppearance(
 
   return appearance
 }
+
+private fun configurationError(message: String): Nothing =
+  throw PaymentMethodMessagingElementConfigurationException(message)
 
 private fun parseFont(
   map: ReadableMap,
@@ -88,12 +100,27 @@ private fun parseFont(
   return font
 }
 
-private fun getTheme(map: ReadableMap): PaymentMethodMessagingElement.Appearance.Theme {
-  val style = map.getString("style")
-  return when (style) {
+private fun automaticTheme(
+  context: Context,
+): PaymentMethodMessagingElement.Appearance.Theme {
+  val nightMode =
+    context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+  return if (nightMode == Configuration.UI_MODE_NIGHT_YES) {
+    PaymentMethodMessagingElement.Appearance.Theme.DARK
+  } else {
+    PaymentMethodMessagingElement.Appearance.Theme.LIGHT
+  }
+}
+
+private fun getTheme(
+  map: ReadableMap,
+  context: Context,
+): PaymentMethodMessagingElement.Appearance.Theme {
+  return when (map.getString("style")) {
     "dark" -> PaymentMethodMessagingElement.Appearance.Theme.DARK
     "flat" -> PaymentMethodMessagingElement.Appearance.Theme.FLAT
-    else -> PaymentMethodMessagingElement.Appearance.Theme.LIGHT
+    "light" -> PaymentMethodMessagingElement.Appearance.Theme.LIGHT
+    else -> automaticTheme(context)
   }
 }
 
@@ -152,6 +179,7 @@ private fun colorFromHex(hexString: String?): Int? =
     }
   }
 
+private const val TAG = "PaymentMethodMessagingElement"
 private const val DEFAULT_FONT_SIZE = 16.0
 private const val HEX_COLOR_LENGTH_RGB_SHORT = 3
 private const val HEX_COLOR_LENGTH_RGB = 6
