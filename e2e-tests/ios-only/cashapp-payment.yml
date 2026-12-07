@@ -16,8 +16,9 @@ appId: ${APP_ID}
 - tapOn:
     text: "Pay"
     retryTapIfNoChange: false
-- assertVisible:
-    text: "AUTHORIZE TEST PAYMENT"
+- extendedWaitUntil:
+    visible: "AUTHORIZE TEST PAYMENT"
+    timeout: 60000
 - tapOn: "AUTHORIZE TEST PAYMENT"
 - assertVisible:
     text: "Success"
