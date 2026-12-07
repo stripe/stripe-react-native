@@ -188,8 +188,8 @@ The rule is the same on both platforms. Each API on each platform is `call-clien
 | `StripeSdk.confirmPlatformPay (client secret)` | ios | call-client | this PR | Runs on the call's client. | — |
 | `StripeSdk.confirmPlatformPay (client secret)` | android | hard-fail | this PR | Fails with `client_mismatch` when the call's client differs from the process client, at the call and again immediately before `GooglePayLauncher` is created. | Removed when `GooglePayLauncher` takes a client configuration. |
 | `StripeSdk.confirmPlatformPayDeferred` | ios | call-client | this PR | Runs on the call's client. A result that needs a next action cannot be completed on a differing client, because `StripeSdk.handleNextAction` is `hard-fail`. | — |
-| `component:AddressSheetView` | ios | call-client | payments package | `call-client` in the payments package, not yet wired. Presents with the process client until `AddressViewController.Configuration.apiClient` is set from the call (publishable key and `stripeAccountId`). | — |
-| `component:AddressSheetView` | android | call-client | payments package | `call-client` in the payments package, not yet wired. Presents with the process publishable key until `AddressLauncher.present` receives it. That API drops `stripeAccountId`. | — |
+| `component:AddressSheetView` | ios | call-client | payments package | `AddressSheetView.client` sets `AddressViewController.Configuration.apiClient` (publishable key and `stripeAccountId`). A null prop keeps `STPAPIClient.shared`. | — |
+| `component:AddressSheetView` | android | call-client | payments package | `AddressSheetView.client` passes the publishable key to `AddressLauncher.present`. A null prop keeps the process publishable key. That API drops `stripeAccountId`. | — |
 | `component:AddToWalletButton` | ios | call-client | this PR | Runs on the call's client. | — |
 | `component:AddToWalletButton` | android | call-client | this PR | Reads no publishable key. The ephemeral key scopes the call, so the button's client is not used. | — |
 | `StripeSdk.canAddCardToWallet` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
@@ -231,7 +231,7 @@ Follow-on calls take no client parameter and have no row of their own. Each runs
 
 `StripeSdk.confirmPlatformPayDeferred` is `call-client` on iOS. A result that needs a next action cannot be completed on a differing client, because `StripeSdk.handleNextAction` on iOS is `hard-fail`. `StripeSdk.confirmPlatformPayDeferred` has no Android row. Android `StripeSdk.confirmPlatformPayDeferred` resolves `Failed` with the message `confirmPlatformPayDeferred is only available on iOS.` The payments intent and `onConfirm` path uses `StripeSdk.createPlatformPayPaymentMethod`, `StripeSdk.confirmPayment` or `StripeSdk.confirmSetupIntent`, and `StripeSdk.handleNextAction` or `StripeSdk.handleNextActionForSetup`, and each of those is `call-client` on Android.
 
-`component:AddressSheetView` is `call-client` on iOS and `call-client` on Android. Implementation is the payments package, and it is not yet wired. Until then, both present with the process client. Android `AddressLauncher.present` drops `stripeAccountId`.
+`component:AddressSheetView` is `call-client` on iOS and `call-client` on Android. The payments `<AddressSheet client>` view passes that client. On iOS, `AddressSheetView` sets `AddressViewController.Configuration.apiClient` from the publishable key and `stripeAccountId`. On Android, `AddressSheetView` passes the publishable key to `AddressLauncher.present`, which drops `stripeAccountId`. A null `client` prop presents with the process client.
 
 ### Preview native APIs this release uses
 
@@ -503,37 +503,36 @@ Pass either `customerId` with `customerEphemeralKeySecret` (optional `setupInten
 
 Old: `<AddressSheet visible onSubmit onError />` from `@stripe/stripe-react-native`. Submit calls `onSubmit` with the address. Cancel and failure both call `onError` (`AddressSheetError.Canceled` or `AddressSheetError.Failed`). `presentationStyle` and `animationStyle` sit on the component. The host keeps `visible` in sync with dismiss.
 
-New: `createAddressSheet(client, options)` and `useAddressSheet({ getConfiguration, client, enabled })` from `@stripe/react-native-payments`. These calls throw `StripeError`. They do not return `{ error }`. There is no Address Sheet component and no `visible` prop.
+New: `<AddressSheet visible client onSubmit onError />` from `@stripe/react-native-payments`. Pass `client`, or mount `StripeClientProvider`. A missing client sends `null` and does not throw.
 
 ```tsx
 import { createStripeClient } from '@stripe/react-native-core';
-import { createAddressSheet } from '@stripe/react-native-payments';
+import { AddressSheet } from '@stripe/react-native-payments';
 
 const client = createStripeClient({ publishableKey: 'pk_...' });
 
-const sheet = await createAddressSheet(client, {
-  sheetTitle: 'Shipping address',
-  primaryButtonTitle: 'Use this address',
-  defaultValues: { name: 'Jane Doe', address: { country: 'US' } },
-  additionalFields: { phoneNumber: 'optional' },
-  allowedCountries: ['US', 'GB'],
-});
-
-const result = await sheet.present();
-await sheet.destroy();
+<AddressSheet
+  visible
+  client={client}
+  sheetTitle="Shipping address"
+  primaryButtonTitle="Use this address"
+  defaultValues={{ name: 'Jane Doe', address: { country: 'US' } }}
+  additionalFields={{ phoneNumber: 'optional' }}
+  allowedCountries={['US', 'GB']}
+  onSubmit={(address) => {
+    setAddress(address);
+  }}
+  onError={(error) => {
+    setError(error);
+  }}
+/>
 ```
 
-`createAddressSheet` validates and stores the configuration synchronously and does not call native. A configuration error (for example a bad `appearance`) surfaces on `present()` as `{ status: 'failed' }` instead of a throw from `createAddressSheet`.
+`onSubmit` receives the collected address (`CollectAddressResult`). `onError` receives a `StripeError`. Cancel arrives as code `Canceled`. `presentationStyle` and `animationStyle` apply on iOS.
 
-`present` resolves an `AddressSheetResult`: `completed`, `canceled`, or `failed`. `completed` carries the collected address (`CollectAddressResult`). `failed` carries a `StripeError`. Cancel is `canceled`, not an error. `present` resolves when the sheet is dismissed.
+`AddressSheetView` on iOS sets `AddressViewController.Configuration.apiClient` from the client's publishable key and `stripeAccountId`. On Android, `AddressSheetView` passes that client's publishable key to `AddressLauncher.present`, which drops `stripeAccountId`. A null `client` prop presents with the process client.
 
-`iosPresentationStyle` and `iosAnimationStyle` are arguments to `present`, not create options, and are ignored on Android. `present({ defaultValues })` overrides the prefill for that presentation.
-
-Each call reads the controller's own `StripeClient` when the sheet opens. On Android that is the publishable key only; `stripeAccountId` is not sent. On iOS the call's `publishableKey`/`stripeAccountId` set `configuration.apiClient`, falling back to the process-wide `STPAPIClient.shared` only when no client has been installed.
-
-`useAddressSheet` reports `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. The hook loads when `enabled` is not `false`, and `reload` runs `getConfiguration` again. `enabled: false` is idle during render, and present and reload reject immediately while disabled. The hook destroys the native sheet on unmount and on reload.
-
-`@stripe/stripe-react-native` still exposes `<AddressSheet visible onSubmit onError />` until an app switches imports.
+`@stripe/stripe-react-native` still exposes `<AddressSheet visible onSubmit onError />` until an app switches imports. It sends no `client`, so that view keeps the process client.
 
 ### Checkout
 

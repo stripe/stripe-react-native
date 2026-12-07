@@ -8,6 +8,7 @@ import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.UIManagerHelper
+import com.reactnativestripe.core.ProcessClientGuard
 import com.reactnativestripesdk.buildPaymentSheetAppearance
 import com.reactnativestripesdk.utils.ErrorType
 import com.reactnativestripesdk.utils.PaymentSheetAppearanceException
@@ -30,6 +31,7 @@ class AddressSheetView(
   private var autocompleteCountries: Set<String> = emptySet()
   private var additionalFields: AddressLauncher.AdditionalFieldsConfiguration? = null
   private var addressSheetManager: AddressLauncherManager? = null
+  internal var callClient: ProcessClientGuard.CallClient? = null
 
   override fun onDetachedFromWindow() {
     super.onDetachedFromWindow()
@@ -62,7 +64,11 @@ class AddressSheetView(
     isVisible = newVisibility
   }
 
-  private fun launchAddressSheet() {
+  fun setClient(value: ReadableMap?) {
+    callClient = ProcessClientGuard.callClientOrNull(value)
+  }
+
+  internal fun launchAddressSheet() {
     val appearance =
       try {
         buildPaymentSheetAppearance(appearanceParams, context)
@@ -81,6 +87,7 @@ class AddressSheetView(
         sheetTitle,
         autocompleteCountries,
         additionalFields,
+        callPublishableKey = callClient?.publishableKey,
       ) { error, address ->
         addressSheetManager?.destroy()
         addressSheetManager = null

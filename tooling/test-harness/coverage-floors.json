@@ -74,7 +74,8 @@
     "ios/NewArch/NavigationBarComponentView.mm": "CI ios-native-unit run 47821515754 measured lines at 6.12% and functions at 12.5%, below the recorded floor",
     "ios/NewArch/PaymentMethodMessagingElementViewComponentView.mm": "CI ios-native-unit run 47821515754 measured lines at 33.92% and functions at 26.66%, below the recorded floor",
     "ios/NewArch/StripeContainerComponentView.mm": "CI ios-native-unit run 47821515754 measured lines at 10% and functions at 14.28%, below the recorded floor",
-    "android/src/main/java/com/reactnativestripesdk/PaymentMethodMessagingElementConfig.kt": "Payments restack S12 moves PMME config into payments package module; root config file shrinks and Jacoco measures 96.51% lines on this run"
+    "android/src/main/java/com/reactnativestripesdk/PaymentMethodMessagingElementConfig.kt": "Payments restack S12 moves PMME config into payments package module; root config file shrinks and Jacoco measures 96.51% lines on this run",
+    "ios/StripeSdkImpl+AddressSheet.swift": "file deleted; Address Sheet presents from the view"
   },
   "native": {
     "ios": {
@@ -385,10 +386,6 @@
       "ios/NewArch/ConnectInlineHostComponentView.mm": {
         "lines": 3.37,
         "functions": 6.66
-      },
-      "ios/StripeSdkImpl+AddressSheet.swift": {
-        "lines": 84.82,
-        "functions": 83.33
       },
       "packages/payments/ios/StripePaymentsModule.mm": {
         "lines": 50,

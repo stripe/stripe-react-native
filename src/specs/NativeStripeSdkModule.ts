@@ -4,8 +4,6 @@ import {
   TurboModuleRegistry,
 } from 'react-native';
 import type {
-  AddressDetails,
-  AddressSheetError,
   CanAddCardToWalletParams,
   CanAddCardToWalletResult,
   ConfirmPaymentResult,
@@ -48,11 +46,6 @@ import type { NativeCallClient, UnsafeObject } from './utils';
 
 type CustomerSheetInitResult = UnsafeObject<{
   error?: StripeError<CustomerSheetError>;
-}>;
-
-type AddressSheetResult = UnsafeObject<{
-  result?: Required<AddressDetails>;
-  error?: StripeError<AddressSheetError>;
 }>;
 
 export type CheckoutCreateOptions = Omit<
@@ -225,11 +218,6 @@ export interface Spec extends TurboModule {
     params: UnsafeObject<CustomerSheetPresentParams>
   ): Promise<CustomerSheetResult>;
   retrieveCustomerSheetPaymentOptionSelection(): Promise<CustomerSheetResult>;
-  presentAddressSheet(
-    params: UnsafeObject<Record<string, unknown>>,
-    client?: UnsafeObject<NativeCallClient> | null
-  ): Promise<AddressSheetResult>;
-  dismissAddressSheet(): Promise<void>;
   customerAdapterFetchPaymentMethodsCallback(
     paymentMethods: ReadonlyArray<Object>
   ): Promise<void>;

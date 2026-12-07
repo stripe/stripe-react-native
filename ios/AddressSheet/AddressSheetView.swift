@@ -22,6 +22,7 @@ public class AddressSheetView: UIView {
     @objc public var autocompleteCountries: [String] = []
     @objc public var primaryButtonTitle: String?
     @objc public var sheetTitle: String?
+    @objc public var client: NSDictionary?
     @objc public var onSubmitAction: RCTDirectEventBlock?
     @objc public var onErrorAction: RCTDirectEventBlock?
 
@@ -54,17 +55,9 @@ public class AddressSheetView: UIView {
             )
             return
         }
-        var config: AddressViewController.Configuration
+        let config: AddressViewController.Configuration
         do {
-            config = try AddressSheetUtils.buildConfiguration(
-                appearance: appearance,
-                defaultValues: defaultValues,
-                additionalFields: additionalFields,
-                allowedCountries: allowedCountries,
-                autocompleteCountries: autocompleteCountries,
-                buttonTitle: primaryButtonTitle,
-                sheetTitle: sheetTitle
-            )
+            config = try addressSheetConfiguration()
         } catch {
             onErrorAction!(
                 Errors.createError(ErrorType.Failed, error.localizedDescription) as? [AnyHashable: Any]
@@ -82,6 +75,20 @@ public class AddressSheetView: UIView {
         navigationController.modalTransitionStyle = getModalTransitionStyle()
         let vc = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
         vc.present(navigationController, animated: true)
+    }
+
+    func addressSheetConfiguration() throws -> AddressViewController.Configuration {
+        var config = try AddressSheetUtils.buildConfiguration(
+            appearance: appearance,
+            defaultValues: defaultValues,
+            additionalFields: additionalFields,
+            allowedCountries: allowedCountries,
+            autocompleteCountries: autocompleteCountries,
+            buttonTitle: primaryButtonTitle,
+            sheetTitle: sheetTitle
+        )
+        config.apiClient = CallAPIClients.client(for: client)
+        return config
     }
 
     private func getModalPresentationStyle() -> UIModalPresentationStyle {

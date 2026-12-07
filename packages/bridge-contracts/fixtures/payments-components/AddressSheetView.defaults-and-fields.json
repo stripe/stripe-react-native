@@ -24,6 +24,10 @@
       "phoneNumber": "required",
       "checkboxLabel": "Save this address"
     },
+    "client": {
+      "publishableKey": "pk_test_bridge_address",
+      "stripeAccountId": "acct_addresssheet"
+    },
     "onSubmitAction": "$function",
     "onErrorAction": "$function"
   },
@@ -54,5 +58,8 @@
     "onSubmitAction": "submitResult.name",
     "onErrorAction": "events.onErrorAction.error.code",
     "appearance.colors.primary": "appearance.primaryColor"
+  },
+  "unasserted": {
+    "client": "AddressSheetViewTests asserts that a differing client sets apiClient.publishableKey and stripeAccount. AddressSheetViewClientTest asserts the Android publishable key. Android drops stripeAccountId."
   }
 }

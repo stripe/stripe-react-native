@@ -59,8 +59,7 @@ export type { HeadlessOptions, HeadlessStatus } from './hooks';
 export { useFlowController, usePaymentSheet } from './usePaymentSheet';
 export { createCustomerSheet } from './customerSheet';
 export { useCustomerSheet } from './useCustomerSheet';
-export { createAddressSheet } from './addressSheet';
-export { useAddressSheet } from './useAddressSheet';
+export { AddressSheet } from './AddressSheet';
 export type {
   ConfirmHandler,
   ConfirmationTokenConfirmHandler,
@@ -90,14 +89,8 @@ export type {
   UseCustomerSheetOptions,
 } from './types/customerSheet';
 
-export type {
-  AddressSheetController,
-  AddressSheetResult,
-  CollectAddressResult,
-  CreateAddressSheetOptions,
-  PresentAddressSheetOptions,
-  UseAddressSheetOptions,
-} from './types/addressSheet';
+export type { AddressSheetProps } from './AddressSheet';
+export type { CollectAddressResult } from './types/addressSheet';
 
 export type {
   CreateEmbeddedPaymentElementOptions,

@@ -10,7 +10,7 @@ import type {
   PaymentSheet,
   StripeError,
 } from '../types';
-import type { UnsafeMixed } from './utils';
+import type { NativeCallClient, UnsafeMixed } from './utils';
 
 type CollectAddressResult = Required<AddressDetails>;
 
@@ -38,6 +38,7 @@ export interface NativeProps extends ViewProps {
   autocompleteCountries?: Array<string>;
   primaryButtonTitle?: string;
   sheetTitle?: string;
+  client?: UnsafeMixed<NativeCallClient> | null;
   onSubmitAction: CodegenTypes.DirectEventHandler<OnSubmitActionEvent>;
   onErrorAction: CodegenTypes.DirectEventHandler<AddressSheetErrorEvent>;
 }

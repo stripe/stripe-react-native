@@ -70,6 +70,7 @@ using namespace stripe::react;
            oldProps:(const facebook::react::Props::Shared &)oldProps
 {
   const auto &newViewProps = *std::static_pointer_cast<const AddressSheetViewProps>(props);
+  const auto &oldViewProps = *std::static_pointer_cast<const AddressSheetViewProps>(_props);
 
   _view.visible = newViewProps.visible;
   _view.presentationStyle = RCTNSStringFromString(newViewProps.presentationStyle);
@@ -81,6 +82,9 @@ using namespace stripe::react;
   _view.autocompleteCountries = convertStringVectorToNSArray(newViewProps.autocompleteCountries);
   _view.primaryButtonTitle = RCTNSStringFromStringNilIfEmpty(newViewProps.primaryButtonTitle);
   _view.sheetTitle = RCTNSStringFromStringNilIfEmpty(newViewProps.sheetTitle);
+  if (oldViewProps.client != newViewProps.client) {
+    _view.client = stripe::react::convertFollyDynamicToNSDictionaryOrNil(newViewProps.client);
+  }
 
   [super updateProps:props oldProps:oldProps];
 

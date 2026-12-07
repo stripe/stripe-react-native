@@ -118,15 +118,6 @@ internal object BridgeRunners {
   private val paymentSheetAndEmbeddedRunners: Map<String, (BridgeFixture) -> BridgeObservation> =
     mapOf(
       "StripeSdk.initPaymentSheet" to ::initPaymentSheet,
-      "StripeSdk.presentAddressSheet" to { fixture ->
-        moduleResult { module, promise ->
-          module.presentAddressSheet(
-            requireNotNull(fixture.map("params")),
-            fixture.map("client"),
-            promise,
-          )
-        }
-      },
       "StripeSdk.presentPaymentSheet" to { fixture ->
         moduleResult { module, promise ->
           module.presentPaymentSheet(requireNotNull(fixture.map("options")), promise)

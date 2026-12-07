@@ -208,34 +208,32 @@ Pass `intentConfiguration` and `clientSecretProvider` for a Customer Session. Do
 
 `customerAdapterFetchPaymentMethodsCallback` resolves code `Failed` and `Internal error: no customer adapter fetch payment methods callback` on iOS and Android when nothing is waiting.
 
-Address Sheet takes a `StripeClient` and throws `StripeError`. It does not return `{ error }`.
+Address Sheet is `<AddressSheet visible client onSubmit onError />`. Pass `{ client }`, or mount `StripeClientProvider`. A missing client sends `null` and does not throw.
 
 ```tsx
 import { createStripeClient } from '@stripe/react-native-core';
-import {
-  createAddressSheet,
-  useAddressSheet,
-} from '@stripe/react-native-payments';
+import { AddressSheet } from '@stripe/react-native-payments';
 
 const client = createStripeClient({ publishableKey: 'pk_...' });
 
-const sheet = await createAddressSheet(client, {
-  sheetTitle: 'Shipping address',
-  primaryButtonTitle: 'Use this address',
-  defaultValues: { name: 'Jane Doe', address: { country: 'US' } },
-  additionalFields: { phoneNumber: 'optional' },
-  allowedCountries: ['US', 'GB'],
-});
-
-const result = await sheet.present();
-await sheet.destroy();
+<AddressSheet
+  visible
+  client={client}
+  sheetTitle="Shipping address"
+  primaryButtonTitle="Use this address"
+  defaultValues={{ name: 'Jane Doe', address: { country: 'US' } }}
+  additionalFields={{ phoneNumber: 'optional' }}
+  allowedCountries={['US', 'GB']}
+  onSubmit={(address) => {
+    setAddress(address);
+  }}
+  onError={(error) => {
+    setError(error);
+  }}
+/>
 ```
 
-`useAddressSheet` reports `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. Pass `{ client }`, or mount `StripeClientProvider`. `getConfiguration` runs when `enabled` is not `false`. `enabled: false` is idle during render, and present and reload reject immediately while disabled. `reload()` runs `getConfiguration` again and replaces the native sheet. The hook destroys the native sheet on unmount and on reload.
-
-`present` resolves an `AddressSheetResult`: `completed`, `canceled`, or `failed`. `completed` carries the collected address. `failed` carries a `StripeError`. Cancel is `canceled`, not an error. `present` resolves when the sheet is dismissed. There is no Address Sheet component and no `visible` prop.
-
-`createAddressSheet` validates and stores the configuration without a native call; a configuration error (for example a bad `appearance`) surfaces on `present()` as `{ status: 'failed' }` rather than a throw from `createAddressSheet`. `present` accepts `defaultValues`, and on iOS `iosPresentationStyle` and `iosAnimationStyle`. Those iOS options are ignored on Android. `defaultValues` passed to `present` overrides the prefill for that presentation. Each call uses the controller's own `StripeClient`: on Android that is the publishable key only (no `stripeAccountId`); on iOS the call's `publishableKey`/`stripeAccountId` set `configuration.apiClient`, falling back to `STPAPIClient.shared` only when the process has no client installed.
+`onSubmit` receives the collected address. `onError` receives a `StripeError`. Cancel arrives as code `Canceled`. `presentationStyle` and `animationStyle` apply on iOS. `AddressSheetView` on iOS sets `AddressViewController.Configuration.apiClient` from the client's publishable key and `stripeAccountId`. On Android, `AddressSheetView` passes that client's publishable key to `AddressLauncher.present`, which drops `stripeAccountId`. A null `client` prop presents with the process client.
 
 Checkout is in preview and may be removed. Import it from `@stripe/react-native-payments/checkout`. `createCheckout`, `useCheckout`, `CheckoutPaymentElement`, `CheckoutPaymentElementView`, and `CheckoutCurrencySelectorElementView` are in preview and may be removed.
 

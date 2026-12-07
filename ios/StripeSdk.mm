@@ -364,14 +364,6 @@ RCT_EXPORT_METHOD(dismissPlatformPay:(nonnull RCTPromiseResolveBlock)resolve
   [StripeSdkImpl.shared dismissPlatformPay:resolve rejecter:reject];
 }
 
-RCT_EXPORT_METHOD(dismissAddressSheet:(nonnull RCTPromiseResolveBlock)resolve
-                                reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  dispatch_async(dispatch_get_main_queue(), ^{
-    [StripeSdkImpl.shared dismissAddressSheet:resolve rejecter:reject];
-  });
-}
-
 RCT_EXPORT_METHOD(handleNextAction:(nonnull NSString *)paymentIntentClientSecret
                          returnURL:(NSString *_Nullable)returnURL
                             client:(nullable NSDictionary *)client
@@ -467,16 +459,6 @@ RCT_EXPORT_METHOD(openApplePaySetup:(nonnull RCTPromiseResolveBlock)resolve
                              reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   [StripeSdkImpl.shared openApplePaySetup:resolve rejecter:reject];
-}
-
-RCT_EXPORT_METHOD(presentAddressSheet:(nonnull NSDictionary *)params
-                                 client:(nullable NSDictionary *)client
-                                resolve:(nonnull RCTPromiseResolveBlock)resolve
-                                 reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  dispatch_async(dispatch_get_main_queue(), ^{
-    [StripeSdkImpl.shared presentAddressSheet:params client:client resolver:resolve rejecter:reject];
-  });
 }
 
 RCT_EXPORT_METHOD(presentCustomerSheet:(nonnull NSDictionary *)params

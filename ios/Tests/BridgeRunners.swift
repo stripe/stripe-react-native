@@ -241,17 +241,6 @@ enum BridgeRunners {
 
     private static let paymentSheetAndEmbeddedRunners: [String: Runner] = [
         "StripeSdk.initPaymentSheet": initPaymentSheet,
-        "StripeSdk.presentAddressSheet": { fixture in
-            let params = try require(fixture.dictionary("params"), "params")
-            let resolution = Resolution()
-            StripeSdkImpl().presentAddressSheet(
-                params: params,
-                client: fixture.dictionary("client"),
-                resolver: resolution.resolve,
-                rejecter: resolution.reject
-            )
-            return BridgeObservation(roots: ["result": resolution.result])
-        },
         "StripeSdk.presentPaymentSheet": { fixture in
             let options = try require(fixture.dictionary("options"), "options")
             let resolution = Resolution()

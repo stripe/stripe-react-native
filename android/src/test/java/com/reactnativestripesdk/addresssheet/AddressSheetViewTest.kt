@@ -1,17 +1,32 @@
 package com.reactnativestripesdk.addresssheet
 
+import android.os.Looper
+import androidx.appcompat.view.ContextThemeWrapper
+import androidx.fragment.app.FragmentActivity
+import com.facebook.react.bridge.BridgeReactContext
+import com.facebook.react.bridge.JavaOnlyMap
+import com.facebook.react.uimanager.ThemedReactContext
+import com.google.common.truth.Truth.assertThat
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.utils.readableMapOf
 import com.stripe.android.paymentsheet.PaymentSheet
 import com.stripe.android.paymentsheet.addresselement.AddressDetails
 import com.stripe.android.paymentsheet.addresselement.AddressLauncher
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mockConstruction
+import org.mockito.Mockito.mockingDetails
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class AddressSheetViewTest {
@@ -547,5 +562,67 @@ class AddressSheetViewTest {
     assertNull(address?.getString("postalCode"))
     assertNull(address?.getString("state"))
     assertFalse(result?.getBoolean("isCheckboxSelected") ?: true)
+  }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class AddressSheetViewClientTest {
+  private var savedKey: String? = null
+
+  @Before
+  fun rememberKey() {
+    savedKey = StripeClientHolder.publishableKey
+  }
+
+  @After
+  fun restoreKey() {
+    StripeClientHolder.publishableKey = savedKey
+  }
+
+  @Test
+  fun differingClientPropPresentsWithTheCallPublishableKey() {
+    StripeClientHolder.publishableKey = "pk_test_installed"
+    val view = addressSheetView()
+    view.setClient(
+      JavaOnlyMap.of(
+        "publishableKey",
+        "pk_test_call",
+        "stripeAccountId",
+        "acct_addresssheet",
+      ),
+    )
+
+    val presentedKeys = presentedKeys { view.launchAddressSheet() }
+
+    assertThat(presentedKeys).containsExactly("pk_test_call")
+  }
+
+  @Test
+  fun nullClientPropPresentsWithTheInstalledPublishableKey() {
+    StripeClientHolder.publishableKey = "pk_test_installed"
+    val view = addressSheetView()
+    view.setClient(null)
+
+    val presentedKeys = presentedKeys { view.launchAddressSheet() }
+
+    assertThat(presentedKeys).containsExactly("pk_test_installed")
+  }
+
+  private fun presentedKeys(launch: () -> Unit): List<Any?> =
+    mockConstruction(AddressLauncher::class.java).use { construction ->
+      launch()
+      shadowOf(Looper.getMainLooper()).idle()
+      construction.constructed().flatMap { launcher ->
+        mockingDetails(launcher).invocations.filter { it.method.name == "present" }.map { it.arguments[0] }
+      }
+    }
+
+  private fun addressSheetView(): AddressSheetView {
+    val app = RuntimeEnvironment.getApplication()
+    val bridgeContext = BridgeReactContext(app)
+    bridgeContext.onHostResume(Robolectric.buildActivity(FragmentActivity::class.java).setup().get())
+    val themed =
+      ContextThemeWrapper(app, com.google.android.material.R.style.Theme_MaterialComponents_Light)
+    return AddressSheetView(ThemedReactContext(bridgeContext, themed, null, -1))
   }
 }

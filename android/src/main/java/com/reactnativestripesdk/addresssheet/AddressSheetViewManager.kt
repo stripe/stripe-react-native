@@ -92,6 +92,14 @@ class AddressSheetViewManager :
     view.setSheetTitle(title)
   }
 
+  @ReactProp(name = "client")
+  override fun setClient(
+    view: AddressSheetView,
+    value: Dynamic?,
+  ) {
+    view.setClient(value?.asMapOrNull())
+  }
+
   @ReactProp(name = "presentationStyle")
   override fun setPresentationStyle(
     view: AddressSheetView,
