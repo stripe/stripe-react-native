@@ -27,16 +27,11 @@ appId: ${APP_ID}
 - assertVisible:
     text: "Connect account"
 - tapOn: "Connect account"
-- tapOn:
-    # Hide the keyboard if it shows up
-    id: "Return"
-    optional: true
+# Link's keyboard covers the not-now control. Continue dismisses it so the tap lands.
+- tapOn: "Continue"
 - assertVisible:
     text: "Finish without saving"
 - tapOn: "Finish without saving"
-- assertVisible:
-    text: "Done"
-- tapOn: "Done"
 - assertVisible:
     text: "Success"
 - tapOn:
