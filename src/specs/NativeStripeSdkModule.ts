@@ -42,7 +42,7 @@ import type {
 } from '../types/EmbeddedPaymentElement';
 import type { IntentConfiguration } from '../types/PaymentSheet';
 import type { CheckoutElements } from '../types/CheckoutElements';
-import type { UnsafeObject } from './utils';
+import type { NativeCallClient, UnsafeObject } from './utils';
 
 type CustomerSheetInitResult = UnsafeObject<{
   error?: StripeError<CustomerSheetError>;
@@ -66,32 +66,42 @@ type CheckoutCreateResult = UnsafeObject<{
 export interface Spec extends TurboModule {
   createPaymentMethod(
     params: UnsafeObject<PaymentMethod.CreateParams>,
-    options: UnsafeObject<PaymentMethod.CreateOptions>
+    options: UnsafeObject<PaymentMethod.CreateOptions>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<CreatePaymentMethodResult>;
   handleNextAction(
     paymentIntentClientSecret: string,
-    returnURL?: string | null
+    returnURL?: string | null,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<HandleNextActionResult>;
   handleNextActionForSetup(
     setupIntentClientSecret: string,
-    returnURL?: string | null
+    returnURL?: string | null,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<HandleNextActionForSetupResult>;
   confirmPayment(
     paymentIntentClientSecret: string,
     params: UnsafeObject<PaymentIntent.ConfirmParams> | null,
-    options?: UnsafeObject<PaymentIntent.ConfirmOptions>
+    options?: UnsafeObject<PaymentIntent.ConfirmOptions>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<ConfirmPaymentResult>;
   confirmSetupIntent(
     paymentIntentClientSecret: string,
     params: UnsafeObject<SetupIntent.ConfirmParams>,
-    options: UnsafeObject<SetupIntent.ConfirmOptions>
+    options: UnsafeObject<SetupIntent.ConfirmOptions>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<ConfirmSetupIntentResult>;
   retrievePaymentIntent(
-    clientSecret: string
+    clientSecret: string,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<RetrievePaymentIntentResult>;
-  retrieveSetupIntent(clientSecret: string): Promise<RetrieveSetupIntentResult>;
+  retrieveSetupIntent(
+    clientSecret: string,
+    client?: UnsafeObject<NativeCallClient> | null
+  ): Promise<RetrieveSetupIntentResult>;
   initPaymentSheet(
-    params: UnsafeObject<PaymentSheet.SetupParams>
+    params: UnsafeObject<PaymentSheet.SetupParams>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<InitPaymentSheetResult>;
   intentCreationCallback(
     result: UnsafeObject<PaymentSheet.IntentCreationCallbackParams>
@@ -106,23 +116,29 @@ export interface Spec extends TurboModule {
     options: UnsafeObject<PaymentSheet.PresentOptions>
   ): Promise<PresentPaymentSheetResult>;
   confirmPaymentSheetPayment(): Promise<ConfirmPaymentSheetPaymentResult>;
-  createTokenForCVCUpdate(cvc: string): Promise<CreateTokenForCVCUpdateResult>;
+  createTokenForCVCUpdate(
+    cvc: string,
+    client?: UnsafeObject<NativeCallClient> | null
+  ): Promise<CreateTokenForCVCUpdateResult>;
   handleURLCallback(url: string): Promise<boolean>;
   createToken(
-    params: UnsafeObject<Token.CreateParams>
+    params: UnsafeObject<Token.CreateParams>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<CreateTokenResult>;
   openApplePaySetup(): Promise<OpenApplePaySetupResult>;
   verifyMicrodeposits(
     isPaymentIntent: boolean,
     clientSecret: string,
-    params: UnsafeObject<VerifyMicrodepositsParams>
+    params: UnsafeObject<VerifyMicrodepositsParams>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<ConfirmSetupIntentResult | ConfirmPaymentResult>;
   collectBankAccount(
     isPaymentIntent: boolean,
     clientSecret: string,
     params: UnsafeObject<
       Omit<PaymentMethod.CollectBankAccountParams, 'onEvent'>
-    >
+    >,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<ConfirmSetupIntentResult | ConfirmPaymentResult>;
   getConstants(): {
     API_VERSIONS: { CORE: string; ISSUING: string };
@@ -144,11 +160,13 @@ export interface Spec extends TurboModule {
   ): Promise<IsCardInWalletResult>;
   collectBankAccountToken(
     clientSecret: string,
-    params: UnsafeObject<PaymentMethod.CollectBankAccountTokenParams>
+    params: UnsafeObject<PaymentMethod.CollectBankAccountTokenParams>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<FinancialConnections.TokenResult>;
   collectFinancialConnectionsAccounts(
     clientSecret: string,
-    params: UnsafeObject<FinancialConnections.CollectFinancialConnectionsAccountsParams>
+    params: UnsafeObject<FinancialConnections.CollectFinancialConnectionsAccountsParams>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<FinancialConnections.SessionResult>;
   resetPaymentSheetCustomer(): Promise<null>;
   isPlatformPaySupported(
@@ -156,7 +174,8 @@ export interface Spec extends TurboModule {
   ): Promise<boolean>;
   createPlatformPayPaymentMethod(
     params: UnsafeObject<PlatformPay.PaymentMethodParams>,
-    usesDeprecatedTokenFlow: boolean
+    usesDeprecatedTokenFlow: boolean,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<PlatformPay.PaymentMethodResult | PlatformPay.TokenResult>;
   dismissPlatformPay(): Promise<boolean>;
   updatePlatformPaySheet(
@@ -167,10 +186,21 @@ export interface Spec extends TurboModule {
   confirmPlatformPay(
     clientSecret: string,
     params: UnsafeObject<PlatformPay.ConfirmParams>,
-    isPaymentIntent: boolean
+    isPaymentIntent: boolean,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<
     PlatformPay.ConfirmPaymentResult | PlatformPay.ConfirmSetupIntentResult
   >;
+  confirmPlatformPayDeferred(
+    params: UnsafeObject<PlatformPay.ConfirmParams>,
+    isPaymentIntent: boolean,
+    client?: UnsafeObject<NativeCallClient> | null
+  ): Promise<
+    PlatformPay.ConfirmPaymentResult | PlatformPay.ConfirmSetupIntentResult
+  >;
+  platformPayIntentCreationCallback(
+    result: UnsafeObject<PaymentSheet.IntentCreationCallbackParams>
+  ): Promise<void>;
   configureOrderTracking(
     orderTypeIdentifier: string,
     orderIdentifier: string,
@@ -181,7 +211,8 @@ export interface Spec extends TurboModule {
     params: UnsafeObject<CustomerSheetInitParams>,
     customerAdapterOverrides: UnsafeObject<{
       [Property in keyof CustomerAdapter]: boolean;
-    }>
+    }>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<CustomerSheetInitResult>;
   presentCustomerSheet(
     params: UnsafeObject<CustomerSheetPresentParams>
@@ -216,7 +247,8 @@ export interface Spec extends TurboModule {
   ): Promise<void>;
   createEmbeddedPaymentElement(
     intentConfig: UnsafeObject<IntentConfiguration>,
-    configuration: UnsafeObject<EmbeddedPaymentElementConfiguration>
+    configuration: UnsafeObject<EmbeddedPaymentElementConfiguration>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<void>;
   confirmEmbeddedPaymentElement(
     viewTag: CodegenTypes.Int32
@@ -246,7 +278,8 @@ export interface Spec extends TurboModule {
 
   /** @PrivatePreview */
   initLinkController(
-    params: UnsafeObject<LinkController.Configuration>
+    params: UnsafeObject<LinkController.Configuration>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<UnsafeObject<LinkController.InitResult>>;
 
   /** @PrivatePreview */
@@ -262,7 +295,8 @@ export interface Spec extends TurboModule {
   /** @CheckoutSessionPrivatePreview */
   createCheckout(
     params: UnsafeObject<CheckoutCreateOptions>,
-    controllerId: string
+    controllerId: string,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<CheckoutCreateResult>;
 
   /** @CheckoutSessionPrivatePreview */

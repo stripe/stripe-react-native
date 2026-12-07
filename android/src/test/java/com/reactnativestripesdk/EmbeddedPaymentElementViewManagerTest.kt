@@ -9,8 +9,12 @@ import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.facebook.react.uimanager.DisplayMetricsHolder
 import com.facebook.react.uimanager.ThemedReactContext
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.utils.readableMapOf
+import com.stripe.android.core.ApiConfiguration
+import com.stripe.android.core.ApiConfigurationPreview
 import com.stripe.android.paymentelement.EmbeddedPaymentElement
+import kotlinx.coroutines.channels.Channel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -18,8 +22,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
+@OptIn(ApiConfigurationPreview::class)
 class EmbeddedPaymentElementViewManagerTest {
   // ============================================
   // mapToRowSelectionBehaviorType Tests
@@ -315,6 +321,125 @@ class EmbeddedPaymentElementViewManagerTest {
   }
 
   @Test
+  fun setClient_TwoViews_KeepTheirOwnKeysRegardlessOfOrder() {
+    withInstalledKey("pk_test_installed") {
+      val manager = EmbeddedPaymentElementViewManager()
+      val first = embeddedElementFixture()
+      val second = embeddedElementFixture()
+      val laterFirst = embeddedElementFixture()
+      val laterSecond = embeddedElementFixture()
+      try {
+        val keyA = readableMapOf("publishableKey" to "pk_test_view_a", "stripeAccountId" to "acct_a")
+        val keyB = readableMapOf("publishableKey" to "pk_test_view_b", "stripeAccountId" to "acct_b")
+        val config = validConfiguration()
+
+        manager.setClient(first.view, DynamicFromObject(keyA))
+        manager.setConfiguration(first.view, DynamicFromObject(config))
+        manager.setClient(second.view, DynamicFromObject(keyB))
+        manager.setConfiguration(second.view, DynamicFromObject(config))
+
+        assertEquals("pk_test_view_a", apiKey(first.view))
+        assertEquals("acct_a", apiAccount(first.view))
+        assertEquals("pk_test_view_b", apiKey(second.view))
+        assertEquals("acct_b", apiAccount(second.view))
+
+        manager.setConfiguration(laterSecond.view, DynamicFromObject(config))
+        manager.setClient(laterSecond.view, DynamicFromObject(keyB))
+        manager.setConfiguration(laterFirst.view, DynamicFromObject(config))
+        manager.setClient(laterFirst.view, DynamicFromObject(keyA))
+
+        assertEquals("pk_test_view_b", apiKey(laterSecond.view))
+        assertEquals("pk_test_view_a", apiKey(laterFirst.view))
+        assertEquals("acct_a", apiAccount(laterFirst.view))
+      } finally {
+        first.close()
+        second.close()
+        laterFirst.close()
+        laterSecond.close()
+      }
+    }
+  }
+
+  @Test
+  fun setClient_LaterNullView_DoesNotClearTheFirst() {
+    withInstalledKey("pk_test_installed") {
+      val manager = EmbeddedPaymentElementViewManager()
+      val first = embeddedElementFixture()
+      val second = embeddedElementFixture()
+      try {
+        val keyA = readableMapOf("publishableKey" to "pk_test_view_a", "stripeAccountId" to "acct_a")
+        val config = validConfiguration()
+
+        manager.setClient(first.view, DynamicFromObject(keyA))
+        manager.setConfiguration(first.view, DynamicFromObject(config))
+        manager.setClient(second.view, DynamicFromObject(null as Any?))
+        manager.setConfiguration(second.view, DynamicFromObject(config))
+
+        assertEquals("pk_test_view_a", apiKey(first.view))
+        assertEquals("acct_a", apiAccount(first.view))
+        assertNull(apiConfiguration(second.view.latestElementConfig))
+      } finally {
+        first.close()
+        second.close()
+      }
+    }
+  }
+
+  @Test
+  fun configurationBeforeClient_WaitsForTheClientProp_AndANullClientConfiguresOnTheProcessClient() {
+    val manager = EmbeddedPaymentElementViewManager()
+    val fixture = embeddedElementFixture()
+    try {
+      manager.setConfiguration(fixture.view, DynamicFromObject(validConfiguration()))
+      manager.setIntentConfiguration(fixture.view, DynamicFromObject(validIntentConfiguration()))
+      assertEquals(emptyList<EmbeddedPaymentElement.Configuration>(), dispatchedConfigures(fixture.view))
+
+      manager.setClient(fixture.view, DynamicFromObject(null as Any?))
+
+      val configured = dispatchedConfigures(fixture.view).single()
+      assertNull(apiConfiguration(configured))
+    } finally {
+      fixture.close()
+    }
+  }
+
+  @Test
+  fun clientBeforeConfiguration_ConfiguresOnceOnTheViewsClient() {
+    withInstalledKey("pk_test_installed") {
+      val manager = EmbeddedPaymentElementViewManager()
+      val fixture = embeddedElementFixture()
+      try {
+        manager.setClient(fixture.view, DynamicFromObject(readableMapOf("publishableKey" to "pk_test_view_a")))
+        manager.setConfiguration(fixture.view, DynamicFromObject(validConfiguration()))
+        assertEquals(emptyList<EmbeddedPaymentElement.Configuration>(), dispatchedConfigures(fixture.view))
+        manager.setIntentConfiguration(fixture.view, DynamicFromObject(validIntentConfiguration()))
+
+        val configured = dispatchedConfigures(fixture.view).single()
+        assertEquals("pk_test_view_a", requireNotNull(apiConfiguration(configured)).publishableKey)
+      } finally {
+        fixture.close()
+      }
+    }
+  }
+
+  @Test
+  fun setClient_EqualToTheInstalledClient_StillSetsApiConfiguration() {
+    withInstalledKey("pk_test_installed") {
+      val manager = EmbeddedPaymentElementViewManager()
+      val fixture = embeddedElementFixture()
+      try {
+        manager.setClient(fixture.view, DynamicFromObject(readableMapOf("publishableKey" to "pk_test_installed")))
+        manager.setConfiguration(fixture.view, DynamicFromObject(validConfiguration()))
+
+        assertEquals("pk_test_installed", apiKey(fixture.view))
+        assertNull(apiAccount(fixture.view))
+      } finally {
+        fixture.close()
+      }
+    }
+  }
+
+  @Test
   fun update_InvalidIntentConfiguration_ClearsLatestIntentConfigAndCompletesWithFailure() {
     val manager = EmbeddedPaymentElementViewManager()
     val fixture = embeddedElementFixture()
@@ -409,4 +534,39 @@ class EmbeddedPaymentElementViewManagerTest {
     )
 
   private fun invalidIntentConfiguration(): ReadableMap = readableMapOf()
+
+  @OptIn(ApiConfigurationPreview::class)
+  private fun apiConfiguration(configuration: EmbeddedPaymentElement.Configuration?): ApiConfiguration.State? =
+    configuration?.let { ReflectionHelpers.getField(it, "apiConfiguration") }
+
+  /** Drains the view's event channel and returns the configuration of each configure it queued. */
+  private fun dispatchedConfigures(view: EmbeddedPaymentElementView): List<EmbeddedPaymentElement.Configuration> {
+    val events: Channel<*> = ReflectionHelpers.getField(view, "events")
+    return generateSequence { events.tryReceive().getOrNull() }
+      .filter { it.javaClass.simpleName == "Configure" }
+      .map { ReflectionHelpers.getField<EmbeddedPaymentElement.Configuration>(it, "configuration") }
+      .toList()
+  }
+
+  private fun apiKey(view: EmbeddedPaymentElementView): String? =
+    requireNotNull(apiConfiguration(view.latestElementConfig)).publishableKey
+
+  private fun apiAccount(view: EmbeddedPaymentElementView): String? =
+    requireNotNull(apiConfiguration(view.latestElementConfig)).stripeAccountId
+
+  private fun withInstalledKey(
+    publishableKey: String,
+    block: () -> Unit,
+  ) {
+    val savedKey = StripeClientHolder.publishableKey
+    val savedAccount = StripeClientHolder.stripeAccountId
+    StripeClientHolder.publishableKey = publishableKey
+    StripeClientHolder.stripeAccountId = null
+    try {
+      block()
+    } finally {
+      StripeClientHolder.publishableKey = savedKey
+      StripeClientHolder.stripeAccountId = savedAccount
+    }
+  }
 }

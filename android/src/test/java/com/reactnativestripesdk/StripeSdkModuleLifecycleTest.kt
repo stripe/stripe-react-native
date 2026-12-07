@@ -112,16 +112,13 @@ class StripeSdkModuleLifecycleTest {
     val savedStripe = StripeClientHolder.stripe
     val savedKey = StripeClientHolder.publishableKey
     val savedAccount = StripeClientHolder.stripeAccountId
-    val savedScheme = StripeClientHolder.urlScheme
     val savedGeneration = ReflectionHelpers.getField<Int>(StripeClientHolder, "generation")
     val installed = mock(Stripe::class.java)
     try {
       StripeClientHolder.stripe = installed
       StripeClientHolder.publishableKey = "pk_test_holder_read"
       StripeClientHolder.stripeAccountId = "acct_holder_read"
-      StripeClientHolder.urlScheme = "holder-read-scheme"
 
-      assertThat(module.urlScheme).isEqualTo("holder-read-scheme")
       assertThat(getter(module, "getPublishableKey")).isEqualTo("pk_test_holder_read")
       assertThat(getter(module, "getStripeAccountId")).isEqualTo("acct_holder_read")
       assertThat(getter(module, "getStripe")).isSameInstanceAs(installed)
@@ -129,9 +126,7 @@ class StripeSdkModuleLifecycleTest {
       StripeClientHolder.stripe = null
       StripeClientHolder.publishableKey = null
       StripeClientHolder.stripeAccountId = null
-      StripeClientHolder.urlScheme = null
 
-      assertThat(module.urlScheme).isNull()
       assertThat(getter(module, "getStripeAccountId")).isNull()
       assertUnsetHolder(module, "getPublishableKey")
       assertUnsetHolder(module, "getStripe")
@@ -139,7 +134,6 @@ class StripeSdkModuleLifecycleTest {
       StripeClientHolder.stripe = savedStripe
       StripeClientHolder.publishableKey = savedKey
       StripeClientHolder.stripeAccountId = savedAccount
-      StripeClientHolder.urlScheme = savedScheme
       ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
       module.invalidate()
     }
@@ -310,6 +304,5 @@ private fun resetInstalledClient() {
   StripeClientHolder.stripe = null
   StripeClientHolder.publishableKey = null
   StripeClientHolder.stripeAccountId = null
-  StripeClientHolder.urlScheme = null
   ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
 }

@@ -1,11 +1,13 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   AccessibilityProps,
   LayoutAnimation,
   NativeSyntheticEvent,
 } from 'react-native';
+import { resolveClientArgs, useStripeClient } from '@stripe/react-native-core';
 import {
   PaymentMethodMessagingElementAppearance,
+  PaymentMethodMessagingElementError,
   PaymentMethodMessagingElementState,
 } from '../types/components/PaymentMethodMessagingElementComponent';
 import { PaymentMethodMessagingElementConfiguration } from '../types/components/PaymentMethodMessagingElementComponent';
@@ -24,22 +26,25 @@ type ConfigureResultPayload = {
   status?: string;
   message?: string;
   code?: string;
+  stripeErrorCode?: string;
   viewTag?: number;
   error?: { message?: string; code?: string };
 };
 
-function failedStateFromPayload(payload: ConfigureResultPayload): {
-  status: 'failed';
-  error: Error;
-} {
+function failedStateFromPayload(
+  payload: ConfigureResultPayload
+): Extract<PaymentMethodMessagingElementState, { status: 'failed' }> {
   const message =
     payload.message ??
     payload.error?.message ??
     GENERIC_CONFIGURE_FAILED_MESSAGE;
-  const error = new Error(message);
+  const error: PaymentMethodMessagingElementError = new Error(message);
   const code = payload.code ?? payload.error?.code;
   if (code != null) {
-    (error as Error & { code?: string }).code = code;
+    error.code = code;
+  }
+  if (payload.stripeErrorCode != null) {
+    error.stripeErrorCode = payload.stripeErrorCode;
   }
   return { status: 'failed', error };
 }
@@ -79,6 +84,11 @@ export const PaymentMethodMessagingElement = ({
   onStateChange,
   ...props
 }: Props) => {
+  const stripeClient = useStripeClient();
+  const client = useMemo(
+    () => (stripeClient != null ? resolveClientArgs(stripeClient) : null),
+    [stripeClient]
+  );
   const [height, setHeight] = useState<number | undefined>();
 
   const onHeightChanged = useCallback(
@@ -117,6 +127,7 @@ export const PaymentMethodMessagingElement = ({
       onConfigureResult={onConfigureResult}
       onHeightChanged={onHeightChanged}
       appearance={appearance}
+      client={client}
       style={[{ width: '100%', height: height }]}
       configuration={configuration}
       {...props}

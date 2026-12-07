@@ -109,7 +109,7 @@ export interface AddressSheetProps extends AccessibilityProps {
 }
 
 // @public
-export function AddToWalletButton(input: AddToWalletButtonProps): React_2.JSX.Element;
+export function AddToWalletButton(input: AddToWalletButtonProps): React_2.JSX.Element | null;
 
 // @public
 export interface AddToWalletButtonProps extends AccessibilityProps {
@@ -1498,7 +1498,9 @@ export const confirmLinkControllerSetupIntent: (clientSecret: string) => Promise
 type ConfirmOptions = PaymentMethod.ConfirmOptions;
 
 // @public (undocumented)
-type ConfirmOptions_2 = CreateOptions;
+type ConfirmOptions_2 = CreateOptions & {
+    returnURL?: string;
+};
 
 // @public (undocumented)
 type ConfirmOptions_3 = ConfirmOptions;
@@ -2560,8 +2562,6 @@ type ImmediateCartSummaryItem_2 = {
 export interface InitialiseParams extends InitStripeParams {
     // (undocumented)
     appInfo: AppInfo;
-    // (undocumented)
-    setReturnUrlSchemeOnAndroid?: boolean;
 }
 
 // @public
@@ -2588,14 +2588,12 @@ type InitResult = {
 
 // @public (undocumented)
 export interface InitStripeParams {
-    // (undocumented)
     advancedFraudSignalsEnabled?: boolean;
     merchantIdentifier?: string;
     // (undocumented)
     publishableKey: string;
     // (undocumented)
     stripeAccountId?: string;
-    // (undocumented)
     threeDSecureParams?: ThreeDSecure.ConfigurationParams;
     // (undocumented)
     urlScheme?: string;
@@ -3329,6 +3327,12 @@ export interface PaymentMethodMessagingElementConfiguration {
     paymentMethodTypes?: Array<string>;
 }
 
+// @public
+export type PaymentMethodMessagingElementError = Error & {
+    code?: string;
+    stripeErrorCode?: string;
+};
+
 // @public (undocumented)
 export interface PaymentMethodMessagingElementFont {
     family?: string;
@@ -3354,7 +3358,7 @@ export type PaymentMethodMessagingElementState = {
     status: 'no_content';
 } | {
     status: 'failed';
-    error: Error;
+    error: PaymentMethodMessagingElementError;
 };
 
 // @public
@@ -4808,7 +4812,7 @@ interface WeChatPayParams_2 {
 
 // Warnings were encountered during analysis:
 //
-// src/components/CustomerSheet.tsx:383:27 - (ae-forgotten-export) The symbol "Component" needs to be exported by the entry point index.d.ts
+// src/components/CustomerSheet.tsx:393:27 - (ae-forgotten-export) The symbol "Component" needs to be exported by the entry point index.d.ts
 // src/connect/Components.tsx:90:3 - (ae-forgotten-export) The symbol "StepChange" needs to be exported by the entry point index.d.ts
 // src/connect/Components.tsx:94:3 - (ae-forgotten-export) The symbol "CollectionOptions" needs to be exported by the entry point index.d.ts
 // src/connect/Components.tsx:274:3 - (ae-forgotten-export) The symbol "PaymentsListDefaultFilters" needs to be exported by the entry point index.d.ts
@@ -4816,8 +4820,8 @@ interface WeChatPayParams_2 {
 // src/connect/connectTypes.ts:218:3 - (ae-forgotten-export) The symbol "CssFontSource" needs to be exported by the entry point index.d.ts
 // src/connect/connectTypes.ts:218:3 - (ae-forgotten-export) The symbol "CustomFontSource" needs to be exported by the entry point index.d.ts
 // src/types/PaymentIntent.ts:282:5 - (ae-forgotten-export) The symbol "MetaData" needs to be exported by the entry point index.d.ts
-// src/types/PaymentMethod.ts:70:9 - (ae-forgotten-export) The symbol "MetaData_2" needs to be exported by the entry point index.d.ts
-// src/types/PaymentMethod.ts:307:3 - (ae-forgotten-export) The symbol "UserInterfaceStyle" needs to be exported by the entry point index.d.ts
+// src/types/PaymentMethod.ts:77:9 - (ae-forgotten-export) The symbol "MetaData_2" needs to be exported by the entry point index.d.ts
+// src/types/PaymentMethod.ts:314:3 - (ae-forgotten-export) The symbol "UserInterfaceStyle" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

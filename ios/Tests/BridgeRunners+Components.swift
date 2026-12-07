@@ -30,8 +30,10 @@ extension BridgeRunners {
         case .flat: "flat"
         default: "automatic"
         }
+        let client = fixture.dictionary("client")
         let (_, built) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
-            params: try require(fixture.dictionary("configuration"), "configuration")
+            params: try require(fixture.dictionary("configuration"), "configuration"),
+            client: client
         )
         let configuration = try require(built, "configuration")
         let (results, request) = try configureResults(fixture)
@@ -62,6 +64,7 @@ extension BridgeRunners {
         }
         let query = try withFailingStripeAPI {
             view.appearance = fixture.dictionary("appearance")
+            view.client = fixture.dictionary("client")
             view.configuration = try require(fixture.dictionary("configuration"), "configuration")
             _ = terminal.wait()
             return stubbedRequests.compactMap { $0.url }.compactMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
@@ -176,6 +179,7 @@ extension BridgeRunners {
     private static func addToWallet(_ fixture: BridgeFixture) throws -> BridgeObservation {
         let view = AddToWalletButtonView(frame: .zero)
         view.cardDetails = fixture.dictionary("cardDetails")
+        view.client = fixture.dictionary("client")
         view.ephemeralKey = fixture.dictionary("ephemeralKey")
         var key: [AnyHashable: Any]?
         view.createIssuingCardKey(withAPIVersion: "2020-08-27") { json, _ in key = json }

@@ -1,6 +1,5 @@
 import {
   createStripeClient,
-  installStripeClient,
   StripeClientProvider,
   type StripeClient,
 } from '@stripe/react-native-core';
@@ -31,14 +30,7 @@ const PaymentScreen: React.FC<Props> = ({
           publishableKey,
           iosMerchantIdentifier: 'merchant.com.stripe.react.native',
           iosUrlScheme: 'com.stripe.react.native',
-          // Routes urlScheme://safepay back to PaymentLauncher. Pay by bank
-          // must not set this.
-          setReturnUrlSchemeOnAndroid: paymentMethod !== 'pay_by_bank',
         });
-        // Native views such as PaymentMethodMessagingElement configure as soon
-        // as they mount. Install the client first so PaymentConfiguration
-        // exists before that configure call.
-        await installStripeClient(nextClient);
         setClient(nextClient);
         setLoading(false);
         onInit?.();

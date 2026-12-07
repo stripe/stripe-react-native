@@ -1,4 +1,5 @@
 import React from 'react';
+import { useLegacyClientGuard } from '@stripe/react-native-core';
 import { EventSubscription } from 'react-native';
 import NativeStripeSdk from '../specs/NativeStripeSdkModule';
 import type {
@@ -44,7 +45,8 @@ const initialize = async (
   try {
     const { error } = await NativeStripeSdk.initCustomerSheet(
       params,
-      customerAdapterOverrides
+      customerAdapterOverrides,
+      null
     );
     if (error) {
       return { error };
@@ -323,8 +325,16 @@ function Component({
   intentConfiguration,
   clientSecretProvider,
 }: Props) {
+  const { check } = useLegacyClientGuard();
+
   React.useEffect(() => {
     if (visible) {
+      const mismatch = check();
+      if (mismatch) {
+        onResult({ error: mismatch as StripeError<CustomerSheetError> });
+        return;
+      }
+
       const optionalParams = {
         style,
         appearance,

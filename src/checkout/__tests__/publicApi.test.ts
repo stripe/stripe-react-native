@@ -38,7 +38,8 @@ it('creates a Checkout controller through the package entry point', async () => 
 
   expect(NativeStripeSdk.createCheckout).toHaveBeenCalledWith(
     options,
-    expect.any(String)
+    expect.any(String),
+    null
   );
   expect(controller.session).toBe(session);
   await controller.destroy();

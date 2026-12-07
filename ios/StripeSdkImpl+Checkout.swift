@@ -13,10 +13,11 @@ extension StripeSdkImpl {
         resolve(nil)
     }
 
-    @objc(createCheckout:controllerId:resolver:rejecter:)
+    @objc(createCheckout:controllerId:client:resolver:rejecter:)
     public func createCheckout(
         params: NSDictionary,
         controllerId: String,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
@@ -34,9 +35,9 @@ extension StripeSdkImpl {
                 defer { pendingCheckoutCreations.removeValue(forKey: controllerId) }
                 do {
                     try Task.checkCancellation()
-                    let configuration = try CheckoutConfigurationMapper.map(
+                    var configuration = try CheckoutConfigurationMapper.map(
                         params: params,
-                        merchantIdentifier: merchantIdentifier,
+                        merchantIdentifier: merchantIdentifier(for: client),
                         didSelectPaymentOption: { [weak self] in
                             guard let self,
                                   checkoutControllers[controllerId] != nil else {
@@ -50,6 +51,7 @@ extension StripeSdkImpl {
                             self?.checkoutControllers[controllerId]?.handleExpressCheckoutResult(result)
                         }
                     )
+                    configuration.apiClient = CallAPIClients.client(for: client)
                     let checkout = try await CheckoutElementsController(configuration: configuration)
                     try Task.checkCancellation()
                     let currencySelectorElement = configuration.currencySelectorElement == nil
@@ -83,7 +85,7 @@ extension StripeSdkImpl {
                 } catch {
                     reject(
                         "Failed",
-                        checkoutDebugDescription(for: error) ?? error.localizedDescription,
+                        checkoutRejectMessage(for: error),
                         checkoutRejectionError(error)
                     )
                 }
@@ -192,7 +194,7 @@ extension StripeSdkImpl {
             } catch {
                 reject(
                     checkoutErrorCode(for: error),
-                    checkoutDebugDescription(for: error) ?? error.localizedDescription,
+                    checkoutRejectMessage(for: error),
                     checkoutRejectionError(error)
                 )
             }
@@ -313,7 +315,7 @@ extension StripeSdkImpl {
             } catch {
                 reject(
                     checkoutErrorCode(for: error),
-                    checkoutDebugDescription(for: error) ?? error.localizedDescription,
+                    checkoutRejectMessage(for: error),
                     checkoutRejectionError(error)
                 )
             }

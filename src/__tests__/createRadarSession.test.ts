@@ -2,14 +2,16 @@ import { Platform } from 'react-native';
 import { createRadarSession } from '../functions';
 import { StripeWebUnsupportedError } from '../specs/webUnsupported';
 
-const mockCreateRadarSession = jest.fn(async () => ({ id: 'rse_legacy' }));
+const mockCreateRadarSession = jest.fn(async (_client: null) => ({
+  id: 'rse_legacy',
+}));
 
 jest.mock(
   '@stripe/react-native-core/src/specs/NativeStripeCoreSdkModule',
   () => ({
     __esModule: true,
     default: {
-      createRadarSession: (...args: []) => mockCreateRadarSession(...args),
+      createRadarSession: (client: null) => mockCreateRadarSession(client),
     },
   })
 );
@@ -49,7 +51,7 @@ it('returns the session from the StripeSdk module', async () => {
   await expect(createRadarSession()).resolves.toEqual({ id: 'rse_legacy' });
   await expect(createRadarSession()).resolves.toEqual({ id: 'rse_legacy' });
   expect(mockCreateRadarSession).toHaveBeenCalledTimes(2);
-  expect(mockCreateRadarSession).toHaveBeenCalledWith();
+  expect(mockCreateRadarSession).toHaveBeenCalledWith(null);
 });
 
 it('throws the web unsupported error without calling native Stripe', async () => {

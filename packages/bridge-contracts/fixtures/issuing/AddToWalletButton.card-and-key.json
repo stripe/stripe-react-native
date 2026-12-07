@@ -9,6 +9,7 @@
       "description": "Bridge Contracts card",
       "brand": "Visa"
     },
+    "client": null,
     "token": {
       "id": "tok_bridge_contracts",
       "fpanLastFour": "4242",
@@ -71,6 +72,7 @@
     "token.network": "tokenize.network"
   },
   "unasserted": {
+    "client": "An absent or equal client keeps the installed client's path. iOS sets STPPushProvisioningContext.apiClient for a differing call client; Android push provisioning uses the card ephemeral key / TapAndPay and does not read a publishable key.",
     "token.fpanLastFour": "Android builds the TapAndPay tokenize request from token.id, serviceProvider, and network only, and iOS ignores the token prop, so no production code reads this field.",
     "token.dpanLastFour": "See token.fpanLastFour.",
     "token.issuer": "See token.fpanLastFour.",

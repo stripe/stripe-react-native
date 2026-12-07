@@ -13,6 +13,7 @@ import com.facebook.react.modules.systeminfo.ReactNativeVersion
 import com.stripe.android.PaymentAuthConfig
 import com.stripe.android.PaymentConfiguration
 import com.stripe.android.Stripe
+import com.stripe.android.core.ApiVersion
 import com.stripe.android.core.AppInfo
 import com.stripe.android.core.exception.APIException
 import com.stripe.android.core.exception.AuthenticationException
@@ -28,6 +29,52 @@ import com.stripe.android.model.RadarSession
 class StripeSdkModule(
   reactContext: ReactApplicationContext,
 ) : NativeStripeCoreSdkModuleSpec(reactContext) {
+  override fun getTypedExportedConstants(): MutableMap<String, Any> {
+    val packageInfo =
+      try {
+        reactApplicationContext.packageManager.getPackageInfo(
+          reactApplicationContext.packageName,
+          0,
+        )
+      } catch (_: Exception) {
+        null
+      }
+    val issuing =
+      try {
+        Class
+          .forName("com.stripe.android.pushProvisioning.PushProvisioningActivity")
+          .getField("API_VERSION")
+          .get(null) as? String ?: ""
+      } catch (_: Throwable) {
+        ""
+      }
+    return mutableMapOf(
+      "API_VERSIONS" to
+        mapOf(
+          "CORE" to ApiVersion.API_VERSION_CODE,
+          "ISSUING" to issuing,
+        ),
+      "SYSTEM_INFO" to
+        mapOf(
+          "sdkVersion" to Stripe.VERSION_NAME,
+          "osVersion" to android.os.Build.VERSION.RELEASE,
+          "deviceType" to "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+          "appName" to (
+            reactApplicationContext.applicationInfo
+              .loadLabel(
+                reactApplicationContext.packageManager,
+              ).toString()
+          ),
+          "appVersion" to (packageInfo?.versionName ?: ""),
+          "isNewArchitecture" to true,
+          "reactNativeVersion" to
+            with(ReactNativeVersion.VERSION) {
+              "${get("major")}.${get("minor")}.${get("patch")}"
+            },
+        ),
+    )
+  }
+
   override fun initialise(
     params: ReadableMap,
     promise: Promise,
@@ -35,14 +82,6 @@ class StripeSdkModule(
     val publishableKey = stringOrNull(params, "publishableKey") as String
     val appInfo = params.getMap("appInfo") as ReadableMap
     val stripeAccountId = stringOrNull(params, "stripeAccountId")
-    val urlScheme = stringOrNull(params, "urlScheme")
-    val setReturnUrlSchemeOnAndroid = booleanOr(params, "setReturnUrlSchemeOnAndroid", false)
-
-    if (params.hasKey("advancedFraudSignalsEnabled")) {
-      Stripe.advancedFraudSignalsEnabled = params.getBoolean("advancedFraudSignalsEnabled")
-    }
-
-    params.getMap("threeDSecureParams")?.let { configure3dSecure(it) }
 
     val name = stringOrNull(appInfo, "name") ?: ""
     val partnerId = stringOrNull(appInfo, "partnerId") ?: ""
@@ -50,33 +89,53 @@ class StripeSdkModule(
     val url = stringOrNull(appInfo, "url") ?: ""
     Stripe.appInfo = AppInfo.create(name, version, url, partnerId)
 
-    StripeClientHolder.publishableKey = publishableKey
-    StripeClientHolder.stripeAccountId = stripeAccountId
-    StripeClientHolder.urlScheme = if (setReturnUrlSchemeOnAndroid) urlScheme else null
-    StripeClientHolder.stripe =
-      Stripe(reactApplicationContext, publishableKey, stripeAccountId)
-
+    val stripe = Stripe(reactApplicationContext, publishableKey, stripeAccountId)
+    // Install listeners compare against PaymentConfiguration, so it must hold the new client first.
     PaymentConfiguration.init(reactApplicationContext, publishableKey, stripeAccountId)
+    StripeClientHolder.install(stripe, publishableKey, stripeAccountId)
 
     ReactNativeAnalytics.isNewArchitecture = true
     ReactNativeAnalytics.reactNativeVersion =
       with(ReactNativeVersion.VERSION) {
         "${get("major")}.${get("minor")}.${get("patch")}"
       }
-    StripeClientHolder.markInstalled()
     promise.resolve(null)
   }
 
-  override fun createRadarSession(promise: Promise) {
-    val stripe = StripeClientHolder.stripe
-    if (stripe == null) {
+  override fun configure(
+    params: ReadableMap,
+    promise: Promise,
+  ) {
+    if (params.hasKey("advancedFraudSignalsEnabled")) {
+      Stripe.advancedFraudSignalsEnabled = params.getBoolean("advancedFraudSignalsEnabled")
+    }
+
+    params.getMap("threeDSecureParams")?.let { configure3dSecure(it) }
+    promise.resolve(null)
+  }
+
+  override fun createRadarSession(
+    client: ReadableMap?,
+    promise: Promise,
+  ) {
+    val processStripe = StripeClientHolder.stripe
+    if (processStripe == null) {
       promise.resolve(missingInitError())
       return
     }
 
     val activity = currentActivity(promise) ?: return
+    val callClient = ProcessClientGuard.callClientOrNull(client)
+    val stripe =
+      try {
+        callClient?.let { Stripe(reactApplicationContext, it.publishableKey, it.stripeAccountId) }
+          ?: processStripe
+      } catch (e: IllegalArgumentException) {
+        promise.resolve(failed(e))
+        return
+      }
     stripe.createRadarSession(
-      stripeAccountId = StripeClientHolder.stripeAccountId,
+      stripeAccountId = if (callClient != null) callClient.stripeAccountId else StripeClientHolder.stripeAccountId,
       callback =
         object : com.stripe.android.ApiResultCallback<RadarSession> {
           override fun onSuccess(result: RadarSession) {
@@ -91,6 +150,13 @@ class StripeSdkModule(
         },
       activity = activity as? AppCompatActivity,
     )
+  }
+
+  override fun handleURLCallback(
+    url: String,
+    promise: Promise,
+  ) {
+    promise.resolve(false)
   }
 
   private fun configure3dSecure(params: ReadableMap) {
@@ -115,6 +181,7 @@ class StripeSdkModule(
         null,
         null,
         null,
+        null,
       ),
     )
     return null
@@ -135,17 +202,6 @@ private fun stringOrNull(
     null
   }
 
-private fun booleanOr(
-  map: ReadableMap,
-  key: String,
-  default: Boolean,
-): Boolean =
-  if (map.hasKey(key) && map.getType(key) == ReadableType.Boolean) {
-    map.getBoolean(key)
-  } else {
-    default
-  }
-
 private fun intOrNull(
   map: ReadableMap?,
   key: String,
@@ -159,15 +215,17 @@ private fun intOrNull(
 private fun missingInitError(): WritableMap =
   errorMap(
     "Failed",
-    "Stripe has not been initialized. Initialize Stripe in your app with the StripeProvider component or the initStripe method.",
-    "Stripe has not been initialized. Initialize Stripe in your app with the StripeProvider component or the initStripe method.",
+    "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.",
+    "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.",
+    null,
     null,
     null,
     null,
   )
 
-private fun failed(error: Exception): WritableMap =
-  when (error) {
+private fun failed(error: Exception): WritableMap {
+  val nativeErrorCode = error::class.java.name
+  return when (error) {
     is CardException ->
       errorMap(
         "Failed",
@@ -176,6 +234,7 @@ private fun failed(error: Exception): WritableMap =
         error.declineCode,
         error.stripeError?.type,
         error.stripeError?.code,
+        nativeErrorCode,
       )
     is InvalidRequestException ->
       errorMap(
@@ -185,6 +244,7 @@ private fun failed(error: Exception): WritableMap =
         error.stripeError?.declineCode,
         error.stripeError?.type,
         error.stripeError?.code,
+        nativeErrorCode,
       )
     is AuthenticationException ->
       errorMap(
@@ -194,6 +254,7 @@ private fun failed(error: Exception): WritableMap =
         error.stripeError?.declineCode,
         error.stripeError?.type,
         error.stripeError?.code,
+        nativeErrorCode,
       )
     is APIException ->
       errorMap(
@@ -203,6 +264,7 @@ private fun failed(error: Exception): WritableMap =
         error.stripeError?.declineCode,
         error.stripeError?.type,
         error.stripeError?.code,
+        nativeErrorCode,
       )
     is StripeException ->
       errorMap(
@@ -212,10 +274,12 @@ private fun failed(error: Exception): WritableMap =
         error.stripeError?.declineCode,
         error.stripeError?.type,
         error.stripeError?.code,
+        nativeErrorCode,
       )
     else ->
-      errorMap("Failed", error.message, error.localizedMessage, null, null, null)
+      errorMap("Failed", error.message, error.localizedMessage, null, null, null, nativeErrorCode)
   }
+}
 
 private fun errorMap(
   code: String,
@@ -224,6 +288,7 @@ private fun errorMap(
   declineCode: String?,
   type: String?,
   stripeErrorCode: String?,
+  nativeErrorCode: String?,
 ): WritableMap {
   val map = Arguments.createMap()
   val details = Arguments.createMap()
@@ -233,6 +298,7 @@ private fun errorMap(
   details.putString("declineCode", declineCode)
   details.putString("type", type)
   details.putString("stripeErrorCode", stripeErrorCode)
+  details.putString("nativeErrorCode", nativeErrorCode)
   map.putMap("error", details)
   return map
 }

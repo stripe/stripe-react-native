@@ -33,6 +33,8 @@ public class PaymentMethodMessagingElementContainerView: UIView, UIGestureRecogn
     // those are independently-dispatched RN props that can race each other.
     private var pendingCreateTask: Task<Void, Never>?
 
+    var createElement: (PaymentMethodMessagingElement.Configuration) async -> PaymentMethodMessagingElement.CreationResult = PaymentMethodMessagingElement.create
+
     @objc public var appearance: NSDictionary? {
         didSet {
             // Content-equal reassignment (common when Fabric rebuilds dictionaries from
@@ -45,6 +47,15 @@ public class PaymentMethodMessagingElementContainerView: UIView, UIGestureRecogn
                 if let config = lastConfig {
                     initMessagingElement(config: config)
                 }
+            }
+        }
+    }
+
+    @objc public var client: NSDictionary? {
+        didSet {
+            guard client != oldValue else { return }
+            if let config = lastConfig {
+                initMessagingElement(config: config)
             }
         }
     }
@@ -133,7 +144,10 @@ public class PaymentMethodMessagingElementContainerView: UIView, UIGestureRecogn
         pendingCreateTask?.cancel()
         pendingCreateTask = nil
 
-        let configResult = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(params: config)
+        let configResult = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
+            params: config,
+            client: client
+        )
 
         if let error = configResult.error {
             emitConfigureResult(status: "failed", message: error["message"] as? String, code: error["code"] as? String)
@@ -158,7 +172,7 @@ public class PaymentMethodMessagingElementContainerView: UIView, UIGestureRecogn
             guard !Task.isCancelled else { return }
 
             self.emitConfigureResult(status: "loading")
-            let result = await PaymentMethodMessagingElement.create(configuration: configuration)
+            let result = await self.createElement(configuration)
 
             // Discard results from a request that's been superseded by a more
             // recent `appearance` or `configuration` prop update.

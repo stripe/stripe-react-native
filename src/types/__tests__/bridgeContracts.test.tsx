@@ -7,6 +7,8 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { TypeScriptParser } from '@react-native/codegen/lib/parsers/typescript/parser';
+import * as ts from 'typescript';
 import { Platform, TurboModuleRegistry } from 'react-native';
 import React from 'react';
 import {
@@ -33,7 +35,11 @@ import NativeEmbeddedPaymentElement from '../../specs/NativeEmbeddedPaymentEleme
 import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
 import NativeOnrampSdk from '../../specs/NativeOnrampSdkModule';
 import * as stripe from '../../functions';
-import { createStripeClient } from '@stripe/react-native-core';
+import {
+  configureStripe,
+  createStripeClient,
+  installStripeClient,
+} from '@stripe/react-native-core';
 import { CustomerSheet } from '../../components/CustomerSheet';
 import { createCheckoutElements } from '../../checkout/createCheckoutElements';
 import { useOnramp } from '../../hooks/useOnramp';
@@ -56,6 +62,7 @@ function mockTurboModule() {
   const methods: Record<string | symbol, jest.Mock> = {};
   return {
     __esModule: true,
+    mockMethods: methods,
     default: new Proxy(
       {},
       {
@@ -124,6 +131,64 @@ function fromNative(value: any): any {
 const native = NativeStripeSdk as unknown as Record<string, jest.Mock>;
 const onramp = NativeOnrampSdk as unknown as Record<string, jest.Mock>;
 
+type RecordedMethods = { mockMethods: Record<string, jest.Mock> };
+const recorded = {
+  StripeSdk: jest.requireMock<RecordedMethods>(
+    '../../specs/NativeStripeSdkModule'
+  ).mockMethods,
+  OnrampSdk: jest.requireMock<RecordedMethods>(
+    '../../specs/NativeOnrampSdkModule'
+  ).mockMethods,
+};
+
+/** Parameter count of each spec method, as codegen reads it for the native signature. */
+function specArity(...specFiles: string[]): Record<string, number> {
+  const parser = new TypeScriptParser();
+  const arity: Record<string, number> = {};
+  for (const file of specFiles) {
+    const schema = parser.parseFile(path.join(__dirname, '../../..', file));
+    for (const nativeModule of Object.values(schema.modules)) {
+      if (nativeModule.type !== 'NativeModule') continue;
+      for (const method of nativeModule.spec.methods) {
+        const fn =
+          method.typeAnnotation.type === 'NullableTypeAnnotation'
+            ? method.typeAnnotation.typeAnnotation
+            : method.typeAnnotation;
+        arity[method.name] = fn.params.length;
+      }
+    }
+  }
+  return arity;
+}
+
+// The core spec registers as StripeSdk too, so its methods share that mock.
+const specArities = {
+  StripeSdk: specArity(
+    'src/specs/NativeStripeSdkModule.ts',
+    'packages/core/src/specs/NativeStripeCoreSdkModule.ts'
+  ),
+  OnrampSdk: specArity('src/specs/NativeOnrampSdkModule.ts'),
+};
+
+/**
+ * Native calls whose argument count differs from the spec. Android rejects a
+ * short call and iOS shifts the promise blocks into the missing arguments.
+ */
+function arityMismatches(
+  moduleName: keyof typeof specArities,
+  methods: Record<string, jest.Mock>
+): string[] {
+  const arity = specArities[moduleName];
+  return Object.entries(methods).flatMap(([name, mock]) =>
+    mock.mock.calls
+      .filter((call) => call.length !== arity[name])
+      .map(
+        (call) =>
+          `${moduleName}.${name} called with ${call.length} arguments; the spec declares ${arity[name]}`
+      )
+  );
+}
+
 type Call = { mock: jest.Mock; args: any[] };
 
 /**
@@ -136,12 +201,10 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
       const client = createStripeClient({
         publishableKey: params.publishableKey,
         stripeAccountId: params.stripeAccountId,
-        threeDSecure: params.threeDSecureParams,
         iosMerchantIdentifier: params.merchantIdentifier,
         iosUrlScheme: params.urlScheme,
-        advancedFraudSignalsEnabled: params.advancedFraudSignalsEnabled,
       });
-      await client.createRadarSession();
+      await installStripeClient(client);
       const sent = native.initialise.mock.calls[0][0];
       const expected: Record<string, unknown> = {
         publishableKey: params.publishableKey,
@@ -150,24 +213,32 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
       if (params.stripeAccountId !== undefined) {
         expected.stripeAccountId = params.stripeAccountId;
       }
-      if (params.threeDSecureParams !== undefined) {
-        expected.threeDSecureParams = params.threeDSecureParams;
-      }
       if (params.urlScheme !== undefined) {
         expected.urlScheme = params.urlScheme;
       }
       if (Platform.OS === 'ios' && params.merchantIdentifier !== undefined) {
         expected.merchantIdentifier = params.merchantIdentifier;
       }
-      if (params.advancedFraudSignalsEnabled !== undefined) {
-        expected.advancedFraudSignalsEnabled =
-          params.advancedFraudSignalsEnabled;
-      }
       return { mock: native.initialise, args: [expected] };
     },
-    'StripeSdk.createRadarSession': async () => {
-      await stripe.createRadarSession();
-      return { mock: native.createRadarSession, args: [] };
+    'StripeSdk.configure': async ({ params }) => {
+      await configureStripe({
+        threeDSecure: params.threeDSecureParams,
+        advancedFraudSignalsEnabled: params.advancedFraudSignalsEnabled,
+      });
+      return { mock: native.configure, args: [params] };
+    },
+    'StripeSdk.getConstants': async () => {
+      native.getConstants();
+      return { mock: native.getConstants, args: [] };
+    },
+    'StripeSdk.createRadarSession': async ({ client }) => {
+      if (client === undefined) {
+        await stripe.createRadarSession();
+        return { mock: native.createRadarSession, args: [null] };
+      }
+      await createStripeClient(client).createRadarSession();
+      return { mock: native.createRadarSession, args: [client] };
     },
     'OnrampSdk.initialise': async ({ params }) => {
       await withPlatform('android', async () => {
@@ -175,7 +246,7 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
           publishableKey: params.publishableKey,
           stripeAccountId: params.stripeAccountId,
         });
-        await client.createRadarSession();
+        await installStripeClient(client);
       });
       const { appInfo } = onramp.initialise.mock.calls[0][0];
       return {
@@ -216,6 +287,34 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         mock: native.confirmSetupIntent,
         args: [paymentIntentClientSecret, params, options],
       };
+    },
+    'StripeSdk.handleNextAction': async ({ paymentIntentClientSecret }) => {
+      await stripe.handleNextAction(paymentIntentClientSecret);
+      return {
+        mock: native.handleNextAction,
+        args: [paymentIntentClientSecret, null],
+      };
+    },
+    'StripeSdk.handleNextActionForSetup': async ({
+      setupIntentClientSecret,
+    }) => {
+      await stripe.handleNextActionForSetup(setupIntentClientSecret);
+      return {
+        mock: native.handleNextActionForSetup,
+        args: [setupIntentClientSecret, null],
+      };
+    },
+    'StripeSdk.retrievePaymentIntent': async ({ clientSecret }) => {
+      await stripe.retrievePaymentIntent(clientSecret);
+      return { mock: native.retrievePaymentIntent, args: [clientSecret] };
+    },
+    'StripeSdk.retrieveSetupIntent': async ({ clientSecret }) => {
+      await stripe.retrieveSetupIntent(clientSecret);
+      return { mock: native.retrieveSetupIntent, args: [clientSecret] };
+    },
+    'StripeSdk.createTokenForCVCUpdate': async ({ cvc }) => {
+      await stripe.createTokenForCVCUpdate(cvc);
+      return { mock: native.createTokenForCVCUpdate, args: [cvc] };
     },
     'StripeSdk.createToken': async ({ params }) => {
       await stripe.createToken(toJs(params));
@@ -268,6 +367,10 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         shouldSavePaymentMethod: false,
       });
       return { mock: native.intentCreationCallback, args: [result] };
+    },
+    'StripeSdk.platformPayIntentCreationCallback': async ({ result }) => {
+      await NativeStripeSdk.platformPayIntentCreationCallback(toJs(result));
+      return { mock: native.platformPayIntentCreationCallback, args: [result] };
     },
     'StripeSdk.confirmationTokenCreationCallback': async ({ result }) => {
       await stripe.initPaymentSheet({
@@ -664,6 +767,18 @@ function customerSheetAndPlatformPayAdapters(): typeof adapters {
         args: [clientSecret, params, isPaymentIntent],
       };
     },
+    'StripeSdk.confirmPlatformPayDeferred': async (input) => {
+      const { params, isPaymentIntent } = input;
+      await NativeStripeSdk.confirmPlatformPayDeferred(
+        params,
+        isPaymentIntent,
+        null
+      );
+      return {
+        mock: native.confirmPlatformPayDeferred,
+        args: [params, isPaymentIntent],
+      };
+    },
     'StripeSdk.updatePlatformPaySheet': async (input) => {
       const { summaryItems, shippingMethods, errors } = input;
       await stripe.updatePlatformPaySheet({
@@ -717,12 +832,137 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  jest.restoreAllMocks();
+  try {
+    expect([
+      ...arityMismatches('StripeSdk', recorded.StripeSdk),
+      ...arityMismatches('OnrampSdk', recorded.OnrampSdk),
+    ]).toEqual([]);
+  } finally {
+    jest.restoreAllMocks();
+  }
 });
 
 it('finds the shared fixtures', () => {
   expect(fixtures.length).toBeGreaterThan(0);
 });
+
+it('reports a native call whose argument count differs from the spec', () => {
+  const createToken = jest.fn();
+  createToken({ type: 'Card' });
+  const configureOnramp = jest.fn();
+  configureOnramp({}, null);
+  expect(arityMismatches('StripeSdk', { createToken })).toEqual([
+    'StripeSdk.createToken called with 1 arguments; the spec declares 2',
+  ]);
+  expect(arityMismatches('OnrampSdk', { configureOnramp })).toEqual([]);
+});
+
+/**
+ * Native calls written in root `src/` (outside tests and specs), with their
+ * argument count, so call sites that no fixture adapter drives are checked too.
+ */
+function sourceNativeCalls(): {
+  site: string;
+  moduleName: keyof typeof specArities;
+  name: string;
+  args: number;
+}[] {
+  const receivers: Record<string, keyof typeof specArities> = {
+    NativeStripeSdk: 'StripeSdk',
+    NativeStripeSdkModule: 'StripeSdk',
+    NativeOnrampSdk: 'OnrampSdk',
+    requireOnrampModule: 'OnrampSdk',
+  };
+  const srcDir = path.join(__dirname, '../..');
+  const files = (fs.readdirSync(srcDir, { recursive: true }) as string[])
+    .filter((file) => /\.tsx?$/.test(file))
+    .filter((file) => !/(^|\/)(__tests__|specs)\//.test(file));
+  const calls: ReturnType<typeof sourceNativeCalls> = [];
+  for (const file of files) {
+    const source = ts.createSourceFile(
+      file,
+      fs.readFileSync(path.join(srcDir, file), 'utf8'),
+      ts.ScriptTarget.Latest,
+      true
+    );
+    const visit = (node: ts.Node) => {
+      if (
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression)
+      ) {
+        const target = node.expression.expression;
+        const receiver = ts.isCallExpression(target)
+          ? target.expression.getText(source)
+          : target.getText(source);
+        const moduleName = receivers[receiver];
+        const name = node.expression.name.text;
+        if (moduleName && name in specArities[moduleName]) {
+          const { line } = source.getLineAndCharacterOfPosition(
+            node.getStart(source)
+          );
+          calls.push({
+            site: `src/${file}:${line + 1}`,
+            moduleName,
+            name,
+            args: node.arguments.some(ts.isSpreadElement)
+              ? -1
+              : node.arguments.length,
+          });
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  return calls;
+}
+
+it('passes every spec argument at each native call site in src', () => {
+  const calls = sourceNativeCalls();
+  expect(calls.length).toBeGreaterThan(60);
+  expect(
+    calls.some(
+      (call) =>
+        call.site.startsWith('src/connect/EmbeddedComponent.tsx') &&
+        call.name === 'collectBankAccountToken'
+    )
+  ).toBe(true);
+  expect(
+    calls
+      .filter((call) => call.args !== specArities[call.moduleName][call.name])
+      .map(
+        (call) =>
+          `${call.site}: ${call.moduleName}.${call.name} called with ${call.args} arguments; the spec declares ${specArities[call.moduleName][call.name]}`
+      )
+  ).toEqual([]);
+});
+
+// Android TurboModules reject a call with fewer arguments than the spec
+// declares, so the root API passes these methods' trailing client as null.
+const callClientMethods = new Set([
+  'StripeSdk.createPaymentMethod',
+  'StripeSdk.handleNextAction',
+  'StripeSdk.handleNextActionForSetup',
+  'StripeSdk.confirmPayment',
+  'StripeSdk.confirmSetupIntent',
+  'StripeSdk.retrievePaymentIntent',
+  'StripeSdk.retrieveSetupIntent',
+  'StripeSdk.initPaymentSheet',
+  'StripeSdk.createTokenForCVCUpdate',
+  'StripeSdk.createToken',
+  'StripeSdk.verifyMicrodeposits',
+  'StripeSdk.collectBankAccount',
+  'StripeSdk.collectBankAccountToken',
+  'StripeSdk.collectFinancialConnectionsAccounts',
+  'StripeSdk.createPlatformPayPaymentMethod',
+  'StripeSdk.confirmPlatformPay',
+  'StripeSdk.confirmPlatformPayDeferred',
+  'StripeSdk.initCustomerSheet',
+  'StripeSdk.createEmbeddedPaymentElement',
+  'StripeSdk.initLinkController',
+  'StripeSdk.createCheckout',
+  'OnrampSdk.configureOnramp',
+]);
 
 describe.each(fixtures)('$name', ({ fixture }) => {
   it('passes the fixture input to the TurboModule unchanged', async () => {
@@ -731,12 +971,15 @@ describe.each(fixtures)('$name', ({ fixture }) => {
       throw new Error(`No JS adapter for ${fixture.method}`);
     }
     const { mock, args } = await adapter(fixture.input);
+    const expected = callClientMethods.has(fixture.method)
+      ? [...args, null]
+      : args;
     expect(mock).toHaveBeenCalledTimes(1);
     const received = fromNative(mock.mock.calls[0]);
-    while (received.length > args.length && received.at(-1) === undefined) {
+    while (received.length > expected.length && received.at(-1) === undefined) {
       received.pop();
     }
-    expect(received).toEqual(args);
+    expect(received).toEqual(expected);
   });
 });
 
@@ -744,15 +987,12 @@ it('sends appInfo from package.json with the Stripe client', async () => {
   const client = createStripeClient({
     publishableKey: 'pk_test_bridge_contracts',
   });
-  await client.createRadarSession();
+  await installStripeClient(client);
   expect(native.initialise.mock.calls[0][0].appInfo).toEqual(
     expect.objectContaining({
       name: pjson.name,
       version: pjson.version,
       url: pjson.repository,
     })
-  );
-  expect(native.initialise.mock.calls[0][0].setReturnUrlSchemeOnAndroid).toBe(
-    undefined
   );
 });

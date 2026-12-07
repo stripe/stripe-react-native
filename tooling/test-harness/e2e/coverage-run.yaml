@@ -17,6 +17,7 @@ appId: com.stripe.react.native.testharness
           optional: true
 - assertVisible: 'harness: flushed'
 - assertVisible: 'covered initStripe'
+- assertVisible: 'covered createRadarSession root'
 - assertVisible: 'covered isPlatformPaySupported'
 - assertVisible: 'covered createPlatformPayPaymentMethod'
 - assertVisible: 'covered handleURLCallback'

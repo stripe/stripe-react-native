@@ -81,6 +81,8 @@ workflows:
                 fi
                 # _prepare_js already ran yarn prepare, so lib/ is current.
                 # Skip the gate's nx build; the pack step still checks that lib/.
+                # The gate reads coverage/jest, so it has to run after yarn test.
+                yarn test
                 GATE_SKIP_BUILD=1 yarn gate:package --all --skip=expo --bridge=js
       - script@1:
           title: Validate Package Types

@@ -1821,7 +1821,8 @@ describe('EmbeddedComponent', () => {
 
       expect(mockCollectBankAccountToken).toHaveBeenCalledWith(
         'client_secret',
-        { connectedAccountId: 'connected_account' }
+        { connectedAccountId: 'connected_account' },
+        null
       );
       expect(mockCollectFinancialConnectionsAccounts).not.toHaveBeenCalled();
       expect(getLastFinancialConnectionsResult()).toEqual({

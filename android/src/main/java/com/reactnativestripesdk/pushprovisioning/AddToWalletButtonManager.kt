@@ -75,6 +75,14 @@ class AddToWalletButtonManager :
     view.setToken(map)
   }
 
+  @ReactProp(name = "client")
+  override fun setClient(
+    view: AddToWalletButtonView,
+    client: Dynamic,
+  ) {
+    // noop; no publishable-key path on Android.
+  }
+
   @ReactProp(name = "iOSButtonStyle")
   override fun setIOSButtonStyle(
     view: AddToWalletButtonView,

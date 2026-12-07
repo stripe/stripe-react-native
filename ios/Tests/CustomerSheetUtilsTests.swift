@@ -4,7 +4,7 @@
 //
 
 @testable import stripe_react_native
-@_spi(ReactNativeSDK) import StripePaymentSheet
+@testable @_spi(ReactNativeSDK) import StripePaymentSheet
 import XCTest
 
 class CustomerSheetUtilsTests: XCTestCase {
@@ -211,5 +211,82 @@ class CustomerSheetUtilsTests: XCTestCase {
         XCTAssertEqual(config.defaultBillingDetails.name, "Jane Doe")
         XCTAssertNil(config.defaultBillingDetails.email)
         XCTAssertNil(config.defaultBillingDetails.phone)
+    }
+}
+
+@MainActor
+class CustomerSheetCallClientTests: XCTestCase {
+    private let processKey = "pk_test_customer_process"
+    private let callArgs: NSDictionary = ["publishableKey": "pk_test_customer_call", "stripeAccountId": "acct_customer_call"]
+    private var saved: ProcessAPIClientState!
+
+    override func setUp() {
+        super.setUp()
+        saved = ProcessAPIClientState()
+        STPAPIClient.shared.publishableKey = processKey
+        STPAPIClient.shared.stripeAccount = nil
+    }
+
+    override func tearDown() {
+        saved.restore()
+        super.tearDown()
+    }
+
+    private func initSheet(_ params: NSDictionary, overrides: NSDictionary = [:], client: NSDictionary?) -> StripeSdkImpl {
+        let sdk = StripeSdkImpl()
+        var result: Any?
+        sdk.initCustomerSheet(
+            params: params,
+            customerAdapterOverrides: overrides,
+            client: client,
+            resolver: { result = $0 },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertEqual((result as? NSArray)?.count, 0, "initCustomerSheet resolved \(String(describing: result))")
+        return sdk
+    }
+
+    private let legacyParams: NSDictionary = ["customerEphemeralKeySecret": "ek_test_customer", "customerId": "cus_customer"]
+
+    func test_legacyPath_setsTheCallClientOnTheConfigurationAndAdapter() {
+        let callClient = CallAPIClients.client(for: callArgs)
+        let withSetupIntent = legacyParams.mutableCopy() as! NSMutableDictionary
+        withSetupIntent["setupIntentClientSecret"] = "seti_customer_secret_abc"
+
+        for params in [legacyParams, withSetupIntent] {
+            let sdk = initSheet(params, client: callArgs)
+            XCTAssertTrue(sdk.customerSheetConfiguration.apiClient === callClient)
+            XCTAssertTrue(sdk.customerAdapter?.apiClient === callClient)
+        }
+    }
+
+    func test_overrideAdapter_carriesTheCallClient() {
+        let sdk = initSheet(legacyParams, overrides: ["fetchPaymentMethods": true], client: callArgs)
+        XCTAssertTrue(sdk.customerAdapter is ReactNativeCustomerAdapter)
+        XCTAssertTrue(sdk.customerAdapter?.apiClient === CallAPIClients.client(for: callArgs))
+    }
+
+    func test_customerSessionPath_setsTheCallClientOnTheConfiguration() {
+        let sdk = initSheet(["intentConfiguration": ["paymentMethodTypes": ["card"]]], client: callArgs)
+        XCTAssertTrue(sdk.customerSheetConfiguration.apiClient === CallAPIClients.client(for: callArgs))
+    }
+
+    func test_absentClient_keepsTheSharedClient() {
+        let legacy = initSheet(legacyParams, overrides: ["fetchPaymentMethods": true], client: nil)
+        XCTAssertTrue(legacy.customerSheetConfiguration.apiClient === STPAPIClient.shared)
+        XCTAssertTrue(legacy.customerAdapter?.apiClient === STPAPIClient.shared)
+        let session = initSheet(["intentConfiguration": [:]], client: nil)
+        XCTAssertTrue(session.customerSheetConfiguration.apiClient === STPAPIClient.shared)
+    }
+
+    func test_equalClient_runsOnItsOwnClient() {
+        let client = ["publishableKey": processKey] as NSDictionary
+        let own = CallAPIClients.client(for: client)
+        XCTAssertFalse(own === STPAPIClient.shared)
+        let legacy = initSheet(legacyParams, overrides: ["fetchPaymentMethods": true], client: client)
+        XCTAssertTrue(legacy.customerSheetConfiguration.apiClient === own)
+        XCTAssertTrue(legacy.customerAdapter?.apiClient === own)
+        let session = initSheet(["intentConfiguration": [:]], client: client)
+        XCTAssertTrue(session.customerSheetConfiguration.apiClient === own)
     }
 }

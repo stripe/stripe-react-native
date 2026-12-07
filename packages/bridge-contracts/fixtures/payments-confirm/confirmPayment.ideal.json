@@ -13,7 +13,9 @@
         }
       }
     },
-    "options": {}
+    "options": {
+      "returnURL": "bridgecontracts://safepay"
+    }
   },
   "expect": {
     "shared": {

@@ -22,6 +22,8 @@ enum BridgeRunners {
 
     private static let coreAndConfirmRunners: [String: Runner] = [
         "StripeSdk.initialise": initialise,
+        "StripeSdk.configure": configure,
+        "StripeSdk.getConstants": getConstants,
         "StripeSdk.createRadarSession": createRadarSession,
         "StripeSdk.createPaymentMethod": createPaymentMethod,
         "StripeSdk.confirmPayment": confirmPayment,
@@ -29,7 +31,7 @@ enum BridgeRunners {
         "StripeSdk.createToken": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
             return moduleResult { sdk, resolution in
-                sdk.createToken(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
+                sdk.createToken(params: params, client: fixture.dictionary("client"), resolver: resolution.resolve, rejecter: resolution.reject)
             }
         },
         "StripeSdk.verifyMicrodeposits": { fixture in
@@ -40,6 +42,63 @@ enum BridgeRunners {
                     isPaymentIntent: fixture.bool("isPaymentIntent"),
                     clientSecret: clientSecret as NSString,
                     params: params,
+                    client: fixture.dictionary("client"),
+                    resolver: resolution.resolve,
+                    rejecter: resolution.reject
+                )
+            }
+        },
+        "StripeSdk.handleNextAction": { fixture in
+            let clientSecret = try require(fixture.string("paymentIntentClientSecret"), "paymentIntentClientSecret")
+            return failingAPIResult { sdk, resolution in
+                sdk.handleNextAction(
+                    paymentIntentClientSecret: clientSecret,
+                    returnURL: fixture.string("returnURL"),
+                    client: fixture.dictionary("client"),
+                    resolver: resolution.resolve,
+                    rejecter: resolution.reject
+                )
+            }
+        },
+        "StripeSdk.handleNextActionForSetup": { fixture in
+            let clientSecret = try require(fixture.string("setupIntentClientSecret"), "setupIntentClientSecret")
+            return failingAPIResult { sdk, resolution in
+                sdk.handleNextActionForSetup(
+                    setupIntentClientSecret: clientSecret,
+                    returnURL: fixture.string("returnURL"),
+                    client: fixture.dictionary("client"),
+                    resolver: resolution.resolve,
+                    rejecter: resolution.reject
+                )
+            }
+        },
+        "StripeSdk.retrievePaymentIntent": { fixture in
+            let clientSecret = try require(fixture.string("clientSecret"), "clientSecret")
+            return failingAPIResult { sdk, resolution in
+                sdk.retrievePaymentIntent(
+                    clientSecret: clientSecret,
+                    client: fixture.dictionary("client"),
+                    resolver: resolution.resolve,
+                    rejecter: resolution.reject
+                )
+            }
+        },
+        "StripeSdk.retrieveSetupIntent": { fixture in
+            let clientSecret = try require(fixture.string("clientSecret"), "clientSecret")
+            return failingAPIResult { sdk, resolution in
+                sdk.retrieveSetupIntent(
+                    clientSecret: clientSecret,
+                    client: fixture.dictionary("client"),
+                    resolver: resolution.resolve,
+                    rejecter: resolution.reject
+                )
+            }
+        },
+        "StripeSdk.createTokenForCVCUpdate": { fixture in
+            failingAPIResult { sdk, resolution in
+                sdk.createTokenForCVCUpdate(
+                    cvc: fixture.string("cvc"),
+                    client: fixture.dictionary("client"),
                     resolver: resolution.resolve,
                     rejecter: resolution.reject
                 )
@@ -53,6 +112,7 @@ enum BridgeRunners {
                     isPaymentIntent: fixture.bool("isPaymentIntent"),
                     clientSecret: clientSecret as NSString,
                     params: params,
+                    client: fixture.dictionary("client"),
                     resolver: resolution.resolve,
                     rejecter: resolution.reject
                 )
@@ -74,6 +134,15 @@ enum BridgeRunners {
         return BridgeObservation(roots: ["result": resolution.result])
     }
 
+    /// Calls a StripeSdkImpl method whose API requests get the stubbed failure, and waits for it.
+    static func failingAPIResult(_ call: (StripeSdkImpl, Resolution) -> Void) -> BridgeObservation {
+        withFailingStripeAPI {
+            let resolution = Resolution()
+            call(StripeSdkImpl(), resolution)
+            return BridgeObservation(roots: ["result": resolution.wait().result])
+        }
+    }
+
     static func paymentMethodType(_ params: NSDictionary) throws -> STPPaymentMethodType {
         try require(Mappers.mapToPaymentMethodType(type: params["paymentMethodType"] as? String), "paymentMethodType")
     }
@@ -92,7 +161,7 @@ enum BridgeRunners {
             return BridgeObservation(roots: ["api": STPFormEncoder.dictionary(forObject: paymentMethodParams)])
         } catch is PaymentMethodError {
             return moduleResult { sdk, resolution in
-                sdk.createPaymentMethod(params: params, options: options, resolver: resolution.resolve, rejecter: resolution.reject)
+                sdk.createPaymentMethod(params: params, options: options, client: fixture.dictionary("client"), resolver: resolution.resolve, rejecter: resolution.reject)
             }
         }
     }
@@ -112,6 +181,7 @@ enum BridgeRunners {
         return BridgeObservation(roots: [
             "api": STPFormEncoder.dictionary(forObject: intentParams),
             "result": missingTypeError ?? error,
+            "paymentHandler": selectedPaymentHandler(sdk, fixture),
         ])
     }
 
@@ -129,7 +199,13 @@ enum BridgeRunners {
         return BridgeObservation(roots: [
             "api": STPFormEncoder.dictionary(forObject: confirmParams),
             "result": error,
+            "paymentHandler": selectedPaymentHandler(sdk, fixture),
         ])
+    }
+
+    /// Confirm and next-action always use the shared handler; non-process call clients hard-fail first.
+    private static func selectedPaymentHandler(_ sdk: StripeSdkImpl, _ fixture: BridgeFixture) -> STPPaymentHandler {
+        STPPaymentHandler.shared()
     }
 
     /// Captures what a resolve block receives; `nil` until it is called.
@@ -174,6 +250,12 @@ enum BridgeRunners {
                 sdk.intentCreationCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
             }
         },
+        "StripeSdk.platformPayIntentCreationCallback": { fixture in
+            let result = try require(fixture.dictionary("result"), "result")
+            return moduleResult { sdk, resolution in
+                sdk.platformPayIntentCreationCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
+            }
+        },
         "StripeSdk.confirmationTokenCreationCallback": { fixture in
             let result = try require(fixture.dictionary("result"), "result")
             return moduleResult { sdk, resolution in
@@ -203,7 +285,7 @@ enum BridgeRunners {
         let params = try require(fixture.dictionary("params"), "params")
         let (_, configuration) = sdk.buildPaymentSheetConfiguration(params: params)
         let resolution = Resolution()
-        sdk.initPaymentSheet(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
+        sdk.initPaymentSheet(params: params, client: fixture.dictionary("client"), resolver: resolution.resolve, rejecter: resolution.reject)
         return BridgeObservation(
             roots: [
                 "result": resolution.result,
@@ -280,6 +362,7 @@ enum BridgeRunners {
             sdk.createEmbeddedPaymentElement(
                 intentConfig: intentConfigParams,
                 configuration: configurationParams,
+                client: fixture.dictionary("client"),
                 resolve: resolution.resolve,
                 reject: resolution.reject
             )
@@ -313,6 +396,12 @@ enum BridgeRunners {
         }
 
         let name = fixture.name
+        if let client = fixture.dictionary("client") {
+            if name.hasSuffix("without-init.json") {
+                return try radarWithClientWithoutInit(client)
+            }
+            return try radarWithClient(client)
+        }
         if name.hasSuffix("without-init.json") {
             return withFailingStripeAPI {
                 let client = STPAPIClient.shared
@@ -406,28 +495,181 @@ enum BridgeRunners {
 
     private static func radarResult() -> BridgeObservation {
         let resolution = Resolution()
-        StripeSdkModule.shared.createRadarSession(resolver: resolution.resolve, rejecter: resolution.reject)
+        StripeSdkModule.shared.createRadarSession(client: nil, resolver: resolution.resolve, rejecter: resolution.reject)
         return BridgeObservation(roots: ["result": resolution.wait().result as Any])
     }
 
+    /// Installs a process client, records the API client the module creates the session on,
+    /// and reports the installed client after the call.
+    private static func radarWithClient(_ client: NSDictionary) throws -> BridgeObservation {
+        let shared = STPAPIClient.shared
+        let saved = (shared.publishableKey, shared.stripeAccount, shared.appInfo)
+        let appInfo = STPAppInfo(name: "bridge-contracts", partnerId: nil, version: nil, url: nil)
+        shared.publishableKey = "pk_test_bridge_process"
+        shared.stripeAccount = "acct_bridge_process"
+        shared.appInfo = appInfo
+        recordedRadarClient = nil
+        let original = class_getInstanceMethod(
+            STPAPIClient.self,
+            NSSelectorFromString("createRadarSessionWithCompletion:")
+        )
+        let replacement = class_getInstanceMethod(
+            STPAPIClient.self,
+            #selector(STPAPIClient.bridge_recordRadarSession(_:))
+        )
+        guard let original, let replacement else {
+            throw MissingInput(name: "createRadarSession could not be replaced")
+        }
+        method_exchangeImplementations(original, replacement)
+        defer {
+            method_exchangeImplementations(original, replacement)
+            (shared.publishableKey, shared.stripeAccount, shared.appInfo) = saved
+            recordedRadarClient = nil
+        }
+
+        let resolution = Resolution()
+        StripeSdkModule.shared.createRadarSession(client: client, resolver: resolution.resolve, rejecter: resolution.reject)
+        let result = resolution.wait().result
+        let used = try require(recordedRadarClient, "the API client createRadarSession used")
+        return BridgeObservation(roots: [
+            "result": result as Any,
+            "radarClient": [
+                "publishableKey": used.publishableKey as Any,
+                "stripeAccountId": used.stripeAccount as Any,
+                "isProcessClient": used === shared,
+                "sharesAppInfo": used.appInfo === appInfo,
+            ] as NSDictionary,
+            "installed": [
+                "publishableKey": shared.publishableKey as Any,
+                "stripeAccountId": shared.stripeAccount as Any,
+            ] as NSDictionary,
+        ])
+    }
+
+    /// Calls with a client while the shared client has no key, and reports whether the session
+    /// was requested on an API client other than the shared one.
+    private static func radarWithClientWithoutInit(_ client: NSDictionary) throws -> BridgeObservation {
+        try withFailingStripeAPI {
+            let shared = STPAPIClient.shared
+            let savedKey = (shared.publishableKey, StripeAPI.defaultPublishableKey)
+            shared.publishableKey = nil
+            StripeAPI.defaultPublishableKey = nil
+            recordedRadarClient = nil
+            let original = class_getInstanceMethod(
+                STPAPIClient.self,
+                NSSelectorFromString("createRadarSessionWithCompletion:")
+            )
+            let replacement = class_getInstanceMethod(
+                STPAPIClient.self,
+                #selector(STPAPIClient.bridge_recordRadarSessionThenRequest(_:))
+            )
+            guard let original, let replacement else {
+                throw MissingInput(name: "createRadarSession could not be replaced")
+            }
+            method_exchangeImplementations(original, replacement)
+            defer {
+                method_exchangeImplementations(original, replacement)
+                StripeAPI.defaultPublishableKey = savedKey.1
+                shared.publishableKey = savedKey.0
+                recordedRadarClient = nil
+            }
+
+            let resolution = Resolution()
+            StripeSdkModule.shared.createRadarSession(client: client, resolver: resolution.resolve, rejecter: resolution.reject)
+            let result = resolution.wait().result
+            let used = try require(recordedRadarClient, "the API client createRadarSession used")
+            return BridgeObservation(roots: [
+                "result": result as Any,
+                "callClientCreated": used !== shared,
+            ])
+        }
+    }
+
+    /// Seeds the opposite fraud-signals flag and a 9 minute 3DS timeout so each write is visible.
+    private static func getConstants(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        BridgeObservation(roots: [
+            "constants": shapeConstants(StripeSdkModule.shared.getConstants()),
+        ])
+    }
+
+    private static func shapeConstants(_ raw: [AnyHashable: Any]) -> [String: Any] {
+        let api = raw["API_VERSIONS"] as? [AnyHashable: Any] ?? [:]
+        let system = raw["SYSTEM_INFO"] as? [AnyHashable: Any] ?? [:]
+        func present(_ value: Any?) -> Bool {
+            value is String || value is Bool || value is NSNumber
+        }
+        return [
+            "API_VERSIONS": [
+                "CORE": present(api["CORE"]),
+                "ISSUING": present(api["ISSUING"]),
+            ],
+            "SYSTEM_INFO": [
+                "sdkVersion": present(system["sdkVersion"]),
+                "osVersion": present(system["osVersion"]),
+                "deviceType": present(system["deviceType"]),
+                "appName": present(system["appName"]),
+                "appVersion": present(system["appVersion"]),
+                "isNewArchitecture": present(system["isNewArchitecture"]),
+                "reactNativeVersion": present(system["reactNativeVersion"]),
+            ],
+        ]
+    }
+
+    private static func configure(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let settings = STPPaymentHandler.shared().threeDSCustomizationSettings
+        let params = try require(fixture.dictionary("params"), "params")
+        let saved = (settings.uiCustomization, settings.authenticationTimeout, StripeAPI.advancedFraudSignalsEnabled)
+        StripeAPI.advancedFraudSignalsEnabled = !((params["advancedFraudSignalsEnabled"] as? Bool) ?? false)
+        settings.authenticationTimeout = 9
+        defer {
+            settings.uiCustomization = saved.0
+            settings.authenticationTimeout = saved.1
+            StripeAPI.advancedFraudSignalsEnabled = saved.2
+        }
+
+        let resolution = Resolution()
+        StripeSdkModule.shared.configure(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
+
+        return BridgeObservation(
+            roots: [
+                "result": resolution.result,
+                "fraudSignals": [
+                    "enabled": StripeAPI.advancedFraudSignalsEnabled,
+                ] as NSDictionary,
+                "threeDS": [
+                    "uiCustomization": settings.uiCustomization,
+                    "authenticationTimeout": settings.authenticationTimeout,
+                ] as NSDictionary,
+            ],
+            aliases: [
+                "threeDS.timeout": "threeDS.authenticationTimeout",
+                "threeDS.backgroundColor": "threeDS.uiCustomization.backgroundColor",
+                "threeDS.label": "threeDS.uiCustomization.labelCustomization",
+                "threeDS.label.headingFontSize": "threeDS.uiCustomization.labelCustomization.headingFont.pointSize",
+                "threeDS.label.textFontSize": "threeDS.uiCustomization.labelCustomization.font.pointSize",
+                "threeDS.navigationBar": "threeDS.uiCustomization.navigationBarCustomization",
+                "threeDS.textField": "threeDS.uiCustomization.textFieldCustomization",
+                "threeDS.textField.borderRadius": "threeDS.uiCustomization.textFieldCustomization.cornerRadius",
+            ]
+        )
+    }
+
+    /// Seeds the opposite fraud-signals flag and a 9 minute 3DS timeout, which initialise must keep.
     private static func initialise(_ fixture: BridgeFixture) throws -> BridgeObservation {
         let client = STPAPIClient.shared
         let settings = STPPaymentHandler.shared().threeDSCustomizationSettings
         let params = try require(fixture.dictionary("params"), "params")
-        let saved = (client.publishableKey, client.stripeAccount, client.appInfo, StripeAPI.defaultPublishableKey, settings.uiCustomization, StripeAPI.advancedFraudSignalsEnabled)
-        if params["advancedFraudSignalsEnabled"] != nil {
-            let requested = params["advancedFraudSignalsEnabled"] as? Bool ?? false
-            StripeAPI.advancedFraudSignalsEnabled = !requested
-        } else {
-            StripeAPI.advancedFraudSignalsEnabled = true
-        }
+        let saved = (client.publishableKey, client.stripeAccount, client.appInfo, StripeAPI.defaultPublishableKey)
+        let savedRoot = (settings.authenticationTimeout, StripeAPI.advancedFraudSignalsEnabled)
+        StripeAPI.advancedFraudSignalsEnabled = !((params["advancedFraudSignalsEnabled"] as? Bool) ?? false)
+        settings.authenticationTimeout = 9
         defer {
             client.publishableKey = saved.0
             client.stripeAccount = saved.1
             client.appInfo = saved.2
             StripeAPI.defaultPublishableKey = saved.3
-            settings.uiCustomization = saved.4
-            StripeAPI.advancedFraudSignalsEnabled = saved.5
+            settings.authenticationTimeout = savedRoot.0
+            StripeAPI.advancedFraudSignalsEnabled = savedRoot.1
         }
 
         let sdk = StripeSdkImpl()
@@ -447,27 +689,32 @@ enum BridgeRunners {
                 ] as NSDictionary,
                 "sdk": sdk,
                 "threeDS": [
-                    "uiCustomization": settings.uiCustomization,
                     "authenticationTimeout": settings.authenticationTimeout,
                 ] as NSDictionary,
             ],
-            aliases: [
-                "threeDS.timeout": "threeDS.authenticationTimeout",
-                "threeDS.backgroundColor": "threeDS.uiCustomization.backgroundColor",
-                "threeDS.label": "threeDS.uiCustomization.labelCustomization",
-                "threeDS.label.headingFontSize": "threeDS.uiCustomization.labelCustomization.headingFont.pointSize",
-                "threeDS.label.textFontSize": "threeDS.uiCustomization.labelCustomization.font.pointSize",
-                "threeDS.navigationBar": "threeDS.uiCustomization.navigationBarCustomization",
-                "threeDS.textField": "threeDS.uiCustomization.textFieldCustomization",
-                "threeDS.textField.borderRadius": "threeDS.uiCustomization.textFieldCustomization.cornerRadius",
-            ]
+            aliases: ["threeDS.timeout": "threeDS.authenticationTimeout"]
         )
     }
 }
+
+nonisolated(unsafe) private var recordedRadarClient: STPAPIClient?
 
 private extension STPAPIClient {
     @objc(bridge_createRadarSessionWithoutResult:)
     func bridge_createRadarSessionWithoutResult(_ completion: @escaping STPRadarSessionCompletionBlock) {
         completion(nil, nil)
+    }
+
+    @objc(bridge_recordRadarSession:)
+    func bridge_recordRadarSession(_ completion: @escaping STPRadarSessionCompletionBlock) {
+        recordedRadarClient = self
+        completion(STPRadarSession.decodedObject(fromAPIResponse: ["id": "rse_bridge_contracts"]), nil)
+    }
+
+    /// Exchanged with `createRadarSessionWithCompletion:`, so the call below runs the original.
+    @objc(bridge_recordRadarSessionThenRequest:)
+    dynamic func bridge_recordRadarSessionThenRequest(_ completion: @escaping STPRadarSessionCompletionBlock) {
+        recordedRadarClient = self
+        bridge_recordRadarSessionThenRequest(completion)
     }
 }

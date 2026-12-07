@@ -180,10 +180,13 @@ test('App mounts CardField after initStripe', () => {
 
 const runInitStripeScenario = async (os) => {
   const babel = require('@babel/core');
-  const calls = { StripeSdk: [], OnrampSdk: [] };
+  const calls = { configure: [], StripeSdk: [], OnrampSdk: [] };
   const turboModule = (name) => ({
     initialise: async (params) => {
       calls[name].push(params);
+    },
+    configure: async (params) => {
+      calls.configure.push(params);
     },
     createRadarSession: async () => ({ id: 'rse_harness' }),
   });
@@ -254,7 +257,7 @@ const runInitStripeScenario = async (os) => {
   return calls;
 };
 
-test('initStripe scenario sends the harness client to the native modules', async () => {
+test('initStripe scenario configures 3D Secure and sends the harness client to the native modules', async () => {
   const corePackage = require(path.join(
     scope.repoRoot,
     'packages/core/package.json'
@@ -267,11 +270,11 @@ test('initStripe scenario sends the harness client to the native modules', async
 
   const ios = await runInitStripeScenario('ios');
   assert.deepEqual(ios, {
+    configure: [{ threeDSecureParams: { timeout: 5 } }],
     StripeSdk: [
       {
         publishableKey: 'pk_test_test_harness',
         appInfo,
-        threeDSecureParams: { timeout: 5 },
         urlScheme: 'stripe-test-harness',
         merchantIdentifier: 'merchant.com.stripe.react.native.testharness',
       },
@@ -282,11 +285,11 @@ test('initStripe scenario sends the harness client to the native modules', async
   const androidParams = {
     publishableKey: 'pk_test_test_harness',
     appInfo,
-    threeDSecureParams: { timeout: 5 },
     urlScheme: 'stripe-test-harness',
   };
   const android = await runInitStripeScenario('android');
   assert.deepEqual(android, {
+    configure: [{ threeDSecureParams: { timeout: 5 } }],
     StripeSdk: [androidParams],
     OnrampSdk: [androidParams],
   });

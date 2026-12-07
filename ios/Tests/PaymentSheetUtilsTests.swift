@@ -770,3 +770,117 @@ class PaymentSheetUtilsTests: XCTestCase {
         XCTAssertNil(config.excludedPaymentMethodTypes)
     }
 }
+
+class PaymentSheetCallClientTests: XCTestCase {
+    private let processKey = "pk_test_sheet_process"
+    private let callArgs: NSDictionary = ["publishableKey": "pk_test_sheet_call", "stripeAccountId": "acct_sheet_call"]
+    private var saved: ProcessAPIClientState!
+
+    override func setUp() {
+        super.setUp()
+        saved = ProcessAPIClientState()
+        STPAPIClient.shared.publishableKey = processKey
+        STPAPIClient.shared.stripeAccount = nil
+        RecordingAPI.stub(STPAPIClient.shared, host: "shared.test")
+        RecordingAPI.stub(CallAPIClients.client(for: callArgs), host: "call.test")
+        RecordingAPI.stub(CallAPIClients.client(for: processArgs), host: "process.test")
+    }
+
+    private var processArgs: NSDictionary { ["publishableKey": processKey] }
+
+    override func tearDown() {
+        saved.restore()
+        RecordingAPI.reset()
+        super.tearDown()
+    }
+
+    private func sheetAPIClient(_ client: NSDictionary?) -> STPAPIClient? {
+        let sdk = StripeSdkImpl()
+        sdk.initPaymentSheet(
+            params: ["paymentIntentClientSecret": "pi_sheet_secret_call", "merchantDisplayName": "Call client"],
+            client: client,
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        return sdk.paymentSheet?.configuration.apiClient
+    }
+
+    func test_initPaymentSheet_keepsTheSharedClientOnlyWhenNoClientIsPassed() {
+        XCTAssertTrue(sheetAPIClient(nil) === STPAPIClient.shared)
+        let equal = sheetAPIClient(processArgs)
+        XCTAssertTrue(equal === CallAPIClients.client(for: processArgs))
+        XCTAssertFalse(equal === STPAPIClient.shared)
+    }
+
+    func test_initPaymentSheet_setsTheCallClientWhenItDiffers() {
+        let apiClient = sheetAPIClient(callArgs)
+        XCTAssertTrue(apiClient === CallAPIClients.client(for: callArgs))
+        XCTAssertEqual(apiClient?.publishableKey, "pk_test_sheet_call")
+        XCTAssertEqual(apiClient?.stripeAccount, "acct_sheet_call")
+    }
+
+    private func flowControllerRequestHosts(_ client: NSDictionary?) -> Set<String> {
+        let sdk = StripeSdkImpl()
+        let requests = RecordingAPI.requests { done in
+            sdk.initPaymentSheet(
+                params: [
+                    "paymentIntentClientSecret": "pi_sheet_secret_call",
+                    "merchantDisplayName": "Call client",
+                    "customFlow": true,
+                ],
+                client: client,
+                resolver: { _ in done() },
+                rejecter: { _, _, _ in done() }
+            )
+        }
+        return Set(requests.map(\.host))
+    }
+
+    func test_initPaymentSheet_customFlow_loadsOnTheClientItPasses() {
+        XCTAssertEqual(flowControllerRequestHosts(callArgs), ["call.test"])
+        XCTAssertEqual(flowControllerRequestHosts(processArgs), ["process.test"])
+        XCTAssertEqual(flowControllerRequestHosts(nil), ["shared.test"])
+    }
+
+    private func checkoutRequestHosts(_ client: NSDictionary?) -> Set<String> {
+        let sdk = StripeSdkImpl()
+        let controllerId = UUID().uuidString
+        let requests = RecordingAPI.requests { done in
+            sdk.createCheckout(
+                params: ["clientSecret": "cs_test_sheet_call", "returnURL": "https://call-client.example/checkout"],
+                controllerId: controllerId,
+                client: client,
+                resolver: { _ in done() },
+                rejecter: { _, _, _ in done() }
+            )
+        }
+        sdk.destroyCheckout(controllerId: controllerId, resolver: { _ in }, rejecter: { _, _, _ in })
+        return Set(requests.map(\.host))
+    }
+
+    func test_createCheckout_loadsOnTheClientItPasses() {
+        XCTAssertEqual(checkoutRequestHosts(callArgs), ["call.test"])
+        XCTAssertEqual(checkoutRequestHosts(processArgs), ["process.test"])
+        XCTAssertEqual(checkoutRequestHosts(nil), ["shared.test"])
+    }
+
+    private func embeddedRequestHosts(_ client: NSDictionary?) -> Set<String> {
+        let sdk = StripeSdkImpl()
+        let requests = RecordingAPI.requests { done in
+            sdk.createEmbeddedPaymentElement(
+                intentConfig: ["mode": ["type": "payment", "amount": 1000, "currencyCode": "USD"], "confirmHandler": true],
+                configuration: ["merchantDisplayName": "Call client"],
+                client: client,
+                resolve: { _ in done() },
+                reject: { _, _, _ in done() }
+            )
+        }
+        return Set(requests.map(\.host))
+    }
+
+    func test_createEmbeddedPaymentElement_loadsOnTheClientItPasses() {
+        XCTAssertEqual(embeddedRequestHosts(callArgs), ["call.test"])
+        XCTAssertEqual(embeddedRequestHosts(processArgs), ["process.test"])
+        XCTAssertEqual(embeddedRequestHosts(nil), ["shared.test"])
+    }
+}

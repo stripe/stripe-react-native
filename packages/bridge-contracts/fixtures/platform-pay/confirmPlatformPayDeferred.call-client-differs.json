@@ -1,0 +1,54 @@
+{
+  "method": "StripeSdk.confirmPlatformPayDeferred",
+  "platforms": ["ios"],
+  "description": "Deferred Platform Pay confirmation builds an STPApplePayContext on the call client when it differs from the runners' process client. Presentation needs a device; the fixture pins the context apiClient before present.",
+  "input": {
+    "params": {
+      "applePay": {
+        "merchantCountryCode": "US",
+        "currencyCode": "USD",
+        "cartItems": [
+          {
+            "paymentType": "Immediate",
+            "label": "Bridge Contracts, Inc.",
+            "amount": "12.50"
+          }
+        ]
+      }
+    },
+    "isPaymentIntent": true,
+    "client": {
+      "publishableKey": "pk_test_bridge_other"
+    }
+  },
+  "expect": {
+    "ios": {
+      "applePayRequest.countryCode": "US",
+      "applePayRequest.currencyCode": "USD",
+      "applePayRequest.paymentSummaryItems.0.label": "Bridge Contracts, Inc.",
+      "applePayContextPublishableKey": "pk_test_bridge_other",
+      "applePayContextUsesCallClient": true
+    }
+  },
+  "platformOnly": {
+    "applePayRequest.countryCode": "ConfirmParams.applePay is documented as iOS only.",
+    "applePayRequest.currencyCode": "ConfirmParams.applePay is documented as iOS only.",
+    "applePayRequest.paymentSummaryItems.0.label": "ConfirmParams.applePay is documented as iOS only.",
+    "applePayContextPublishableKey": "confirmPlatformPayDeferred is iOS only.",
+    "applePayContextUsesCallClient": "confirmPlatformPayDeferred is iOS only."
+  },
+  "parityGaps": {
+    "applePayContextUsesCallClient": "D22: iOS confirmPlatformPayDeferred runs on the call client. Android has no product entry point and resolves Failed."
+  },
+  "covers": {
+    "params.applePay.merchantCountryCode": "applePayRequest.countryCode",
+    "params.applePay.currencyCode": "applePayRequest.currencyCode",
+    "params.applePay.cartItems": "applePayRequest.paymentSummaryItems.0.label",
+    "client.publishableKey": "applePayContextPublishableKey"
+  },
+  "unasserted": {
+    "client": "The iOS native runner reads client from the fixture; the root JS adapter still passes null until the payments package wires intent + onConfirm.",
+    "isPaymentIntent": "Chooses payment versus setup intent retrieval after the deferred confirm completes.",
+    "params.googlePay": "Deferred Apple Pay confirm does not read Google Pay configuration."
+  }
+}

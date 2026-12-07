@@ -1,0 +1,260 @@
+import React
+@testable import stripe_react_native
+@_spi(STP) import StripeCore
+import XCTest
+
+#if canImport(StripeCryptoOnramp)
+@_spi(CryptoOnrampAlpha) import StripeCryptoOnramp
+@_spi(CryptoOnrampAlpha) import StripePaymentSheet
+
+final class OnrampAuthenticateClientGuardTests: XCTestCase {
+    private let processKey = "pk_test_onramp_auth_process"
+    private let nonProcessClient: NSDictionary = [
+        "publishableKey": "pk_test_onramp_auth_call",
+        "stripeAccountId": "acct_onramp_auth_call",
+    ]
+    private var saved: ProcessAPIClientState!
+
+    override func setUp() {
+        super.setUp()
+        saved = ProcessAPIClientState()
+        STPAPIClient.shared.publishableKey = processKey
+        STPAPIClient.shared.stripeAccount = nil
+    }
+
+    override func tearDown() {
+        saved.restore()
+        super.tearDown()
+    }
+
+    func test_authenticateUserWithToken_afterConfigureWithNonProcessClient_resolvesClientMismatch() {
+        let coordinator = TrackingOnrampCoordinator()
+        let sdk = StripeSdkImpl()
+        sdk.createOnrampCoordinator = { _, _, _ in coordinator }
+        invokeConfigureOnramp(sdk, client: nonProcessClient)
+
+        let error = resolveAuthenticate(sdk)
+
+        XCTAssertEqual(error?["code"] as? String, "Failed")
+        XCTAssertEqual(error?["stripeErrorCode"] as? String, "client_mismatch")
+        XCTAssertTrue((error?["message"] as? String)?.contains("authenticateUserWithToken") == true)
+        XCTAssertFalse(coordinator.authenticateUserWithTokenCalled)
+    }
+
+    func test_authenticateUserWithToken_withADifferentStoredOnrampClient_resolvesClientMismatch() {
+        let coordinator = TrackingOnrampCoordinator()
+        let sdk = configuredSdk(coordinator: coordinator, storedClient: nonProcessClient)
+
+        let error = resolveAuthenticate(sdk)
+
+        XCTAssertEqual(error?["code"] as? String, "Failed")
+        XCTAssertEqual(error?["stripeErrorCode"] as? String, "client_mismatch")
+        XCTAssertTrue((error?["message"] as? String)?.contains("authenticateUserWithToken") == true)
+        XCTAssertFalse(coordinator.authenticateUserWithTokenCalled)
+    }
+
+    func test_authenticateUserWithToken_withTheProcessStoredClient_callsCoordinator() async {
+        let coordinator = TrackingOnrampCoordinator()
+        let sdk = configuredSdk(
+            coordinator: coordinator,
+            storedClient: ["publishableKey": processKey]
+        )
+
+        let outcome = await resolveAuthenticateAsync(sdk)
+
+        XCTAssertNil(outcome.error)
+        XCTAssertTrue(coordinator.authenticateUserWithTokenCalled)
+    }
+
+    func test_authenticateUserWithToken_withNoStoredOnrampClient_callsCoordinator() async {
+        let coordinator = TrackingOnrampCoordinator()
+        let sdk = configuredSdk(coordinator: coordinator, storedClient: nil)
+
+        let outcome = await resolveAuthenticateAsync(sdk)
+
+        XCTAssertNil(outcome.error)
+        XCTAssertTrue(coordinator.authenticateUserWithTokenCalled)
+    }
+
+    @MainActor
+    func test_overlappingConfigures_keepTheLaterClientsCoordinatorWhenTheEarlierCompletesLast() async {
+        let processClient: NSDictionary = ["publishableKey": processKey]
+        let sdk = StripeSdkImpl()
+        let creations = PendingCoordinatorCreations(expectation: expectation(description: "both creations started"))
+        sdk.createOnrampCoordinator = { apiClient, _, _ in
+            try await withCheckedThrowingContinuation { creations.add(apiClient: apiClient, continuation: $0) }
+        }
+        let resolved = [processClient, nonProcessClient].map { client in
+            let configured = expectation(description: "configureOnramp \(client)")
+            sdk.configureOnramp(
+                config: ["merchantDisplayName": "Onramp overlap"],
+                client: client,
+                resolver: { _ in configured.fulfill() },
+                rejecter: { _, _, _ in }
+            )
+            return configured
+        }
+        await fulfillment(of: [creations.started], timeout: 1)
+        let earlier = TrackingOnrampCoordinator()
+        let later = TrackingOnrampCoordinator()
+        XCTAssertTrue(creations.pending[0].apiClient === CallAPIClients.client(for: processClient))
+        XCTAssertTrue(creations.pending[1].apiClient === CallAPIClients.client(for: nonProcessClient))
+        creations.pending[1].continuation.resume(returning: later)
+        await fulfillment(of: [resolved[1]], timeout: 1)
+        creations.pending[0].continuation.resume(returning: earlier)
+        await fulfillment(of: [resolved[0]], timeout: 1)
+
+        XCTAssertTrue((sdk.cryptoOnrampCoordinator as? TrackingOnrampCoordinator) === later)
+        XCTAssertEqual(sdk.storedOnrampClient, nonProcessClient)
+        let error = await resolveAuthenticateAsync(sdk).error
+        XCTAssertEqual(error?["stripeErrorCode"] as? String, "client_mismatch")
+        XCTAssertFalse(earlier.authenticateUserWithTokenCalled)
+        XCTAssertFalse(later.authenticateUserWithTokenCalled)
+    }
+
+    private func invokeConfigureOnramp(_ sdk: StripeSdkImpl, client: NSDictionary?) {
+        let configured = expectation(description: "configureOnramp")
+        sdk.configureOnramp(
+            config: ["merchantDisplayName": "Onramp auth guard"],
+            client: client,
+            resolver: { _ in configured.fulfill() },
+            rejecter: { _, _, _ in }
+        )
+        wait(for: [configured], timeout: 1)
+    }
+
+    private func configuredSdk(
+        coordinator: TrackingOnrampCoordinator,
+        storedClient: NSDictionary?
+    ) -> StripeSdkImpl {
+        let sdk = StripeSdkImpl()
+        sdk.cryptoOnrampCoordinator = coordinator
+        sdk.storedOnrampClient = storedClient
+        return sdk
+    }
+
+    private func resolveAuthenticate(_ sdk: StripeSdkImpl) -> NSDictionary? {
+        var resolved: NSDictionary?
+        let expectation = expectation(description: "authenticateUserWithToken")
+        sdk.authenticateUserWithToken(
+            "latcs_test_onramp_auth",
+            resolver: { value in
+                resolved = value as? NSDictionary
+                expectation.fulfill()
+            },
+            rejecter: { _, _, _ in }
+        )
+        wait(for: [expectation], timeout: 1)
+        return resolved?["error"] as? NSDictionary
+    }
+
+    private struct AuthenticateOutcome {
+        let error: NSDictionary?
+    }
+
+    private func resolveAuthenticateAsync(_ sdk: StripeSdkImpl) async -> AuthenticateOutcome {
+        await withCheckedContinuation { continuation in
+            sdk.authenticateUserWithToken(
+                "latcs_test_onramp_auth",
+                resolver: { value in
+                    let resolved = value as? NSDictionary
+                    continuation.resume(
+                        returning: AuthenticateOutcome(error: resolved?["error"] as? NSDictionary)
+                    )
+                },
+                rejecter: { _, _, _ in }
+            )
+        }
+    }
+}
+
+/// Holds each coordinator creation open until the test finishes it.
+private final class PendingCoordinatorCreations {
+    let started: XCTestExpectation
+    private(set) var pending: [(apiClient: STPAPIClient, continuation: CheckedContinuation<CryptoOnrampCoordinating, Error>)] = []
+
+    init(expectation: XCTestExpectation) {
+        started = expectation
+        started.expectedFulfillmentCount = 2
+    }
+
+    func add(apiClient: STPAPIClient, continuation: CheckedContinuation<CryptoOnrampCoordinating, Error>) {
+        pending.append((apiClient, continuation))
+        started.fulfill()
+    }
+}
+
+/// Records whether `authenticateUserWithToken` was invoked; other coordinator entry points are unused.
+private final class TrackingOnrampCoordinator: CryptoOnrampCoordinating {
+    private(set) var authenticateUserWithTokenCalled = false
+
+    func authenticateUserWithToken(_ linkAuthTokenClientSecret: String) async throws {
+        authenticateUserWithTokenCalled = true
+    }
+
+    func hasLinkAccount(with email: String) async throws -> Bool { fatalError("not used") }
+    func registerLinkUser(email: String, fullName: String?, phone: String, country: String) async throws -> String {
+        fatalError("not used")
+    }
+
+    func updatePhoneNumber(to phoneNumber: String) async throws { fatalError("not used") }
+    func authorize(linkAuthIntentId: String, from viewController: UIViewController) async throws -> AuthorizationResult {
+        fatalError("not used")
+    }
+
+    func attachKYCInfo(info: KycInfo) async throws { fatalError("not used") }
+    func retrieveMissingIdentifiers() async throws -> ComplianceIdentifierRequirements { fatalError("not used") }
+    func submitIdentifiers(_ identifiers: [ComplianceIdentifier]) async throws -> SubmitIdentifiersResult {
+        fatalError("not used")
+    }
+
+    func presentUserAttestation(from viewController: UIViewController) async throws -> UserAttestationResult {
+        fatalError("not used")
+    }
+
+    func fulfillKYCRequirements(from viewController: UIViewController) async throws -> FulfillKYCRequirementsResult {
+        fatalError("not used")
+    }
+
+    func presentTermsAndConditionsIfNeeded(from viewController: UIViewController) async throws -> PartnerTermsResult {
+        fatalError("not used")
+    }
+
+    func presentTermsOfServiceIfNeeded(from viewController: UIViewController) async throws -> PartnerTermsResult {
+        fatalError("not used")
+    }
+
+    func verifyKYCInfo(updatedAddress: Address?, from viewController: UIViewController) async throws -> VerifyKYCResult {
+        fatalError("not used")
+    }
+
+    func verifyIdentity(from viewController: UIViewController) async throws -> IdentityVerificationResult {
+        fatalError("not used")
+    }
+
+    func registerWalletAddress(walletAddress: String, network: CryptoNetwork) async throws { fatalError("not used") }
+    func deleteWalletAddress(walletId: String) async throws { fatalError("not used") }
+    func getWalletOwnershipChallenge(walletAddress: String, network: CryptoNetwork) async throws -> WalletOwnershipChallenge {
+        fatalError("not used")
+    }
+
+    func submitWalletOwnershipSignature(challengeId: String, signature: String) async throws -> CryptoConsumerWallet {
+        fatalError("not used")
+    }
+
+    func createCryptoPaymentToken() async throws -> String { fatalError("not used") }
+    func collectPaymentMethod(type: PaymentMethodType, from viewController: UIViewController) async throws -> CollectPaymentMethodResult {
+        fatalError("not used")
+    }
+
+    func performCheckout(
+        onrampSessionId: String,
+        authenticationContext: STPAuthenticationContext,
+        onrampSessionClientSecretProvider: @escaping (_ onrampSessionId: String) async throws -> String
+    ) async throws -> CheckoutResult {
+        fatalError("not used")
+    }
+
+    func logOut() async throws { fatalError("not used") }
+}
+#endif

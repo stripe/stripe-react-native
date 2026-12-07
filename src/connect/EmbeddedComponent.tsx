@@ -823,9 +823,11 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
         };
 
         const resultPromise: Promise<FinancialConnections.TokenResult> =
-          NativeStripeSdk.collectBankAccountToken(clientSecret, {
-            connectedAccountId: connectedAccountId ?? undefined,
-          });
+          NativeStripeSdk.collectBankAccountToken(
+            clientSecret,
+            { connectedAccountId: connectedAccountId ?? undefined },
+            null
+          );
 
         resultPromise
           .then((result) => {

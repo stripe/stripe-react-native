@@ -1,7 +1,6 @@
 package com.reactnativestripesdk
 
 import android.annotation.SuppressLint
-import android.content.Context
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Dynamic
 import com.facebook.react.bridge.ReadableMap
@@ -13,6 +12,7 @@ import com.facebook.react.uimanager.ViewGroupManager
 import com.facebook.react.uimanager.annotations.ReactProp
 import com.facebook.react.viewmanagers.EmbeddedPaymentElementViewManagerDelegate
 import com.facebook.react.viewmanagers.EmbeddedPaymentElementViewManagerInterface
+import com.reactnativestripe.core.ProcessClientGuard
 import com.reactnativestripesdk.addresssheet.AddressSheetView
 import com.reactnativestripesdk.utils.asMapOrNull
 import com.reactnativestripesdk.utils.getBooleanOr
@@ -21,6 +21,7 @@ import com.reactnativestripesdk.utils.getStringList
 import com.reactnativestripesdk.utils.mapToPreferredNetworks
 import com.reactnativestripesdk.utils.parseCustomPaymentMethods
 import com.stripe.android.ExperimentalAllowsRemovalOfLastSavedPaymentMethodApi
+import com.stripe.android.core.ApiConfigurationPreview
 import com.stripe.android.paymentelement.EmbeddedPaymentElement
 import com.stripe.android.paymentsheet.CardFundingFilteringPrivatePreview
 import com.stripe.android.paymentsheet.PaymentSheet
@@ -52,6 +53,16 @@ class EmbeddedPaymentElementViewManager :
 
   override fun needsCustomLayoutForChildren(): Boolean = true
 
+  @ReactProp(name = "client")
+  override fun setClient(
+    view: EmbeddedPaymentElementView,
+    client: Dynamic,
+  ) {
+    view.callClient = ProcessClientGuard.passedClientOrNull(client.asMapOrNull())
+    view.clientPropApplied = true
+    view.latestConfigurationMap?.let { applyElementConfiguration(view, it) }
+  }
+
   @ReactProp(name = "configuration")
   override fun setConfiguration(
     view: EmbeddedPaymentElementView,
@@ -60,10 +71,17 @@ class EmbeddedPaymentElementViewManager :
     val readableMap = cfg.asMapOrNull()
     if (readableMap == null) return
 
-    val rowSelectionBehaviorType = mapToRowSelectionBehaviorType(readableMap)
-    view.rowSelectionBehaviorType.value = rowSelectionBehaviorType
+    view.latestConfigurationMap = readableMap
+    applyElementConfiguration(view, readableMap)
+  }
 
-    runCatching { parseElementConfiguration(readableMap, view.context) }
+  private fun applyElementConfiguration(
+    view: EmbeddedPaymentElementView,
+    readableMap: ReadableMap,
+  ) {
+    view.rowSelectionBehaviorType.value = mapToRowSelectionBehaviorType(readableMap)
+
+    runCatching { parseElementConfiguration(readableMap, view) }
       .onSuccess { elementConfig ->
         view.latestElementConfig = elementConfig
         if (configureIfReady(view, elementConfig)) {
@@ -98,7 +116,7 @@ class EmbeddedPaymentElementViewManager :
   }
 
   /**
-   * Configures the embedded element once both the element config and an
+   * Configures the embedded element once the client prop, the element config, and an
    * intent configuration have arrived. Returns
    * `true` when a configure was dispatched.
    */
@@ -106,6 +124,7 @@ class EmbeddedPaymentElementViewManager :
     view: EmbeddedPaymentElementView,
     elementConfig: EmbeddedPaymentElement.Configuration,
   ): Boolean {
+    if (!view.clientPropApplied) return false
     view.latestIntentConfig?.let { intentCfg ->
       view.configure(elementConfig, intentCfg)
       return true
@@ -117,11 +136,13 @@ class EmbeddedPaymentElementViewManager :
   @OptIn(
     ExperimentalAllowsRemovalOfLastSavedPaymentMethodApi::class,
     CardFundingFilteringPrivatePreview::class,
+    ApiConfigurationPreview::class,
   )
   internal fun parseElementConfiguration(
     map: ReadableMap,
-    context: Context,
+    view: EmbeddedPaymentElementView,
   ): EmbeddedPaymentElement.Configuration {
+    val context = view.context
     val merchantDisplayName = map.getString("merchantDisplayName").orEmpty()
     val allowsDelayedPaymentMethods = map.getBooleanOr("allowsDelayedPaymentMethods", false)
     val defaultBillingDetails = buildBillingDetails(map.getMap("defaultBillingDetails"))
@@ -177,6 +198,9 @@ class EmbeddedPaymentElementViewManager :
 
     primaryButtonLabel?.let { configurationBuilder.primaryButtonLabel(it) }
     paymentMethodOrder?.let { configurationBuilder.paymentMethodOrder(it) }
+    view.callClient?.let {
+      configurationBuilder.apiConfiguration(buildApiConfiguration(it))
+    }
 
     return configurationBuilder.build()
   }

@@ -8,7 +8,9 @@
       "paymentMethodData": {
         "billingDetails": {
           "email": "jenny@example.com",
-          "address": { "country": "DE" }
+          "address": {
+            "country": "DE"
+          }
         },
         "shippingDetails": {
           "name": "Jenny Rosen",
@@ -21,7 +23,9 @@
         }
       }
     },
-    "options": {}
+    "options": {
+      "returnURL": "bridgecontracts://safepay"
+    }
   },
   "expect": {
     "shared": {

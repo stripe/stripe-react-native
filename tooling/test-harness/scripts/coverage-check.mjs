@@ -1,47 +1,48 @@
 #!/usr/bin/env node
+// Reads a coverage report and enforces the floors in coverage-floors.json.
+// It does not run tests.
 //
-//   node scripts/coverage-check.mjs --layer jest
-//   node scripts/coverage-check.mjs --layer android
-//   node scripts/coverage-check.mjs --layer ios --xcresult <path>
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+//   node scripts/coverage-check.mjs --layer=jest|ios|android
+//   node scripts/coverage-check.mjs --layer=<layer> --update
+//   node scripts/coverage-check.mjs --layer=<layer> --base <ref>
+//   node scripts/coverage-check.mjs --layer=jest --package=<name>
+//   node scripts/coverage-check.mjs --layer=ios --xcresult <path>
+//
+// COVERAGE_FLOORS_BASE sets --base. Floors only move up.
+import { pathToFileURL } from 'node:url';
+import { runCoverageChecks } from './jest-coverage-lib.mjs';
 
-const repoRoot = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '../../..'
-);
-
-function arg(name) {
-  const index = process.argv.indexOf(name);
-  if (index === -1) return undefined;
-  return process.argv[index + 1];
+function layerOf(argv) {
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === '--layer') return argv[i + 1] ?? '';
+    if (argv[i].startsWith('--layer=')) return argv[i].slice('--layer='.length);
+  }
+  return '';
 }
 
-const layer = arg('--layer');
-let ok = false;
-if (layer === 'jest') {
-  const root = path.join(repoRoot, 'coverage', 'jest');
-  ok =
-    fs.existsSync(root) &&
-    fs.readdirSync(root, { recursive: true }).some((name) => {
-      return String(name).endsWith('coverage-summary.json');
-    });
-} else if (layer === 'android') {
-  const root = path.join(repoRoot, 'coverage', 'android');
-  ok =
-    fs.existsSync(root) &&
-    fs.readdirSync(root).some((name) => name.endsWith('.xml'));
-} else if (layer === 'ios') {
-  const xcresult = arg('--xcresult');
-  ok = Boolean(xcresult) && fs.existsSync(xcresult);
-} else {
-  console.error(`[coverage] unknown layer ${layer ?? '(missing)'}`);
-  process.exit(1);
+function main(argv) {
+  try {
+    const failures = runCoverageChecks(argv);
+    if (failures.length > 0) {
+      console.error(`\n[coverage] FAILED:\n  - ${failures.join('\n  - ')}`);
+      process.exitCode = 1;
+      return;
+    }
+    const layer = layerOf(argv);
+    const verdict =
+      layer === 'ios' || layer === 'android'
+        ? `${layer} meets its floors`
+        : 'all packages meet their floors';
+    console.log(`\n[coverage] ${verdict}`);
+  } catch (error) {
+    console.error(`[coverage] ${error.message}`);
+    process.exitCode = 1;
+  }
 }
 
-if (!ok) {
-  console.error(`[coverage] ${layer} report is missing`);
-  process.exit(1);
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  main(process.argv.slice(2));
 }
-console.log(`[coverage] ${layer} report present`);

@@ -1,10 +1,19 @@
 export {
+  configureStripe,
   createStripeClient,
   installStripeClient,
+  resolveClientArgs,
   StripeClientProvider,
+  useLegacyClientGuard,
   useStripeClient,
 } from './client';
-export type { AppInfo, StripeClient, StripeClientOptions } from './client';
+export type {
+  AppInfo,
+  LegacyClientMismatchError,
+  StripeClient,
+  StripeClientOptions,
+} from './client';
+export { API_VERSIONS, SYSTEM_INFO, handleURLCallback } from './constants';
 export {
   CanceledError,
   FailedError,

@@ -12,6 +12,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
+import com.reactnativestripe.core.ProcessClientGuard
 import com.reactnativestripesdk.ReactNativeCustomerAdapter
 import com.reactnativestripesdk.ReactNativeCustomerSessionProvider
 import com.reactnativestripesdk.buildBillingDetails
@@ -25,6 +26,7 @@ import com.reactnativestripesdk.utils.ErrorType
 import com.reactnativestripesdk.utils.KeepJsAwakeTask
 import com.reactnativestripesdk.utils.PaymentSheetAppearanceException
 import com.reactnativestripesdk.utils.StripeUIManager
+import com.reactnativestripesdk.utils.createClientMismatchError
 import com.reactnativestripesdk.utils.createError
 import com.reactnativestripesdk.utils.getBooleanOr
 import com.reactnativestripesdk.utils.getIntegerList
@@ -40,6 +42,7 @@ import com.stripe.android.customersheet.CustomerSheetResult
 import com.stripe.android.customersheet.PaymentOptionSelection
 import com.stripe.android.model.PaymentMethod
 import com.stripe.android.paymentsheet.PaymentSheet
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -50,6 +53,7 @@ class CustomerSheetManager(
   private var arguments: ReadableMap,
   private var customerAdapterOverrides: ReadableMap,
   private var initPromise: Promise,
+  private val callClient: ProcessClientGuard.CallClient?,
 ) : StripeUIManager(context) {
   private var customerSheet: CustomerSheet? = null
   internal var customerAdapter: ReactNativeCustomerAdapter? = null
@@ -79,6 +83,8 @@ class CustomerSheetManager(
       )
       return
     } else if (customerEphemeralKeySecret == null) {
+      // Remove when CustomerSheet.create takes ApiConfiguration in the pinned stripe-android.
+      if (resolvedClientMismatch()) return
       val customerSessionProvider =
         ReactNativeCustomerSessionProvider(
           context = context,
@@ -102,6 +108,9 @@ class CustomerSheetManager(
         )
         return
       }
+      // Remove only when both CustomerSheet.create and CustomerAdapter.create take ApiConfiguration
+      // in the pinned stripe-android.
+      if (resolvedClientMismatch()) return
       val setupIntentClientSecret = arguments.getString("setupIntentClientSecret")
       val customerAdapter =
         createCustomerAdapter(
@@ -131,6 +140,12 @@ class CustomerSheetManager(
     customerSheet?.configure(configuration)
 
     initPromise.resolve(Arguments.createMap())
+  }
+
+  private fun resolvedClientMismatch(): Boolean {
+    val mismatch = ProcessClientGuard.mismatch(context, "CustomerSheet", callClient) ?: return false
+    initPromise.resolve(createClientMismatchError(mismatch))
+    return true
   }
 
   override fun onDestroy() {
@@ -185,7 +200,34 @@ class CustomerSheetManager(
     }
   }
 
+  // A later install moves the sheet, which reads PaymentConfiguration, so a sheet created with a
+  // client checks it again before every follow-on call that reaches Stripe.
+  private fun followOnClientMismatch(): ProcessClientGuard.ClientMismatch? {
+    if (customerSheet == null || callClient == null) return null
+    return ProcessClientGuard.mismatch(context, "CustomerSheet", callClient)
+  }
+
+  private fun followOnClientMismatchError(): WritableMap? = followOnClientMismatch()?.let(::createClientMismatchError)
+
+  /**
+   * Fails [callback] so the sheet's pending adapter or provider call does not resume on a
+   * later-installed client, and resolves [promise] with the mismatch.
+   */
+  internal fun rejectedFollowOnCallback(
+    callback: CompletableDeferred<*>?,
+    promise: Promise,
+  ): Boolean {
+    val mismatch = followOnClientMismatch() ?: return false
+    callback?.completeExceptionally(IllegalStateException(mismatch.message))
+    promise.resolve(createClientMismatchError(mismatch))
+    return true
+  }
+
   override fun onPresent() {
+    followOnClientMismatchError()?.let {
+      promise?.resolve(it)
+      return
+    }
     keepJsAwake = context.let { KeepJsAwakeTask(it).apply { start() } }
     presentPromise = promise
     val timeout = timeout
@@ -233,6 +275,10 @@ class CustomerSheetManager(
   }
 
   internal fun retrievePaymentOptionSelection(promise: Promise) {
+    followOnClientMismatchError()?.let {
+      promise.resolve(it)
+      return
+    }
     CoroutineScope(Dispatchers.IO).launch {
       runCatching {
         val result =

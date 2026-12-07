@@ -48,31 +48,36 @@ RCT_EXPORT_METHOD(canAddCardToWallet:(nonnull NSDictionary *)params
 RCT_EXPORT_METHOD(collectBankAccount:(BOOL)isPaymentIntent
                         clientSecret:(nonnull NSString *)clientSecret
                               params:(nonnull NSDictionary *)params
+                              client:(nullable NSDictionary *)client
                              resolve:(nonnull RCTPromiseResolveBlock)resolve
                               reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   [StripeSdkImpl.shared collectBankAccount:isPaymentIntent
                               clientSecret:clientSecret
                                     params:params
+                                    client:client
                                   resolver:resolve
                                   rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(collectBankAccountToken:(nonnull NSString *)clientSecret
                                    params:(nonnull NSDictionary *)params
+                                   client:(nullable NSDictionary *)client
                                   resolve:(nonnull RCTPromiseResolveBlock)resolve
                                    reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared collectBankAccountToken:clientSecret params:params resolver:resolve rejecter:reject];
+  [StripeSdkImpl.shared collectBankAccountToken:clientSecret params:params client:client resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(collectFinancialConnectionsAccounts:(nonnull NSString *)clientSecret
                                                params:(nonnull NSDictionary *)params
+                                               client:(nullable NSDictionary *)client
                                               resolve:(nonnull RCTPromiseResolveBlock)resolve
                                                reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   [StripeSdkImpl.shared collectFinancialConnectionsAccounts:clientSecret
                                                      params:params
+                                                     client:client
                                                    resolver:resolve
                                                    rejecter:reject];
 }
@@ -95,12 +100,14 @@ RCT_EXPORT_METHOD(configureOrderTracking:(nonnull NSString *)orderTypeIdentifier
 RCT_EXPORT_METHOD(confirmPayment:(nonnull NSString *)paymentIntentClientSecret
                           params:(nullable NSDictionary *)params
                          options:(nonnull NSDictionary *)options
+                          client:(nullable NSDictionary *)client
                          resolve:(nonnull RCTPromiseResolveBlock)resolve
                           reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   [StripeSdkImpl.shared confirmPayment:paymentIntentClientSecret
                                   data:params
                                options:options
+                                client:client
                               resolver:resolve
                               rejecter:reject];
 }
@@ -114,43 +121,62 @@ RCT_EXPORT_METHOD(confirmPaymentSheetPayment:(nonnull RCTPromiseResolveBlock)res
 RCT_EXPORT_METHOD(confirmPlatformPay:(nonnull NSString *)clientSecret
                               params:(nonnull NSDictionary *)params
                      isPaymentIntent:(BOOL)isPaymentIntent
+                              client:(nullable NSDictionary *)client
                              resolve:(nonnull RCTPromiseResolveBlock)resolve
                               reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   [StripeSdkImpl.shared confirmPlatformPay:clientSecret
                                     params:params
                            isPaymentIntent:isPaymentIntent
+                                    client:client
                                   resolver:resolve
                                   rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(confirmPlatformPayDeferred:(nonnull NSDictionary *)params
+                              isPaymentIntent:(BOOL)isPaymentIntent
+                                       client:(nullable NSDictionary *)client
+                                      resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                       reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripeSdkImpl.shared confirmPlatformPayDeferred:params
+                                     isPaymentIntent:isPaymentIntent
+                                              client:client
+                                            resolver:resolve
+                                            rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(confirmSetupIntent:(nonnull NSString *)paymentIntentClientSecret
                               params:(nonnull NSDictionary *)params
                              options:(nonnull NSDictionary *)options
+                              client:(nullable NSDictionary *)client
                              resolve:(nonnull RCTPromiseResolveBlock)resolve
                               reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   [StripeSdkImpl.shared confirmSetupIntent:paymentIntentClientSecret
                                       data:params
                                    options:options
+                                    client:client
                                   resolver:resolve
                                   rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(createPaymentMethod:(nonnull NSDictionary *)params
                               options:(nonnull NSDictionary *)options
+                               client:(nullable NSDictionary *)client
                               resolve:(nonnull RCTPromiseResolveBlock)resolve
                                reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared createPaymentMethod:params options:options resolver:resolve rejecter:reject];
+  [StripeSdkImpl.shared createPaymentMethod:params options:options client:client resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(createCheckout:(nonnull NSDictionary *)params
                    controllerId:(nonnull NSString *)controllerId
+                          client:(nullable NSDictionary *)client
                          resolve:(nonnull RCTPromiseResolveBlock)resolve
                           reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared createCheckout:params controllerId:controllerId resolver:resolve rejecter:reject];
+  [StripeSdkImpl.shared createCheckout:params controllerId:controllerId client:client resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(clearCheckoutLocalCustomerData:(nonnull RCTPromiseResolveBlock)resolve
@@ -161,27 +187,31 @@ RCT_EXPORT_METHOD(clearCheckoutLocalCustomerData:(nonnull RCTPromiseResolveBlock
 
 RCT_EXPORT_METHOD(createPlatformPayPaymentMethod:(nonnull NSDictionary *)params
                          usesDeprecatedTokenFlow:(BOOL)usesDeprecatedTokenFlow
+                                          client:(nullable NSDictionary *)client
                                          resolve:(nonnull RCTPromiseResolveBlock)resolve
                                           reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   [StripeSdkImpl.shared createPlatformPayPaymentMethod:params
                                usesDeprecatedTokenFlow:usesDeprecatedTokenFlow
+                                                client:client
                                               resolver:resolve
                                               rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(createToken:(nonnull NSDictionary *)params
+                       client:(nullable NSDictionary *)client
                       resolve:(nonnull RCTPromiseResolveBlock)resolve
                        reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared createToken:params resolver:resolve rejecter:reject];
+  [StripeSdkImpl.shared createToken:params client:client resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(createTokenForCVCUpdate:(nonnull NSString *)cvc
+                                   client:(nullable NSDictionary *)client
                                   resolve:(nonnull RCTPromiseResolveBlock)resolve
                                    reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared createTokenForCVCUpdate:cvc resolver:resolve rejecter:reject];
+  [StripeSdkImpl.shared createTokenForCVCUpdate:cvc client:client resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(customerAdapterAttachPaymentMethodCallback:(nonnull NSDictionary *)paymentMethod
@@ -336,22 +366,26 @@ RCT_EXPORT_METHOD(dismissPlatformPay:(nonnull RCTPromiseResolveBlock)resolve
 
 RCT_EXPORT_METHOD(handleNextAction:(nonnull NSString *)paymentIntentClientSecret
                          returnURL:(NSString *_Nullable)returnURL
+                            client:(nullable NSDictionary *)client
                            resolve:(nonnull RCTPromiseResolveBlock)resolve
                             reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   [StripeSdkImpl.shared handleNextAction:paymentIntentClientSecret
                                returnURL:returnURL
+                                  client:client
                                 resolver:resolve
                                 rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(handleNextActionForSetup:(nonnull NSString *)setupIntentClientSecret
                                  returnURL:(NSString *_Nullable)returnURL
+                                    client:(nullable NSDictionary *)client
                                    resolve:(nonnull RCTPromiseResolveBlock)resolve
                                     reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   [StripeSdkImpl.shared handleNextActionForSetup:setupIntentClientSecret
                                        returnURL:returnURL
+                                          client:client
                                         resolver:resolve
                                         rejecter:reject];
 }
@@ -365,22 +399,25 @@ RCT_EXPORT_METHOD(handleURLCallback:(nonnull NSString *)url
 
 RCT_EXPORT_METHOD(initCustomerSheet:(nonnull NSDictionary *)params
           customerAdapterOverrides:(nonnull NSDictionary *)customerAdapterOverrides
+                            client:(nullable NSDictionary *)client
                            resolve:(nonnull RCTPromiseResolveBlock)resolve
                             reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   dispatch_async(dispatch_get_main_queue(), ^{
     [StripeSdkImpl.shared initCustomerSheet:params
                    customerAdapterOverrides:customerAdapterOverrides
+                                     client:client
                                    resolver:resolve
                                    rejecter:reject];
   });
 }
 
 RCT_EXPORT_METHOD(initPaymentSheet:(nonnull NSDictionary *)params
+                            client:(nullable NSDictionary *)client
                            resolve:(nonnull RCTPromiseResolveBlock)resolve
                             reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared initPaymentSheet:params resolver:resolve rejecter:reject];
+  [StripeSdkImpl.shared initPaymentSheet:params client:client resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(intentCreationCallback:(nonnull NSDictionary *)result
@@ -388,6 +425,13 @@ RCT_EXPORT_METHOD(intentCreationCallback:(nonnull NSDictionary *)result
                                   reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   [StripeSdkImpl.shared intentCreationCallback:result resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(platformPayIntentCreationCallback:(nonnull NSDictionary *)result
+                                            resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                             reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripeSdkImpl.shared platformPayIntentCreationCallback:result resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(confirmationTokenCreationCallback:(nonnull NSDictionary *)result
@@ -444,17 +488,19 @@ RCT_EXPORT_METHOD(retrieveCustomerSheetPaymentOptionSelection:(nonnull RCTPromis
 }
 
 RCT_EXPORT_METHOD(retrievePaymentIntent:(nonnull NSString *)clientSecret
+                                 client:(nullable NSDictionary *)client
                                 resolve:(nonnull RCTPromiseResolveBlock)resolve
                                  reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared retrievePaymentIntent:clientSecret resolver:resolve rejecter:reject];
+  [StripeSdkImpl.shared retrievePaymentIntent:clientSecret client:client resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(retrieveSetupIntent:(nonnull NSString *)clientSecret
+                               client:(nullable NSDictionary *)client
                               resolve:(nonnull RCTPromiseResolveBlock)resolve
                                reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared retrieveSetupIntent:clientSecret resolver:resolve rejecter:reject];
+  [StripeSdkImpl.shared retrieveSetupIntent:clientSecret client:client resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(updatePlatformPaySheet:(nonnull NSArray *)summaryItems
@@ -522,23 +568,27 @@ RCT_EXPORT_METHOD(pollAndClearPendingStripeConnectUrls:(nonnull RCTPromiseResolv
 RCT_EXPORT_METHOD(verifyMicrodeposits:(BOOL)isPaymentIntent
                          clientSecret:(nonnull NSString *)clientSecret
                                params:(nonnull NSDictionary *)params
+                               client:(nullable NSDictionary *)client
                               resolve:(nonnull RCTPromiseResolveBlock)resolve
                                reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   [StripeSdkImpl.shared verifyMicrodeposits:isPaymentIntent
                                clientSecret:clientSecret
                                      params:params
+                                     client:client
                                    resolver:resolve
                                    rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(createEmbeddedPaymentElement:(nonnull NSDictionary *)intentConfig
                                  configuration:(nonnull NSDictionary *)configuration
+                                        client:(nullable NSDictionary *)client
                                        resolve:(nonnull RCTPromiseResolveBlock)resolve
                                         reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   [StripeSdkImpl.shared createEmbeddedPaymentElement:intentConfig
                                        configuration:configuration
+                                              client:client
                                              resolve:resolve
                                               reject:reject];
 }
@@ -575,10 +625,11 @@ RCT_EXPORT_METHOD(customPaymentMethodResultCallback:(nonnull NSDictionary *)resu
 // LinkController - Private Preview
 
 RCT_EXPORT_METHOD(initLinkController:(nonnull NSDictionary *)params
+                             client:(nullable NSDictionary *)client
                             resolve:(nonnull RCTPromiseResolveBlock)resolve
                              reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared initLinkController:params resolver:resolve rejecter:reject];
+  [StripeSdkImpl.shared initLinkController:params client:client resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(presentLinkController:(nonnull RCTPromiseResolveBlock)resolve

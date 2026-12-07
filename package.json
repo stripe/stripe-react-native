@@ -38,8 +38,8 @@
     "run-example-android:release": "bash -c 'cd example && yarn build:android && if [ -n \"${ANDROID_SERIAL:-}\" ]; then yarn android --mode=release --no-packager --device \"$ANDROID_SERIAL\"; else yarn android --mode=release --no-packager; fi'",
     "test:e2e:ios": "bash ./scripts/run-maestro-tests ios",
     "test:e2e:android": "bash ./scripts/run-maestro-tests android",
-    "test:unit:ios": "bash -c 'xcodebuild test -workspace example/ios/example.xcworkspace -destination \"platform=iOS Simulator,name=${IOS_SIMULATOR:-iPhone 16 Pro Max}\" -scheme ReactTestApp -only-testing:ReactTestAppTests'",
-    "test:unit:android": "cd example/android && ./gradlew :stripe_stripe-react-native:testDebugUnitTest && mkdir -p ../../coverage/android && find build/test-results -name '*.xml' -exec cp {} ../../coverage/android/ \\;",
+    "test:unit:ios": "node scripts/test-unit-ios.mjs",
+    "test:unit:android": "node scripts/test-unit-android.mjs",
     "test:bridge": "nx run @stripe/bridge-contracts:test:bridge",
     "gate:package": "node tooling/package-gate/scripts/gate.mjs",
     "test-ios": "maestro test -e APP_ID=com.stripe.react.native",
@@ -136,29 +136,6 @@
     },
     "react-native-webview": {
       "optional": true
-    }
-  },
-  "jest": {
-    "preset": "@react-native/jest-preset",
-    "setupFilesAfterEnv": [
-      "<rootDir>/jest/setup.js"
-    ],
-    "modulePathIgnorePatterns": [
-      "<rootDir>/example/node_modules",
-      "<rootDir>/lib/",
-      "<rootDir>/e2e"
-    ],
-    "testPathIgnorePatterns": [
-      "/node_modules/",
-      "<rootDir>/packages/(?!core/)",
-      "<rootDir>/tooling/",
-      "<rootDir>/examples/"
-    ],
-    "transformIgnorePatterns": [
-      "node_modules/(?!(react-native|@react-native|react-native-webview)/)"
-    ],
-    "moduleNameMapper": {
-      "^.+/package\\.json$": "<rootDir>/package.json"
     }
   },
   "eslintConfig": {

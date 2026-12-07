@@ -27,6 +27,7 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
         customerId: String,
         ephemeralKeySecret: String,
         setupIntentClientSecret: String?,
+        apiClient: STPAPIClient,
         stripeSdk: StripeSdkImpl
     ) {
         self.overridesFetchPaymentMethods = fetchPaymentMethods
@@ -44,13 +45,15 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
                 },
                 setupIntentClientSecretProvider: {
                     return setupIntentClientSecret
-                }
+                },
+                apiClient: apiClient
             )
         } else {
             super.init(
                 customerEphemeralKeyProvider: {
                     return CustomerEphemeralKey(customerId: customerId, ephemeralKeySecret: ephemeralKeySecret)
-                }
+                },
+                apiClient: apiClient
             )
         }
     }

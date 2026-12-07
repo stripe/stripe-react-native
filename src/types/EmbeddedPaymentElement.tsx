@@ -6,6 +6,7 @@ import {
   EventSubscription,
   HostComponent,
 } from 'react-native';
+import { resolveClientArgs, useStripeClient } from '@stripe/react-native-core';
 import type {
   BillingDetails,
   AddressDetails,
@@ -16,6 +17,7 @@ import type { PaymentMethod } from '.';
 import type * as ConfirmationToken from './ConfirmationToken';
 import * as PaymentSheetTypes from './PaymentSheet';
 import NativeStripeSdkModule from '../specs/NativeStripeSdkModule';
+import type { NativeCallClient } from '../specs/utils';
 import {
   ReactElement,
   useCallback,
@@ -271,13 +273,15 @@ let rowSelectionCallback: EventSubscription | null = null;
 
 async function createEmbeddedPaymentElement(
   intentConfig: PaymentSheetTypes.IntentConfiguration,
-  configuration: EmbeddedPaymentElementConfiguration
+  configuration: EmbeddedPaymentElementConfiguration,
+  client: NativeCallClient | null
 ): Promise<EmbeddedPaymentElement> {
   setupConfigurationHandlers(configuration);
   setupIntentConfirmHandlers(intentConfig);
   await NativeStripeSdkModule.createEmbeddedPaymentElement(
     intentConfig,
-    configuration
+    configuration,
+    client
   );
   return new EmbeddedPaymentElement();
 }
@@ -436,6 +440,11 @@ export function useEmbeddedPaymentElement(
   configuration: EmbeddedPaymentElementConfiguration
 ): UseEmbeddedPaymentElementResult {
   const isAndroid = Platform.OS === 'android';
+  const stripeClient = useStripeClient();
+  const client = useMemo(
+    () => (stripeClient != null ? resolveClientArgs(stripeClient) : null),
+    [stripeClient]
+  );
   const elementRef = useRef<EmbeddedPaymentElement | null>(null);
   const [element, setElement] = useState<EmbeddedPaymentElement | null>(null);
   const [paymentOption, setPaymentOption] =
@@ -465,7 +474,8 @@ export function useEmbeddedPaymentElement(
     (async () => {
       const el = await createEmbeddedPaymentElement(
         intentConfig,
-        configuration
+        configuration,
+        client
       );
       if (!active) return;
       elementRef.current = el;
@@ -476,7 +486,7 @@ export function useEmbeddedPaymentElement(
       elementRef.current = null;
       setElement(null);
     };
-  }, [intentConfig, configuration, viewRef, isAndroid]);
+  }, [intentConfig, configuration, viewRef, isAndroid, client]);
 
   useEffect(() => {
     const sub = addListener(
@@ -521,6 +531,7 @@ export function useEmbeddedPaymentElement(
           style={[{ width: '100%', height: height }]}
           configuration={configuration}
           intentConfiguration={intentConfig}
+          client={client}
         />
       );
     }
@@ -531,9 +542,10 @@ export function useEmbeddedPaymentElement(
         style={{ width: '100%', height }}
         configuration={configuration}
         intentConfiguration={intentConfig}
+        client={client}
       />
     );
-  }, [configuration, element, height, intentConfig, isAndroid]);
+  }, [configuration, element, height, intentConfig, isAndroid, client]);
 
   // Other APIs
   const confirm = useCallback((): Promise<EmbeddedPaymentElementResult> => {

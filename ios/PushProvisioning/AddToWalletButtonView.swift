@@ -19,6 +19,7 @@ public class AddToWalletButtonView: UIView {
     @objc public var testEnv: Bool = false
     @objc public var iOSButtonStyle: NSString?
     @objc public var cardDetails: NSDictionary?
+    @objc public var client: NSDictionary?
     @objc public var ephemeralKey: NSDictionary?
     @objc public var onCompleteAction: RCTDirectEventBlock?
 
@@ -105,10 +106,17 @@ public class AddToWalletButtonView: UIView {
 }
 
 extension AddToWalletButtonView: PKAddPaymentPassViewControllerDelegate {
-    public func addPaymentPassViewController(_ controller: PKAddPaymentPassViewController, generateRequestWithCertificateChain certificates: [Data], nonce: Data, nonceSignature: Data, completionHandler handler: @escaping (PKAddPaymentPassRequest) -> Void) {
-        self.pushProvisioningContext = STPPushProvisioningContext(keyProvider: self)
+    func buildPushProvisioningContext() -> STPPushProvisioningContext {
+        let context = STPPushProvisioningContext(keyProvider: self)
+        context.apiClient = CallAPIClients.client(for: client)
+        return context
+    }
 
-        self.pushProvisioningContext?.addPaymentPassViewController(controller, generateRequestWithCertificateChain: certificates, nonce: nonce, nonceSignature: nonceSignature, completionHandler: handler)
+    public func addPaymentPassViewController(_ controller: PKAddPaymentPassViewController, generateRequestWithCertificateChain certificates: [Data], nonce: Data, nonceSignature: Data, completionHandler handler: @escaping (PKAddPaymentPassRequest) -> Void) {
+        let context = buildPushProvisioningContext()
+        self.pushProvisioningContext = context
+
+        context.addPaymentPassViewController(controller, generateRequestWithCertificateChain: certificates, nonce: nonce, nonceSignature: nonceSignature, completionHandler: handler)
     }
 
     public func addPaymentPassViewController(_ controller: PKAddPaymentPassViewController, didFinishAdding pass: PKPaymentPass?, error: Error?) {

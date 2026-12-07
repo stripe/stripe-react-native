@@ -128,11 +128,48 @@ android {
     }
   }
 
+  buildTypes {
+    debug {
+      enableUnitTestCoverage = true
+    }
+  }
+
+  // AGP finalizes JacocoReportTask.classFileCollection, so emit a sibling
+  // JacocoReport for :stripe_react-native-core only. coverage-check merges
+  // every *.xml under coverage/android/, so leave the AGP legacy report alone.
+  apply plugin: "jacoco"
+  afterEvaluate {
+    def coreProject = project(":stripe_react-native-core")
+    def agpCoverage = tasks.named("createDebugUnitTestCoverageReport")
+    def coreReport = tasks.register("createDebugUnitTestCoverageReportWithCore", JacocoReport) {
+      group = "verification"
+      description = "Unit-test Jacoco report for :stripe_react-native-core classes"
+      dependsOn(agpCoverage, coreProject.tasks.named("compileDebugKotlin"))
+
+      def coreClassesDir = "${coreProject.layout.buildDirectory.get()}/tmp/kotlin-classes/debug"
+      def coreSourcesDir = "${coreProject.projectDir}/src/main/java"
+
+      executionData.from(agpCoverage.flatMap { it.jacocoHostTestCoverageFile })
+      classDirectories.from(fileTree(dir: coreClassesDir))
+      sourceDirectories.from(files(coreSourcesDir))
+      reports {
+        xml.required = true
+        html.required = false
+        xml.outputLocation.set(
+          layout.buildDirectory.file("reports/coverage/test/debug/core-report.xml")
+        )
+      }
+    }
+    agpCoverage.configure { finalizedBy(coreReport) }
+  }
+
   // When running tests on bitrise we need to make sure that the test artifacts are inside
   // the root project directory (in that case example/android), or it won't be picked up.
   testOptions {
     unitTests.includeAndroidResources = true
     unitTests.all { Test test ->
+      test.jacoco.includeNoLocationClasses = true
+      test.jacoco.excludes = ['jdk.internal.*']
       def outputRoot = rootProject.layout.buildDirectory.get().asFile
       test.reports.junitXml.outputLocation.set(new File(outputRoot, "test-results/${test.name}"))
       test.reports.html.outputLocation.set(new File(outputRoot, "reports/tests/${test.name}"))

@@ -14,6 +14,8 @@ export type StripeErrorDetails = {
   declineCode?: string;
   stripeErrorCode?: string;
   type?: StripeApiErrorType;
+  nativeErrorCode?: string;
+  cause?: unknown;
 };
 
 export declare class StripeError extends Error {
@@ -22,6 +24,8 @@ export declare class StripeError extends Error {
   readonly declineCode?: string;
   readonly stripeErrorCode?: string;
   readonly type?: StripeApiErrorType;
+  readonly nativeErrorCode?: string;
+  readonly cause?: unknown;
   constructor(
     code: StripeErrorCode,
     message: string,

@@ -1,0 +1,21 @@
+{
+  "method": "StripeSdk.handleNextAction",
+  "description": "handleNextAction with a client carrying the runners' process key. Android resolves the missing-activity failure before PaymentLauncher runs; iOS gets the stubbed API failure from the payment handler. Both resolve a Failed error, as without a client.",
+  "input": {
+    "paymentIntentClientSecret": "pi_bridge_secret_contracts",
+    "returnURL": null,
+    "client": {
+      "publishableKey": "pk_test_bridge_contracts"
+    }
+  },
+  "expect": {
+    "shared": {
+      "result.error.code": "Failed"
+    }
+  },
+  "unasserted": {
+    "paymentIntentClientSecret": "Neither platform sends the secret: Android stops at the missing activity and iOS's stubbed API answers every request.",
+    "returnURL": "Neither platform reaches the redirect step.",
+    "client": "Native accepts the per-call client and does not use it yet, so the result is the one a call without a client gets."
+  }
+}

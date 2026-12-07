@@ -1,7 +1,9 @@
 {
   "method": "StripeSdk.createRadarSession",
   "description": "Android only: a non-Stripe exception maps Failed and leaves declineCode, type, and stripeErrorCode empty. iOS maps every failure through one NSError.",
-  "platforms": ["android"],
+  "platforms": [
+    "android"
+  ],
   "input": {},
   "expect": {
     "android": {
@@ -10,7 +12,8 @@
       "result.error.localizedMessage": "Radar failed unexpectedly",
       "result.error.declineCode": null,
       "result.error.type": null,
-      "result.error.stripeErrorCode": null
+      "result.error.stripeErrorCode": null,
+      "result.error.nativeErrorCode": "java.lang.IllegalStateException"
     }
   },
   "parityGaps": {
@@ -19,6 +22,7 @@
     "result.error.localizedMessage": "D16: iOS has no separate non-Stripe exception class, so it cannot map this failure.",
     "result.error.declineCode": "D16: iOS has no separate non-Stripe exception class, so it cannot map this failure.",
     "result.error.type": "D16: iOS has no separate non-Stripe exception class, so it cannot map this failure.",
-    "result.error.stripeErrorCode": "D16: iOS has no separate non-Stripe exception class, so it cannot map this failure."
+    "result.error.stripeErrorCode": "D16: iOS has no separate non-Stripe exception class, so it cannot map this failure.",
+    "result.error.nativeErrorCode": "D16: iOS has no separate non-Stripe exception class, so it cannot map this failure."
   }
 }

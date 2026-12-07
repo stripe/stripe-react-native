@@ -45,7 +45,7 @@ describe('core native module', () => {
     let getEnforcing: jest.SpyInstance;
     let spec: {
       initialise: (params: object) => Promise<void>;
-      createRadarSession: () => Promise<{ id: string }>;
+      createRadarSession: (client?: object | null) => Promise<{ id: string }>;
     };
     jest.isolateModules(() => {
       const { TurboModuleRegistry } = require('react-native');
@@ -68,12 +68,16 @@ describe('core native module', () => {
       },
     };
     await spec!.initialise(params);
-    await expect(spec!.createRadarSession()).resolves.toEqual({
+    const client = {
+      publishableKey: 'pk_test_spec_call',
+      stripeAccountId: 'acct_spec',
+    };
+    await expect(spec!.createRadarSession(client)).resolves.toEqual({
       id: 'rse_spec',
     });
     expect(getEnforcing!).toHaveBeenCalledWith('StripeSdk');
     expect(initialise).toHaveBeenCalledWith(params);
-    expect(createRadarSession).toHaveBeenCalledWith();
+    expect(createRadarSession).toHaveBeenCalledWith(client);
   });
 
   it('keeps the core pod on iOS 15, the new architecture, and the payments products', () => {
@@ -83,6 +87,7 @@ describe('core native module', () => {
     expect(podspec).toContain("'ios/StripeCoreSdk.mm'");
     expect(podspec).toContain("'ios/StripeSdkModule.swift'");
     expect(podspec).toContain("'ios/StripeClientHolder.swift'");
+    expect(podspec).toContain("'ios/ProcessClientGuard.swift'");
     expect(podspec).toContain("'ios/ThreeDSecureMapper.swift'");
     expect(podspec).toContain(
       "products: ['StripePayments', 'StripePaymentsUI']"

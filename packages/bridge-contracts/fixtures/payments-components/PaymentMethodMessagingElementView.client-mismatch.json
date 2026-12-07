@@ -1,0 +1,38 @@
+{
+  "method": "component:PaymentMethodMessagingElementView",
+  "description": "Android only: the messaging element configures with no differing call client while PaymentConfiguration holds a key (pk_test_bridge_other) other than the installed process client (pk_test_bridge_contracts), as after code outside the Stripe client rewrote PaymentConfiguration. The pinned stripe-android messaging element reads PaymentConfiguration and takes no client, so Android reports the client mismatch through onConfigureResult and does not configure. iOS has no such PaymentConfiguration drift state.",
+  "platforms": [
+    "android"
+  ],
+  "input": {
+    "client": null,
+    "configuration": {
+      "amount": 1099,
+      "currency": "usd"
+    },
+    "onConfigureResult": "$function"
+  },
+  "expect": {
+    "android": {
+      "configuration": null,
+      "events.onConfigureResult.0.result.status": "failed",
+      "events.onConfigureResult.0.result.code": "Failed",
+      "events.onConfigureResult.0.result.message": "PaymentMethodMessagingElement on Android can only use the installed Stripe client. Native PaymentConfiguration no longer matches it: the installed client is pk_test_…acts (stripeAccountId: none), and PaymentConfiguration holds pk_test_…ther (stripeAccountId: none). Something outside the Stripe client changed PaymentConfiguration; install the client again with installStripeClient.",
+      "events.onConfigureResult.0.result.stripeErrorCode": "client_mismatch"
+    }
+  },
+  "parityGaps": {
+    "configuration": "D18: Android does not configure the messaging element when PaymentConfiguration differs from the installed client.",
+    "events.onConfigureResult.0.result.status": "D18: Android messaging reads PaymentConfiguration, so it fails when that differs from the installed client.",
+    "events.onConfigureResult.0.result.code": "D18: see events.onConfigureResult.0.result.status.",
+    "events.onConfigureResult.0.result.message": "D18: see events.onConfigureResult.0.result.status.",
+    "events.onConfigureResult.0.result.stripeErrorCode": "D18: see events.onConfigureResult.0.result.status."
+  },
+  "covers": {
+    "onConfigureResult": "events.onConfigureResult.0.result.status"
+  },
+  "unasserted": {
+    "configuration": "The element fails before it maps the configuration; PaymentMethodMessagingElementView.dark-klarna pins the mapping.",
+    "client": "Null call client; this fixture pins PaymentConfiguration drift. PaymentMethodMessagingElementView.call-client-mismatch pins a differing call client."
+  }
+}

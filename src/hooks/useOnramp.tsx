@@ -3,6 +3,7 @@ import NativeOnrampSdk from '../specs/NativeOnrampSdkModule';
 import { Onramp } from '../types';
 import type { Address } from '../types';
 import { useCallback } from 'react';
+import { useLegacyHookClientGuard } from '../legacyClientGuard';
 import { addOnrampListener } from '../events';
 import { CryptoPaymentToken } from '../types/Onramp';
 
@@ -28,20 +29,22 @@ let onCheckoutClientSecretRequestedSubscription: EventSubscription | null =
  * useOnramp hook
  */
 export function useOnramp() {
+  const { guard } = useLegacyHookClientGuard();
+
   const _configure = useCallback(
     async (
       config: Onramp.Configuration
     ): Promise<{ error?: Onramp.CryptoOnrampError }> => {
-      return requireOnrampModule().configureOnramp(config);
+      return guard(() => requireOnrampModule().configureOnramp(config, null));
     },
-    []
+    [guard]
   );
 
   const _hasLinkAccount = useCallback(
     async (email: string): Promise<Onramp.HasLinkAccountResult> => {
-      return requireOnrampModule().hasLinkAccount(email);
+      return guard(() => requireOnrampModule().hasLinkAccount(email));
     },
-    []
+    [guard]
   );
 
   const _isSamsungPaySupported = useCallback(async (): Promise<boolean> => {
@@ -52,9 +55,9 @@ export function useOnramp() {
     async (
       info: Onramp.LinkUserInfo
     ): Promise<Onramp.RegisterLinkUserResult> => {
-      return requireOnrampModule().registerLinkUser(info);
+      return guard(() => requireOnrampModule().registerLinkUser(info));
     },
-    []
+    [guard]
   );
 
   const _registerWalletAddress = useCallback(
@@ -62,19 +65,18 @@ export function useOnramp() {
       walletAddress: string,
       network: Onramp.CryptoNetwork
     ): Promise<{ error?: Onramp.CryptoOnrampError }> => {
-      return requireOnrampModule().registerWalletAddress(
-        walletAddress,
-        network
+      return guard(() =>
+        requireOnrampModule().registerWalletAddress(walletAddress, network)
       );
     },
-    []
+    [guard]
   );
 
   const _deleteWalletAddress = useCallback(
     async (walletId: string): Promise<{ error?: Onramp.CryptoOnrampError }> => {
-      return requireOnrampModule().deleteWalletAddress(walletId);
+      return guard(() => requireOnrampModule().deleteWalletAddress(walletId));
     },
-    []
+    [guard]
   );
 
   const _getWalletOwnershipChallenge = useCallback(
@@ -82,12 +84,14 @@ export function useOnramp() {
       walletAddress: string,
       network: Onramp.CryptoNetwork
     ): Promise<Onramp.GetWalletOwnershipChallengeResult> => {
-      return requireOnrampModule().getWalletOwnershipChallenge(
-        walletAddress,
-        network
+      return guard(() =>
+        requireOnrampModule().getWalletOwnershipChallenge(
+          walletAddress,
+          network
+        )
       );
     },
-    []
+    [guard]
   );
 
   const _submitWalletOwnershipSignature = useCallback(
@@ -95,87 +99,95 @@ export function useOnramp() {
       challengeId: string,
       signature: string
     ): Promise<Onramp.SubmitWalletOwnershipSignatureResult> => {
-      return requireOnrampModule().submitWalletOwnershipSignature(
-        challengeId,
-        signature
+      return guard(() =>
+        requireOnrampModule().submitWalletOwnershipSignature(
+          challengeId,
+          signature
+        )
       );
     },
-    []
+    [guard]
   );
 
   const _attachKycInfo = useCallback(
     async (
       kycInfo: Onramp.KycInfo
     ): Promise<{ error?: Onramp.CryptoOnrampError }> => {
-      return requireOnrampModule().attachKycInfo(kycInfo);
+      return guard(() => requireOnrampModule().attachKycInfo(kycInfo));
     },
-    []
+    [guard]
   );
 
   const _retrieveMissingIdentifiers =
     useCallback(async (): Promise<Onramp.RetrieveMissingIdentifiersResult> => {
-      return requireOnrampModule().retrieveMissingIdentifiers();
-    }, []);
+      return guard(() => requireOnrampModule().retrieveMissingIdentifiers());
+    }, [guard]);
 
   const _submitIdentifiers = useCallback(
     async (
       identifiers: Onramp.ComplianceIdentifier[]
     ): Promise<Onramp.SubmitIdentifiersResult> => {
-      return requireOnrampModule().submitIdentifiers(identifiers);
+      return guard(() => requireOnrampModule().submitIdentifiers(identifiers));
     },
-    []
+    [guard]
   );
 
   const _presentUserAttestation =
     useCallback(async (): Promise<Onramp.UserAttestationResult> => {
-      return requireOnrampModule().presentUserAttestation();
-    }, []);
+      return guard(() => requireOnrampModule().presentUserAttestation());
+    }, [guard]);
 
   const _fulfillKycRequirements =
     useCallback(async (): Promise<Onramp.FulfillKycRequirementsResult> => {
-      return requireOnrampModule().fulfillKycRequirements();
-    }, []);
+      return guard(() => requireOnrampModule().fulfillKycRequirements());
+    }, [guard]);
 
   const _presentTermsAndConditionsIfNeeded =
     useCallback(async (): Promise<Onramp.PartnerTermsResult> => {
-      return requireOnrampModule().presentTermsAndConditionsIfNeeded();
-    }, []);
+      return guard(() =>
+        requireOnrampModule().presentTermsAndConditionsIfNeeded()
+      );
+    }, [guard]);
 
   const _presentTermsOfServiceIfNeeded =
     useCallback(async (): Promise<Onramp.PartnerTermsResult> => {
-      return requireOnrampModule().presentTermsOfServiceIfNeeded();
-    }, []);
+      return guard(() => requireOnrampModule().presentTermsOfServiceIfNeeded());
+    }, [guard]);
 
   const _presentKycInfoVerification = useCallback(
     async (updatedAddress: Address | null): Promise<Onramp.VerifyKycResult> => {
-      return requireOnrampModule().presentKycInfoVerification(updatedAddress);
+      return guard(() =>
+        requireOnrampModule().presentKycInfoVerification(updatedAddress)
+      );
     },
-    []
+    [guard]
   );
 
   const _authenticateUserWithToken = useCallback(
     async (
       linkAuthTokenClientSecret: string
     ): Promise<{ error?: Onramp.CryptoOnrampError }> => {
-      return requireOnrampModule().authenticateUserWithToken(
-        linkAuthTokenClientSecret
+      return guard(() =>
+        requireOnrampModule().authenticateUserWithToken(
+          linkAuthTokenClientSecret
+        )
       );
     },
-    []
+    [guard]
   );
 
   const _updatePhoneNumber = useCallback(
     async (phone: string): Promise<{ error?: Onramp.CryptoOnrampError }> => {
-      return requireOnrampModule().updatePhoneNumber(phone);
+      return guard(() => requireOnrampModule().updatePhoneNumber(phone));
     },
-    []
+    [guard]
   );
 
   const _verifyIdentity = useCallback(async (): Promise<{
     error?: Onramp.CryptoOnrampError;
   }> => {
-    return requireOnrampModule().verifyIdentity();
-  }, []);
+    return guard(() => requireOnrampModule().verifyIdentity());
+  }, [guard]);
 
   /**
    * The set of payment methods supported by crypto onramp collection.
@@ -209,46 +221,52 @@ export function useOnramp() {
       paymentMethod: OnrampPaymentMethod,
       platformPayParams?: Onramp.OnrampPlatformPayParams | Record<string, never>
     ): Promise<Onramp.CollectPaymentMethodResult> => {
-      return requireOnrampModule().collectPaymentMethod(
-        paymentMethod,
-        (platformPayParams ?? {}) as any
+      return guard(() =>
+        requireOnrampModule().collectPaymentMethod(
+          paymentMethod,
+          (platformPayParams ?? {}) as any
+        )
       );
     },
-    []
+    [guard]
   );
 
   const _createCryptoPaymentToken =
     useCallback(async (): Promise<Onramp.CreateCryptoPaymentTokenResult> => {
-      return requireOnrampModule().createCryptoPaymentToken();
-    }, []);
+      return guard(() => requireOnrampModule().createCryptoPaymentToken());
+    }, [guard]);
 
   const _performCheckout = useCallback(
     async (
       onrampSessionId: string,
       provideCheckoutClientSecret: () => Promise<string | null>
     ): Promise<{ error?: Onramp.CryptoOnrampError }> => {
-      onCheckoutClientSecretRequestedSubscription?.remove();
-      onCheckoutClientSecretRequestedSubscription = addOnrampListener(
-        'onCheckoutClientSecretRequested',
-        async () => {
-          try {
-            const clientSecret = await provideCheckoutClientSecret();
-            requireOnrampModule().provideCheckoutClientSecret(clientSecret);
-          } catch {
-            requireOnrampModule().provideCheckoutClientSecret(null);
+      return guard(async () => {
+        onCheckoutClientSecretRequestedSubscription?.remove();
+        onCheckoutClientSecretRequestedSubscription = addOnrampListener(
+          'onCheckoutClientSecretRequested',
+          async () => {
+            try {
+              const clientSecret = await provideCheckoutClientSecret();
+              requireOnrampModule().provideCheckoutClientSecret(clientSecret);
+            } catch {
+              requireOnrampModule().provideCheckoutClientSecret(null);
+            }
           }
-        }
-      );
-      return requireOnrampModule().performCheckout(onrampSessionId);
+        );
+        return requireOnrampModule().performCheckout(onrampSessionId);
+      });
     },
-    []
+    [guard]
   );
 
   const _authorize = useCallback(
     async (linkAuthIntentId: string): Promise<Onramp.AuthorizeResult> => {
-      return requireOnrampModule().onrampAuthorize(linkAuthIntentId);
+      return guard(() =>
+        requireOnrampModule().onrampAuthorize(linkAuthIntentId)
+      );
     },
-    []
+    [guard]
   );
 
   const _getCryptoTokenDisplayData = useCallback(
@@ -263,8 +281,8 @@ export function useOnramp() {
   const _logOut = useCallback(async (): Promise<{
     error?: Onramp.CryptoOnrampError;
   }> => {
-    return requireOnrampModule().logout();
-  }, []);
+    return guard(() => requireOnrampModule().logout());
+  }, [guard]);
 
   const _isAuthError = (error?: Onramp.CryptoOnrampError): boolean => {
     const stripeErrorCode =

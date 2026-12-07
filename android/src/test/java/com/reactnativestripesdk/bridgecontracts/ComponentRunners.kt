@@ -12,7 +12,6 @@ import android.widget.EditText
 import androidx.activity.ComponentActivity
 import androidx.fragment.app.FragmentActivity
 import com.facebook.react.bridge.ActivityEventListener
-import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.CatalystInstance
 import com.facebook.react.bridge.DynamicFromObject
 import com.facebook.react.uimanager.DisplayMetricsHolder
@@ -22,6 +21,7 @@ import com.facebook.react.uimanager.events.Event
 import com.facebook.react.uimanager.events.EventDispatcher
 import com.google.android.gms.tapandpay.TapAndPayClient
 import com.google.android.material.shape.MaterialShapeDrawable
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.AuBECSDebitFormView
 import com.reactnativestripesdk.AuBECSDebitFormViewManager
 import com.reactnativestripesdk.CardChangeEvent
@@ -30,15 +30,17 @@ import com.reactnativestripesdk.CardFieldViewManager
 import com.reactnativestripesdk.CardFormCompleteEvent
 import com.reactnativestripesdk.CardFormView
 import com.reactnativestripesdk.CardFormViewManager
+import com.reactnativestripesdk.EventDispatcherBridgeReactContext
 import com.reactnativestripesdk.PaymentMethodMessagingElementConfigureEvent
 import com.reactnativestripesdk.PaymentMethodMessagingElementView
 import com.reactnativestripesdk.PaymentMethodMessagingElementViewManager
-import com.reactnativestripesdk.addresssheet.AddressLauncherManager
 import com.reactnativestripesdk.addresssheet.AddressSheetEvent
 import com.reactnativestripesdk.addresssheet.AddressSheetView
+import com.reactnativestripesdk.pushprovisioning.AddToWalletButtonManager
 import com.reactnativestripesdk.pushprovisioning.AddToWalletButtonView
 import com.reactnativestripesdk.pushprovisioning.AddToWalletCompleteEvent
 import com.reactnativestripesdk.pushprovisioning.TapAndPayProxy
+import com.reactnativestripesdk.withInstalledClient
 import com.stripe.android.PaymentConfiguration
 import com.stripe.android.model.PaymentMethod
 import com.stripe.android.paymentmethodmessaging.element.PaymentMethodMessagingElement
@@ -50,6 +52,7 @@ import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockConstruction
 import org.mockito.Mockito.mockingDetails
+import org.mockito.Mockito.spy
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.withSettings
 import org.robolectric.Robolectric
@@ -80,6 +83,7 @@ internal object ComponentRunners {
   private fun embeddedPaymentElement(fixture: BridgeFixture): BridgeObservation {
     val manager = com.reactnativestripesdk.EmbeddedPaymentElementViewManager()
     val configured = com.reactnativestripesdk.EmbeddedPaymentElementView(themedContext())
+    manager.setClient(configured, DynamicFromObject(fixture.map("client")))
     manager.setConfiguration(configured, DynamicFromObject(requireNotNull(fixture.map("configuration"))))
     val intent = com.reactnativestripesdk.EmbeddedPaymentElementView(themedContext())
     manager.setIntentConfiguration(intent, DynamicFromObject(requireNotNull(fixture.map("intentConfiguration"))))
@@ -98,13 +102,27 @@ internal object ComponentRunners {
    * Sets the props through the view manager. The element applies them from a Compose effect, so
    * the appearance and configuration roots are what the view queued for that effect, and
    * onConfigureResult is what a second view reports once its Compose content runs in an activity
-   * window.
+   * window. The runners' process client is installed; the drift fixture
+   * (`PaymentMethodMessagingElementView.client-mismatch.json`) then points
+   * `PaymentConfiguration` at another key, as Android Onramp configure can. The call-client
+   * mismatch fixture keeps the installed key so the call client can differ from it.
    */
-  private fun paymentMethodMessaging(fixture: BridgeFixture): BridgeObservation {
+  private fun paymentMethodMessaging(fixture: BridgeFixture): BridgeObservation =
+    withInstalledClient(BridgeRunners.PUBLISHABLE_KEY) {
+      if (fixture.name.endsWith("PaymentMethodMessagingElementView.client-mismatch.json")) {
+        PaymentConfiguration.init(RuntimeEnvironment.getApplication(), MESSAGING_OTHER_KEY)
+      }
+      paymentMethodMessagingWithInstalledClient(fixture)
+    }
+
+  private const val MESSAGING_OTHER_KEY = "pk_test_bridge_other"
+
+  private fun paymentMethodMessagingWithInstalledClient(fixture: BridgeFixture): BridgeObservation {
     val dispatcher = mock(EventDispatcher::class.java)
     val view = PaymentMethodMessagingElementView(recordingContext(dispatcher))
     val manager = PaymentMethodMessagingElementViewManager()
     fixture.map("appearance")?.let { manager.setAppearance(view, DynamicFromObject(it)) }
+    manager.setClient(view, DynamicFromObject(fixture.map("client")))
     manager.setConfiguration(view, DynamicFromObject(requireNotNull(fixture.map("configuration"))))
     shadowOf(Looper.getMainLooper()).idle()
     val channel = BridgeAssert.child(view, "events") as Channel<*>
@@ -112,23 +130,25 @@ internal object ComponentRunners {
     fun queuedValue(event: String, name: String) =
       queued.firstOrNull { it.javaClass.simpleName == event }?.let { BridgeAssert.child(it, name) }
     val appearance = queuedValue("Appearance", "appearance")
-    val configuration = requireNotNull(queuedValue("Configure", "configuration"))
+    val configuration = queuedValue("Configure", "configuration")
 
     @Suppress("UNCHECKED_CAST")
-    val types = BridgeAssert.child(configuration, "paymentMethodTypes") as List<PaymentMethod.Type>?
+    val types = configuration?.let { BridgeAssert.child(it, "paymentMethodTypes") as List<PaymentMethod.Type>? }
     return BridgeObservation(
       roots =
         mapOf(
           "events" to mapOf("onConfigureResult" to composedConfigureResults(fixture)),
           "appearance" to mapOf("style" to appearance?.let { BridgeAssert.child(it, "theme") }),
           "configuration" to
-            mapOf(
-              "amount" to BridgeAssert.child(configuration, "amount"),
-              "currency" to BridgeAssert.child(configuration, "currency"),
-              "country" to BridgeAssert.child(configuration, "countryCode"),
-              "locale" to BridgeAssert.child(configuration, "locale"),
-              "paymentMethodTypes" to types?.map { it.code },
-            ),
+            configuration?.let {
+              mapOf(
+                "amount" to BridgeAssert.child(it, "amount"),
+                "currency" to BridgeAssert.child(it, "currency"),
+                "country" to BridgeAssert.child(it, "countryCode"),
+                "locale" to BridgeAssert.child(it, "locale"),
+                "paymentMethodTypes" to types?.map { type -> type.code },
+              )
+            },
         ),
     )
   }
@@ -155,10 +175,10 @@ internal object ComponentRunners {
       }
     val view = PaymentMethodMessagingElementView(recordingContext(dispatcher, host.get()))
     try {
-      PaymentConfiguration.init(RuntimeEnvironment.getApplication(), BridgeRunners.PUBLISHABLE_KEY)
       mockConstruction(PaymentMethodMessagingElement::class.java, configured).use {
         val manager = PaymentMethodMessagingElementViewManager()
         fixture.map("appearance")?.let { manager.setAppearance(view, DynamicFromObject(it)) }
+        manager.setClient(view, DynamicFromObject(fixture.map("client")))
         manager.setConfiguration(view, DynamicFromObject(requireNotNull(fixture.map("configuration"))))
         host.get().addContentView(view, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         repeat(COMPOSE_FRAMES) { shadowOf(Looper.getMainLooper()).idleFor(FRAME) }
@@ -226,13 +246,13 @@ internal object ComponentRunners {
     val dispatcher = mock(EventDispatcher::class.java)
     val activity = Robolectric.buildActivity(FragmentActivity::class.java).get()
     val view = AddressSheetView(recordingContext(dispatcher, activity))
-    val savedKey = AddressLauncherManager.publishableKey
-    AddressLauncherManager.publishableKey = null
+    val savedKey = StripeClientHolder.publishableKey
+    StripeClientHolder.publishableKey = null
     try {
       view.setVisible(true)
       shadowOf(Looper.getMainLooper()).idle()
     } finally {
-      AddressLauncherManager.publishableKey = savedKey
+      StripeClientHolder.publishableKey = savedKey
     }
     return lastEventData<AddressSheetEvent>(dispatcher)
   }
@@ -259,7 +279,9 @@ internal object ComponentRunners {
     val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     val context = recordingContext(dispatcher, activity)
     val view = AddToWalletButtonView(context)
+    val manager = AddToWalletButtonManager()
     view.setCardDetails(fixture.map("cardDetails"))
+    manager.setClient(view, DynamicFromObject(fixture.map("client")))
     view.setEphemeralKey(requireNotNull(fixture.map("ephemeralKey")))
     view.setToken(fixture.map("token"))
     TapAndPayClient.lastTokenizeArguments = null
@@ -362,8 +384,15 @@ internal object ComponentRunners {
   ): ThemedReactContext {
     val uiManager = mock(UIManagerModule::class.java)
     `when`(uiManager.eventDispatcher).thenReturn(dispatcher)
+    val queueThread = mock(com.facebook.react.bridge.queue.MessageQueueThread::class.java)
+    val queueConfig = mock(com.facebook.react.bridge.queue.ReactQueueConfiguration::class.java)
+    `when`(queueConfig.getUIQueueThread()).thenReturn(queueThread)
+    `when`(queueConfig.getNativeModulesQueueThread()).thenReturn(queueThread)
+    `when`(queueConfig.getJSQueueThread()).thenReturn(queueThread)
     val instance = mock(CatalystInstance::class.java)
     `when`(instance.getNativeModule(UIManagerModule::class.java)).thenReturn(uiManager)
+    `when`(instance.isDestroyed).thenReturn(false)
+    `when`(instance.reactQueueConfiguration).thenReturn(queueConfig)
     val reactContext = RecordingReactContext.create(dispatcher)
     `when`(reactContext.hasCatalystInstance()).thenReturn(true)
     `when`(reactContext.hasActiveReactInstance()).thenReturn(true)
@@ -427,7 +456,7 @@ internal object ComponentRunners {
     app.resources.displayMetrics.setTo(metrics)
     DisplayMetricsHolder.initDisplayMetrics(app)
     val themed = ContextThemeWrapper(app, com.google.android.material.R.style.Theme_MaterialComponents_Light)
-    return ThemedReactContext(BridgeReactContext(app), themed, null, -1)
+    return ThemedReactContext(EventDispatcherBridgeReactContext(app), themed, null, -1)
   }
 
   fun hex(color: Int?): String? = color?.let { String.format("#%06x", 0xFFFFFF and it) }

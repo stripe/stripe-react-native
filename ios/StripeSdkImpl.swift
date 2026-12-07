@@ -76,20 +76,38 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         set { StripeClientHolder.urlScheme = newValue }
     }
 
+    func urlScheme(for client: NSDictionary?) -> String? {
+        if let call = CallAPIClients.callClient(client) {
+            return call.urlScheme
+        }
+        return StripeClientHolder.urlScheme
+    }
+
+    func merchantIdentifier(for client: NSDictionary?) -> String? {
+        if let call = CallAPIClients.callClient(client) {
+            return call.merchantIdentifier
+        }
+        return StripeClientHolder.merchantIdentifier
+    }
+
     var confirmPaymentResolver: RCTPromiseResolveBlock?
 
     var confirmApplePayResolver: RCTPromiseResolveBlock?
     var confirmApplePayPaymentClientSecret: String?
     var confirmApplePaySetupClientSecret: String?
     var confirmApplePayPaymentMethod: STPPaymentMethod?
+    var confirmApplePayUsesDeferredIntent = false
+    var confirmApplePayIsPaymentIntent = true
+    var confirmApplePayRetrieveApiClient: STPAPIClient?
+    var platformPayIntentCreationCallback: ((Result<String, Error>) -> Void)?
 
     var applePaymentAuthorizationController: PKPaymentAuthorizationViewController?
     var createPlatformPayPaymentMethodResolver: RCTPromiseResolveBlock?
     var platformPayUsesDeprecatedTokenFlow = false
+    var platformPayAPIClient = STPAPIClient.shared
     var applePaymentMethodFlowCanBeCanceled = false
 
     var confirmPaymentClientSecret: String?
-
     var shippingMethodUpdateCompletion: ((PKPaymentRequestShippingMethodUpdate) -> Void)?
     var shippingContactUpdateCompletion: ((PKPaymentRequestShippingContactUpdate) -> Void)?
     @available(iOS 15.0, *)
@@ -113,12 +131,13 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     var linkControllerEmail: String?
     var linkControllerPhone: String?
     var createLinkController: (
+        STPAPIClient,
         LinkAppearance?,
         LinkConfiguration,
         @escaping (Result<LinkControllerBridging, Error>) -> Void
-    ) -> Void = { appearance, configuration, completion in
+    ) -> Void = { apiClient, appearance, configuration, completion in
         LinkController.create(
-            apiClient: STPAPIClient.shared,
+            apiClient: apiClient,
             appearance: appearance,
             configuration: configuration
         ) { result in
@@ -145,6 +164,19 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
 #if canImport(StripeCryptoOnramp)
     var cryptoOnrampCoordinator: CryptoOnrampCoordinating?
+    var storedOnrampClient: NSDictionary?
+    @MainActor private var onrampConfigureGeneration = 0
+    var createOnrampCoordinator: (STPAPIClient, Mappers.OnrampConfiguration, [SDKVersion]) async throws -> CryptoOnrampCoordinating = {
+        apiClient, configuration, additionalSDKVersions in
+        try await CryptoOnrampCoordinator.create(
+            apiClient: apiClient,
+            appearance: configuration.appearance,
+            cryptoCustomerID: configuration.cryptoCustomerId,
+            additionalSDKVersions: additionalSDKVersions,
+            countryHint: configuration.countryHint,
+            linkCardBrandAcceptance: configuration.linkCardBrandAcceptance
+        )
+    }
     var cryptoOnrampCheckoutClientSecretContinuation: CheckedContinuation<String, Error>?
 
     private var onrampAdditionalSDKVersions: [SDKVersion] {
@@ -206,17 +238,37 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         ]
     }
 
-    @objc(initPaymentSheet:resolver:rejecter:)
+    @objc(initPaymentSheet:client:resolver:rejecter:)
     public func initPaymentSheet(params: NSDictionary,
+                                 client: NSDictionary?,
                                  resolver resolve: @escaping RCTPromiseResolveBlock,
                                  rejecter reject: @escaping RCTPromiseRejectBlock) {
-        let (error, configuration) = buildPaymentSheetConfiguration(params: params)
-        guard let configuration = configuration else {
+        let (error, configuration) = buildPaymentSheetConfiguration(params: params, client: client)
+        guard var configuration = configuration else {
             resolve(error)
             return
         }
-
+        applyCallClientSheetOverrides(&configuration, client: client)
         preparePaymentSheetInstance(params: params, configuration: configuration, resolve: resolve)
+    }
+
+    @objc(platformPayIntentCreationCallback:resolver:rejecter:)
+    @MainActor public func platformPayIntentCreationCallback(result: NSDictionary,
+                                                             resolver resolve: @escaping RCTPromiseResolveBlock,
+                                                             rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let platformPayIntentCreationCallback = self.platformPayIntentCreationCallback else {
+            resolve(Errors.createError(ErrorType.Failed, "No Platform Pay intent creation callback was set"))
+            return
+        }
+        if let clientSecret = result["clientSecret"] as? String {
+            platformPayIntentCreationCallback(.success(clientSecret))
+        } else {
+            let errorParams = result["error"] as? NSDictionary
+            let error = ConfirmationError.init(errorMessage: errorParams?["localizedMessage"] as? String ?? "An unknown error occurred.")
+            platformPayIntentCreationCallback(.failure(error))
+        }
+        self.platformPayIntentCreationCallback = nil
+        resolve(nil)
     }
 
     @objc(intentCreationCallback:resolver:rejecter:)
@@ -362,14 +414,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
-    @objc(createTokenForCVCUpdate:resolver:rejecter:)
-    public func createTokenForCVCUpdate(cvc: String?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    @objc(createTokenForCVCUpdate:client:resolver:rejecter:)
+    public func createTokenForCVCUpdate(cvc: String?, client: NSDictionary?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         guard let cvc = cvc else {
             resolve(Errors.createError(ErrorType.Failed, "You must provide CVC"))
             return
         }
 
-        STPAPIClient.shared.createToken(forCVCUpdate: cvc) { (token, error) in
+        CallAPIClients.client(for: client).createToken(forCVCUpdate: cvc) { (token, error) in
             if error != nil || token == nil {
                 resolve(Errors.createError(ErrorType.Failed, error as? NSError))
             } else {
@@ -379,12 +431,36 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
-    @objc(confirmSetupIntent:data:options:resolver:rejecter:)
+    /// Remove when stripe-ios exposes <API> under _spi(ReactNativeSDK) in the pinned version.
+    private func rejectNonProcessClient(_ client: NSDictionary?, surface: String, resolve: RCTPromiseResolveBlock) -> Bool {
+        guard let call = CallAPIClients.callClient(client),
+              let mismatch = ProcessClientGuard.mismatch(surface: surface, call: call) else { return false }
+        resolve(Errors.createClientMismatchError(mismatch))
+        return true
+    }
+
+    func applyCallClientSheetOverrides(
+        _ configuration: inout PaymentSheet.Configuration,
+        client: NSDictionary?
+    ) {
+        configuration.apiClient = CallAPIClients.client(for: client)
+    }
+
+    func applyCallClientEmbeddedOverrides(
+        _ configuration: inout EmbeddedPaymentElement.Configuration,
+        client: NSDictionary?
+    ) {
+        configuration.apiClient = CallAPIClients.client(for: client)
+    }
+
+    @objc(confirmSetupIntent:data:options:client:resolver:rejecter:)
     public func confirmSetupIntent (setupIntentClientSecret: String,
                                     params: NSDictionary,
                                     options: NSDictionary,
+                                    client: NSDictionary?,
                                     resolver resolve: @escaping RCTPromiseResolveBlock,
                                     rejecter reject: @escaping RCTPromiseRejectBlock) {
+        if rejectNonProcessClient(client, surface: "confirmSetupIntent", resolve: resolve) { return }
         let paymentMethodData = params["paymentMethodData"] as? NSDictionary
         let type = Mappers.mapToPaymentMethodType(type: params["paymentMethodType"] as? String)
         guard let paymentMethodType = type else {
@@ -396,15 +472,15 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             setupIntentClientSecret: setupIntentClientSecret,
             paymentMethodType: paymentMethodType,
             paymentMethodData: paymentMethodData,
-            options: options
+            options: options,
+            client: client
         )
         if err != nil {
             resolve(err)
             return
         }
 
-        let paymentHandler = STPPaymentHandler.shared()
-        paymentHandler.confirmSetupIntent(setupIntentParams, with: self) { status, setupIntent, error in
+        STPPaymentHandler.shared().confirmSetupIntent(setupIntentParams, with: self) { status, setupIntent, error in
             switch status {
             case .failed:
                 resolve(Errors.createError(ErrorType.Failed, error))
@@ -499,16 +575,20 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolve(StripeAPI.deviceSupportsApplePay())
     }
 
-    @objc(createPlatformPayPaymentMethod:usesDeprecatedTokenFlow:resolver:rejecter:)
+    @objc(createPlatformPayPaymentMethod:usesDeprecatedTokenFlow:client:resolver:rejecter:)
     public func createPlatformPayPaymentMethod(params: NSDictionary,
                                                usesDeprecatedTokenFlow: Bool,
+                                               client: NSDictionary?,
                                                resolver resolve: @escaping RCTPromiseResolveBlock,
                                                rejecter reject: @escaping RCTPromiseRejectBlock) {
         guard let applePayPatams = params["applePay"] as? NSDictionary else {
             resolve(Errors.createError(ErrorType.Failed, "You must provide the `applePay` parameter."))
             return
         }
-        let (error, paymentRequest) = ApplePayUtils.createPaymentRequest(merchantIdentifier: merchantIdentifier, params: applePayPatams)
+        let (error, paymentRequest) = ApplePayUtils.createPaymentRequest(
+            merchantIdentifier: merchantIdentifier(for: client),
+            params: applePayPatams
+        )
         guard let paymentRequest = paymentRequest else {
             resolve(error)
             return
@@ -519,6 +599,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         self.applePayShippingAddressErrors = nil
         self.applePayCouponCodeErrors = nil
         platformPayUsesDeprecatedTokenFlow = usesDeprecatedTokenFlow
+        platformPayAPIClient = CallAPIClients.client(for: client)
         applePaymentMethodFlowCanBeCanceled = true
         createPlatformPayPaymentMethodResolver = resolve
         self.applePaymentAuthorizationController = PKPaymentAuthorizationViewController(paymentRequest: paymentRequest)
@@ -543,11 +624,12 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolve(didDismiss)
     }
 
-    @objc(confirmPlatformPay:params:isPaymentIntent:resolver:rejecter:)
+    @objc(confirmPlatformPay:params:isPaymentIntent:client:resolver:rejecter:)
     public func confirmPlatformPay(
         clientSecret: String?,
         params: NSDictionary,
         isPaymentIntent: Bool,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
@@ -555,7 +637,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             resolve(Errors.createError(ErrorType.Failed, "You must provide the `applePay` parameter."))
             return
         }
-        let (error, paymentRequest) = ApplePayUtils.createPaymentRequest(merchantIdentifier: merchantIdentifier, params: applePayPatams)
+        let (error, paymentRequest) = ApplePayUtils.createPaymentRequest(
+            merchantIdentifier: merchantIdentifier(for: client),
+            params: applePayPatams
+        )
         guard let paymentRequest = paymentRequest else {
             resolve(error)
             return
@@ -573,12 +658,15 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         self.applePayCouponCodeErrors = nil
         self.orderTrackingHandler = nil
         self.confirmApplePayResolver = resolve
+        self.confirmApplePayIsPaymentIntent = isPaymentIntent
+        self.confirmApplePayUsesDeferredIntent = false
         if isPaymentIntent {
             self.confirmApplePayPaymentClientSecret = clientSecret
         } else {
             self.confirmApplePaySetupClientSecret = clientSecret
         }
-        if let applePayContext = STPApplePayContext(paymentRequest: paymentRequest, delegate: self) {
+        if let applePayContext = applePayContext(for: paymentRequest, client: client) {
+            confirmApplePayRetrieveApiClient = applePayContext.apiClient
             DispatchQueue.main.async {
                 applePayContext.presentApplePay(completion: nil)
             }
@@ -587,10 +675,77 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
-    @objc(createPaymentMethod:options:resolver:rejecter:)
+    @objc(confirmPlatformPayDeferred:isPaymentIntent:client:resolver:rejecter:)
+    public func confirmPlatformPayDeferred(
+        params: NSDictionary,
+        isPaymentIntent: Bool,
+        client: NSDictionary?,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        guard let applePayPatams = params["applePay"] as? NSDictionary else {
+            resolve(Errors.createError(ErrorType.Failed, "You must provide the `applePay` parameter."))
+            return
+        }
+        let (error, paymentRequest) = ApplePayUtils.createPaymentRequest(
+            merchantIdentifier: merchantIdentifier(for: client),
+            params: applePayPatams
+        )
+        guard let paymentRequest = paymentRequest else {
+            resolve(error)
+            return
+        }
+
+        if self.confirmApplePayResolver != nil {
+            resolve(Errors.createError(ErrorType.Failed, "Apple Pay is already in progress"))
+            return
+        }
+
+        self.applePaySummaryItems = paymentRequest.paymentSummaryItems
+        self.applePayShippingMethods = paymentRequest.shippingMethods ?? []
+        self.applePayShippingAddressErrors = nil
+        self.applePayCouponCodeErrors = nil
+        self.orderTrackingHandler = nil
+        self.confirmApplePayResolver = resolve
+        self.confirmApplePayUsesDeferredIntent = true
+        self.confirmApplePayIsPaymentIntent = isPaymentIntent
+        self.confirmApplePayPaymentClientSecret = nil
+        self.confirmApplePaySetupClientSecret = nil
+
+        if let applePayContext = applePayContext(for: paymentRequest, client: client) {
+            confirmApplePayRetrieveApiClient = applePayContext.apiClient
+            DispatchQueue.main.async {
+                applePayContext.presentApplePay(completion: nil)
+            }
+        } else {
+            resetConfirmApplePayState()
+            resolve(Errors.createError(ErrorType.Failed, "Payment not completed"))
+        }
+    }
+
+    func resetConfirmApplePayState() {
+        confirmApplePayResolver = nil
+        confirmApplePayPaymentClientSecret = nil
+        confirmApplePaySetupClientSecret = nil
+        confirmApplePayUsesDeferredIntent = false
+        confirmApplePayIsPaymentIntent = true
+        confirmApplePayRetrieveApiClient = nil
+        platformPayIntentCreationCallback = nil
+        confirmApplePayPaymentMethod = nil
+    }
+
+    /// An Apple Pay context that confirms on the call's own client whenever it passes one.
+    func applePayContext(for paymentRequest: PKPaymentRequest, client: NSDictionary?) -> STPApplePayContext? {
+        let applePayContext = STPApplePayContext(paymentRequest: paymentRequest, delegate: self)
+        applePayContext?.apiClient = CallAPIClients.client(for: client)
+        return applePayContext
+    }
+
+    @objc(createPaymentMethod:options:client:resolver:rejecter:)
     public func createPaymentMethod(
         params: NSDictionary,
         options: NSDictionary,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
@@ -615,7 +770,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
 
         if let paymentMethodParams = paymentMethodParams {
-            STPAPIClient.shared.createPaymentMethod(with: paymentMethodParams) { paymentMethod, error in
+            CallAPIClients.client(for: client).createPaymentMethod(with: paymentMethodParams) { paymentMethod, error in
                 if let createError = error {
                     resolve(Errors.createError(ErrorType.Failed, createError as NSError))
                 } else {
@@ -629,9 +784,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
-    @objc(createToken:resolver:rejecter:)
+    @objc(createToken:client:resolver:rejecter:)
     public func createToken(
         params: NSDictionary,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
@@ -640,14 +796,15 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             return
         }
 
+        let apiClient = CallAPIClients.client(for: client)
         // TODO: Consider moving this to its own class when more types are supported.
         switch type {
         case "BankAccount":
-            createTokenFromBankAccount(params: params, resolver: resolve, rejecter: reject)
+            createTokenFromBankAccount(params: params, apiClient: apiClient, resolver: resolve, rejecter: reject)
         case "Card":
-            createTokenFromCard(params: params, resolver: resolve, rejecter: reject)
+            createTokenFromCard(params: params, apiClient: apiClient, resolver: resolve, rejecter: reject)
         case "Pii":
-            createTokenFromPii(params: params, resolver: resolve, rejecter: reject)
+            createTokenFromPii(params: params, apiClient: apiClient, resolver: resolve, rejecter: reject)
         default:
             resolve(Errors.createError(ErrorType.Failed, type + " type is not supported yet"))
         }
@@ -655,6 +812,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     func createTokenFromBankAccount(
         params: NSDictionary,
+        apiClient: STPAPIClient,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
@@ -673,7 +831,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         bankAccountParams.routingNumber = routingNumber
         bankAccountParams.accountHolderType = Mappers.mapToBankAccountHolderType(accountHolderType)
 
-        STPAPIClient.shared.createToken(withBankAccount: bankAccountParams) { token, error in
+        apiClient.createToken(withBankAccount: bankAccountParams) { token, error in
             if let token = token {
                 resolve(Mappers.createResult("token", Mappers.mapFromToken(token: token)))
             } else {
@@ -684,6 +842,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     func createTokenFromPii(
         params: NSDictionary,
+        apiClient: STPAPIClient,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
@@ -692,7 +851,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             return
         }
 
-        STPAPIClient.shared.createToken(withPersonalIDNumber: personalId) { token, error in
+        apiClient.createToken(withPersonalIDNumber: personalId) { token, error in
             if let token = token {
                 resolve(Mappers.createResult("token", Mappers.mapFromToken(token: token)))
             } else {
@@ -703,6 +862,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     func createTokenFromCard(
         params: NSDictionary,
+        apiClient: STPAPIClient,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
@@ -726,7 +886,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         cardSourceParams.name = params["name"] as? String
         cardSourceParams.currency = params["currency"] as? String
 
-        STPAPIClient.shared.createToken(withCard: cardSourceParams) { token, error in
+        apiClient.createToken(withCard: cardSourceParams) { token, error in
             if let token = token {
                 resolve(Mappers.createResult("token", Mappers.mapFromToken(token: token)))
             } else {
@@ -735,15 +895,16 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
-    @objc(handleNextAction:returnURL:resolver:rejecter:)
+    @objc(handleNextAction:returnURL:client:resolver:rejecter:)
     public func handleNextAction(
         paymentIntentClientSecret: String,
         returnURL: String?,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ){
-        let paymentHandler = STPPaymentHandler.shared()
-        paymentHandler.handleNextAction(forPayment: paymentIntentClientSecret, with: self, returnURL: returnURL) { status, paymentIntent, handleActionError in
+        if rejectNonProcessClient(client, surface: "handleNextAction", resolve: resolve) { return }
+        STPPaymentHandler.shared().handleNextAction(forPayment: paymentIntentClientSecret, with: self, returnURL: returnURL) { status, paymentIntent, handleActionError in
             switch status {
             case .failed:
                 resolve(Errors.createError(ErrorType.Failed, handleActionError))
@@ -763,15 +924,16 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
-    @objc(handleNextActionForSetup:returnURL:resolver:rejecter:)
+    @objc(handleNextActionForSetup:returnURL:client:resolver:rejecter:)
     public func handleNextActionForSetup(
         setupIntentClientSecret: String,
         returnURL: String?,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ){
-        let paymentHandler = STPPaymentHandler.shared()
-        paymentHandler.handleNextAction(forSetupIntent: setupIntentClientSecret, with: self, returnURL: returnURL) { status, setupIntent, handleActionError in
+        if rejectNonProcessClient(client, surface: "handleNextActionForSetup", resolve: resolve) { return }
+        STPPaymentHandler.shared().handleNextAction(forSetupIntent: setupIntentClientSecret, with: self, returnURL: returnURL) { status, setupIntent, handleActionError in
             switch status {
             case .failed:
                 resolve(Errors.createError(ErrorType.Failed, handleActionError))
@@ -791,14 +953,16 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
-    @objc(collectBankAccount:clientSecret:params:resolver:rejecter:)
+    @objc(collectBankAccount:clientSecret:params:client:resolver:rejecter:)
     public func collectBankAccount(
         isPaymentIntent: Bool,
         clientSecret: NSString,
         params: NSDictionary,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
+        if rejectNonProcessClient(client, surface: "collectBankAccount", resolve: resolve) { return }
         let paymentMethodData = params["paymentMethodData"] as? NSDictionary
         let type = Mappers.mapToPaymentMethodType(type: params["paymentMethodType"] as? String)
         if type != STPPaymentMethodType.USBankAccount {
@@ -822,7 +986,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         )
 
         let connectionsReturnURL: String?
-        if let urlScheme = urlScheme {
+        if let urlScheme = urlScheme(for: client) {
             connectionsReturnURL = Mappers.mapToFinancialConnectionsReturnURL(urlScheme: urlScheme)
         } else {
             connectionsReturnURL = nil
@@ -834,7 +998,6 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
 
         let style = STPBankAccountCollectorUserInterfaceStyle(from: params)
-        let bankAccountCollector = STPBankAccountCollector(style: style)
         let preCollectedConsent: FinancialConnectionsPreCollectedConsent?
         do {
             preCollectedConsent = try FinancialConnections.mapToPreCollectedConsent(params)
@@ -844,72 +1007,80 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
 
         if isPaymentIntent {
-            DispatchQueue.main.async {
-                bankAccountCollector.collectBankAccountForPayment(
-                    clientSecret: clientSecret as String,
-                    returnURL: connectionsReturnURL,
-                    params: collectParams,
-                    preCollectedConsent: preCollectedConsent,
-                    from: findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController()),
-                    onEvent: onEvent
-                ) { intent, error in
-                    if let error = error {
-                        resolve(Errors.createError(ErrorType.Failed, error as NSError))
-                        return
-                    }
+            let completion: (STPPaymentIntent?, NSError?) -> Void = { intent, error in
+                if let error = error {
+                    resolve(Errors.createError(ErrorType.Failed, error as NSError))
+                    return
+                }
 
-                    if let intent = intent {
-                        if intent.status == .requiresPaymentMethod {
-                            resolve(Errors.createError(ErrorType.Canceled, "Bank account collection was canceled."))
-                        } else {
-                            resolve(
-                                Mappers.createResult("paymentIntent", Mappers.mapFromPaymentIntent(paymentIntent: intent))
-                            )
-                        }
+                if let intent = intent {
+                    if intent.status == .requiresPaymentMethod {
+                        resolve(Errors.createError(ErrorType.Canceled, "Bank account collection was canceled."))
                     } else {
-                        resolve(Errors.createError(ErrorType.Unknown, "There was unexpected error while collecting bank account information."))
+                        resolve(
+                            Mappers.createResult("paymentIntent", Mappers.mapFromPaymentIntent(paymentIntent: intent))
+                        )
                     }
+                } else {
+                    resolve(Errors.createError(ErrorType.Unknown, "There was unexpected error while collecting bank account information."))
                 }
             }
-        } else {
             DispatchQueue.main.async {
-                bankAccountCollector.collectBankAccountForSetup(
+                let presenter = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
+                STPBankAccountCollector(style: style).collectBankAccountForPayment(
                     clientSecret: clientSecret as String,
                     returnURL: connectionsReturnURL,
                     params: collectParams,
                     preCollectedConsent: preCollectedConsent,
-                    from: findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController()),
-                    onEvent: onEvent
-                ) { intent, error in
-                    if let error = error {
-                        resolve(Errors.createError(ErrorType.Failed, error as NSError))
-                        return
-                    }
-
-                    if let intent = intent {
-                        if intent.status == .requiresPaymentMethod {
-                            resolve(Errors.createError(ErrorType.Canceled, "Bank account collection was canceled."))
-                        } else {
-                            resolve(
-                                Mappers.createResult("setupIntent", Mappers.mapFromSetupIntent(setupIntent: intent))
-                            )
-                        }
-                    } else {
-                        resolve(Errors.createError(ErrorType.Unknown, "There was unexpected error while collecting bank account information."))
-                    }
+                    from: presenter,
+                    onEvent: onEvent,
+                    completion: completion
+                )
+            }
+        } else {
+            let completion: (STPSetupIntent?, NSError?) -> Void = { intent, error in
+                if let error = error {
+                    resolve(Errors.createError(ErrorType.Failed, error as NSError))
+                    return
                 }
+
+                if let intent = intent {
+                    if intent.status == .requiresPaymentMethod {
+                        resolve(Errors.createError(ErrorType.Canceled, "Bank account collection was canceled."))
+                    } else {
+                        resolve(
+                            Mappers.createResult("setupIntent", Mappers.mapFromSetupIntent(setupIntent: intent))
+                        )
+                    }
+                } else {
+                    resolve(Errors.createError(ErrorType.Unknown, "There was unexpected error while collecting bank account information."))
+                }
+            }
+            DispatchQueue.main.async {
+                let presenter = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
+                STPBankAccountCollector(style: style).collectBankAccountForSetup(
+                    clientSecret: clientSecret as String,
+                    returnURL: connectionsReturnURL,
+                    params: collectParams,
+                    preCollectedConsent: preCollectedConsent,
+                    from: presenter,
+                    onEvent: onEvent,
+                    completion: completion
+                )
             }
         }
     }
 
-    @objc(confirmPayment:data:options:resolver:rejecter:)
+    @objc(confirmPayment:data:options:client:resolver:rejecter:)
     public func confirmPayment(
         paymentIntentClientSecret: String,
         params: NSDictionary?,
         options: NSDictionary,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
+        if rejectNonProcessClient(client, surface: "confirmPayment", resolve: resolve) { return }
         self.confirmPaymentResolver = resolve
         self.confirmPaymentClientSecret = paymentIntentClientSecret
 
@@ -920,12 +1091,20 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             return
         }
 
-        let (error, paymentIntentParams) = createPaymentIntentParams(paymentIntentClientSecret: paymentIntentClientSecret, paymentMethodType: paymentMethodType, paymentMethodData: paymentMethodData, options: options)
+        let (error, paymentIntentParams) = createPaymentIntentParams(
+            paymentIntentClientSecret: paymentIntentClientSecret,
+            paymentMethodType: paymentMethodType,
+            paymentMethodData: paymentMethodData,
+            options: options,
+            client: client
+        )
 
         if error != nil {
             resolve(error)
         } else {
-            STPPaymentHandler.shared().confirmPayment(paymentIntentParams, with: self, completion: onCompleteConfirmPayment)
+            STPPaymentHandler.shared().confirmPayment(paymentIntentParams, with: self) { status, paymentIntent, error in
+                self.onCompleteConfirmPayment(status: status, paymentIntent: paymentIntent, error: error)
+            }
         }
     }
 
@@ -947,7 +1126,8 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         paymentIntentClientSecret: String,
         paymentMethodType: STPPaymentMethodType?,
         paymentMethodData: NSDictionary?,
-        options: NSDictionary
+        options: NSDictionary,
+        client: NSDictionary? = nil
     ) -> (NSDictionary?, STPPaymentIntentParams) {
         var err: NSDictionary?
 
@@ -985,7 +1165,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         if let setupFutureUsage = options["setupFutureUsage"] as? String {
             paymentIntentParams.setupFutureUsage = Mappers.mapToPaymentIntentFutureUsage(usage: setupFutureUsage)
         }
-        if let urlScheme = urlScheme {
+        if let returnURL = options["returnURL"] as? String, !returnURL.isEmpty {
+            paymentIntentParams.returnURL = returnURL
+        } else if let urlScheme = urlScheme(for: client) {
             paymentIntentParams.returnURL = Mappers.mapToReturnURL(urlScheme: urlScheme)
         }
         paymentIntentParams.shipping = Mappers.mapToShippingDetails(shippingDetails: paymentMethodData?["shippingDetails"] as? NSDictionary)
@@ -997,7 +1179,8 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         setupIntentClientSecret: String,
         paymentMethodType: STPPaymentMethodType,
         paymentMethodData: NSDictionary?,
-        options: NSDictionary
+        options: NSDictionary,
+        client: NSDictionary? = nil
     ) -> (NSDictionary?, STPSetupIntentConfirmParams) {
         var err: NSDictionary?
         let setupIntentParams: STPSetupIntentConfirmParams = {
@@ -1024,20 +1207,23 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             }
         }()
 
-        if let urlScheme = urlScheme {
+        if let returnURL = options["returnURL"] as? String, !returnURL.isEmpty {
+            setupIntentParams.returnURL = returnURL
+        } else if let urlScheme = urlScheme(for: client) {
             setupIntentParams.returnURL = Mappers.mapToReturnURL(urlScheme: urlScheme)
         }
 
         return (err, setupIntentParams)
     }
 
-    @objc(retrievePaymentIntent:resolver:rejecter:)
+    @objc(retrievePaymentIntent:client:resolver:rejecter:)
     public func retrievePaymentIntent(
         clientSecret: String,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        STPAPIClient.shared.retrievePaymentIntent(withClientSecret: clientSecret) { (paymentIntent, error) in
+        CallAPIClients.client(for: client).retrievePaymentIntent(withClientSecret: clientSecret) { (paymentIntent, error) in
             guard error == nil else {
                 if let lastPaymentError = paymentIntent?.lastPaymentError {
                     resolve(Errors.createError(ErrorType.Unknown, lastPaymentError))
@@ -1055,13 +1241,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
-    @objc(retrieveSetupIntent:resolver:rejecter:)
+    @objc(retrieveSetupIntent:client:resolver:rejecter:)
     public func retrieveSetupIntent(
         clientSecret: String,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        STPAPIClient.shared.retrieveSetupIntent(withClientSecret: clientSecret) { (setupIntent, error) in
+        CallAPIClients.client(for: client).retrieveSetupIntent(withClientSecret: clientSecret) { (setupIntent, error) in
             guard error == nil else {
                 if let lastSetupError = setupIntent?.lastSetupError {
                     resolve(Errors.createError(ErrorType.Unknown, lastSetupError))
@@ -1079,11 +1266,12 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
-    @objc(verifyMicrodeposits:clientSecret:params:resolver:rejecter:)
+    @objc(verifyMicrodeposits:clientSecret:params:client:resolver:rejecter:)
     public func verifyMicrodeposits(
         isPaymentIntent: Bool,
         clientSecret: NSString,
         params: NSDictionary,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
@@ -1095,20 +1283,21 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             return
         }
 
+        let apiClient = CallAPIClients.client(for: client)
         if let amounts = amounts {
             if amounts.count != 2 {
                 resolve(Errors.createError(ErrorType.Failed, "Expected 2 integers in the amounts array, but received " + String(amounts.count)))
                 return
             }
             if isPaymentIntent {
-                STPAPIClient.shared.verifyPaymentIntentWithMicrodeposits(
+                apiClient.verifyPaymentIntentWithMicrodeposits(
                     clientSecret: clientSecret as String,
                     firstAmount: amounts[0] as! Int,
                     secondAmount: amounts[1] as! Int,
                     completion: onCompletePaymentVerification
                 )
             } else {
-                STPAPIClient.shared.verifySetupIntentWithMicrodeposits(
+                apiClient.verifySetupIntentWithMicrodeposits(
                     clientSecret: clientSecret as String,
                     firstAmount: amounts[0] as! Int,
                     secondAmount: amounts[1] as! Int,
@@ -1117,13 +1306,13 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             }
         } else if let descriptorCode = descriptorCode {
             if isPaymentIntent {
-                STPAPIClient.shared.verifyPaymentIntentWithMicrodeposits(
+                apiClient.verifyPaymentIntentWithMicrodeposits(
                     clientSecret: clientSecret as String,
                     descriptorCode: descriptorCode,
                     completion: onCompletePaymentVerification
                 )
             } else {
-                STPAPIClient.shared.verifySetupIntentWithMicrodeposits(
+                apiClient.verifySetupIntentWithMicrodeposits(
                     clientSecret: clientSecret as String,
                     descriptorCode: descriptorCode,
                     completion: onCompleteSetupVerification
@@ -1178,10 +1367,11 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolve(["isInWallet": PushProvisioningUtils.getPassLocation(last4: last4) != nil])
     }
 
-    @objc(collectBankAccountToken:params:resolver:rejecter:)
+    @objc(collectBankAccountToken:params:client:resolver:rejecter:)
     public func collectBankAccountToken(
         clientSecret: String,
         params: NSDictionary,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
@@ -1190,7 +1380,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             return
         }
         let returnURL: String?
-        if let urlScheme = urlScheme {
+        if let urlScheme = urlScheme(for: client) {
             returnURL = Mappers.mapToFinancialConnectionsReturnURL(urlScheme: urlScheme)
         } else {
             returnURL = nil
@@ -1203,23 +1393,16 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             self?.emitter?.emitOnFinancialConnectionsEvent(mappedEvent)
         }
 
-        // Use connectedAccountId from params if provided
-        let originalStripeAccount = STPAPIClient.shared.stripeAccount
-        if let connectedAccountId = params["connectedAccountId"] as? String {
-            STPAPIClient.shared.stripeAccount = connectedAccountId
-        }
-
-        let wrappedResolve: RCTPromiseResolveBlock = { result in
-            // Restore original stripeAccount after completion
-            STPAPIClient.shared.stripeAccount = originalStripeAccount
-            resolve(result)
-        }
+        let apiClient = FinancialConnections.apiClient(
+            client: client,
+            connectedAccountId: params["connectedAccountId"] as? String
+        )
 
         let preCollectedConsent: FinancialConnectionsPreCollectedConsent?
         do {
             preCollectedConsent = try FinancialConnections.mapToPreCollectedConsent(params)
         } catch {
-            wrappedResolve(Errors.createError(ErrorType.Failed, error.localizedDescription))
+            resolve(Errors.createError(ErrorType.Failed, error.localizedDescription))
             return
         }
 
@@ -1227,16 +1410,18 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             withClientSecret: clientSecret,
             returnURL: returnURL,
             configuration: configuration,
+            apiClient: apiClient,
             preCollectedConsent: preCollectedConsent,
             onEvent: onEvent,
-            resolve: wrappedResolve
+            resolve: resolve
         )
     }
 
-    @objc(collectFinancialConnectionsAccounts:params:resolver:rejecter:)
+    @objc(collectFinancialConnectionsAccounts:params:client:resolver:rejecter:)
     public func collectFinancialConnectionsAccounts(
         clientSecret: String,
         params: NSDictionary,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
@@ -1245,7 +1430,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             return
         }
         let returnURL: String?
-        if let urlScheme = urlScheme {
+        if let urlScheme = urlScheme(for: client) {
             returnURL = Mappers.mapToFinancialConnectionsReturnURL(urlScheme: urlScheme)
         } else {
             returnURL = nil
@@ -1258,23 +1443,16 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             self?.emitter?.emitOnFinancialConnectionsEvent(mappedEvent)
         }
 
-        // Use connectedAccountId from params if provided
-        let originalStripeAccount = STPAPIClient.shared.stripeAccount
-        if let connectedAccountId = params["connectedAccountId"] as? String {
-            STPAPIClient.shared.stripeAccount = connectedAccountId
-        }
-
-        let wrappedResolve: RCTPromiseResolveBlock = { result in
-            // Restore original stripeAccount after completion
-            STPAPIClient.shared.stripeAccount = originalStripeAccount
-            resolve(result)
-        }
+        let apiClient = FinancialConnections.apiClient(
+            client: client,
+            connectedAccountId: params["connectedAccountId"] as? String
+        )
 
         let preCollectedConsent: FinancialConnectionsPreCollectedConsent?
         do {
             preCollectedConsent = try FinancialConnections.mapToPreCollectedConsent(params)
         } catch {
-            wrappedResolve(Errors.createError(ErrorType.Failed, error.localizedDescription))
+            resolve(Errors.createError(ErrorType.Failed, error.localizedDescription))
             return
         }
 
@@ -1282,9 +1460,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             withClientSecret: clientSecret,
             returnURL: returnURL,
             configuration: configuration,
+            apiClient: apiClient,
             preCollectedConsent: preCollectedConsent,
             onEvent: onEvent,
-            resolve: wrappedResolve
+            resolve: resolve
         )
     }
 
@@ -1315,9 +1494,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     }
 
 #if canImport(StripeCryptoOnramp)
-    @objc(configureOnramp:resolver:rejecter:)
+    @objc(configureOnramp:client:resolver:rejecter:)
     public func configureOnramp(
         config: NSDictionary,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
@@ -1326,16 +1506,19 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
 
         let configuration = Mappers.mapToOnrampConfiguration(config)
+        let apiClient = CallAPIClients.client(for: client)
+        let additionalSDKVersions = onrampAdditionalSDKVersions
 
-        Task {
+        Task { @MainActor in
+            onrampConfigureGeneration += 1
+            let generation = onrampConfigureGeneration
             do {
-                cryptoOnrampCoordinator = try await CryptoOnrampCoordinator.create(
-                    appearance: configuration.appearance,
-                    cryptoCustomerID: configuration.cryptoCustomerId,
-                    additionalSDKVersions: onrampAdditionalSDKVersions,
-                    countryHint: configuration.countryHint,
-                    linkCardBrandAcceptance: configuration.linkCardBrandAcceptance
-                )
+                let coordinator = try await createOnrampCoordinator(apiClient, configuration, additionalSDKVersions)
+                // An earlier configure that finishes last must not replace the latest one's coordinator.
+                if generation == onrampConfigureGeneration {
+                    cryptoOnrampCoordinator = coordinator
+                    storedOnrampClient = client
+                }
                 resolve([:])  // Return empty object on success
             } catch {
                 let errorResult = OnrampErrors.createFailedError(error)
@@ -1400,6 +1583,8 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
             return
         }
+
+        if rejectNonProcessClient(storedOnrampClient, surface: "authenticateUserWithToken", resolve: resolve) { return }
 
         Task {
             do {

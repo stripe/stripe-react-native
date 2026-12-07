@@ -193,7 +193,7 @@ class StripeSdkModulePromiseTest {
         "intentConfiguration",
         JavaOnlyMap.of("paymentMethodTypes", readableArrayOf("card")),
       )
-    val manager = CustomerSheetManager(context, arguments, JavaOnlyMap(), promise)
+    val manager = CustomerSheetManager(context, arguments, JavaOnlyMap(), promise, null)
     try {
       manager.create()
       shadowOf(Looper.getMainLooper()).idle()

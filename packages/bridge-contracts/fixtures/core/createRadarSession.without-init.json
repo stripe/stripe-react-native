@@ -11,7 +11,7 @@
       "result.error.type": "invalid_request_error"
     },
     "android": {
-      "result.error.message": "Stripe has not been initialized. Initialize Stripe in your app with the StripeProvider component or the initStripe method."
+      "result.error.message": "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
     }
   },
   "parityGaps": {

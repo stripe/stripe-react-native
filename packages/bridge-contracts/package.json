@@ -14,7 +14,11 @@
         "inputs": [
           "default",
           "{workspaceRoot}/src/specs/**/*",
-          "{workspaceRoot}/src/types/**/*"
+          "{workspaceRoot}/src/types/**/*",
+          "{workspaceRoot}/docs/**/*",
+          "{workspaceRoot}/README.md",
+          "{workspaceRoot}/CHANGELOG.md",
+          "{workspaceRoot}/packages/core/README.md"
         ]
       },
       "test:bridge": {

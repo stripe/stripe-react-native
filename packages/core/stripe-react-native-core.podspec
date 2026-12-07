@@ -23,6 +23,7 @@ Pod::Spec.new do |s|
     'ios/StripeCoreSdk.mm',
     'ios/StripeSdkModule.swift',
     'ios/StripeClientHolder.swift',
+    'ios/ProcessClientGuard.swift',
     'ios/ThreeDSecureMapper.swift',
   ]
   s.private_header_files = 'ios/StripeCoreSdk.h'

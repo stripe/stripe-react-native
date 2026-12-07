@@ -27,8 +27,7 @@ class ReactNativeCustomerSessionProvider(
     CompletableDeferred<String>().also {
       provideSetupIntentClientSecretCallback = it
       stripeSdkModule?.eventEmitter?.emitOnCustomerSessionProviderSetupIntentClientSecret()
-      val resultFromJavascript = it.await()
-      return Result.success(resultFromJavascript)
+      return runCatching { it.await() }
     }
   }
 
@@ -53,6 +52,9 @@ class ReactNativeCustomerSessionProvider(
       deferred.cancel()
     }
   }
+
+  internal fun pendingCustomerSessionRequest(requestId: String): CompletableDeferred<*>? =
+    pendingCustomerSessions[requestId]
 
   internal fun completeCustomerSessionRequest(
     requestId: String,

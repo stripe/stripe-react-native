@@ -1,12 +1,45 @@
 import Foundation
 import React
+@_spi(ReactNativeSDK) import StripeCore
 import StripePayments
 import StripePaymentsUI
-@_spi(ReactNativeSDK) import StripeCore
+import UIKit
 
 @objc(StripeSdkModule)
 public class StripeSdkModule: NSObject {
     @objc public static let shared = StripeSdkModule()
+
+    private static let isNewArchitecture = true
+
+    private static var reactNativeVersion: String {
+        let version = RCTGetReactNativeVersion()
+        let major = version?["major"] ?? 0
+        let minor = version?["minor"] ?? 0
+        let patch = version?["patch"] ?? 0
+        return "\(major).\(minor).\(patch)"
+    }
+
+    @objc public func constantsToExport() -> [AnyHashable: Any] {
+        getConstants()
+    }
+
+    @objc public func getConstants() -> [AnyHashable: Any] {
+        [
+            "API_VERSIONS": [
+                "CORE": STPAPIClient.apiVersion,
+                "ISSUING": STPAPIClient.apiVersion,
+            ],
+            "SYSTEM_INFO": [
+                "sdkVersion": StripeAPIConfiguration.STPSDKVersion,
+                "osVersion": UIDevice.current.systemVersion,
+                "deviceType": Self.deviceType(),
+                "appName": Bundle.stp_applicationName() ?? "",
+                "appVersion": Bundle.stp_applicationVersion() ?? "",
+                "isNewArchitecture": Self.isNewArchitecture,
+                "reactNativeVersion": Self.reactNativeVersion,
+            ],
+        ]
+    }
 
     @objc(initialise:resolver:rejecter:)
     public func initialise(
@@ -17,17 +50,8 @@ public class StripeSdkModule: NSObject {
         let publishableKey = params["publishableKey"] as! String
         let appInfo = params["appInfo"] as! NSDictionary
         let stripeAccountId = params["stripeAccountId"] as? String
-        let params3ds = params["threeDSecureParams"] as? NSDictionary
         let urlScheme = params["urlScheme"] as? String
         let merchantIdentifier = params["merchantIdentifier"] as? String
-
-        if let advancedFraudSignalsEnabled = params["advancedFraudSignalsEnabled"] as? Bool {
-            StripeAPI.advancedFraudSignalsEnabled = advancedFraudSignalsEnabled
-        }
-
-        if let params3ds = params3ds {
-            configure3dSecure(params3ds)
-        }
 
         StripeClientHolder.urlScheme = urlScheme
         StripeClientHolder.merchantIdentifier = merchantIdentifier
@@ -46,11 +70,23 @@ public class StripeSdkModule: NSObject {
 
         STPAPIClient.shared.appInfo = STPAppInfo(name: name, partnerId: partnerId, version: version, url: url)
         ReactNativeAnalytics.isNewArchitecture = true
-        let rnVersion = RCTGetReactNativeVersion()
-        let major = rnVersion?["major"] ?? 0
-        let minor = rnVersion?["minor"] ?? 0
-        let patch = rnVersion?["patch"] ?? 0
-        ReactNativeAnalytics.reactNativeVersion = "\(major).\(minor).\(patch)"
+        ReactNativeAnalytics.reactNativeVersion = Self.reactNativeVersion
+        resolve(NSNull())
+    }
+
+    @objc(configure:resolver:rejecter:)
+    public func configure(
+        params: NSDictionary,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        if let advancedFraudSignalsEnabled = params["advancedFraudSignalsEnabled"] as? Bool {
+            StripeAPI.advancedFraudSignalsEnabled = advancedFraudSignalsEnabled
+        }
+
+        if let params3ds = params["threeDSecureParams"] as? NSDictionary {
+            configure3dSecure(params3ds)
+        }
         resolve(NSNull())
     }
 
@@ -62,12 +98,13 @@ public class StripeSdkModule: NSObject {
         }
     }
 
-    @objc(createRadarSession:rejecter:)
+    @objc(createRadarSession:resolver:rejecter:)
     public func createRadarSession(
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        STPAPIClient.shared.createRadarSession { session, error in
+        Self.radarAPIClient(client).createRadarSession { session, error in
             if let error = error as NSError? {
                 resolve(Self.failed(error))
                 return
@@ -80,6 +117,34 @@ public class StripeSdkModule: NSObject {
         }
     }
 
+    @objc(handleURLCallback:resolver:rejecter:)
+    public func handleURLCallback(
+        url: String?,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        guard let url, let urlObj = URL(string: url) else {
+            resolve(false)
+            return
+        }
+        DispatchQueue.main.async {
+            resolve(StripeAPI.handleURLCallback(with: urlObj))
+        }
+    }
+
+    private static func radarAPIClient(_ client: NSDictionary?) -> STPAPIClient {
+        let shared = STPAPIClient.shared
+        guard !(shared.publishableKey ?? "").isEmpty,
+              let call = ProcessClientGuard.callClientOrNull(client)
+        else {
+            return shared
+        }
+        let apiClient = STPAPIClient(publishableKey: call.publishableKey)
+        apiClient.stripeAccount = call.stripeAccountId
+        apiClient.appInfo = shared.appInfo
+        return apiClient
+    }
+
     private static func failed(_ error: NSError) -> NSDictionary {
         let root = underlying(error)
         let value: NSDictionary = [
@@ -89,6 +154,7 @@ public class StripeSdkModule: NSObject {
             "declineCode": root.userInfo[STPError.stripeDeclineCodeKey] ?? NSNull(),
             "stripeErrorCode": root.userInfo[STPError.stripeErrorCodeKey] ?? NSNull(),
             "type": root.userInfo[STPError.stripeErrorTypeKey] ?? NSNull(),
+            "nativeErrorCode": "\(root.domain):\(root.code)",
         ]
         return ["error": value]
     }
@@ -110,5 +176,16 @@ public class StripeSdkModule: NSObject {
             return underlying(nested)
         }
         return error
+    }
+
+    private static func deviceType() -> String {
+        var systemInfo = utsname()
+        uname(&systemInfo)
+        let machineMirror = Mirror(reflecting: systemInfo.machine)
+        let identifier = machineMirror.children.reduce("") { identifier, element in
+            guard let value = element.value as? Int8, value != 0 else { return identifier }
+            return identifier + String(UnicodeScalar(UInt8(value)))
+        }
+        return identifier.isEmpty ? UIDevice.current.model : identifier
     }
 }

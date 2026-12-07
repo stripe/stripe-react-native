@@ -6,12 +6,20 @@ import {
   Text,
   TurboModuleRegistry,
 } from 'react-native';
-import { render, renderHook, waitFor } from '@testing-library/react-native';
 import {
+  act,
+  render,
+  renderHook,
+  waitFor,
+} from '@testing-library/react-native';
+import {
+  compareClientToProcessClient,
   createStripeClient,
   StripeClientProvider,
+  useLegacyClientGuard,
   useStripeClient,
 } from '../src/client';
+import type { StripeClient, StripeClientOptions } from '../src/client';
 import {
   CanceledError,
   FailedError,
@@ -19,9 +27,11 @@ import {
   UnknownError,
 } from '../src/errors';
 import {
+  configureStripe,
   createStripeClient as createStripeClientFromPackage,
   installStripeClient,
   NavigationBarStyle,
+  resolveClientArgs,
 } from '../src';
 import packageJson from '../package.json';
 
@@ -40,21 +50,42 @@ const createRadarSessionNative = jest.fn<
       type?: string;
     };
   } | null>,
-  []
+  [{ publishableKey: string; stripeAccountId?: string }]
 >(async () => ({ id: 'rse_123' }));
+const configureNative = jest.fn<Promise<void>, [Record<string, unknown>]>(
+  async () => undefined
+);
 const onrampInitialise = jest.fn<Promise<void>, [Record<string, unknown>]>(
   async () => undefined
 );
 
+const getConstantsNative = jest.fn(() => ({
+  API_VERSIONS: { CORE: '2020-03-02', ISSUING: '2020-03-02' },
+  SYSTEM_INFO: {
+    sdkVersion: '26.16.1',
+    osVersion: '18.0',
+    deviceType: 'iPhone',
+    appName: 'bridge',
+    appVersion: '1.0',
+    isNewArchitecture: true,
+    reactNativeVersion: '0.82.0',
+  },
+}));
+const handleURLCallbackNative = jest.fn(async () => true);
+
 function stripeNative() {
   return {
     initialise,
+    configure: configureNative,
     createRadarSession: createRadarSessionNative,
+    getConstants: getConstantsNative,
+    handleURLCallback: handleURLCallbackNative,
   };
 }
 
 beforeEach(() => {
   initialise.mockClear();
+  configureNative.mockClear();
   createRadarSessionNative.mockReset();
   createRadarSessionNative.mockResolvedValue({ id: 'rse_123' });
   onrampInitialise.mockClear();
@@ -111,14 +142,11 @@ describe('repository attribution', () => {
 
 describe('createStripeClient', () => {
   it('freezes the client and keeps every configured value', () => {
-    const threeDSecure = { timeout: 5, accentColor: '#123456' };
     const client = createStripeClient({
       publishableKey: 'pk_test_client',
       stripeAccountId: 'acct_123',
       iosMerchantIdentifier: 'merchant.com.example',
       iosUrlScheme: 'myapp',
-      threeDSecure,
-      advancedFraudSignalsEnabled: false,
     });
 
     expect(Object.isFrozen(client)).toBe(true);
@@ -128,8 +156,6 @@ describe('createStripeClient', () => {
         stripeAccountId: 'acct_123',
         iosMerchantIdentifier: 'merchant.com.example',
         iosUrlScheme: 'myapp',
-        threeDSecure,
-        advancedFraudSignalsEnabled: false,
       })
     );
     expect(client.publishableKey).toBe('pk_test_client');
@@ -162,8 +188,6 @@ describe('createStripeClient', () => {
     expect(client.stripeAccountId).toBeUndefined();
     expect(client.iosMerchantIdentifier).toBeUndefined();
     expect(client.iosUrlScheme).toBeUndefined();
-    expect(client.threeDSecure).toBeUndefined();
-    expect(client.advancedFraudSignalsEnabled).toBeUndefined();
     expect(client.appInfo).toEqual({
       name: packageJson.name,
       version: packageJson.version,
@@ -178,61 +202,66 @@ describe('createStripeClient', () => {
     expect(client.appInfo.partnerId).toBe('pp_partner_JBN7LkABco2yUu');
   });
 
-  it('sends the client to native and returns the Radar session id', async () => {
+  it('sends the client to native and returns the Radar session id without installing it', async () => {
     const client = createStripeClient({
       publishableKey: 'pk_test_radar',
       stripeAccountId: 'acct_radar',
       iosMerchantIdentifier: 'merchant.com.example',
       iosUrlScheme: 'myapp',
-      threeDSecure: { timeout: 4 },
-      advancedFraudSignalsEnabled: false,
     });
 
     await expect(client.createRadarSession()).resolves.toBe('rse_123');
+    expect(createRadarSessionNative).toHaveBeenCalledTimes(1);
+    expect(createRadarSessionNative).toHaveBeenCalledWith({
+      publishableKey: 'pk_test_radar',
+      stripeAccountId: 'acct_radar',
+      merchantIdentifier: 'merchant.com.example',
+      urlScheme: 'myapp',
+    });
+    expect(initialise).not.toHaveBeenCalled();
+    expect(TurboModuleRegistry.get).not.toHaveBeenCalled();
+    expect(AppRegistry.registerHeadlessTask).not.toHaveBeenCalled();
+  });
+
+  it('sends every client field to native initialise', async () => {
+    const client = createStripeClient({
+      publishableKey: 'pk_test_radar',
+      stripeAccountId: 'acct_radar',
+      iosMerchantIdentifier: 'merchant.com.example',
+      iosUrlScheme: 'myapp',
+    });
+
+    await installStripeClient(client);
     expect(initialise).toHaveBeenCalledTimes(1);
     expect(initialise).toHaveBeenCalledWith({
       publishableKey: 'pk_test_radar',
       stripeAccountId: 'acct_radar',
-      threeDSecureParams: { timeout: 4 },
       urlScheme: 'myapp',
       merchantIdentifier: 'merchant.com.example',
-      advancedFraudSignalsEnabled: false,
       appInfo: client.appInfo,
     });
     expect(initialise.mock.calls[0][0]).not.toHaveProperty(
       'setReturnUrlSchemeOnAndroid'
     );
-    expect(createRadarSessionNative).toHaveBeenCalledTimes(1);
+    expect(createRadarSessionNative).not.toHaveBeenCalled();
     expect(TurboModuleRegistry.get).not.toHaveBeenCalled();
     expect(AppRegistry.registerHeadlessTask).not.toHaveBeenCalled();
   });
 
-  it('forwards the Android return-url opt-in', async () => {
-    const client = createStripeClient({
-      publishableKey: 'pk_test_return_url',
-      iosUrlScheme: 'myapp',
-      setReturnUrlSchemeOnAndroid: true,
-    });
-    await client.createRadarSession();
-    expect(initialise).toHaveBeenCalledWith({
-      publishableKey: 'pk_test_return_url',
-      urlScheme: 'myapp',
-      setReturnUrlSchemeOnAndroid: true,
-      appInfo: client.appInfo,
-    });
-  });
-
-  it('omits unset native fields and still sends a false fraud-signals flag', async () => {
+  it('keeps root configuration passed as client options out of the client and initialise', async () => {
     const client = createStripeClient({
       publishableKey: 'pk_test_sparse',
-      advancedFraudSignalsEnabled: true,
-    });
-    await client.createRadarSession();
+      threeDSecure: { timeout: 4 },
+      advancedFraudSignalsEnabled: false,
+    } as StripeClientOptions);
+    expect(client).not.toHaveProperty('threeDSecure');
+    expect(client).not.toHaveProperty('advancedFraudSignalsEnabled');
+    await installStripeClient(client);
     expect(initialise).toHaveBeenCalledWith({
       publishableKey: 'pk_test_sparse',
-      advancedFraudSignalsEnabled: true,
       appInfo: client.appInfo,
     });
+    expect(configureNative).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -269,7 +298,7 @@ describe('createStripeClient', () => {
         stripeErrorCode: 'card_declined',
         type: 'card_error',
       });
-      expect(initialise).toHaveBeenCalledTimes(1);
+      expect(initialise).not.toHaveBeenCalled();
     }
   );
 
@@ -322,14 +351,64 @@ describe('createStripeClient', () => {
   it('throws the web unsupported error instead of calling native', async () => {
     Platform.OS = 'web';
     const client = createStripeClient({ publishableKey: 'pk_test_web' });
+    await expect(installStripeClient(client)).rejects.toMatchObject({
+      code: 'WebUnsupported',
+      name: 'StripeWebUnsupportedError',
+    });
     await expect(client.createRadarSession()).rejects.toMatchObject({
       code: 'WebUnsupported',
       name: 'StripeWebUnsupportedError',
     });
     await expect(client.createRadarSession()).rejects.toThrow(
-      /not supported on web/
+      /createRadarSession is not supported on web/
     );
+    expect(TurboModuleRegistry.getEnforcing).not.toHaveBeenCalled();
     expect(initialise).not.toHaveBeenCalled();
+    expect(createRadarSessionNative).not.toHaveBeenCalled();
+  });
+
+  it('never installs a client that is not installed or not the process client', async () => {
+    await jest.isolateModulesAsync(async () => {
+      const { TurboModuleRegistry: isolatedRegistry } =
+        require('react-native') as typeof import('react-native');
+      jest
+        .spyOn(isolatedRegistry, 'getEnforcing')
+        .mockImplementation((() =>
+          stripeNative()) as typeof TurboModuleRegistry.getEnforcing);
+      const isolated = require('../src') as typeof import('../src');
+      const notInstalled = isolated.createStripeClient({
+        publishableKey: 'pk_test_not_installed',
+      });
+      const processClient = isolated.createStripeClient({
+        publishableKey: 'pk_test_process',
+      });
+      const other = isolated.createStripeClient({
+        publishableKey: 'pk_test_other',
+        stripeAccountId: 'acct_other',
+      });
+
+      for (let call = 0; call < 3; call += 1) {
+        await notInstalled.createRadarSession();
+      }
+      expect(initialise).not.toHaveBeenCalled();
+
+      await isolated.installStripeClient(processClient);
+      for (let call = 0; call < 3; call += 1) {
+        await other.createRadarSession();
+      }
+      expect(initialise).toHaveBeenCalledTimes(1);
+      expect(initialise).toHaveBeenCalledWith(
+        expect.objectContaining({ publishableKey: 'pk_test_process' })
+      );
+      expect(createRadarSessionNative.mock.calls).toEqual([
+        ...Array(3).fill([isolated.resolveClientArgs(notInstalled)]),
+        ...Array(3).fill([isolated.resolveClientArgs(other)]),
+      ]);
+      expect(createRadarSessionNative).toHaveBeenLastCalledWith({
+        publishableKey: 'pk_test_other',
+        stripeAccountId: 'acct_other',
+      });
+    });
   });
 
   it('registers the Android headless task once and forwards the client to Onramp', async () => {
@@ -343,8 +422,8 @@ describe('createStripeClient', () => {
       iosUrlScheme: 'myapp',
     });
 
-    await client.createRadarSession();
-    await client.createRadarSession();
+    await installStripeClient(client);
+    await installStripeClient(client);
 
     expect(AppRegistry.registerHeadlessTask).toHaveBeenCalledTimes(1);
     expect(AppRegistry.registerHeadlessTask).toHaveBeenCalledWith(
@@ -374,6 +453,11 @@ describe('createStripeClient', () => {
     });
     await installStripeClient(client);
     await expect(client.createRadarSession()).resolves.toBe('rse_123');
+    expect(createRadarSessionNative).toHaveBeenCalledWith({
+      publishableKey: 'pk_test_install',
+      merchantIdentifier: 'merchant.com.example',
+      urlScheme: 'myapp',
+    });
     expect(initialise).toHaveBeenCalledTimes(1);
     expect(initialise).toHaveBeenCalledWith({
       publishableKey: 'pk_test_install',
@@ -386,9 +470,9 @@ describe('createStripeClient', () => {
   it('reinstalls when a different client is used, including a return to the first', async () => {
     const first = createStripeClient({ publishableKey: 'pk_alt_a' });
     const second = createStripeClient({ publishableKey: 'pk_alt_b' });
-    await first.createRadarSession();
-    await second.createRadarSession();
-    await first.createRadarSession();
+    await installStripeClient(first);
+    await installStripeClient(second);
+    await installStripeClient(first);
     expect(initialise).toHaveBeenCalledTimes(3);
     expect(
       initialise.mock.calls.map((call) => call[0]?.publishableKey)
@@ -404,13 +488,9 @@ describe('createStripeClient', () => {
       publishableKey: 'pk_same_options',
       stripeAccountId: 'acct_same',
       iosUrlScheme: 'myapp',
-      threeDSecure: { timeout: 3, label: { headingTextColor: '#000000' } },
     };
     const first = createStripeClient(options);
-    const second = createStripeClient({
-      ...options,
-      threeDSecure: { timeout: 3, label: { headingTextColor: '#000000' } },
-    });
+    const second = createStripeClient({ ...options });
     expect(second).not.toBe(first);
 
     await installStripeClient(first);
@@ -423,10 +503,6 @@ describe('createStripeClient', () => {
       publishableKey: 'pk_same_options',
       stripeAccountId: 'acct_same',
       urlScheme: 'myapp',
-      threeDSecureParams: {
-        timeout: 3,
-        label: { headingTextColor: '#000000' },
-      },
       appInfo: first.appInfo,
     });
   });
@@ -441,9 +517,7 @@ describe('createStripeClient', () => {
       createStripeClient(base),
       createStripeClient({ ...base, stripeAccountId: 'acct_changed' }),
       createStripeClient({ ...base, iosUrlScheme: 'otherapp' }),
-      createStripeClient({ ...base, threeDSecure: { timeout: 7 } }),
-      createStripeClient({ ...base, threeDSecure: { timeout: 8 } }),
-      createStripeClient({ ...base, advancedFraudSignalsEnabled: false }),
+      createStripeClient({ ...base, iosUrlScheme: 'thirdapp' }),
     ];
     for (const client of clients) {
       await installStripeClient(client);
@@ -453,18 +527,7 @@ describe('createStripeClient', () => {
       { publishableKey: 'pk_config_change' },
       { publishableKey: 'pk_config_change', stripeAccountId: 'acct_changed' },
       { publishableKey: 'pk_config_change', urlScheme: 'otherapp' },
-      {
-        publishableKey: 'pk_config_change',
-        threeDSecureParams: { timeout: 7 },
-      },
-      {
-        publishableKey: 'pk_config_change',
-        threeDSecureParams: { timeout: 8 },
-      },
-      {
-        publishableKey: 'pk_config_change',
-        advancedFraudSignalsEnabled: false,
-      },
+      { publishableKey: 'pk_config_change', urlScheme: 'thirdapp' },
     ].map((params) => ({ ...params, appInfo: clients[0]!.appInfo }));
     expect(initialise.mock.calls.map((call) => call[0])).toEqual(expected);
     expect(onrampInitialise.mock.calls.map((call) => call[0])).toEqual(
@@ -504,7 +567,7 @@ describe('createStripeClient', () => {
   it('retries native initialise after a failure and skips it after success', async () => {
     initialise.mockRejectedValueOnce(new Error('native down'));
     const client = createStripeClient({ publishableKey: 'pk_retry' });
-    const nativeFailure = await client.createRadarSession().then(
+    const nativeFailure = await installStripeClient(client).then(
       () => {
         throw new Error('expected a native initialise failure');
       },
@@ -515,8 +578,8 @@ describe('createStripeClient', () => {
       code: 'Failed',
       message: 'native down',
     });
-    await expect(client.createRadarSession()).resolves.toBe('rse_123');
-    await expect(client.createRadarSession()).resolves.toBe('rse_123');
+    await installStripeClient(client);
+    await installStripeClient(client);
     expect(initialise).toHaveBeenCalledTimes(2);
     expect(initialise.mock.calls[0]?.[0]).toEqual(
       expect.objectContaining({ publishableKey: 'pk_retry' })
@@ -529,57 +592,266 @@ describe('createStripeClient', () => {
   it('skips Onramp initialise when the native module is absent', async () => {
     Platform.OS = 'android';
     const client = createStripeClient({ publishableKey: 'pk_test_no_onramp' });
-    await client.createRadarSession();
+    await installStripeClient(client);
     expect(TurboModuleRegistry.get).toHaveBeenCalledWith('OnrampSdk');
     expect(onrampInitialise).not.toHaveBeenCalled();
     expect(initialise).toHaveBeenCalledTimes(1);
   });
 });
 
+describe('install queue', () => {
+  it('serializes concurrent installs of different clients so native and JS agree', async () => {
+    let resolveA!: () => void;
+    const deferredA = new Promise<void>((resolve) => {
+      resolveA = resolve;
+    });
+    initialise.mockImplementationOnce(() => deferredA);
+
+    const clientA = createStripeClient({ publishableKey: 'pk_A' });
+    const clientB = createStripeClient({ publishableKey: 'pk_B' });
+    const installA = installStripeClient(clientA);
+    const installB = installStripeClient(clientB);
+
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    expect(initialise.mock.calls[0]?.[0]?.publishableKey).toBe('pk_A');
+    expect(initialise).toHaveBeenCalledTimes(1);
+
+    resolveA();
+    await Promise.all([installA, installB]);
+    expect(
+      initialise.mock.calls.map((call) => call[0]?.publishableKey)
+    ).toEqual(['pk_A', 'pk_B']);
+
+    await installStripeClient(clientA);
+    expect(
+      initialise.mock.calls.map((call) => call[0]?.publishableKey)
+    ).toEqual(['pk_A', 'pk_B', 'pk_A']);
+  });
+
+  it('initialises once for concurrent installs of the same client', async () => {
+    let resolveFirst!: () => void;
+    const deferred = new Promise<void>((resolve) => {
+      resolveFirst = resolve;
+    });
+    initialise.mockImplementationOnce(() => deferred);
+
+    const client = createStripeClient({ publishableKey: 'pk_same_concurrent' });
+    const first = installStripeClient(client);
+    const second = installStripeClient(client);
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    resolveFirst();
+    await Promise.all([first, second]);
+    expect(initialise).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps installing after a failed install in the queue', async () => {
+    initialise.mockRejectedValueOnce(new Error('first failed'));
+    const first = createStripeClient({ publishableKey: 'pk_queue_fail' });
+    const second = createStripeClient({ publishableKey: 'pk_queue_ok' });
+
+    const firstFailure = await installStripeClient(first).then(
+      () => {
+        throw new Error('expected first install to fail');
+      },
+      (caught: unknown) => caught
+    );
+    expect(firstFailure).toBeInstanceOf(FailedError);
+
+    await expect(installStripeClient(second)).resolves.toBeUndefined();
+    expect(
+      initialise.mock.calls.map((call) => call[0]?.publishableKey)
+    ).toEqual(['pk_queue_fail', 'pk_queue_ok']);
+  });
+
+  it('runs configureStripe and installStripeClient in call order', async () => {
+    const client = createStripeClient({ publishableKey: 'pk_queue_order' });
+    const configureX = configureStripe({ threeDSecure: { timeout: 1 } });
+    const install = installStripeClient(client);
+    const configureY = configureStripe({
+      advancedFraudSignalsEnabled: false,
+    });
+    await Promise.all([configureX, install, configureY]);
+    expect(configureNative.mock.invocationCallOrder[0]).toBeLessThan(
+      initialise.mock.invocationCallOrder[0]!
+    );
+    expect(initialise.mock.invocationCallOrder[0]).toBeLessThan(
+      configureNative.mock.invocationCallOrder[1]!
+    );
+  });
+});
+
+describe('configureStripe', () => {
+  it('sends only the given root configuration to native configure', async () => {
+    await configureStripe({
+      threeDSecure: { timeout: 4, accentColor: '#123456' },
+      advancedFraudSignalsEnabled: false,
+    });
+    await configureStripe({ advancedFraudSignalsEnabled: true });
+    await configureStripe({});
+    expect(configureNative.mock.calls).toEqual([
+      [
+        {
+          threeDSecureParams: { timeout: 4, accentColor: '#123456' },
+          advancedFraudSignalsEnabled: false,
+        },
+      ],
+      [{ advancedFraudSignalsEnabled: true }],
+      [{}],
+    ]);
+    expect(initialise).not.toHaveBeenCalled();
+  });
+
+  it('throws the web unsupported error instead of calling native', async () => {
+    Platform.OS = 'web';
+    await expect(
+      configureStripe({ advancedFraudSignalsEnabled: true })
+    ).rejects.toMatchObject({
+      code: 'WebUnsupported',
+      name: 'StripeWebUnsupportedError',
+      message: expect.stringMatching(/configureStripe is not supported on web/),
+    });
+    expect(TurboModuleRegistry.getEnforcing).not.toHaveBeenCalled();
+    expect(configureNative).not.toHaveBeenCalled();
+  });
+
+  it('maps a native rejection to a Stripe error', async () => {
+    configureNative.mockRejectedValueOnce(new Error('configure down'));
+    const error = await configureStripe({ threeDSecure: { timeout: 5 } }).then(
+      () => {
+        throw new Error('expected a configure failure');
+      },
+      (caught: unknown) => caught
+    );
+    expect(error).toBeInstanceOf(FailedError);
+    expect(error).toMatchObject({ code: 'Failed', message: 'configure down' });
+  });
+});
+
+describe('resolveClientArgs', () => {
+  it('returns only the publishable key when the client has no account', () => {
+    const client = createStripeClient({ publishableKey: 'pk_test_args' });
+    expect(resolveClientArgs(client)).toStrictEqual({
+      publishableKey: 'pk_test_args',
+    });
+  });
+
+  it('returns the key and the connected account', () => {
+    Platform.OS = 'android';
+    const client = createStripeClient({
+      publishableKey: 'pk_test_args_acct',
+      stripeAccountId: 'acct_args',
+      iosUrlScheme: 'myapp',
+    });
+    expect(resolveClientArgs(client)).toStrictEqual({
+      publishableKey: 'pk_test_args_acct',
+      stripeAccountId: 'acct_args',
+    });
+  });
+
+  it('returns the iOS return scheme and merchant id on iOS', () => {
+    Platform.OS = 'ios';
+    const client = createStripeClient({
+      publishableKey: 'pk_test_args_ios',
+      stripeAccountId: 'acct_ios',
+      iosUrlScheme: 'myapp',
+      iosMerchantIdentifier: 'merchant.com.example',
+    });
+    expect(resolveClientArgs(client)).toStrictEqual({
+      publishableKey: 'pk_test_args_ios',
+      stripeAccountId: 'acct_ios',
+      urlScheme: 'myapp',
+      merchantIdentifier: 'merchant.com.example',
+    });
+  });
+
+  it('omits iOS-only fields on Android', () => {
+    Platform.OS = 'android';
+    const client = createStripeClient({
+      publishableKey: 'pk_test_args_android',
+      iosUrlScheme: 'myapp',
+      iosMerchantIdentifier: 'merchant.com.example',
+    });
+    expect(resolveClientArgs(client)).toStrictEqual({
+      publishableKey: 'pk_test_args_android',
+    });
+  });
+
+  it('omits an empty connected account', () => {
+    const client = createStripeClient({
+      publishableKey: 'pk_test_args_empty',
+      stripeAccountId: '',
+    });
+    expect(resolveClientArgs(client)).toStrictEqual({
+      publishableKey: 'pk_test_args_empty',
+    });
+  });
+
+  it('returns a new object on every call without touching native', () => {
+    const client = createStripeClient({
+      publishableKey: 'pk_test_args_pure',
+      stripeAccountId: 'acct_pure',
+    });
+    const first = resolveClientArgs(client);
+    const second = resolveClientArgs(client);
+    expect(first).not.toBe(second);
+    first.publishableKey = 'pk_mutated';
+    expect(resolveClientArgs(client).publishableKey).toBe('pk_test_args_pure');
+    expect(TurboModuleRegistry.getEnforcing).not.toHaveBeenCalled();
+    expect(initialise).not.toHaveBeenCalled();
+  });
+
+  it('works on web', () => {
+    Platform.OS = 'web';
+    const client = createStripeClient({ publishableKey: 'pk_test_args_web' });
+    expect(resolveClientArgs(client)).toStrictEqual({
+      publishableKey: 'pk_test_args_web',
+    });
+  });
+});
+
 describe('StripeClientProvider', () => {
-  it('installs the client without re-rendering and installs again for a new client', async () => {
+  it('renders children after the first install and does not hide them when the client changes', async () => {
+    let resolveInstall: (() => void) | undefined;
+    initialise.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveInstall = resolve;
+        })
+    );
     const first = createStripeClient({ publishableKey: 'pk_first' });
-    let renders = 0;
-    function Child() {
-      renders += 1;
-      return <Text>child</Text>;
-    }
     const view = render(
       <StripeClientProvider client={first}>
-        <Child />
+        <Text>child</Text>
       </StripeClientProvider>
     );
 
+    expect(view.queryByText('child')).toBeNull();
     await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
     expect(initialise).toHaveBeenCalledWith({
       publishableKey: 'pk_first',
       appInfo: first.appInfo,
     });
     expect(createRadarSessionNative).not.toHaveBeenCalled();
-    const rendersAfterInstall = renders;
-    await Promise.resolve();
-    expect(renders).toBe(rendersAfterInstall);
+    expect(configureNative).not.toHaveBeenCalled();
 
-    view.rerender(
-      <StripeClientProvider client={first}>
-        <Child />
-      </StripeClientProvider>
-    );
-    expect(initialise).toHaveBeenCalledTimes(1);
+    resolveInstall?.();
+    await waitFor(() => expect(view.getByText('child')).toBeTruthy());
 
     const second = createStripeClient({ publishableKey: 'pk_second' });
     view.rerender(
       <StripeClientProvider client={second}>
-        <Child />
+        <Text>child</Text>
       </StripeClientProvider>
     );
+    expect(view.getByText('child')).toBeTruthy();
     await waitFor(() => expect(initialise).toHaveBeenCalledTimes(2));
     expect(initialise.mock.calls[1]?.[0]).toEqual(
       expect.objectContaining({ publishableKey: 'pk_second' })
     );
+    expect(view.getByText('child')).toBeTruthy();
   });
 
-  it('stays mounted when native configuration fails', async () => {
+  it('renders children after a failed first install and logs the error', async () => {
     initialise.mockRejectedValueOnce(new Error('native down'));
     const consoleError = jest
       .spyOn(console, 'error')
@@ -590,8 +862,9 @@ describe('StripeClientProvider', () => {
         <Text>still here</Text>
       </StripeClientProvider>
     );
+    expect(view.queryByText('still here')).toBeNull();
     await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
-    expect(view.getByText('still here')).toBeTruthy();
+    await waitFor(() => expect(view.getByText('still here')).toBeTruthy());
     expect(consoleError).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'FailedError',
@@ -601,27 +874,657 @@ describe('StripeClientProvider', () => {
     );
   });
 
-  it('keeps children mounted on web and does not call native initialise', async () => {
+  it('does not flip ready after unmount while the first install is still pending', async () => {
+    let resolveInstall: (() => void) | undefined;
+    initialise.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveInstall = resolve;
+        })
+    );
+    const client = createStripeClient({ publishableKey: 'pk_unmount_pending' });
+    const view = render(
+      <StripeClientProvider client={client}>
+        <Text>pending child</Text>
+      </StripeClientProvider>
+    );
+    expect(view.queryByText('pending child')).toBeNull();
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    view.unmount();
+    resolveInstall?.();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    // Ready must stay false for the unmounted tree; querying it throws after unmount.
+    expect(initialise).toHaveBeenCalledTimes(1);
+  });
+
+  it('a nested provider renders children immediately', async () => {
+    const outer = createStripeClient({ publishableKey: 'pk_ready_outer' });
+    const inner = createStripeClient({ publishableKey: 'pk_ready_inner' });
+    const view = render(
+      <StripeClientProvider client={outer}>
+        <Text>outer ready</Text>
+      </StripeClientProvider>
+    );
+    await waitFor(() => expect(view.getByText('outer ready')).toBeTruthy());
+    expect(initialise).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      <StripeClientProvider client={outer}>
+        <StripeClientProvider client={inner}>
+          <Text>nested child</Text>
+        </StripeClientProvider>
+      </StripeClientProvider>
+    );
+    expect(view.getByText('nested child')).toBeTruthy();
+    expect(initialise).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders children immediately on web', () => {
     Platform.OS = 'web';
-    const consoleError = jest
-      .spyOn(console, 'error')
-      .mockImplementation(() => {});
+    jest.spyOn(console, 'error').mockImplementation(() => {});
     const client = createStripeClient({ publishableKey: 'pk_web_provider' });
     const view = render(
       <StripeClientProvider client={client}>
         <Text>web child</Text>
       </StripeClientProvider>
     );
+    expect(view.getByText('web child')).toBeTruthy();
+    expect(initialise).not.toHaveBeenCalled();
+  });
+
+  it('logs when restoring or updating a root install fails', async () => {
+    const consoleError = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    const first = createStripeClient({ publishableKey: 'pk_restore_a' });
+    const second = createStripeClient({ publishableKey: 'pk_restore_b' });
+    const viewA = render(
+      <StripeClientProvider client={first}>
+        <Text>root a</Text>
+      </StripeClientProvider>
+    );
+    await waitFor(() => expect(viewA.getByText('root a')).toBeTruthy());
+    const viewB = render(
+      <StripeClientProvider client={second}>
+        <Text>root b</Text>
+      </StripeClientProvider>
+    );
+    await waitFor(() => expect(viewB.getByText('root b')).toBeTruthy());
+
+    initialise.mockRejectedValueOnce(new Error('update failed'));
+    viewB.rerender(
+      <StripeClientProvider
+        client={createStripeClient({ publishableKey: 'pk_restore_c' })}
+      >
+        <Text>root b</Text>
+      </StripeClientProvider>
+    );
+    await waitFor(() =>
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'update failed' })
+      )
+    );
+
+    initialise.mockRejectedValueOnce(new Error('unmount restore failed'));
+    viewB.unmount();
+    await waitFor(() =>
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'unmount restore failed' })
+      )
+    );
+    viewA.unmount();
+  });
+});
+
+describe('StripeClientProvider root configuration', () => {
+  const nestedMessage =
+    'StripeClientProvider ignores threeDSecure and advancedFraudSignalsEnabled on a nested provider; only the root StripeClientProvider applies them.';
+
+  it('configures native before installing the root client', async () => {
+    const client = createStripeClient({ publishableKey: 'pk_root_config' });
+    render(
+      <StripeClientProvider
+        client={client}
+        threeDSecure={{ timeout: 6 }}
+        advancedFraudSignalsEnabled={false}
+      >
+        <Text>root</Text>
+      </StripeClientProvider>
+    );
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    expect(configureNative).toHaveBeenCalledTimes(1);
+    expect(configureNative).toHaveBeenCalledWith({
+      threeDSecureParams: { timeout: 6 },
+      advancedFraudSignalsEnabled: false,
+    });
+    expect(configureNative.mock.invocationCallOrder[0]).toBeLessThan(
+      initialise.mock.invocationCallOrder[0]!
+    );
+  });
+
+  it('configures again only when a prop value changes', async () => {
+    const client = createStripeClient({ publishableKey: 'pk_root_change' });
+    const view = render(
+      <StripeClientProvider client={client} threeDSecure={{ timeout: 6 }}>
+        <Text>root</Text>
+      </StripeClientProvider>
+    );
+    await waitFor(() => expect(configureNative).toHaveBeenCalledTimes(1));
+
+    view.rerender(
+      <StripeClientProvider client={client} threeDSecure={{ timeout: 6 }}>
+        <Text>root</Text>
+      </StripeClientProvider>
+    );
+    expect(configureNative).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      <StripeClientProvider
+        client={client}
+        threeDSecure={{ timeout: 7 }}
+        advancedFraudSignalsEnabled
+      >
+        <Text>root</Text>
+      </StripeClientProvider>
+    );
+    await waitFor(() => expect(configureNative).toHaveBeenCalledTimes(2));
+    expect(configureNative).toHaveBeenLastCalledWith({
+      threeDSecureParams: { timeout: 7 },
+      advancedFraudSignalsEnabled: true,
+    });
+    expect(initialise).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs a native configure failure and still installs the client', async () => {
+    configureNative.mockRejectedValueOnce(new Error('configure down'));
+    const consoleError = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    const client = createStripeClient({ publishableKey: 'pk_root_fail' });
+    render(
+      <StripeClientProvider client={client} advancedFraudSignalsEnabled>
+        <Text>root</Text>
+      </StripeClientProvider>
+    );
     await waitFor(() =>
       expect(consoleError).toHaveBeenCalledWith(
         expect.objectContaining({
-          code: 'WebUnsupported',
-          name: 'StripeWebUnsupportedError',
+          name: 'FailedError',
+          message: 'configure down',
         })
       )
     );
-    expect(initialise).not.toHaveBeenCalled();
-    expect(view.getByText('web child')).toBeTruthy();
+    expect(initialise).toHaveBeenCalledTimes(1);
+  });
+
+  it('configures again with the same props after a native configure failure', async () => {
+    configureNative.mockRejectedValueOnce(new Error('configure down'));
+    const consoleError = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    const client = createStripeClient({ publishableKey: 'pk_root_retry' });
+    const tree = () => (
+      <StripeClientProvider client={client} threeDSecure={{ timeout: 6 }}>
+        <Text>root</Text>
+      </StripeClientProvider>
+    );
+    const view = render(tree());
+    await waitFor(() => expect(consoleError).toHaveBeenCalledTimes(1));
+
+    view.rerender(tree());
+    await waitFor(() => expect(configureNative).toHaveBeenCalledTimes(2));
+    expect(configureNative).toHaveBeenLastCalledWith({
+      threeDSecureParams: { timeout: 6 },
+    });
+  });
+
+  it('retries a failed configure with stable props when the next client installs', async () => {
+    configureNative.mockRejectedValueOnce(new Error('configure down'));
+    const consoleError = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    const threeDSecure = { timeout: 7 };
+    const first = createStripeClient({ publishableKey: 'pk_root_stable' });
+    const tree = (client: StripeClient) => (
+      <StripeClientProvider
+        client={client}
+        threeDSecure={threeDSecure}
+        advancedFraudSignalsEnabled={false}
+      >
+        <Text>root</Text>
+      </StripeClientProvider>
+    );
+    const view = render(tree(first));
+    await waitFor(() => expect(consoleError).toHaveBeenCalledTimes(1));
+
+    view.rerender(tree(first));
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    expect(configureNative).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      tree(createStripeClient({ publishableKey: 'pk_root_stable_next' }))
+    );
+    await waitFor(() => expect(configureNative).toHaveBeenCalledTimes(2));
+    expect(configureNative).toHaveBeenLastCalledWith({
+      threeDSecureParams: { timeout: 7 },
+      advancedFraudSignalsEnabled: false,
+    });
+
+    view.rerender(
+      tree(createStripeClient({ publishableKey: 'pk_root_stable_last' }))
+    );
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(3));
+    expect(configureNative).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores the props on a nested provider, logs once in development, and does not install', async () => {
+    const consoleError = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    const consoleWarn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => {});
+    const outer = createStripeClient({ publishableKey: 'pk_nested_outer' });
+    const inner = createStripeClient({ publishableKey: 'pk_nested_inner' });
+    const nestedClientWarn =
+      'StripeClientProvider: a nested provider changes only the client useStripeClient() returns. Legacy @stripe/stripe-react-native hooks inside it return client_mismatch when their client differs from the process client. Imperative legacy imports (not called through a hook) still run on the process client.';
+    const tree = (timeout: number) => (
+      <StripeClientProvider client={outer}>
+        <StripeClientProvider
+          client={inner}
+          threeDSecure={{ timeout }}
+          advancedFraudSignalsEnabled={false}
+        >
+          <Text>nested</Text>
+        </StripeClientProvider>
+      </StripeClientProvider>
+    );
+    const view = render(tree(6));
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    view.rerender(tree(7));
+
+    expect(configureNative).not.toHaveBeenCalled();
+    expect(consoleError.mock.calls).toEqual([[nestedMessage]]);
+    expect(consoleWarn.mock.calls).toEqual([[nestedClientWarn]]);
+    expect(
+      initialise.mock.calls.map((call) => call[0]?.publishableKey)
+    ).toEqual(['pk_nested_outer']);
+  });
+
+  it('names only the given prop on a nested provider', async () => {
+    const consoleError = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const outer = createStripeClient({ publishableKey: 'pk_named_outer' });
+    const inner = createStripeClient({ publishableKey: 'pk_named_inner' });
+    render(
+      <StripeClientProvider client={outer}>
+        <StripeClientProvider client={inner} advancedFraudSignalsEnabled>
+          <Text>nested</Text>
+        </StripeClientProvider>
+      </StripeClientProvider>
+    );
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    expect(consoleError.mock.calls).toEqual([
+      [
+        'StripeClientProvider ignores advancedFraudSignalsEnabled on a nested provider; only the root StripeClientProvider applies them.',
+      ],
+    ]);
+  });
+
+  it('does not log for a nested provider outside development', async () => {
+    const globals = globalThis as { __DEV__?: boolean };
+    const dev = globals.__DEV__;
+    globals.__DEV__ = false;
+    const consoleError = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    const consoleWarn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => {});
+    try {
+      const outer = createStripeClient({ publishableKey: 'pk_prod_outer' });
+      const inner = createStripeClient({ publishableKey: 'pk_prod_inner' });
+      render(
+        <StripeClientProvider client={outer}>
+          <StripeClientProvider client={inner} threeDSecure={{ timeout: 6 }}>
+            <Text>nested</Text>
+          </StripeClientProvider>
+        </StripeClientProvider>
+      );
+      await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+      expect(configureNative).not.toHaveBeenCalled();
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(consoleWarn).not.toHaveBeenCalled();
+    } finally {
+      globals.__DEV__ = dev;
+    }
+  });
+
+  it('nested providers call initialise only for the outer client', async () => {
+    const outer = createStripeClient({ publishableKey: 'pk_outer_only' });
+    const inner = createStripeClient({ publishableKey: 'pk_inner_only' });
+    render(
+      <StripeClientProvider client={outer}>
+        <StripeClientProvider client={inner}>
+          <Text>nested</Text>
+        </StripeClientProvider>
+      </StripeClientProvider>
+    );
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    expect(
+      initialise.mock.calls.map((call) => call[0]?.publishableKey)
+    ).toEqual(['pk_outer_only']);
+  });
+
+  it("creates concurrent Radar sessions on each provider's client", async () => {
+    createRadarSessionNative.mockImplementation(
+      async (arg: { publishableKey: string }) => ({
+        id: `rse_for_${arg.publishableKey}`,
+      })
+    );
+    const outer = createStripeClient({ publishableKey: 'pk_outer' });
+    const inner = createStripeClient({ publishableKey: 'pk_inner' });
+    let outerClient: ReturnType<typeof useStripeClient> = null;
+    let innerClient: ReturnType<typeof useStripeClient> = null;
+    function OuterProbe() {
+      outerClient = useStripeClient();
+      return null;
+    }
+    function InnerProbe() {
+      innerClient = useStripeClient();
+      return null;
+    }
+    render(
+      <StripeClientProvider client={outer}>
+        <OuterProbe />
+        <StripeClientProvider client={inner}>
+          <InnerProbe />
+        </StripeClientProvider>
+      </StripeClientProvider>
+    );
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    expect(outerClient).toBe(outer);
+    expect(innerClient).toBe(inner);
+    const [outerId, innerId] = await Promise.all([
+      outerClient!.createRadarSession(),
+      innerClient!.createRadarSession(),
+    ]);
+    expect(outerId).toBe('rse_for_pk_outer');
+    expect(innerId).toBe('rse_for_pk_inner');
+    expect(
+      initialise.mock.calls.map((call) => call[0]?.publishableKey)
+    ).toEqual(['pk_outer']);
+  });
+
+  it('reinstalls the remaining root client when the most recent root provider unmounts', async () => {
+    const clientA = createStripeClient({ publishableKey: 'pk_root_A' });
+    const clientB = createStripeClient({ publishableKey: 'pk_root_B' });
+    function Tree({ showB }: { showB: boolean }) {
+      return (
+        <>
+          <StripeClientProvider client={clientA}>
+            <Text>A</Text>
+          </StripeClientProvider>
+          {showB ? (
+            <StripeClientProvider client={clientB}>
+              <Text>B</Text>
+            </StripeClientProvider>
+          ) : null}
+        </>
+      );
+    }
+    const view = render(<Tree showB={false} />);
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    view.rerender(<Tree showB />);
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(2));
+    expect(
+      initialise.mock.calls.map((call) => call[0]?.publishableKey)
+    ).toEqual(['pk_root_A', 'pk_root_B']);
+    view.rerender(<Tree showB={false} />);
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(3));
+    expect(
+      initialise.mock.calls.map((call) => call[0]?.publishableKey)
+    ).toEqual(['pk_root_A', 'pk_root_B', 'pk_root_A']);
+  });
+
+  it("does not install another root's client when a root provider changes client", async () => {
+    const clientA = createStripeClient({ publishableKey: 'pk_sibling_A' });
+    const clientB = createStripeClient({ publishableKey: 'pk_sibling_B' });
+    const clientC = createStripeClient({ publishableKey: 'pk_sibling_C' });
+    function Tree({
+      showB,
+      bClient,
+    }: {
+      showB: boolean;
+      bClient: StripeClient;
+    }) {
+      return (
+        <>
+          <StripeClientProvider client={clientA}>
+            <Text>A</Text>
+          </StripeClientProvider>
+          {showB ? (
+            <StripeClientProvider client={bClient}>
+              <Text>B</Text>
+            </StripeClientProvider>
+          ) : null}
+        </>
+      );
+    }
+    const view = render(<Tree showB={false} bClient={clientB} />);
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    view.rerender(<Tree showB bClient={clientB} />);
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(2));
+    view.rerender(<Tree showB bClient={clientC} />);
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(3));
+    expect(
+      initialise.mock.calls.map((call) => call[0]?.publishableKey)
+    ).toEqual(['pk_sibling_A', 'pk_sibling_B', 'pk_sibling_C']);
+  });
+
+  it('installs once under StrictMode', async () => {
+    const client = createStripeClient({ publishableKey: 'pk_strict' });
+    render(
+      <React.StrictMode>
+        <StripeClientProvider client={client}>
+          <Text>strict</Text>
+        </StripeClientProvider>
+      </React.StrictMode>
+    );
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    expect(
+      initialise.mock.calls.map((call) => call[0]?.publishableKey)
+    ).toEqual(['pk_strict']);
+  });
+
+  it('does not warn for a nested provider with the same key and account', async () => {
+    const consoleWarn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => {});
+    const outer = createStripeClient({
+      publishableKey: 'pk_same',
+      stripeAccountId: 'acct_same',
+    });
+    const inner = createStripeClient({
+      publishableKey: 'pk_same',
+      stripeAccountId: 'acct_same',
+    });
+    render(
+      <StripeClientProvider client={outer}>
+        <StripeClientProvider client={inner}>
+          <Text>nested</Text>
+        </StripeClientProvider>
+      </StripeClientProvider>
+    );
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    expect(consoleWarn).not.toHaveBeenCalled();
+  });
+
+  it('does not warn for a nested provider outside development', async () => {
+    const globals = globalThis as { __DEV__?: boolean };
+    const dev = globals.__DEV__;
+    globals.__DEV__ = false;
+    const consoleWarn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => {});
+    try {
+      const outer = createStripeClient({
+        publishableKey: 'pk_prod_warn_outer',
+      });
+      const inner = createStripeClient({
+        publishableKey: 'pk_prod_warn_inner',
+      });
+      render(
+        <StripeClientProvider client={outer}>
+          <StripeClientProvider client={inner}>
+            <Text>nested</Text>
+          </StripeClientProvider>
+        </StripeClientProvider>
+      );
+      await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+      expect(consoleWarn).not.toHaveBeenCalled();
+    } finally {
+      globals.__DEV__ = dev;
+    }
+  });
+
+  it('warns when a nested provider matches its parent but differs from the root', async () => {
+    const consoleWarn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => {});
+    const root = createStripeClient({ publishableKey: 'pk_two_level_root' });
+    const middle = createStripeClient({
+      publishableKey: 'pk_two_level_middle',
+    });
+    const inner = createStripeClient({ publishableKey: 'pk_two_level_middle' });
+    const nestedClientWarn =
+      'StripeClientProvider: a nested provider changes only the client useStripeClient() returns. Legacy @stripe/stripe-react-native hooks inside it return client_mismatch when their client differs from the process client. Imperative legacy imports (not called through a hook) still run on the process client.';
+    render(
+      <StripeClientProvider client={root}>
+        <StripeClientProvider client={middle}>
+          <StripeClientProvider client={inner}>
+            <Text>deep</Text>
+          </StripeClientProvider>
+        </StripeClientProvider>
+      </StripeClientProvider>
+    );
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    expect(consoleWarn).toHaveBeenCalledWith(nestedClientWarn);
+  });
+});
+
+describe('compareClientToProcessClient', () => {
+  it('returns not_initialized when native Stripe has not been installed', () => {
+    jest.isolateModules(() => {
+      const {
+        compareClientToProcessClient: compareIsolated,
+        createStripeClient: createIsolated,
+      } = require('../src/client') as typeof import('../src/client');
+      const client = createIsolated({ publishableKey: 'pk_compare_none' });
+      expect(compareIsolated(client)).toBe('not_initialized');
+    });
+  });
+
+  it('returns match for the same key and account as the process client', async () => {
+    const client = createStripeClient({
+      publishableKey: 'pk_compare_match',
+      stripeAccountId: 'acct_1',
+    });
+    await installStripeClient(client);
+    expect(compareClientToProcessClient(client)).toBe('match');
+    expect(
+      compareClientToProcessClient(
+        createStripeClient({
+          publishableKey: 'pk_compare_match',
+          stripeAccountId: 'acct_1',
+        })
+      )
+    ).toBe('match');
+  });
+
+  it('returns mismatch when the publishable key differs', async () => {
+    const installed = createStripeClient({ publishableKey: 'pk_installed' });
+    await installStripeClient(installed);
+    const other = createStripeClient({ publishableKey: 'pk_other' });
+    expect(compareClientToProcessClient(other)).toBe('mismatch');
+  });
+
+  it('returns mismatch when only stripeAccountId differs with the same publishable key', async () => {
+    const installed = createStripeClient({
+      publishableKey: 'pk_account_only',
+      stripeAccountId: 'acct_installed',
+    });
+    await installStripeClient(installed);
+    const other = createStripeClient({
+      publishableKey: 'pk_account_only',
+      stripeAccountId: 'acct_other',
+    });
+    expect(compareClientToProcessClient(other)).toBe('mismatch');
+  });
+
+  it('returns match when installed client omits stripeAccountId and compared client passes empty string', async () => {
+    const installed = createStripeClient({ publishableKey: 'pk_nil_account' });
+    await installStripeClient(installed);
+    const other = createStripeClient({
+      publishableKey: 'pk_nil_account',
+      stripeAccountId: '',
+    });
+    expect(compareClientToProcessClient(other)).toBe('match');
+  });
+});
+
+describe('useLegacyClientGuard', () => {
+  const mismatchShape = {
+    code: 'Failed',
+    stripeErrorCode: 'client_mismatch',
+    message: expect.stringContaining('nested StripeClientProvider'),
+  };
+
+  it('returns client_mismatch under a nested provider whose key differs from the process client', async () => {
+    const root = createStripeClient({ publishableKey: 'pk_legacy_root' });
+    const nested = createStripeClient({ publishableKey: 'pk_legacy_nested' });
+    const { result } = renderHook(() => useLegacyClientGuard(), {
+      wrapper: ({ children }) => (
+        <StripeClientProvider client={root}>
+          <StripeClientProvider client={nested}>
+            {children}
+          </StripeClientProvider>
+        </StripeClientProvider>
+      ),
+    });
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    expect(result.current.check()).toEqual(mismatchShape);
+  });
+
+  it('returns null under a root provider', async () => {
+    const root = createStripeClient({ publishableKey: 'pk_legacy_root_only' });
+    const { result } = renderHook(() => useLegacyClientGuard(), {
+      wrapper: ({ children }) => (
+        <StripeClientProvider client={root}>{children}</StripeClientProvider>
+      ),
+    });
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    expect(result.current.check()).toBeNull();
+  });
+
+  it('returns null under a nested provider with the same credentials as the process client', async () => {
+    const root = createStripeClient({ publishableKey: 'pk_legacy_same' });
+    const nested = createStripeClient({ publishableKey: 'pk_legacy_same' });
+    const { result } = renderHook(() => useLegacyClientGuard(), {
+      wrapper: ({ children }) => (
+        <StripeClientProvider client={root}>
+          <StripeClientProvider client={nested}>
+            {children}
+          </StripeClientProvider>
+        </StripeClientProvider>
+      ),
+    });
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    expect(result.current.check()).toBeNull();
   });
 });
 
@@ -631,7 +1534,7 @@ describe('useStripeClient', () => {
     expect(result.current).toBeNull();
   });
 
-  it('returns the provider client, including an inner provider', () => {
+  it('returns the provider client, including an inner provider', async () => {
     const outer = createStripeClient({ publishableKey: 'pk_outer' });
     const inner = createStripeClient({ publishableKey: 'pk_inner' });
     const { result } = renderHook(() => useStripeClient(), {
@@ -641,6 +1544,6 @@ describe('useStripeClient', () => {
         </StripeClientProvider>
       ),
     });
-    expect(result.current).toBe(inner);
+    await waitFor(() => expect(result.current).toBe(inner));
   });
 });

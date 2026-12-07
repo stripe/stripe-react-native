@@ -1,9 +1,13 @@
 {
   "method": "StripeSdk.initialise",
-  "description": "When advancedFraudSignalsEnabled is omitted, initialise leaves the value the runners seeded. The runners seed true, the opposite of a missing-boolean default, so a dropped presence check fails this fixture.",
+  "description": "initialise ignores threeDSecureParams and advancedFraudSignalsEnabled, so installing a client never overrides root configuration. The runners seed the opposite fraud-signals flag and a 9 minute 3DS timeout before initialise.",
   "input": {
     "params": {
       "publishableKey": "pk_test_bridge_contracts",
+      "threeDSecureParams": {
+        "timeout": 5
+      },
+      "advancedFraudSignalsEnabled": true,
       "appInfo": {
         "name": "@stripe/stripe-react-native",
         "url": "https://github.com/stripe/stripe-react-native",
@@ -14,11 +18,16 @@
   "expect": {
     "shared": {
       "result": null,
-      "fraudSignals.enabled": true,
+      "fraudSignals.enabled": false,
+      "threeDS.timeout": 9,
       "apiClient.publishableKey": "pk_test_bridge_contracts",
       "apiClient.appInfo.name": "@stripe/stripe-react-native",
       "apiClient.appInfo.url": "https://github.com/stripe/stripe-react-native",
       "apiClient.appInfo.version": "0.0.0-fixture"
     }
+  },
+  "covers": {
+    "params.threeDSecureParams": "threeDS.timeout",
+    "params.advancedFraudSignalsEnabled": "fraudSignals.enabled"
   }
 }

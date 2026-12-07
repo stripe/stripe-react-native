@@ -3,6 +3,7 @@
   "description": "Payment Method Messaging appearance and configuration props. Both platforms map them with their element config mappers and report loading. On iOS the element's load request carries the configuration as query parameters; a local stub answers it. On Android the view queues the mapped appearance and configuration for its Compose content, and a view composed in an activity window reports loading and then loaded from an element double whose configure succeeds.",
   "input": {
     "appearance": { "style": "dark" },
+    "client": null,
     "configuration": {
       "amount": 1099,
       "currency": "usd",
@@ -45,5 +46,8 @@
   },
   "covers": {
     "onConfigureResult": "events.onConfigureResult.0.result.status"
+  },
+  "unasserted": {
+    "client": "An absent or equal client keeps the installed client's path. PaymentMethodMessagingElementView.client-mismatch covers Android PaymentConfiguration drift; a differing call client is Android-only client_mismatch in PaymentMethodMessagingElementView.call-client-mismatch."
   }
 }

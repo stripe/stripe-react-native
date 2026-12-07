@@ -2,9 +2,20 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  fromBasisPoints,
+  istanbulPercent,
+  METRICS,
+  toBasisPoints,
+} from './coverage-math.mjs';
+import {
+  checkNativeAgainstBase,
+  checkNativeCoverage,
+} from './native-coverage-lib.mjs';
 
-export const METRICS = ['statements', 'branches', 'functions', 'lines'];
+export { fromBasisPoints, METRICS, toBasisPoints };
 export const FLOORS_PATH = 'tooling/test-harness/coverage-floors.json';
+const LAYERS = ['jest', 'ios', 'android'];
 const DEFAULT_EXCLUDE = [
   'src/specs/**',
   '**/__tests__/**',
@@ -19,29 +30,58 @@ const harnessDir = path.resolve(
 );
 const repoRoot = path.resolve(harnessDir, '../..');
 const floorsFile = path.join(repoRoot, FLOORS_PATH);
-const coverageRoot = path.join(repoRoot, 'coverage', 'jest');
 
-// Istanbul reports percentages floored to two decimals. Compare and record
-// them as integer basis points so floating point never shifts a floor.
-export const toBasisPoints = (pct) => Math.round(pct * 100);
-export const fromBasisPoints = (bp) => bp / 100;
+function optionValue(argv, index, flag) {
+  if (argv[index] === flag) return argv[index + 1] ?? '';
+  return argv[index].slice(flag.length + 1);
+}
+
+function optionConsumesNext(argv, index, flag) {
+  return argv[index] === flag;
+}
 
 function parseArgs(argv) {
   const args = {
     update: false,
     base: process.env.COVERAGE_FLOORS_BASE || '',
     packages: null,
+    layer: '',
+    report: '',
+    xcresult: '',
+    root: '',
+    floors: '',
   };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--update') {
       args.update = true;
-    } else if (argv[i] === '--base') {
-      args.base = argv[(i += 1)] ?? '';
+    } else if (argv[i] === '--base' || argv[i].startsWith('--base=')) {
+      args.base = optionValue(argv, i, '--base');
+      if (optionConsumesNext(argv, i, '--base')) i += 1;
+    } else if (argv[i] === '--layer' || argv[i].startsWith('--layer=')) {
+      args.layer = optionValue(argv, i, '--layer');
+      if (optionConsumesNext(argv, i, '--layer')) i += 1;
+      if (!LAYERS.includes(args.layer)) {
+        throw new Error('--layer expects jest, ios, or android');
+      }
+    } else if (argv[i] === '--report' || argv[i].startsWith('--report=')) {
+      args.report = optionValue(argv, i, '--report');
+      if (optionConsumesNext(argv, i, '--report')) i += 1;
+      if (!args.report) throw new Error('--report expects a path');
+    } else if (argv[i] === '--xcresult' || argv[i].startsWith('--xcresult=')) {
+      args.xcresult = optionValue(argv, i, '--xcresult');
+      if (optionConsumesNext(argv, i, '--xcresult')) i += 1;
+      if (!args.xcresult) throw new Error('--xcresult expects a path');
+    } else if (argv[i] === '--root' || argv[i].startsWith('--root=')) {
+      args.root = optionValue(argv, i, '--root');
+      if (optionConsumesNext(argv, i, '--root')) i += 1;
+      if (!args.root) throw new Error('--root expects a path');
+    } else if (argv[i] === '--floors' || argv[i].startsWith('--floors=')) {
+      args.floors = optionValue(argv, i, '--floors');
+      if (optionConsumesNext(argv, i, '--floors')) i += 1;
+      if (!args.floors) throw new Error('--floors expects a path');
     } else if (argv[i] === '--package' || argv[i].startsWith('--package=')) {
-      const value =
-        argv[i] === '--package'
-          ? (argv[(i += 1)] ?? '')
-          : argv[i].slice('--package='.length);
+      const value = optionValue(argv, i, '--package');
+      if (optionConsumesNext(argv, i, '--package')) i += 1;
       const names = value.split(',').filter(Boolean);
       if (!names.length) {
         throw new Error('--package expects a workspace package name');
@@ -51,6 +91,10 @@ function parseArgs(argv) {
     } else {
       throw new Error(`Unknown argument: ${argv[i]}`);
     }
+  }
+  if (!args.layer) throw new Error('--layer expects jest, ios, or android');
+  if (args.xcresult && args.layer !== 'ios') {
+    throw new Error('--xcresult is only valid with --layer ios');
   }
   return args;
 }
@@ -63,86 +107,153 @@ export function readFloors(text) {
   parsed.unmeasured ??= {};
   parsed.scopeChanges ??= {};
   parsed.floorResets ??= {};
+  parsed.native ??= {};
+  parsed.native.ios ??= {};
+  parsed.native.android ??= {};
   return parsed;
 }
 
-function readManifest(dir) {
+function readManifest(root, dir) {
   return JSON.parse(
-    fs.readFileSync(path.join(repoRoot, dir, 'package.json'), 'utf8')
+    fs.readFileSync(path.join(root, dir, 'package.json'), 'utf8')
   );
 }
 
 // The root workspace plus every directory matched by its "workspaces" globs.
-function workspaces() {
-  const result = [{ name: readManifest('.').name, dir: '.' }];
-  for (const pattern of readManifest('.').workspaces ?? []) {
+function workspaces(root) {
+  const result = [{ name: readManifest(root, '.').name, dir: '.' }];
+  for (const pattern of readManifest(root, '.').workspaces ?? []) {
     const parent = pattern.replace(/\/\*$/, '');
-    const parentDir = path.join(repoRoot, parent);
+    const parentDir = path.join(root, parent);
     if (!pattern.endsWith('/*') || !fs.existsSync(parentDir)) {
       continue;
     }
     for (const entry of fs.readdirSync(parentDir).sort()) {
       const dir = path.posix.join(parent, entry);
-      if (fs.existsSync(path.join(repoRoot, dir, 'package.json'))) {
-        result.push({ name: readManifest(dir).name, dir });
+      if (fs.existsSync(path.join(root, dir, 'package.json'))) {
+        result.push({ name: readManifest(root, dir).name, dir });
       }
     }
   }
   return result;
 }
 
-export function hasSources(dir) {
-  const srcDir = path.join(repoRoot, dir, 'src');
-  if (!fs.existsSync(srcDir)) {
-    return false;
+function walkFiles(dir, visit) {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walkFiles(full, visit);
+    else visit(full);
   }
-  return fs
-    .readdirSync(srcDir, { recursive: true })
-    .some((file) => /\.tsx?$/.test(file) && !file.endsWith('.d.ts'));
 }
 
-function measure(name, pkg) {
-  const outDir = path.join(coverageRoot, pkg.dir === '.' ? 'root' : pkg.dir);
-  fs.rmSync(outDir, { recursive: true, force: true });
-  const exclude = [...DEFAULT_EXCLUDE, ...(pkg.exclude ?? [])];
-  const jestArgs = [
-    '--coverage',
-    '--coverageReporters=json-summary',
-    '--coverageReporters=lcov',
-    '--coverageReporters=text-summary',
-    `--coverageDirectory=${outDir}`,
-    '--collectCoverageFrom=src/**/*.{ts,tsx}',
-    ...exclude.map((glob) => `--collectCoverageFrom=!${glob}`),
-  ];
-  console.log(`\n[coverage] ${name}: jest ${jestArgs.join(' ')}`);
-  // The root "test" script already passes --coverageDirectory. Running it
-  // would prepend that flag, and Jest would merge the two values into an array.
-  const jestCmd =
-    pkg.dir === '.'
-      ? ['workspace', name, 'exec', 'jest', '--passWithNoTests', ...jestArgs]
-      : ['workspace', name, 'test', '--passWithNoTests', ...jestArgs];
-  const result = spawnSync('yarn', jestCmd, {
-    cwd: repoRoot,
-    stdio: 'inherit',
-  });
-  if (result.status !== 0) {
-    throw new Error(`Jest failed for ${name} (exit ${result.status})`);
+// Every .ts or .tsx file under <dir>/src, relative to <dir>. Each package's
+// src tree is walked once per process.
+const sourceScans = new Map();
+
+function scanSources(root, dir) {
+  const packageDir = path.join(root, dir);
+  let files = sourceScans.get(packageDir);
+  if (!files) {
+    files = [];
+    walkFiles(path.join(packageDir, 'src'), (full) => {
+      const rel = path.relative(packageDir, full).split(path.sep).join('/');
+      if (/\.tsx?$/.test(rel) && !rel.endsWith('.d.ts')) files.push(rel);
+    });
+    sourceScans.set(packageDir, files);
   }
-  const summary = JSON.parse(
-    fs.readFileSync(path.join(outDir, 'coverage-summary.json'), 'utf8')
+  return files;
+}
+
+function hasSourcesIn(root, dir) {
+  return scanSources(root, dir).length > 0;
+}
+
+export function hasSources(dir) {
+  return hasSourcesIn(repoRoot, dir);
+}
+
+function compileGlob(glob) {
+  const expression = glob
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*\*/g, '::DOUBLE::')
+    .replace(/\*/g, '[^/]*')
+    .replace(/::DOUBLE::/g, '.*');
+  return new RegExp(`^${expression}$`);
+}
+
+export function collectCoverageFromPatterns(floors) {
+  const patterns = [];
+  for (const pkg of Object.values(floors.packages ?? {})) {
+    const prefix = pkg.dir === '.' ? '' : `${pkg.dir}/`;
+    patterns.push(`${prefix}src/**/*.{ts,tsx}`);
+    for (const glob of [...DEFAULT_EXCLUDE, ...(pkg.exclude ?? [])]) {
+      patterns.push(`!${prefix}${glob}`);
+    }
+  }
+  return patterns;
+}
+
+function listPackageSources(root, pkg) {
+  const excludes = [...DEFAULT_EXCLUDE, ...(pkg.exclude ?? [])].map(
+    compileGlob
   );
-  // Jest instruments nothing when a package has no tests and reports
-  // "Unknown"; that package's coverage is 0.
-  if (METRICS.some((m) => typeof summary.total[m].pct !== 'number')) {
-    console.warn(
-      `[coverage] ${name}: Jest measured no source files (no tests yet?); counting 0%`
-    );
+  return scanSources(root, pkg.dir)
+    .filter((rel) => !excludes.some((glob) => glob.test(rel)))
+    .map((rel) => path.posix.join(pkg.dir, rel))
+    .sort();
+}
+
+function readJestSummary(reportPath) {
+  if (!fs.existsSync(reportPath)) {
+    return { error: `missing coverage report ${reportPath}` };
+  }
+  const text = fs.readFileSync(reportPath, 'utf8').trim();
+  if (!text) return { error: `empty coverage report ${reportPath}` };
+  let summary;
+  try {
+    summary = JSON.parse(text);
+  } catch {
+    return { error: `coverage report ${reportPath} is not valid JSON` };
+  }
+  if (!summary || typeof summary !== 'object' || Array.isArray(summary)) {
+    return { error: `empty coverage report ${reportPath}` };
+  }
+  const files = Object.keys(summary).filter((key) => key !== 'total');
+  if (files.length === 0) {
+    return { error: `empty coverage report ${reportPath}` };
+  }
+  return { summary };
+}
+
+function summaryEntry(summary, root, rel) {
+  const abs = path.resolve(root, rel);
+  if (summary[abs]) return summary[abs];
+  for (const key of Object.keys(summary)) {
+    if (key === 'total') continue;
+    if (path.resolve(key) === abs) return summary[key];
+  }
+  return null;
+}
+
+function aggregateSummary(summary, root, files) {
+  const totals = Object.fromEntries(
+    METRICS.map((metric) => [metric, { covered: 0, total: 0 }])
+  );
+  for (const rel of files) {
+    const entry = summaryEntry(summary, root, rel);
+    for (const metric of METRICS) {
+      totals[metric].covered += entry[metric].covered;
+      totals[metric].total += entry[metric].total;
+    }
   }
   return Object.fromEntries(
-    METRICS.map((m) => {
-      const pct = summary.total[m].pct;
-      return [m, typeof pct === 'number' ? toBasisPoints(pct) : 0];
-    })
+    METRICS.map((metric) => [
+      metric,
+      toBasisPoints(
+        istanbulPercent(totals[metric].covered, totals[metric].total)
+      ),
+    ])
   );
 }
 
@@ -180,11 +291,19 @@ export function coverageDependentsFromManifests(manifests) {
     .map((pkg) => pkg.name);
 }
 
-function coverageDependents(all) {
-  return coverageDependentsFromManifests(all.map(({ dir }) => readManifest(dir)));
+function coverageDependents(root, all) {
+  return coverageDependentsFromManifests(
+    all.map(({ dir }) => readManifest(root, dir))
+  );
 }
 
-export function checkWorkspacesListed(all, floors, args, failures) {
+export function checkWorkspacesListed(
+  all,
+  floors,
+  args,
+  failures,
+  root = repoRoot
+) {
   const dirs = new Map(all.map(({ name, dir }) => [name, dir]));
   for (const [name, pkg] of Object.entries(floors.packages)) {
     if (!dirs.has(name)) {
@@ -208,7 +327,7 @@ export function checkWorkspacesListed(all, floors, args, failures) {
     if (floors.packages[name] || floors.unmeasured[name]) {
       continue;
     }
-    if (!hasSources(dir)) {
+    if (!hasSourcesIn(root, dir)) {
       continue;
     }
     if (args.update) {
@@ -216,7 +335,7 @@ export function checkWorkspacesListed(all, floors, args, failures) {
       console.log(`[coverage] ${name}: added to ${FLOORS_PATH}`);
     } else {
       failures.push(
-        `${name}: ${dir}/src has sources but no entry in ${FLOORS_PATH}; run \`yarn coverage:floors:update\` to record its baseline`
+        `${name}: ${dir}/src has sources but no entry in ${FLOORS_PATH}; run \`bash ./scripts/coverage floors:update\` to record its baseline`
       );
     }
   }
@@ -225,8 +344,9 @@ export function checkWorkspacesListed(all, floors, args, failures) {
   }
 }
 
-export function checkPackage(name, pkg, args, failures, measureFn = measure) {
-  if (!hasSources(pkg.dir)) {
+export function checkPackage(name, pkg, args, failures, measureFn) {
+  const root = args.root ? path.resolve(args.root) : repoRoot;
+  if (!hasSourcesIn(root, pkg.dir)) {
     if (pkg.floor != null) {
       failures.push(`${name}: has a floor but no sources under ${pkg.dir}/src`);
     } else {
@@ -249,7 +369,7 @@ export function checkPackage(name, pkg, args, failures, measureFn = measure) {
       return;
     }
     failures.push(
-      `${name}: has sources but no floor; run \`yarn coverage:floors:update\` to record its baseline`
+      `${name}: has sources but no floor; run \`bash ./scripts/coverage floors:update\` to record its baseline`
     );
     return;
   }
@@ -349,32 +469,90 @@ export function checkAgainstBase(floors, base, ref, failures) {
   console.log(`[coverage] compared floors with ${ref}`);
 }
 
-export function runCoverageChecks(argv) {
-  const args = parseArgs(argv);
-  const floors = readFloors(fs.readFileSync(floorsFile, 'utf8'));
-  const original = JSON.stringify(floors);
-  const all = workspaces();
-  const failures = coverageDependents(all).map(
-    (name) =>
-      `${name}: depends on react-native-coverage; only @stripe/react-native-test-harness may`
-  );
+function reportPathFor(root, layer, override) {
+  if (override) return path.resolve(override);
+  if (layer === 'jest')
+    return path.join(root, 'coverage/jest/coverage-summary.json');
+  if (layer === 'ios') return path.join(root, 'coverage/ios/unit.xcresult');
+  return path.join(root, 'coverage/android');
+}
 
-  if (args.packages) {
-    for (const name of args.packages) {
-      const pkg = floors.packages[name];
-      if (!pkg) {
-        failures.push(
-          `${name}: no entry in ${FLOORS_PATH}; --package checks one recorded floor`
-        );
-        continue;
-      }
-      checkPackage(name, pkg, args, failures);
+function packageMeasure(root, summary, pkg) {
+  const files = listPackageSources(root, pkg);
+  if (files.length === 0) {
+    return {
+      missing: [],
+      measured: Object.fromEntries(METRICS.map((metric) => [metric, 0])),
+    };
+  }
+  const missing = files.filter((file) => !summaryEntry(summary, root, file));
+  return {
+    missing,
+    measured: missing.length ? null : aggregateSummary(summary, root, files),
+  };
+}
+
+function runJestChecks(args, root, floors, failures) {
+  const all = workspaces(root);
+  failures.push(
+    ...coverageDependents(root, all).map(
+      (name) =>
+        `${name}: depends on react-native-coverage; only @stripe/react-native-test-harness may`
+    )
+  );
+  const checkArgs = { ...args, root };
+  const selectedNames = args.packages;
+  if (!selectedNames) {
+    checkWorkspacesListed(all, floors, checkArgs, failures, root);
+    for (const [name, reason] of Object.entries(floors.scopeChanges)) {
+      console.log(`[coverage] ${name}: declared scope change (${reason})`);
     }
-    if (args.base) {
+    for (const [name, reason] of Object.entries(floors.floorResets)) {
+      console.log(`[coverage] ${name}: declared floor reset (${reason})`);
+    }
+  }
+  const entries = selectedNames
+    ? selectedNames.map((name) => [name, floors.packages[name]])
+    : Object.entries(floors.packages);
+  const needsReport = entries.some(
+    ([, pkg]) => pkg && hasSourcesIn(root, pkg.dir)
+  );
+  let summary = null;
+  if (needsReport) {
+    const loaded = readJestSummary(reportPathFor(root, 'jest', args.report));
+    if (loaded.error) {
+      failures.push(loaded.error);
+      return;
+    }
+    summary = loaded.summary;
+  }
+  for (const [name, pkg] of entries) {
+    if (!pkg) {
+      failures.push(
+        `${name}: no entry in ${FLOORS_PATH}; --package checks one recorded floor`
+      );
+      continue;
+    }
+    if (!hasSourcesIn(root, pkg.dir)) {
+      checkPackage(name, pkg, checkArgs, failures, () => {
+        throw new Error(`${name}: measure called without sources`);
+      });
+      continue;
+    }
+    const { missing, measured } = packageMeasure(root, summary, pkg);
+    if (missing.length) {
+      for (const file of missing) failures.push(`${file}: not measured`);
+      continue;
+    }
+    checkPackage(name, pkg, checkArgs, failures, () => measured);
+  }
+  if (args.base) {
+    const base = baseFloors(args.base);
+    if (selectedNames) {
       const selected = (record) =>
         Object.fromEntries(
           Object.entries(record ?? {}).filter(([name]) =>
-            args.packages.includes(name)
+            selectedNames.includes(name)
           )
         );
       const only = (record) => ({
@@ -382,36 +560,63 @@ export function runCoverageChecks(argv) {
         scopeChanges: selected(record.scopeChanges),
         floorResets: selected(record.floorResets),
       });
-      checkAgainstBase(
-        only(floors),
-        only(baseFloors(args.base)),
+      checkAgainstBase(only(floors), only(base), args.base, failures);
+    } else {
+      checkAgainstBase(floors, base, args.base, failures);
+    }
+  }
+}
+
+export function runCoverageChecks(argv) {
+  const args = parseArgs(argv);
+  const root = args.root ? path.resolve(args.root) : repoRoot;
+  const floorsPath = args.floors
+    ? path.resolve(args.floors)
+    : path.join(root, FLOORS_PATH);
+  const floors = readFloors(fs.readFileSync(floorsPath, 'utf8'));
+  const original = JSON.stringify(floors);
+  const failures = [];
+  if (args.layer === 'jest') {
+    runJestChecks(args, root, floors, failures);
+  } else {
+    const report = reportPathFor(
+      root,
+      args.layer,
+      args.xcresult ? path.resolve(root, args.xcresult) : args.report
+    );
+    failures.push(
+      ...checkNativeCoverage({
+        layer: args.layer,
+        root,
+        reportPath: report,
+        floors,
+        update: args.update,
+      })
+    );
+    const reportMissing = failures.some(
+      (failure) =>
+        failure.startsWith('missing coverage report') ||
+        failure.startsWith('empty coverage report')
+    );
+    if (args.base && !reportMissing) {
+      checkNativeAgainstBase(
+        floors,
+        baseFloors(args.base),
         args.base,
+        args.layer,
         failures
       );
     }
-  } else {
-    checkWorkspacesListed(all, floors, args, failures);
-    for (const [name, reason] of Object.entries(floors.scopeChanges)) {
-      console.log(`[coverage] ${name}: declared scope change (${reason})`);
-    }
-    for (const [name, reason] of Object.entries(floors.floorResets)) {
-      console.log(`[coverage] ${name}: declared floor reset (${reason})`);
-    }
-    for (const [name, pkg] of Object.entries(floors.packages)) {
-      checkPackage(name, pkg, args, failures);
-    }
-    if (args.base) {
-      checkAgainstBase(floors, baseFloors(args.base), args.base, failures);
-    }
   }
-
   if (JSON.stringify(floors) !== original) {
-    fs.writeFileSync(floorsFile, `${JSON.stringify(floors, null, 2)}\n`);
-    spawnSync('yarn', ['prettier', '--write', FLOORS_PATH], {
-      cwd: repoRoot,
-      stdio: 'inherit',
-    });
-    console.log(`[coverage] updated ${FLOORS_PATH}`);
+    fs.writeFileSync(floorsPath, `${JSON.stringify(floors, null, 2)}\n`);
+    if (path.resolve(floorsPath) === path.resolve(floorsFile)) {
+      spawnSync('yarn', ['prettier', '--write', FLOORS_PATH], {
+        cwd: repoRoot,
+        stdio: 'inherit',
+      });
+    }
+    console.log(`[coverage] updated ${floorsPath}`);
   }
   return failures;
 }

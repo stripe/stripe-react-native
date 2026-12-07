@@ -64,6 +64,7 @@ using namespace stripe::react;
   _view.iOSButtonStyle = RCTNSStringFromStringNilIfEmpty(newViewProps.iOSButtonStyle);
   _view.testEnv = newViewProps.testEnv;
   _view.cardDetails = convertFollyDynamicToNSDictionaryOrNil(newViewProps.cardDetails);
+  _view.client = convertFollyDynamicToNSDictionaryOrNil(newViewProps.client);
   _view.ephemeralKey = convertFollyDynamicToNSDictionaryOrNil(newViewProps.ephemeralKey);
 
   [super updateProps:props oldProps:oldProps];

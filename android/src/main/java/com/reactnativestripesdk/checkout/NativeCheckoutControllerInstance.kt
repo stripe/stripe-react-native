@@ -10,6 +10,7 @@ import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.bridge.WritableMap
+import com.reactnativestripe.core.ProcessClientGuard
 import com.reactnativestripesdk.EventEmitterCompat
 import com.stripe.android.checkout.CheckoutElementsController
 import com.stripe.android.checkout.CheckoutElementsPresenter
@@ -42,6 +43,7 @@ internal class NativeCheckoutControllerInstance(
   val isPaymentElementConfigured: Boolean = false,
   val isShippingAddressElementConfigured: Boolean = false,
   private val isExpressCheckoutElementConfigured: Boolean = false,
+  val callClient: ProcessClientGuard.CallClient? = null,
 ) {
 
   private val serverUpdateCompletions = mutableMapOf<String, CompletableDeferred<Result<Unit>>>()
@@ -193,6 +195,19 @@ internal class NativeCheckoutControllerInstance(
     activity?.lifecycle?.removeObserver(activityObserver)
     activity = null
     presenter = null
+  }
+
+  /**
+   * The controller reads PaymentConfiguration, so one created with a client must not run on a
+   * later-installed one. Inline elements call the controller without a bridge call that compares.
+   */
+  fun hasClientMismatch(): Boolean =
+    callClient != null && ProcessClientGuard.mismatch(context, "Checkout", callClient) != null
+
+  /** Detaches mounted element views without destroying the controller. */
+  @MainThread
+  fun detachElements() {
+    destructionObservers.toList().forEach { it() }
   }
 
   fun observeDestruction(observer: () -> Unit): () -> Unit {

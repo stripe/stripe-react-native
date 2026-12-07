@@ -1,0 +1,23 @@
+{
+  "description": "Locked createClientMismatchError envelope for iOS Errors.createClientMismatchError and Android createClientMismatchError. Both platforms serialize absent optional fields as JSON null (iOS NSNull, Android putNull), not as omitted keys.",
+  "mismatch": {
+    "error": {
+      "code": "Failed",
+      "message": "Checkout on Android can only use the installed Stripe client. This call's client is pk_test_…9876 (stripeAccountId: none). The installed client is pk_test_…1234 (stripeAccountId: none). Use the root StripeClientProvider client for this call.",
+      "localizedMessage": "Checkout on Android can only use the installed Stripe client. This call's client is pk_test_…9876 (stripeAccountId: none). The installed client is pk_test_…1234 (stripeAccountId: none). Use the root StripeClientProvider client for this call.",
+      "declineCode": null,
+      "stripeErrorCode": "client_mismatch",
+      "type": null
+    }
+  },
+  "notInitialized": {
+    "error": {
+      "code": "Failed",
+      "message": "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.",
+      "localizedMessage": "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.",
+      "declineCode": null,
+      "stripeErrorCode": null,
+      "type": null
+    }
+  }
+}

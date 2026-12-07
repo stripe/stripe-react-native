@@ -47,7 +47,7 @@
       "submitResult.address.postalCode": "94103",
       "appearance.primaryColor": "#112233",
       "events.onErrorAction.error.code": "Failed",
-      "events.onErrorAction.error.message": "No publishable key set. Stripe has not been initialized. Initialize Stripe in your app with the StripeProvider component or the initStripe method."
+      "events.onErrorAction.error.message": "No publishable key set. Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
     }
   },
   "covers": {

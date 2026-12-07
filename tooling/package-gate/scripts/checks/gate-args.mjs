@@ -5,7 +5,7 @@ export const BRIDGE_PLATFORMS = ['js', 'ios', 'android'];
 
 const CHECK_SCRIPT = 'packages/bridge-contracts/scripts/check.mjs';
 const TEST_BRIDGE_SCRIPT = 'packages/bridge-contracts/scripts/test-bridge.mjs';
-const COVERAGE_SCRIPT = 'tooling/test-harness/scripts/jest-coverage.mjs';
+const COVERAGE_SCRIPT = 'tooling/test-harness/scripts/coverage-check.mjs';
 
 function parseList(value, allowed, flag) {
   const list = value.split(',').filter(Boolean);
@@ -109,7 +109,7 @@ export function familiesForPackages(packages) {
 
 /** Unfiltered when `packageNames` is omitted. Otherwise one `--package` list. */
 export function coverageCommand(packageNames) {
-  const args = [COVERAGE_SCRIPT];
+  const args = [COVERAGE_SCRIPT, '--layer=jest'];
   if (packageNames?.length) {
     args.push(`--package=${packageNames.join(',')}`);
   }

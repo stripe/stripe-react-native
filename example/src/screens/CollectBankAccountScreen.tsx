@@ -281,7 +281,6 @@ export default function CollectBankAccountScreen() {
           publishableKey: result.publishable_key,
           iosMerchantIdentifier: 'merchant.com.stripe.react.native',
           iosUrlScheme: 'com.stripe.react.native',
-          setReturnUrlSchemeOnAndroid: true,
         })
       );
       usingCustomStripeKeyRef.current = true;
@@ -314,7 +313,6 @@ export default function CollectBankAccountScreen() {
         publishableKey: defaultPublishableKey,
         iosMerchantIdentifier: 'merchant.com.stripe.react.native',
         iosUrlScheme: 'com.stripe.react.native',
-        setReturnUrlSchemeOnAndroid: true,
       })
     );
     usingCustomStripeKeyRef.current = false;

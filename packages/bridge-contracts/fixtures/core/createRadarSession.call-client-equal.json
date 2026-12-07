@@ -1,0 +1,20 @@
+{
+  "method": "StripeSdk.createRadarSession",
+  "description": "createRadarSession with the installed client's key and account creates the session on the installed client, as a call without a client does.",
+  "input": {
+    "client": {
+      "publishableKey": "pk_test_bridge_process",
+      "stripeAccountId": "acct_bridge_process"
+    }
+  },
+  "expect": {
+    "shared": {
+      "result.id": "rse_bridge_contracts",
+      "radarClient.publishableKey": "pk_test_bridge_process",
+      "radarClient.stripeAccountId": "acct_bridge_process",
+      "radarClient.isProcessClient": true,
+      "installed.publishableKey": "pk_test_bridge_process",
+      "installed.stripeAccountId": "acct_bridge_process"
+    }
+  }
+}

@@ -16,7 +16,8 @@
       }
     },
     "options": {
-      "setupFutureUsage": "OffSession"
+      "setupFutureUsage": "OffSession",
+      "returnURL": "bridgecontracts://safepay"
     }
   },
   "expect": {

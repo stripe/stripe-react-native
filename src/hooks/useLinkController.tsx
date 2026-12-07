@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { useLegacyHookClientGuard } from '../legacyClientGuard';
 import {
   initLinkController,
   presentLinkController,
@@ -17,37 +18,52 @@ import type { LinkController } from '../types';
  */
 export function useLinkController() {
   const [loading, setLoading] = useState(false);
+  const { guard, check } = useLegacyHookClientGuard();
 
   const init = useCallback(
     async (
       params: LinkController.Configuration
     ): Promise<LinkController.InitResult> => {
+      const mismatch = check();
+      if (mismatch) {
+        return { error: mismatch } as LinkController.InitResult;
+      }
       setLoading(true);
-      const result = await initLinkController(params);
+      const result = await guard(() => initLinkController(params));
       setLoading(false);
       return result;
     },
-    []
+    [check, guard]
   );
 
   const present =
     useCallback(async (): Promise<LinkController.PresentResult> => {
+      const mismatch = check();
+      if (mismatch) {
+        return { error: mismatch } as LinkController.PresentResult;
+      }
       setLoading(true);
-      const result = await presentLinkController();
+      const result = await guard(() => presentLinkController());
       setLoading(false);
       return result;
-    }, []);
+    }, [check, guard]);
 
   const confirmSetupIntent = useCallback(
     async (
       clientSecret: string
     ): Promise<LinkController.ConfirmSetupIntentResult> => {
+      const mismatch = check();
+      if (mismatch) {
+        return { error: mismatch } as LinkController.ConfirmSetupIntentResult;
+      }
       setLoading(true);
-      const result = await confirmLinkControllerSetupIntent(clientSecret);
+      const result = await guard(() =>
+        confirmLinkControllerSetupIntent(clientSecret)
+      );
       setLoading(false);
       return result;
     },
-    []
+    [check, guard]
   );
 
   return {

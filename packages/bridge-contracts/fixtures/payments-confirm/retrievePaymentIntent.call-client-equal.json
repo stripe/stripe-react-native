@@ -1,0 +1,21 @@
+{
+  "method": "StripeSdk.retrievePaymentIntent",
+  "description": "retrievePaymentIntent with a client carrying the runners' process key. The API answers with an invalid_request_error, which both platforms map to an Unknown error.",
+  "input": {
+    "clientSecret": "pi_bridge_secret_contracts",
+    "client": {
+      "publishableKey": "pk_test_bridge_contracts"
+    }
+  },
+  "expect": {
+    "shared": {
+      "result.error.code": "Unknown",
+      "result.error.message": "Bridge contract stub",
+      "result.error.type": "invalid_request_error"
+    }
+  },
+  "unasserted": {
+    "clientSecret": "The stubbed API answers every request the same way.",
+    "client": "Native accepts the per-call client and does not use it yet, so the result is the one a call without a client gets."
+  }
+}

@@ -184,7 +184,6 @@ export default function LinkControllerScreen() {
             publishableKey,
             iosMerchantIdentifier: 'merchant.com.stripe.react.native',
             iosUrlScheme: 'com.stripe.react.native',
-            setReturnUrlSchemeOnAndroid: true,
           })
         );
         setStripeReady(true);

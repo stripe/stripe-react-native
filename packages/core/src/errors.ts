@@ -14,6 +14,8 @@ export type StripeErrorDetails = {
   declineCode?: string;
   stripeErrorCode?: string;
   type?: StripeApiErrorType;
+  nativeErrorCode?: string;
+  cause?: unknown;
 };
 
 const STRIPE_ERROR_MESSAGES: Record<StripeErrorCode, string> = {
@@ -65,6 +67,8 @@ export class StripeError extends Error {
   readonly declineCode?: string;
   readonly stripeErrorCode?: string;
   readonly type?: StripeApiErrorType;
+  readonly nativeErrorCode?: string;
+  readonly cause?: unknown;
 
   constructor(
     readonly code: StripeErrorCode,
@@ -77,6 +81,8 @@ export class StripeError extends Error {
     this.declineCode = details.declineCode;
     this.stripeErrorCode = details.stripeErrorCode;
     this.type = details.type;
+    this.nativeErrorCode = details.nativeErrorCode;
+    this.cause = details.cause;
   }
 }
 
@@ -133,10 +139,17 @@ function detailsFrom(record: Record<string, unknown>): StripeErrorDetails {
   if (type !== undefined && isStripeApiErrorType(type)) {
     details.type = type;
   }
+  const nativeErrorCode = nonEmpty(record.nativeErrorCode);
+  if (nativeErrorCode !== undefined) {
+    details.nativeErrorCode = nativeErrorCode;
+  }
   return details;
 }
 
-function fromFields(record: Record<string, unknown>): StripeError {
+function fromFields(
+  record: Record<string, unknown>,
+  cause?: unknown
+): StripeError {
   const codeText = nonEmpty(record.code);
   const code =
     codeText !== undefined && isStripeErrorCode(codeText)
@@ -147,6 +160,7 @@ function fromFields(record: Record<string, unknown>): StripeError {
     nonEmpty(record.localizedMessage) ??
     STRIPE_ERROR_MESSAGES[code];
   const details = detailsFrom(record);
+  details.cause = cause;
   switch (code) {
     case 'Canceled':
       return new CanceledError(message, details);
@@ -170,7 +184,8 @@ export function stripeErrorFromNative(
   }
   if (value instanceof Error) {
     return new FailedError(
-      nonEmpty(value.message) ?? STRIPE_ERROR_MESSAGES.Failed
+      nonEmpty(value.message) ?? STRIPE_ERROR_MESSAGES.Failed,
+      { cause: value }
     );
   }
 
@@ -178,17 +193,17 @@ export function stripeErrorFromNative(
   if (record && Object.prototype.hasOwnProperty.call(record, 'error')) {
     const nested = asRecord(record.error);
     if (nested) {
-      return fromFields(nested);
+      return fromFields(nested, value);
     }
     if (record.error != null) {
       return stripeErrorFromNative(record.error);
     }
   }
   if (record) {
-    return fromFields(record);
+    return fromFields(record, value);
   }
   if (typeof value === 'string' && value.length > 0) {
-    return new FailedError(value);
+    return new FailedError(value, { cause: value });
   }
-  return new FailedError(STRIPE_ERROR_MESSAGES.Failed);
+  return new FailedError(STRIPE_ERROR_MESSAGES.Failed, { cause: value });
 }

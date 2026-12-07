@@ -81,12 +81,13 @@ function checkoutError(
 
 /** A native promise rejection, which carries extra error details in `userInfo`. */
 type NativeRejection = Error & {
-  userInfo?: { localizedMessage?: unknown } | null;
+  userInfo?: { localizedMessage?: unknown; stripeErrorCode?: unknown } | null;
 };
 
 /**
  * Preserves native error codes, wraps untyped bridge failures, and exposes
- * native Checkout's customer-facing message as `localizedMessage`.
+ * native Checkout's customer-facing message as `localizedMessage` and its
+ * `stripeErrorCode`.
  */
 export function normalizeCheckoutError(error: unknown): CheckoutOperationError {
   if (error instanceof Error) {
@@ -95,10 +96,12 @@ export function normalizeCheckoutError(error: unknown): CheckoutOperationError {
       code && checkoutErrorCodes.has(code)
         ? (error as CheckoutOperationError)
         : checkoutError('Failed', error.message);
-    const localizedMessage = (error as NativeRejection).userInfo
-      ?.localizedMessage;
-    if (typeof localizedMessage === 'string') {
-      normalized.localizedMessage = localizedMessage;
+    const userInfo = (error as NativeRejection).userInfo;
+    if (typeof userInfo?.localizedMessage === 'string') {
+      normalized.localizedMessage = userInfo.localizedMessage;
+    }
+    if (typeof userInfo?.stripeErrorCode === 'string') {
+      normalized.stripeErrorCode = userInfo.stripeErrorCode;
     }
     return normalized;
   }
@@ -189,7 +192,8 @@ export async function createCheckoutController(
     );
     const result = await NativeStripeSdk.createCheckout(
       nativeCreateOptions(options),
-      controllerId
+      controllerId,
+      null
     );
     session ??= result.session;
 

@@ -7,13 +7,22 @@ import * as PaymentSheetTypes from '../PaymentSheet';
 // -----------------------------------------------------------------------------
 
 /**
+ * The error of a failed PaymentMethodMessagingElement. `code` is the native error code when there is one.
+ * `stripeErrorCode` is `'client_mismatch'` on Android when the element's client differs from the process client (`component:PaymentMethodMessagingElementView` is `hard-fail` for that differing client), and when native Stripe's configuration no longer matches the installed Stripe client.
+ */
+export type PaymentMethodMessagingElementError = Error & {
+  code?: string;
+  stripeErrorCode?: string;
+};
+
+/**
  * The current state of the PaymentMethodMessagingElement view. Typically loading, succeeded, no_content, or failed.
  */
 export type PaymentMethodMessagingElementState =
   | { status: 'loading' }
   | { status: 'loaded' }
   | { status: 'no_content' }
-  | { status: 'failed'; error: Error };
+  | { status: 'failed'; error: PaymentMethodMessagingElementError };
 
 /** Style for the images displayed by the element. */
 export enum PaymentMethodMessagingElementStyle {

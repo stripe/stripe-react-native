@@ -4,7 +4,9 @@
   "input": {
     "paymentIntentClientSecret": "pi_bridge_secret_contracts",
     "params": null,
-    "options": {}
+    "options": {
+      "returnURL": "bridgecontracts://safepay"
+    }
   },
   "expect": {
     "shared": {

@@ -48,7 +48,7 @@ The Android build fails when the new architecture is off. `newArchEnabled=true` 
 
 Old: `initStripe({ publishableKey, stripeAccountId, merchantIdentifier, urlScheme, threeDSecureParams })`
 
-New: `createStripeClient`. The call is synchronous. It does not configure native Stripe. Mount the client with `StripeClientProvider`, or call `installStripeClient` before the next Stripe call.
+New: `createStripeClient`. The call is synchronous. It does not configure native Stripe. Mount the client with a root `StripeClientProvider`, or call `installStripeClient` when the app cannot mount a root provider.
 
 ```tsx
 import { createStripeClient } from '@stripe/react-native-core';
@@ -58,29 +58,43 @@ const client = createStripeClient({
   stripeAccountId: 'acct_...',
   iosMerchantIdentifier: 'merchant.com.example',
   iosUrlScheme: 'myapp',
-  threeDSecure: { timeout: 5 },
 });
 ```
 
-Mounting `StripeClientProvider` configures native Stripe for that client. `installStripeClient(client)` does the same when a screen must configure Stripe before its next call. `client.createRadarSession()` configures native Stripe, then returns the Radar session id string. A failure throws `StripeError`. It does not return `{ error }`.
+Mounting a root `StripeClientProvider` configures native Stripe for that client. `installStripeClient(client)` is the alternative for apps that cannot mount a root provider. `client.createRadarSession()` does not install its client. Install a client first with a root `StripeClientProvider` or `installStripeClient`. The session is created on the client you call it on, and the installed client does not change. It returns the Radar session id string. A failure throws `StripeError`. It does not return `{ error }`.
 
 ### `merchantIdentifier`
 
 Old: `merchantIdentifier` on `initStripe` or `StripeProvider`.
 
-New: `iosMerchantIdentifier` on `createStripeClient`.
+New: `iosMerchantIdentifier` on `createStripeClient`. It applies to calls made on this client. A client with the same publishable key and `stripeAccountId` as the process client is the process client, and uses the process client's values.
 
 ### `urlScheme`
 
 Old: `urlScheme` on `initStripe` or `StripeProvider`.
 
-New: `iosUrlScheme` on `createStripeClient`. This is the iOS return URL scheme.
+New: `iosUrlScheme` on `createStripeClient`. It applies to calls made on this client. A client with the same publishable key and `stripeAccountId` as the process client is the process client, and uses the process client's values.
 
 ### `threeDSecureParams`
 
 Old: `threeDSecureParams` on `initStripe` or `StripeProvider`.
 
-New: `threeDSecure` on `createStripeClient`. The fields are unchanged.
+New: `threeDSecure` on the root `StripeClientProvider`, or `configureStripe({ threeDSecure })`. The fields are unchanged. `advancedFraudSignalsEnabled` moves the same way. `createStripeClient` does not accept either option, and installing a client does not change them. Native Stripe keeps the last values applied: removing a prop does not revert it. If native configuration fails, the root provider logs the error and tries again when a prop value changes or it installs another client. Both settings apply to the whole app. A nested `StripeClientProvider` ignores them and, in development builds, logs an error saying only the root provider applies them.
+
+```tsx
+import { configureStripe, StripeClientProvider } from '@stripe/react-native-core';
+
+function Root() {
+  return (
+    <StripeClientProvider client={client} threeDSecure={{ timeout: 5 }}>
+      <App />
+    </StripeClientProvider>
+  );
+}
+
+// Without a provider:
+await configureStripe({ threeDSecure: { timeout: 5 } });
+```
 
 ### `StripeProvider`
 
@@ -110,6 +124,128 @@ function Screen() {
   return stripe?.publishableKey ?? null;
 }
 ```
+
+### The process client
+
+An app has one process client: the client native Stripe is configured with. The process client is the client of the most recently mounted root `StripeClientProvider`, or the client last passed to `installStripeClient`, whichever was later. When that root unmounts, the previous root provider still mounted is installed again. A nested provider never installs. It changes only what `useStripeClient()` returns, for APIs that take a client. A root `StripeClientProvider` renders its children after native Stripe is configured for its client the first time. If that fails, it renders them and logs the error. `@stripe/stripe-react-native` calls that pass no client run on the process client. `useEmbeddedPaymentElement`, `PaymentMethodMessagingElement`, and `AddToWalletButton` pass the nearest provider's client ([Legacy call sites](decisions/0001-per-call-client.md#legacy-call-sites)). The SDK never installs a client on its own for a single call. Switching the process client while a payment flow is in progress (by mounting or unmounting a root provider, or by calling `installStripeClient`) is the app's responsibility: a flow started without a client may finish on either client. A sheet, element, or controller created with a client keeps that client, or fails with `client_mismatch` before a follow-on call that reaches Stripe where its row is `hard-fail` ([Long-lived objects](decisions/0001-per-call-client.md#long-lived-objects)).
+
+`appInfo` is set by the SDK and is the same for every client in the process.
+
+Calling `installStripeClient` for a single call is the forbidden swap: it changes the process client for every later legacy call. Package code passes `resolveClientArgs(client)` on the bridge instead.
+
+Calls from `@stripe/stripe-react-native` that pass no per-call client use the process client. `useEmbeddedPaymentElement`, `PaymentMethodMessagingElement`, and `AddToWalletButton` pass the nearest provider's client instead. A call that takes a client runs on that client, or fails when that API cannot take one. [Which client each API uses](#which-client-each-api-uses) is the list. Legacy `@stripe/stripe-react-native` calls do not detect a process-client switch mid-flow; they keep using whichever client is installed when native runs.
+
+A legacy hook call or `CustomerSheet` that sends no client, under a nested `StripeClientProvider` whose client differs from the process client, returns `{ error }` with `stripeErrorCode: 'client_mismatch'` and does not call native. `useCheckoutElements` reports that error in its `error` state. A hook call whose row is `no-client`, such as `resetPaymentSheetCustomer`, `canAddCardToWallet`, `openPlatformPaySetup`, `updatePlatformPaySheet`, `isSamsungPaySupported`, or `getCryptoTokenDisplayData`, reads no account and calls native under any provider. Imperative functions imported from `@stripe/stripe-react-native`, including `createCheckoutElements`, have no provider: under the same nested provider they still run on the process client without that error.
+
+### Which client each API uses
+
+The rule is the same on both platforms. Each API on each platform is `call-client`, `hard-fail`, or `no-client`. Every public API that takes a client runs on that client. An explicit `client` argument wins over `useStripeClient()`. Silent use of the wrong account is forbidden, and a missing row is a hole, not a platform default.
+
+- `call-client`: the pinned SDK for that API can take a client. The bridge passes the call's client.
+- `hard-fail`: that API cannot take a client and would read the shared process key. The bridge compares the call client's publishable key and `stripeAccountId` (nil equals empty) with the installed process client and fails with code `Failed` and `stripeErrorCode: 'client_mismatch'`.
+- `no-client`: the API takes no client, so no call client can differ.
+
+| API | Platform | Rule | Implementation | What happens | Removed when |
+| --- | --- | --- | --- | --- | --- |
+| `StripeSdk.createRadarSession` | ios | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.createRadarSession` | android | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.createPaymentMethod` | ios | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.createPaymentMethod` | android | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.createToken` | ios | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.createToken` | android | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.createTokenForCVCUpdate` | ios | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.createTokenForCVCUpdate` | android | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.retrievePaymentIntent / retrieveSetupIntent` | ios | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.retrievePaymentIntent / retrieveSetupIntent` | android | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.verifyMicrodeposits` | ios | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.verifyMicrodeposits` | android | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.confirmPayment` | ios | hard-fail | this PR | Fails with `client_mismatch` when the call's client differs from the process client. | Removed when stripe-ios opens a per-client payment handler to React Native. |
+| `StripeSdk.confirmPayment` | android | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.confirmSetupIntent` | ios | hard-fail | this PR | Fails with `client_mismatch` when the call's client differs from the process client. | Removed when stripe-ios opens a per-client payment handler to React Native. |
+| `StripeSdk.confirmSetupIntent` | android | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.handleNextAction` | ios | hard-fail | this PR | Fails with `client_mismatch` when the call's client differs from the process client. | Removed when stripe-ios opens a per-client payment handler to React Native. |
+| `StripeSdk.handleNextAction` | android | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.handleNextActionForSetup` | ios | hard-fail | this PR | Fails with `client_mismatch` when the call's client differs from the process client. | Removed when stripe-ios opens a per-client payment handler to React Native. |
+| `StripeSdk.handleNextActionForSetup` | android | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.collectBankAccount` | ios | hard-fail | this PR | Fails with `client_mismatch` when the call's client differs from the process client. | Removed when the pinned stripe-ios collects a bank account on the collector's own client ([stripe-ios#7758](https://github.com/stripe/stripe-ios/pull/7758)). |
+| `StripeSdk.collectBankAccount` | android | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.collectBankAccountToken / collectFinancialConnectionsAccounts` | ios | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.collectBankAccountToken / collectFinancialConnectionsAccounts` | android | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.initPaymentSheet (Payment Sheet and FlowController)` | ios | call-client | this PR | Runs on the call's client. Card number lookup uses the process client and creates no object. 3D Secure uses the default styling. | — |
+| `StripeSdk.initPaymentSheet (Payment Sheet and FlowController)` | android | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.createEmbeddedPaymentElement + component:EmbeddedPaymentElementView` | ios | call-client | this PR | Runs on the call's client. One embedded instance: a second create replaces it and its client. Card number lookup uses the process client and creates no object. 3D Secure uses the default styling. | — |
+| `StripeSdk.createEmbeddedPaymentElement + component:EmbeddedPaymentElementView` | android | call-client | this PR | Runs on the call's client. Each view uses its own `client` prop. A null prop leaves `apiConfiguration` unset and does not replace another view's client. A view configures only after its `client` prop is applied. | — |
+| `StripeSdk.initCustomerSheet (Customer Session)` | ios | call-client | this PR | Runs on the call's client. 3D Secure uses the default styling. | — |
+| `StripeSdk.initCustomerSheet (Customer Session)` | android | hard-fail | this PR | Fails with `client_mismatch` when the call's client differs from the process client, at init and again before every follow-on call that reaches Stripe. | Removed when `CustomerSheet.create` takes a client configuration. |
+| `StripeSdk.initCustomerSheet (ephemeral key, adapter)` | ios | call-client | this PR | Runs on the call's client. 3D Secure uses the default styling. | — |
+| `StripeSdk.initCustomerSheet (ephemeral key, adapter)` | android | hard-fail | this PR | Fails with `client_mismatch` when the call's client differs from the process client, at init and again before every follow-on call that reaches Stripe. | Removed when `CustomerSheet.create` and `CustomerAdapter.create` take a client. |
+| `StripeSdk.createCheckout (and its component:CheckoutPaymentElement, currency selector, shipping address, Express Checkout elements)` | ios | call-client | this PR | Runs on the call's client. 3D Secure uses the default styling. | — |
+| `StripeSdk.createCheckout (and its component:CheckoutPaymentElement, currency selector, shipping address, Express Checkout elements)` | android | hard-fail | this PR | Fails with `client_mismatch` when the call's client differs from the process client, at create and again before every follow-on call that reaches Stripe. | Removed when `CheckoutElementsController` takes a client configuration. |
+| `component:PaymentMethodMessagingElementView` | ios | call-client | this PR | Runs on the call's client. | — |
+| `component:PaymentMethodMessagingElementView` | android | hard-fail | this PR | Fails with `client_mismatch` on any configure where the element's client differs from the process client, and when `PaymentConfiguration` drifts from the installed client. Configures only after its `client` prop is applied. | Removed when the element takes a key or client. |
+| `StripeSdk.createPlatformPayPaymentMethod` | ios | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.createPlatformPayPaymentMethod` | android | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.confirmPlatformPay (client secret)` | ios | call-client | this PR | Runs on the call's client. | — |
+| `StripeSdk.confirmPlatformPay (client secret)` | android | hard-fail | this PR | Fails with `client_mismatch` when the call's client differs from the process client, at the call and again immediately before Google Pay starts. | Removed when `GooglePayLauncher` takes a client configuration. |
+| `StripeSdk.confirmPlatformPayDeferred` | ios | call-client | this PR | Runs on the call's client. A result that needs a next action cannot be completed on a differing client, because `StripeSdk.handleNextAction` is `hard-fail`. | — |
+| `component:AddressSheetView` | ios | call-client | payments package | `call-client` in the payments package, not yet wired. Presents with the process client until `AddressViewController.Configuration.apiClient` is set from the call (publishable key and `stripeAccountId`). | — |
+| `component:AddressSheetView` | android | call-client | payments package | `call-client` in the payments package, not yet wired. Presents with the process publishable key until `AddressLauncher.present` receives it. That API drops `stripeAccountId`. | — |
+| `component:AddToWalletButton` | ios | call-client | this PR | Runs on the call's client. | — |
+| `component:AddToWalletButton` | android | call-client | this PR | Reads no publishable key. The ephemeral key scopes the call, so the button's client is not used. | — |
+| `StripeSdk.canAddCardToWallet` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
+| `StripeSdk.canAddCardToWallet` | android | no-client | this PR | Takes no client. No publishable key is read. | — |
+| `StripeSdk.isCardInWallet` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
+| `StripeSdk.isCardInWallet` | android | no-client | this PR | Takes no client. No publishable key is read. | — |
+| `StripeSdk.resetPaymentSheetCustomer, StripeSdk.clearCheckoutLocalCustomerData` | ios | no-client | this PR | Takes no client. Clears the saved customer for every client. | — |
+| `StripeSdk.resetPaymentSheetCustomer, StripeSdk.clearCheckoutLocalCustomerData` | android | no-client | this PR | Takes no client. Clears the saved customer for every client. | — |
+| `StripeSdk.isPlatformPaySupported` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
+| `StripeSdk.isPlatformPaySupported` | android | no-client | this PR | Takes no client. Sends no Stripe request. | — |
+| `StripeSdk.dismissPlatformPay, StripeSdk.updatePlatformPaySheet, StripeSdk.openApplePaySetup, StripeSdk.configureOrderTracking` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
+| `StripeSdk.dismissPlatformPay, StripeSdk.updatePlatformPaySheet, StripeSdk.openApplePaySetup, StripeSdk.configureOrderTracking` | android | no-client | this PR | Takes no client. Does nothing. | — |
+| `StripeSdk.handleURLCallback, StripeSdk.setFinancialConnectionsForceNativeFlow` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
+| `StripeSdk.handleURLCallback, StripeSdk.setFinancialConnectionsForceNativeFlow` | android | no-client | this PR | Takes no client. Does nothing. | — |
+| `StripeSdk.openAuthenticatedWebView, StripeSdk.downloadAndShareFile, StripeSdk.storeStripeConnectDeepLink, StripeSdk.pollAndClearPendingStripeConnectUrls, StripeSdk.authWebViewDeepLinkHandled, component:ConnectAccountOnboardingView` | ios | no-client | this PR | Takes no client. No publishable key is read. The Connect components take their own publishable key. | — |
+| `StripeSdk.openAuthenticatedWebView, StripeSdk.downloadAndShareFile, StripeSdk.storeStripeConnectDeepLink, StripeSdk.pollAndClearPendingStripeConnectUrls, StripeSdk.authWebViewDeepLinkHandled, component:ConnectAccountOnboardingView` | android | no-client | this PR | Takes no client. No publishable key is read. The Connect components take their own publishable key. | — |
+| `component:ApplePayButton, component:GooglePayButton, component:NavigationBar, component:StripeContainer` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
+| `component:ApplePayButton, component:GooglePayButton, component:NavigationBar, component:StripeContainer` | android | no-client | this PR | Takes no client. No publishable key is read. | — |
+| `StripeSdk.initLinkController and LinkController calls` | ios | call-client | this PR | Runs on the call's client. 3D Secure uses the default styling. | — |
+| `StripeSdk.initLinkController and LinkController calls` | android | call-client | this PR | Runs on the call's client. | — |
+| `OnrampSdk.configureOnramp` | ios | call-client | this PR | Runs on the call's client. | — |
+| `OnrampSdk.configureOnramp` | android | hard-fail | this PR | Fails with `client_mismatch` when the call client differs from the process client, when the process client has a `stripeAccountId`, and again if configuration changes during the call. | Removed when Onramp stops rewriting the process configuration, or takes a client. |
+| `OnrampSdk.authenticateUserWithToken` | ios | hard-fail | this PR | Fails with `client_mismatch` when the Onramp client differs from the process client. | Removed when stripe-ios looks up the Link auth token on the coordinator's client. |
+| `OnrampSdk.authenticateUserWithToken` | android | hard-fail | this PR | Fails with `client_mismatch` when the client recorded when the latest `configureOnramp` completed differs from the process client. After `logout`, call `configureOnramp` again. | Removed when `authenticateUserWithToken` takes a client. |
+| `OnrampSdk.hasLinkAccount, registerLinkUser, registerWalletAddress, deleteWalletAddress, getWalletOwnershipChallenge, submitWalletOwnershipSignature, attachKycInfo, retrieveMissingIdentifiers, submitIdentifiers, presentUserAttestation, fulfillKycRequirements, presentTermsAndConditionsIfNeeded, presentTermsOfServiceIfNeeded, updatePhoneNumber, verifyIdentity, presentKycInfoVerification, collectPaymentMethod, createCryptoPaymentToken, performCheckout, onrampAuthorize, logout` | ios | call-client | this PR | Runs on the coordinator created with the call's client. | — |
+| `OnrampSdk.hasLinkAccount, registerLinkUser, registerWalletAddress, deleteWalletAddress, getWalletOwnershipChallenge, submitWalletOwnershipSignature, attachKycInfo, retrieveMissingIdentifiers, submitIdentifiers, presentUserAttestation, fulfillKycRequirements, presentTermsAndConditionsIfNeeded, presentTermsOfServiceIfNeeded, updatePhoneNumber, verifyIdentity, presentKycInfoVerification, collectPaymentMethod, createCryptoPaymentToken, performCheckout, onrampAuthorize, logout` | android | hard-fail | this PR | Fails with `client_mismatch` when the client recorded when the latest `configureOnramp` completed differs from the process client. After `logout`, call `configureOnramp` again. | Removed when stripe-android session and presenter methods take a client. |
+| `OnrampSdk.provideCheckoutClientSecret, OnrampSdk.getCryptoTokenDisplayData, OnrampSdk.isSamsungPaySupported` | ios | no-client | this PR | Takes no client. | — |
+| `OnrampSdk.provideCheckoutClientSecret, OnrampSdk.getCryptoTokenDisplayData, OnrampSdk.isSamsungPaySupported` | android | no-client | this PR | Takes no client. | — |
+| `component:CardField, component:CardForm, component:AuBECSDebitForm` | ios | no-client | this PR | Takes no client. Card number lookup uses the process client. Maintenance mode. | — |
+| `component:CardField, component:CardForm, component:AuBECSDebitForm` | android | no-client | this PR | Takes no client. Card number lookup uses the process client. Maintenance mode. | — |
+
+A `hard-fail` row fails with code `Failed` (`FailedError` in `@stripe/react-native-core`) and `stripeErrorCode: 'client_mismatch'`. The message names that API and that platform, then the call's client and the installed client by truncated publishable key and `stripeAccountId` (nil equals empty). `StripeSdk.initCustomerSheet`, `StripeSdk.confirmPlatformPay`, `OnrampSdk.configureOnramp`, `OnrampSdk.authenticateUserWithToken`, and a legacy hook under a nested provider report `{ error }`. `StripeSdk.createCheckout` rejects. `component:PaymentMethodMessagingElementView` reports `state.error`. Each of these errors carries `stripeErrorCode`.
+
+`OnrampSdk.configureOnramp` on Android runs only when its publishable key equals the process client's key and the process client has no `stripeAccountId`. Under that invariant, the process configuration rewrite is the same value the process client already holds, and the check after configure only catches an install that ran during configure. Use a root client without a `stripeAccountId`, and pass a per-call client for connected-account work. One Onramp session at a time: configuring again replaces the previous session (one native coordinator).
+
+Follow-on calls take no client parameter and have no row of their own. Each runs on the sheet, element, or controller that its init or create call built, so that call's row applies. They are `StripeSdk.presentPaymentSheet`, `StripeSdk.confirmPaymentSheetPayment`, `StripeSdk.intentCreationCallback`, `StripeSdk.confirmationTokenCreationCallback`, `StripeSdk.customPaymentMethodResultCallback`, `StripeSdk.confirmEmbeddedPaymentElement`, `StripeSdk.updateEmbeddedPaymentElement`, `StripeSdk.clearEmbeddedPaymentOption`, `StripeSdk.presentCustomerSheet`, `StripeSdk.retrieveCustomerSheetPaymentOptionSelection`, `StripeSdk.customerAdapterFetchPaymentMethodsCallback`, `StripeSdk.customerAdapterAttachPaymentMethodCallback`, `StripeSdk.customerAdapterDetachPaymentMethodCallback`, `StripeSdk.customerAdapterSetSelectedPaymentOptionCallback`, `StripeSdk.customerAdapterFetchSelectedPaymentOptionCallback`, `StripeSdk.customerAdapterSetupIntentClientSecretForCustomerAttachCallback`, `StripeSdk.clientSecretProviderSetupIntentClientSecretCallback`, `StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback`, `StripeSdk.platformPayIntentCreationCallback`, and the Checkout controller methods `StripeSdk.updateCheckoutEmail`, `StripeSdk.updateCheckoutShippingAddress`, `StripeSdk.applyCheckoutPromotionCode`, `StripeSdk.removeCheckoutPromotionCode`, `StripeSdk.clearCheckoutPaymentOption`, `StripeSdk.presentCheckoutPaymentElement`, `StripeSdk.presentCheckoutShippingAddressElement`, `StripeSdk.confirmCheckout`, `StripeSdk.runCheckoutServerUpdate`, `StripeSdk.completeCheckoutServerUpdate`, and `StripeSdk.destroyCheckout`.
+
+`StripeSdk.confirmPlatformPayDeferred` is `call-client` on iOS. A result that needs a next action cannot be completed on a differing client, because `StripeSdk.handleNextAction` on iOS is `hard-fail`. `StripeSdk.confirmPlatformPayDeferred` has no Android row. Android `StripeSdk.confirmPlatformPayDeferred` resolves `Failed` with the message `confirmPlatformPayDeferred is only available on iOS.` The payments intent and `onConfirm` path uses `StripeSdk.createPlatformPayPaymentMethod`, `StripeSdk.confirmPayment` or `StripeSdk.confirmSetupIntent`, and `StripeSdk.handleNextAction` or `StripeSdk.handleNextActionForSetup`, and each of those is `call-client` on Android.
+
+`component:AddressSheetView` is `call-client` on iOS and `call-client` on Android. Implementation is the payments package, and it is not yet wired. Until then, both present with the process client. Android `AddressLauncher.present` drops `stripeAccountId`.
+
+### Preview native APIs this release uses
+
+This release opts into native preview / SPI surfaces so per-call clients can work where the pinned SDKs expose them:
+
+- Android `@ApiConfigurationPreview` on `StripeSdk.initPaymentSheet` (Payment Sheet and FlowController) and `StripeSdk.createEmbeddedPaymentElement` + `component:EmbeddedPaymentElementView`: per-call `apiConfiguration` (`PaymentElementConfig.kt`, `PaymentSheetManager.kt`, `EmbeddedPaymentElementViewManager.kt`).
+- Checkout session / controller paths: Android `@CheckoutSessionPreview`, iOS `@_spi(CheckoutSessionPreview)`.
+- iOS `@_spi(ReactNativeSDK)` for core and payments bridge APIs that Stripe has opened for React Native.
+- iOS `@_spi(PaymentMethodMessagingElementPreview)` for the Payment Method Messaging element.
+- iOS `@_spi(CryptoOnrampAlpha)` for Crypto Onramp.
+
+These can change in a native SDK update. This list matches stripe-ios 27.0.0 and stripe-android 24.0.0.
+
+### `resetPaymentSheetCustomer`
+
+`resetPaymentSheetCustomer()` takes no client. It clears the saved Link login for every client in the app, because native Stripe stores that login once per app. Call it when the user logs out of your app, for example on a shared device.
 
 ### Errors
 
@@ -141,8 +277,16 @@ try {
 
 Payment and sheet methods on `@stripe/stripe-react-native` still resolve `{ error }` until those APIs move to a product package.
 
+`nativeErrorCode` is `<NSError domain>:<code>` on iOS and the exception class name on Android. `cause` is the value native returned.
+
+`API_VERSIONS`, `SYSTEM_INFO`, and `handleURLCallback` are exported from `@stripe/react-native-core`. `handleURLCallback` is iOS only.
+
 ### `setReturnUrlSchemeOnAndroid`
 
 Old: `setReturnUrlSchemeOnAndroid: true` with `urlScheme` on `initStripe`.
 
 New: pass `returnURL` on the payment or UI call that needs an Android return URL. There is no process-wide Android return scheme.
+
+```tsx
+confirmPayment(secret, params, { returnURL: 'myapp://safepay' });
+```

@@ -8,6 +8,15 @@
       "result.error.message": "Radar is unavailable",
       "result.error.type": "invalid_request_error",
       "result.error.stripeErrorCode": "radar_session_failed"
+    },
+    "android": {
+      "result.error.nativeErrorCode": "com.stripe.android.core.exception.APIException"
+    },
+    "ios": {
+      "result.error.nativeErrorCode": "com.stripe.lib:50"
     }
+  },
+  "parityGaps": {
+    "result.error.nativeErrorCode": "D19: nativeErrorCode is `<NSError domain>:<code>` on iOS and the exception class name on Android."
   }
 }

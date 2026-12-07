@@ -1,11 +1,13 @@
 import { NativeModules, Platform } from 'react-native';
 import {
+  configureStripe,
   createStripeClient,
   installStripeClient,
 } from '@stripe/react-native-core';
 import {
   createPaymentMethod,
   createPlatformPayPaymentMethod,
+  createRadarSession,
   createToken,
   handleURLCallback,
   initPaymentSheet,
@@ -32,15 +34,19 @@ export const scenarios: Scenario[] = [
     name: 'initStripe',
     timeoutMs: 4000,
     run: async () => {
+      await configureStripe({ threeDSecure: { timeout: 5 } });
       const client = createStripeClient({
         publishableKey: 'pk_test_test_harness',
         iosMerchantIdentifier: 'merchant.com.stripe.react.native.testharness',
         iosUrlScheme: 'stripe-test-harness',
-        threeDSecure: { timeout: 5 },
       });
       await installStripeClient(client);
       await client.createRadarSession();
     },
+  },
+  {
+    name: 'createRadarSession root',
+    run: () => createRadarSession(),
   },
   {
     name: 'isPlatformPaySupported',

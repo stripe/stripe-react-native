@@ -434,7 +434,7 @@ test('expo smoke configures the app, installs the probe, and patches the native 
 
     assert.equal(
       fs.readFileSync(path.join(appDir, 'android/gradle.properties'), 'utf8'),
-      'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\n'
+      'org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8\nkotlin.daemon.jvmargs=-Xmx1536m -XX:MaxMetaspaceSize=512m\nandroid.useAndroidX=true\n'
     );
     assert.equal(
       fs.readFileSync(

@@ -7,12 +7,12 @@
     "lint": "yarn run -T eslint --ignore-path ../../.gitignore --no-error-on-unmatched-pattern \"**/*.{js,ts,tsx}\"",
     "test": "node --test \"scripts/__tests__/*.test.mjs\"",
     "typecheck": "yarn run -T tsc --noEmit -p .",
-    "coverage:jest": "yarn test && node scripts/jest-coverage.mjs",
-    "coverage:floors:update": "node scripts/jest-coverage.mjs --update",
+    "coverage:check": "node scripts/coverage-check.mjs",
+    "coverage:jest": "node scripts/coverage-check.mjs --layer jest",
+    "coverage:floors:update": "node scripts/coverage-check.mjs --layer jest --update",
     "coverage:ios": "bash scripts/run-native-coverage.sh ios",
     "coverage:android": "bash scripts/run-native-coverage.sh android",
     "coverage:assert": "bash scripts/assert-coverage.sh",
-    "coverage:check": "node scripts/coverage-check.mjs",
     "pods": "pod install --project-directory=ios"
   },
   "dependencies": {

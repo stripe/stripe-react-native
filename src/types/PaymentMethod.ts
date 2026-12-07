@@ -53,7 +53,14 @@ export type CreateOptions = {
   setupFutureUsage?: FutureUsage;
 };
 
-export type ConfirmOptions = CreateOptions;
+export type ConfirmOptions = CreateOptions & {
+  /**
+   * Return URL for redirect-based payment methods. iOS uses `iosUrlScheme://safepay`
+   * when this is absent. Android sends no return URL when this is absent, so
+   * stripe-android's default applies.
+   */
+  returnURL?: string;
+};
 
 export type ShippingDetails = BillingDetails;
 

@@ -1,0 +1,228 @@
+package com.reactnativestripesdk
+
+import android.content.Context
+import com.facebook.react.bridge.JavaOnlyMap
+import com.google.common.truth.Truth.assertThat
+import com.reactnativestripe.core.ProcessClientGuard
+import com.reactnativestripe.core.ProcessClientGuard.CallClient
+import com.reactnativestripe.core.ProcessClientGuard.ClientMismatch
+import com.reactnativestripe.core.StripeClientHolder
+import com.stripe.android.PaymentConfiguration
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.util.ReflectionHelpers
+
+@RunWith(RobolectricTestRunner::class)
+class ProcessClientGuardTest {
+  private val context: Context = RuntimeEnvironment.getApplication()
+  private var savedKey: String? = null
+  private var savedAccount: String? = null
+  private var savedGeneration = 0
+  private var savedConfiguration: PaymentConfiguration? = null
+
+  @Before
+  fun saveHolder() {
+    savedKey = StripeClientHolder.publishableKey
+    savedAccount = StripeClientHolder.stripeAccountId
+    savedGeneration = ReflectionHelpers.getField(StripeClientHolder, "generation")
+    savedConfiguration = savedPaymentConfiguration(context)
+  }
+
+  @After
+  fun restoreHolder() {
+    StripeClientHolder.publishableKey = savedKey
+    StripeClientHolder.stripeAccountId = savedAccount
+    ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
+    restorePaymentConfiguration(context, savedConfiguration)
+  }
+
+  @Test
+  fun callClientOrNullIsNullForAbsentArgs() {
+    install(KEY, null)
+    assertThat(ProcessClientGuard.callClientOrNull(null)).isNull()
+    assertThat(ProcessClientGuard.callClientOrNull(JavaOnlyMap())).isNull()
+  }
+
+  @Test
+  fun callClientOrNullIsNullForTheProcessClient() {
+    install(KEY, "acct_process")
+    assertThat(ProcessClientGuard.callClientOrNull(args(KEY, "acct_process"))).isNull()
+  }
+
+  @Test
+  fun passedClientOrNullKeepsAClientEqualToTheProcessClient() {
+    install(KEY, "acct_process")
+    assertThat(ProcessClientGuard.passedClientOrNull(args(KEY, "acct_process")))
+      .isEqualTo(CallClient(KEY, "acct_process"))
+    assertThat(ProcessClientGuard.passedClientOrNull(args(KEY, "")))
+      .isEqualTo(CallClient(KEY, null))
+    assertThat(ProcessClientGuard.passedClientOrNull(null)).isNull()
+    assertThat(ProcessClientGuard.passedClientOrNull(JavaOnlyMap())).isNull()
+  }
+
+  @Test
+  fun callClientOrNullTreatsAMissingAndAnEmptyAccountAsEqual() {
+    install(KEY, null)
+    assertThat(ProcessClientGuard.callClientOrNull(args(KEY, ""))).isNull()
+    install(KEY, "")
+    assertThat(ProcessClientGuard.callClientOrNull(args(KEY, null))).isNull()
+  }
+
+  @Test
+  fun callClientOrNullDropsAnEmptyAccountFromADifferentClient() {
+    install(KEY, "acct_process")
+    assertThat(ProcessClientGuard.callClientOrNull(args(OTHER_KEY, "")))
+      .isEqualTo(CallClient(OTHER_KEY, null))
+  }
+
+  @Test
+  fun callClientOrNullReturnsADifferentKey() {
+    install(KEY, null)
+    assertThat(ProcessClientGuard.callClientOrNull(args(OTHER_KEY, null)))
+      .isEqualTo(CallClient(OTHER_KEY, null))
+  }
+
+  @Test
+  fun callClientOrNullReturnsADifferentAccount() {
+    install(KEY, "acct_process")
+    assertThat(ProcessClientGuard.callClientOrNull(args(KEY, "acct_call")))
+      .isEqualTo(CallClient(KEY, "acct_call"))
+    assertThat(ProcessClientGuard.callClientOrNull(args(KEY, null)))
+      .isEqualTo(CallClient(KEY, null))
+  }
+
+  @Test
+  fun mismatchIsNullForTheProcessClient() {
+    install(KEY, "acct_process")
+    assertThat(ProcessClientGuard.mismatch(context, "CustomerSheet", null)).isNull()
+    assertThat(ProcessClientGuard.mismatch(context, "CustomerSheet", CallClient(KEY, "acct_process")))
+      .isNull()
+  }
+
+  @Test
+  fun mismatchTreatsAMissingAndAnEmptyAccountAsEqual() {
+    install(KEY, "")
+    assertThat(ProcessClientGuard.mismatch(context, "Checkout", CallClient(KEY, null))).isNull()
+  }
+
+  @Test
+  fun mismatchReportsADifferentKey() {
+    install(KEY, null)
+    assertThat(ProcessClientGuard.mismatch(context, "Checkout", CallClient(OTHER_KEY, null)))
+      .isEqualTo(
+        ClientMismatch(
+          notInitialized = false,
+          message =
+            "Checkout on Android can only use the installed Stripe client. " +
+              "This call's client is pk_test_…9876 (stripeAccountId: none). " +
+              "The installed client is pk_test_…1234 (stripeAccountId: none). " +
+              "Use the root StripeClientProvider client for this call.",
+        ),
+      )
+  }
+
+  @Test
+  fun mismatchReportsADifferentAccount() {
+    install(KEY, "acct_process")
+    assertThat(ProcessClientGuard.mismatch(context, "CustomerSheet", CallClient(KEY, "acct_call"))?.message)
+      .isEqualTo(
+        "CustomerSheet on Android can only use the installed Stripe client. " +
+          "This call's client is pk_test_…1234 (stripeAccountId: acct_call). " +
+          "The installed client is pk_test_…1234 (stripeAccountId: acct_process). " +
+          "Use the root StripeClientProvider client for this call.",
+      )
+  }
+
+  @Test
+  fun mismatchCatchesPaymentConfigurationChangedBehindTheHolder() {
+    install(KEY, null)
+    PaymentConfiguration.init(context, OTHER_KEY, "acct_onramp")
+    assertThat(ProcessClientGuard.mismatch(context, "Onramp", null)?.message)
+      .isEqualTo(
+        "Onramp on Android can only use the installed Stripe client. " +
+          "Native PaymentConfiguration no longer matches it: the installed client is " +
+          "pk_test_…1234 (stripeAccountId: none), and PaymentConfiguration holds " +
+          "pk_test_…9876 (stripeAccountId: acct_onramp). " +
+          "Something outside the Stripe client changed PaymentConfiguration; " +
+          "install the client again with installStripeClient.",
+      )
+  }
+
+  @Test
+  fun mismatchEndsWithTheCallersRemedy() {
+    install(KEY, null)
+    assertThat(ProcessClientGuard.mismatch(context, "Checkout", CallClient(OTHER_KEY, null), "Try again.")?.message)
+      .endsWith("The installed client is pk_test_…1234 (stripeAccountId: none). Try again.")
+    PaymentConfiguration.init(context, OTHER_KEY)
+    assertThat(ProcessClientGuard.mismatch(context, "Checkout", null, "Try again.")?.message)
+      .endsWith("PaymentConfiguration holds pk_test_…9876 (stripeAccountId: none). Try again.")
+  }
+
+  @Test
+  fun mismatchIsNotInitializedBeforeTheFirstInstall() {
+    PaymentConfiguration.init(context, KEY)
+    StripeClientHolder.publishableKey = KEY
+    ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
+    assertNotInitialized(ProcessClientGuard.mismatch(context, "Checkout", CallClient(OTHER_KEY, null)))
+  }
+
+  @Test
+  fun mismatchIsNotInitializedWithoutAPaymentConfiguration() {
+    StripeClientHolder.publishableKey = KEY
+    StripeClientHolder.markInstalled()
+    PaymentConfiguration.clearInstance()
+    assertNotInitialized(ProcessClientGuard.mismatch(context, "Checkout", null))
+  }
+
+  @Test
+  fun mismatchTruncatesLiveAndShortKeys() {
+    install("pk_live_abcdefgh5678", null)
+    assertThat(ProcessClientGuard.mismatch(context, "Checkout", CallClient("pk_x", "acct_short"))?.message)
+      .isEqualTo(
+        "Checkout on Android can only use the installed Stripe client. " +
+          "This call's client is …pk_x (stripeAccountId: acct_short). " +
+          "The installed client is pk_live_…5678 (stripeAccountId: none). " +
+          "Use the root StripeClientProvider client for this call.",
+      )
+    assertThat(ProcessClientGuard.mismatch(context, "Checkout", CallClient("pk_test_ab", null))?.message)
+      .contains("This call's client is pk_test_…ab (stripeAccountId: none).")
+  }
+
+  private fun install(
+    publishableKey: String,
+    stripeAccountId: String?,
+  ) {
+    StripeClientHolder.publishableKey = publishableKey
+    StripeClientHolder.stripeAccountId = stripeAccountId
+    StripeClientHolder.markInstalled()
+    PaymentConfiguration.init(context, publishableKey, stripeAccountId)
+  }
+
+  private fun args(
+    publishableKey: String,
+    stripeAccountId: String?,
+  ): JavaOnlyMap =
+    JavaOnlyMap().apply {
+      putString("publishableKey", publishableKey)
+      stripeAccountId?.let { putString("stripeAccountId", it) }
+    }
+
+  private fun assertNotInitialized(mismatch: ClientMismatch?) {
+    assertThat(mismatch).isEqualTo(
+      ClientMismatch(
+        notInitialized = true,
+        message =
+          "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.",
+      ),
+    )
+  }
+
+  private companion object {
+    const val KEY = "pk_test_process1234"
+    const val OTHER_KEY = "pk_test_call9876"
+  }
+}

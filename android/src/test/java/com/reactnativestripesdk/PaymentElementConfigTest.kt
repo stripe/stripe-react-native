@@ -1,8 +1,14 @@
 package com.reactnativestripesdk
 
+import com.facebook.react.bridge.BridgeReactContext
+import com.facebook.react.bridge.ReadableMap
+import com.reactnativestripe.core.ProcessClientGuard.CallClient
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.utils.PaymentSheetException
 import com.reactnativestripesdk.utils.readableArrayOf
 import com.reactnativestripesdk.utils.readableMapOf
+import com.stripe.android.core.ApiConfiguration
+import com.stripe.android.core.ApiConfigurationPreview
 import com.stripe.android.model.PaymentMethod
 import com.stripe.android.paymentelement.PaymentMethodOptionsSetupFutureUsagePreview
 import com.stripe.android.paymentsheet.CardFundingFilteringPrivatePreview
@@ -14,9 +20,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
-@OptIn(PaymentMethodOptionsSetupFutureUsagePreview::class, CardFundingFilteringPrivatePreview::class)
+@OptIn(
+  PaymentMethodOptionsSetupFutureUsagePreview::class,
+  CardFundingFilteringPrivatePreview::class,
+  ApiConfigurationPreview::class,
+)
 class PaymentElementConfigTest {
   // ============================================
   // buildIntentConfiguration Tests
@@ -1328,6 +1340,98 @@ class PaymentElementConfigTest {
       )
     val result = mapToAllowedCardFundingTypes(params)
     assertNull(result)
+  }
+
+  // ============================================
+  // Call client apiConfiguration Tests
+  // ============================================
+
+  @Test
+  fun buildApiConfiguration_CarriesKeyAndAccount() {
+    val state = buildApiConfiguration(CallClient("pk_test_call", "acct_call")).build()
+    assertEquals("pk_test_call", state.publishableKey)
+    assertEquals("acct_call", state.stripeAccountId)
+
+    assertNull(buildApiConfiguration(CallClient("pk_test_call", null)).build().stripeAccountId)
+  }
+
+  @Test
+  fun embeddedConfiguration_AbsentClientLeavesApiConfigurationUnset_AndTheInstalledClientSetsIt() {
+    withInstalledKey("pk_test_installed") {
+      val manager = EmbeddedPaymentElementViewManager()
+      val absent = manager.parseElementConfiguration(embeddedParams(), viewFor())
+      val equal =
+        manager.parseElementConfiguration(
+          embeddedParams(),
+          viewFor(readableMapOf("publishableKey" to "pk_test_installed")),
+        )
+
+      assertNull(apiConfiguration(absent))
+      assertEquals("pk_test_installed", requireNotNull(apiConfiguration(equal)).publishableKey)
+    }
+  }
+
+  @Test
+  fun embeddedConfiguration_DifferentClient_SetsItsKeyAndAccount() {
+    withInstalledKey("pk_test_installed") {
+      val configuration =
+        EmbeddedPaymentElementViewManager().parseElementConfiguration(
+          embeddedParams(),
+          viewFor(readableMapOf("publishableKey" to "pk_test_call", "stripeAccountId" to "acct_call")),
+        )
+
+      val state = requireNotNull(apiConfiguration(configuration))
+      assertEquals("pk_test_call", state.publishableKey)
+      assertEquals("acct_call", state.stripeAccountId)
+    }
+  }
+
+  @Test
+  fun embeddedConfiguration_CreateCall_DoesNotSetALaterViewClient() {
+    withInstalledKey("pk_test_installed") {
+      val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+      val module = StripeSdkModule(context)
+      val manager = EmbeddedPaymentElementViewManager()
+      val view = EmbeddedPaymentElementView(context)
+      module.createEmbeddedPaymentElement(
+        readableMapOf(),
+        embeddedParams(),
+        readableMapOf("publishableKey" to "pk_test_module", "stripeAccountId" to "acct_module"),
+        FakePromise(),
+      )
+      val parsed = manager.parseElementConfiguration(embeddedParams(), view)
+      module.invalidate()
+
+      assertNull(view.callClient)
+      assertNull(apiConfiguration(parsed))
+    }
+  }
+
+  private fun embeddedParams(): ReadableMap = readableMapOf("merchantDisplayName" to "Example, Inc.")
+
+  private fun viewFor(client: ReadableMap? = null): EmbeddedPaymentElementView {
+    val view = EmbeddedPaymentElementView(RuntimeEnvironment.getApplication())
+    view.callClient = com.reactnativestripe.core.ProcessClientGuard.passedClientOrNull(client)
+    return view
+  }
+
+  private fun apiConfiguration(configuration: Any): ApiConfiguration.State? =
+    ReflectionHelpers.getField(configuration, "apiConfiguration")
+
+  private fun withInstalledKey(
+    publishableKey: String,
+    block: () -> Unit,
+  ) {
+    val savedKey = StripeClientHolder.publishableKey
+    val savedAccount = StripeClientHolder.stripeAccountId
+    StripeClientHolder.publishableKey = publishableKey
+    StripeClientHolder.stripeAccountId = null
+    try {
+      block()
+    } finally {
+      StripeClientHolder.publishableKey = savedKey
+      StripeClientHolder.stripeAccountId = savedAccount
+    }
   }
 }
 

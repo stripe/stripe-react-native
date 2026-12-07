@@ -20,6 +20,9 @@ test('js-tests keeps the bridge contract fixture check', () => {
   );
   assert.match(
     workflow,
-    /title: Run the Package Done Gate \(JS steps\)[\s\S]*GATE_SKIP_BUILD=1 yarn gate:package --all --skip=expo --bridge=js/
+    /title: Run the Package Done Gate \(JS steps\)[\s\S]*\n\s*yarn test\n\s*GATE_SKIP_BUILD=1 yarn gate:package --all --skip=expo --bridge=js/
   );
+  assert.equal(workflow.includes('jest-coverage.mjs'), false);
+  assert.equal(workflow.includes('coverage:ios'), false);
+  assert.equal(workflow.includes('coverage:android'), false);
 });

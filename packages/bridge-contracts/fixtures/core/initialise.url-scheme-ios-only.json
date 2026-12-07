@@ -1,6 +1,6 @@
 {
   "method": "StripeSdk.initialise",
-  "description": "urlScheme without setReturnUrlSchemeOnAndroid: iOS always keeps the scheme; Android drops it unless the app opts in.",
+  "description": "iOS keeps urlScheme. Android has no process return scheme.",
   "input": {
     "params": {
       "publishableKey": "pk_test_bridge_contracts",
@@ -23,12 +23,9 @@
     },
     "ios": {
       "sdk.urlScheme": "bridgecontracts"
-    },
-    "android": {
-      "sdk.urlScheme": null
     }
   },
   "parityGaps": {
-    "sdk.urlScheme": "D1: InitStripeParams.setReturnUrlSchemeOnAndroid defaults to false, so Android ignores urlScheme unless the app opts in."
+    "sdk.urlScheme": "D1: Android has no process-wide return scheme; pass `returnURL` on the confirm call."
   }
 }

@@ -1,0 +1,35 @@
+{
+  "method": "StripeSdk.initCustomerSheet",
+  "description": "Neither customerEphemeralKeySecret nor intentConfiguration. Both platforms reject it at init. The call also passes a client with the runners' process key (pk_test_bridge_contracts); native accepts it and the result is unchanged.",
+  "skipTypecheck": "CustomerSheetInitParams requires one of the two setups; this fixture omits both to pin the validation.",
+  "input": {
+    "params": {
+      "merchantDisplayName": "Bridge Contracts, Inc."
+    },
+    "customerAdapterOverrides": {},
+    "client": {
+      "publishableKey": "pk_test_bridge_contracts"
+    }
+  },
+  "expect": {
+    "shared": {
+      "result.error.code": "Failed",
+      "customerAdapter": null
+    },
+    "ios": {
+      "result.error.message": "You must provide either `intentConfiguration` or `customerEphemeralKeySecret`"
+    },
+    "android": {
+      "result.error.message": "You must provide either `customerEphemeralKeySecret` or `intentConfiguration`"
+    }
+  },
+  "parityGaps": {
+    "result.error.message": "G9: The two messages name the options in a different order."
+  },
+  "covers": {
+    "params.merchantDisplayName": "result.error.code"
+  },
+  "unasserted": {
+    "client": "Native accepts the per-call client and does not use it yet, so the expectations are the source fixture's."
+  }
+}

@@ -10,6 +10,21 @@ RCT_EXPORT_MODULE(StripeSdk)
   return NO;
 }
 
+- (dispatch_queue_t)methodQueue
+{
+  return dispatch_get_main_queue();
+}
+
+- (NSDictionary *)constantsToExport
+{
+  return [StripeSdkModule.shared constantsToExport];
+}
+
+- (NSDictionary *)getConstants
+{
+  return [StripeSdkModule.shared getConstants];
+}
+
 RCT_EXPORT_METHOD(initialise:(nonnull NSDictionary *)params
                   resolve:(nonnull RCTPromiseResolveBlock)resolve
                   reject:(nonnull RCTPromiseRejectBlock)reject)
@@ -17,10 +32,25 @@ RCT_EXPORT_METHOD(initialise:(nonnull NSDictionary *)params
   [StripeSdkModule.shared initialise:params resolver:resolve rejecter:reject];
 }
 
-RCT_EXPORT_METHOD(createRadarSession:(nonnull RCTPromiseResolveBlock)resolve
+RCT_EXPORT_METHOD(configure:(nonnull NSDictionary *)params
+                  resolve:(nonnull RCTPromiseResolveBlock)resolve
                   reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkModule.shared createRadarSession:resolve rejecter:reject];
+  [StripeSdkModule.shared configure:params resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(createRadarSession:(nullable NSDictionary *)client
+                  resolve:(nonnull RCTPromiseResolveBlock)resolve
+                  reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripeSdkModule.shared createRadarSession:client resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(handleURLCallback:(nonnull NSString *)url
+                  resolve:(nonnull RCTPromiseResolveBlock)resolve
+                  reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripeSdkModule.shared handleURLCallback:url resolver:resolve rejecter:reject];
 }
 
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:

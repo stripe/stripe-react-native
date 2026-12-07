@@ -3,6 +3,8 @@ ws_dir = ws_dir.parent until
   File.exist?("#{ws_dir}/node_modules/react-native-test-app/test_app.rb") ||
   ws_dir.expand_path.to_s == '/'
 require "#{ws_dir}/node_modules/react-native-test-app/test_app.rb"
+require File.expand_path('../../scripts/ios-unit-coverage', __dir__)
+require_relative 'stripe_ccache'
 
 workspace 'example.xcworkspace'
 
@@ -24,6 +26,24 @@ $StripeDisableSPM = true if disable_spm
 # declarations to its podspec; patch-package applies it on `yarn install`
 # (see the example's postinstall script).
 use_frameworks! :linkage => :dynamic unless disable_spm
+
+# Appends a flag sequence without dropping an earlier -Xcc that belongs to a
+# different argument. `include?` on -Xcc alone would skip the warning flag's
+# own -Xcc once the Stripe module-map flags are present.
+def append_flag_sequence(config, key, extra)
+  flags = Array(config.build_settings[key] || '$(inherited)')
+  flags = flags.flat_map { |flag| flag.to_s.split(' ') }
+  flags << '$(inherited)' unless flags.include?('$(inherited)')
+  flags.concat(extra) unless flags.each_cons(extra.length).include?(extra)
+  config.build_settings[key] = flags
+end
+
+def apply_xcode27_incomplete_umbrella_fixes(config)
+  config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
+  config.build_settings['SWIFT_ENABLE_EXPLICIT_MODULES'] = 'NO'
+  config.build_settings['CLANG_ENABLE_EXPLICIT_MODULES'] = 'NO'
+  append_flag_sequence(config, 'OTHER_CFLAGS', ['-Wno-incomplete-umbrella'])
+end
 
 ENV['RCT_USE_RN_DEP'] = '1'
 ENV['RCT_USE_PREBUILT_RNCORE'] = ENV.fetch('RCT_USE_PREBUILT_RNCORE', '1')
@@ -58,15 +78,60 @@ options = {
     # header search paths rather than a declared module dependency, which
     # Xcode 27's stricter dependency scanner now catches where prior Xcodes
     # didn't. Apple's documented remedy for a framework module mixing modular
-    # and non-modular headers this way is to allow it. This must be set on
-    # every target that transitively imports ReactNativeHost too, since the
-    # flag that gets baked into its precompiled module comes from whichever
-    # target is doing the importing, not from ReactNativeHost's own target
-    # (see the matching fix in post_integrate below for ReactTestApp itself,
-    # which lives in a separate project).
+    # and non-modular headers this way is to allow it. Xcode 27's explicit
+    # modules also treat React's umbrella as incomplete (RCTViewManager.h and
+    # the rest), so explicit modules stay off and the incomplete-umbrella
+    # diagnostic is not fatal. This must be set on every target that
+    # transitively imports ReactNativeHost too, since the flag that gets
+    # baked into its precompiled module comes from whichever target is doing
+    # the importing, not from ReactNativeHost's own target (see the matching
+    # fix in post_integrate below for ReactTestApp itself, which lives in a
+    # separate project).
     installer.pods_project.targets.each do |target|
       target.build_configurations.each do |config|
-        config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
+        apply_xcode27_incomplete_umbrella_fixes(config)
+      end
+    end
+
+    StripeCcache.apply(installer)
+
+    stripe_ios_unit_coverage!(installer, File.expand_path('../..', __dir__))
+
+    # RCTAssert.h has no include guard. Building Core from source compiles
+    # RCTUtils.mm against both the source and Pods/Headers/Public. Those must
+    # be the same file. A copy under a derived-data path redefines
+    # RCTNotAllowedValidation.
+    react_native = File.expand_path('../node_modules/react-native', __dir__)
+    headers_root = File.join(installer.sandbox.root, 'Headers/Public')
+    react_native_files = {}
+    Dir.glob(File.join(react_native, '**', '*.{h,hpp}')).each do |candidate|
+      next unless File.file?(candidate)
+
+      base = File.basename(candidate)
+      (react_native_files[base] ||= []) << candidate
+    end
+    %w[React React-Core].each do |namespace|
+      dir = File.join(headers_root, namespace)
+      next unless File.directory?(dir)
+
+      Dir.glob(File.join(dir, '**', '*')).each do |entry|
+        next unless File.file?(entry) || File.symlink?(entry)
+
+        real = File.realpath(entry) rescue nil
+        if real&.start_with?(react_native + File::SEPARATOR)
+          next
+        end
+
+        base = File.basename(entry)
+        matches = react_native_files[base] || []
+        source = if real
+          matches.find { |candidate| FileUtils.compare_file(candidate, real) }
+        end
+        source ||= matches.first if matches.length == 1
+        next unless source
+
+        relative = Pathname.new(source).relative_path_from(Pathname.new(File.dirname(entry)))
+        FileUtils.ln_sf(relative, entry)
       end
     end
   end,
@@ -105,7 +170,7 @@ post_integrate do |_installer|
   tests_group.path = '../../../../ios/Tests'
   tests_group.source_tree = 'SOURCE_ROOT'
 
-  Dir.glob("#{ws_dir.parent}/ios/Tests/*.{m,swift}").sort.each do |path|
+  Dir.glob("#{ws_dir.parent}/ios/Tests/*.{m,mm,swift}").sort.each do |path|
     name = File.basename(path)
     file_ref = tests_group.files.find { |file| file.path == name } || tests_group.new_file(name)
     next if test_target.source_build_phase.files_references.include?(file_ref)
@@ -179,12 +244,16 @@ post_integrate do |_installer|
   # *consumer's* CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES
   # setting, not ReactNativeHost's own, that determines whether Xcode 27's
   # dependency scanner errors when precompiling ReactNativeHost's module for
-  # this project. Apply the same fix here.
+  # this project. Swift tests fail the same way on React's incomplete
+  # umbrella unless -Wno-incomplete-umbrella reaches clang through -Xcc.
+  # Apply the same fix here.
   project.targets.each do |target|
     target.build_configurations.each do |config|
-      config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
+      apply_xcode27_incomplete_umbrella_fixes(config)
+      append_flag_sequence(config, 'OTHER_SWIFT_FLAGS', ['-Xcc', '-Wno-incomplete-umbrella'])
     end
   end
 
+  StripeCcache.apply_to_project(project)
   project.save
 end

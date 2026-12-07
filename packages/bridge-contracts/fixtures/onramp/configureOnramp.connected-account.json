@@ -1,0 +1,30 @@
+{
+  "method": "OnrampSdk.configureOnramp",
+  "description": "Android only: configureOnramp while the process client has a stripeAccountId (acct_bridge_contracts) and Onramp was initialised with it. Android Onramp configure writes PaymentConfiguration without the account, so it resolves the client mismatch error before configuring. iOS has no such condition.",
+  "platforms": [
+    "android"
+  ],
+  "input": {
+    "config": {
+      "merchantDisplayName": "Bridge Contracts, Inc.",
+      "appearance": {},
+      "cryptoCustomerId": "crc_bridge_contracts",
+      "countryHint": "US"
+    }
+  },
+  "expect": {
+    "android": {
+      "result.error.code": "Failed",
+      "result.error.message": "Onramp on Android can only use the installed Stripe client. The installed client has stripeAccountId acct_bridge_contracts, and Onramp configure would replace it with a client that has none. Use a root StripeClientProvider client without a stripeAccountId, and pass a per-call client for connected-account work.",
+      "result.error.stripeErrorCode": "client_mismatch"
+    }
+  },
+  "parityGaps": {
+    "result.error.code": "D18: Android Onramp configure drops the installed client's account, so it fails when there is one.",
+    "result.error.message": "D18: Android Onramp configure drops the installed client's account, so it fails when there is one.",
+    "result.error.stripeErrorCode": "D18: Android Onramp configure drops the installed client's account, so it fails when there is one."
+  },
+  "unasserted": {
+    "config": "Onramp fails before it maps the configuration; configureOnramp.without-init pins the mapping."
+  }
+}

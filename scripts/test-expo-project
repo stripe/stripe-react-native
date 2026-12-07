@@ -42,6 +42,9 @@ export EXPO_NO_TELEMETRY=1
 # Expo silences `pod install` output unless EXPO_DEBUG (or CI) is set; keep it
 # visible so stripe_spm.rb's install-time messages are inspectable in logs.
 export EXPO_DEBUG=1
+# CocoaPods (via expo prebuild) needs UTF-8 when a parent sets LC_ALL=C.
+export LANG=en_US.UTF-8
+export LC_ALL=en_US.UTF-8
 
 EXPO_SDK_VERSION=""
 PLATFORMS="$DEFAULT_PLATFORMS"
@@ -97,6 +100,15 @@ if [[ -z "$EXPO_SDK_VERSION" ]]; then
   echo "Error! Missing required --sdk-version argument."
   usage
   exit 1
+fi
+
+# Peer floor: package peers require react-native >=0.82 (Expo SDK 55+ /
+# tooling/package-gate expoSdk: 55 / STR-5). Callers/CI that still pass 54
+# are lifted so installs resolve without --legacy-peer-deps.
+MIN_EXPO_SDK_VERSION=55
+if [[ "$EXPO_SDK_VERSION" =~ ^[0-9]+$ ]] && (( 10#$EXPO_SDK_VERSION < MIN_EXPO_SDK_VERSION )); then
+  echo "Notice: requested Expo SDK $EXPO_SDK_VERSION is below the peer floor (SDK ${MIN_EXPO_SDK_VERSION}+ / RN 0.82+); lifting to ${MIN_EXPO_SDK_VERSION} (Expo 55 → RN 0.83)."
+  EXPO_SDK_VERSION="$MIN_EXPO_SDK_VERSION"
 fi
 
 RUN_ANDROID=0

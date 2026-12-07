@@ -1,0 +1,18 @@
+{
+  "method": "StripeSdk.getConstants",
+  "description": "Core getConstants exposes API_VERSIONS and SYSTEM_INFO key shapes.",
+  "input": {},
+  "expect": {
+    "shared": {
+      "constants.API_VERSIONS.CORE": true,
+      "constants.API_VERSIONS.ISSUING": true,
+      "constants.SYSTEM_INFO.sdkVersion": true,
+      "constants.SYSTEM_INFO.osVersion": true,
+      "constants.SYSTEM_INFO.deviceType": true,
+      "constants.SYSTEM_INFO.appName": true,
+      "constants.SYSTEM_INFO.appVersion": true,
+      "constants.SYSTEM_INFO.isNewArchitecture": true,
+      "constants.SYSTEM_INFO.reactNativeVersion": true
+    }
+  }
+}

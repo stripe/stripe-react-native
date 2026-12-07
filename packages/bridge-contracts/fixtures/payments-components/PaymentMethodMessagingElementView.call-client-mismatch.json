@@ -1,0 +1,38 @@
+{
+  "method": "component:PaymentMethodMessagingElementView",
+  "description": "Android only: the messaging element receives a call client whose publishable key differs from the installed process client. The pinned stripe-android messaging element reads PaymentConfiguration and takes no client, so Android reports client_mismatch through onConfigureResult and does not configure. iOS sets Configuration.apiClient to the call client instead.",
+  "platforms": ["android"],
+  "input": {
+    "client": {
+      "publishableKey": "pk_test_bridge_other"
+    },
+    "configuration": {
+      "amount": 1099,
+      "currency": "usd"
+    },
+    "onConfigureResult": "$function"
+  },
+  "expect": {
+    "android": {
+      "configuration": null,
+      "events.onConfigureResult.0.result.status": "failed",
+      "events.onConfigureResult.0.result.code": "Failed",
+      "events.onConfigureResult.0.result.message": "PaymentMethodMessagingElement on Android can only use the installed Stripe client. This call's client is pk_test_…ther (stripeAccountId: none). The installed client is pk_test_…acts (stripeAccountId: none). Use the root StripeClientProvider client for this call.",
+      "events.onConfigureResult.0.result.stripeErrorCode": "client_mismatch"
+    }
+  },
+  "parityGaps": {
+    "configuration": "D18: Android does not configure the messaging element when the call client differs from the installed client; iOS sets Configuration.apiClient.",
+    "events.onConfigureResult.0.result.status": "D18: see configuration.",
+    "events.onConfigureResult.0.result.code": "D18: see configuration.",
+    "events.onConfigureResult.0.result.message": "D18: see configuration.",
+    "events.onConfigureResult.0.result.stripeErrorCode": "D18: see configuration."
+  },
+  "covers": {
+    "onConfigureResult": "events.onConfigureResult.0.result.status"
+  },
+  "unasserted": {
+    "configuration": "The element fails before it maps the configuration; PaymentMethodMessagingElementView.dark-klarna pins the mapping.",
+    "client": "The call client is asserted through the client_mismatch message."
+  }
+}

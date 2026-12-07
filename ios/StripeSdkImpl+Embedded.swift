@@ -14,9 +14,10 @@ extension StripeSdkImpl {
 
   // MARK: Public API wrappers
 
-  @objc(createEmbeddedPaymentElement:configuration:resolve:reject:)
+  @objc(createEmbeddedPaymentElement:configuration:client:resolve:reject:)
   public func createEmbeddedPaymentElement(intentConfig: NSDictionary,
                                            configuration: NSDictionary,
+                                           client: NSDictionary?,
                                            resolve: @escaping RCTPromiseResolveBlock,
                                            reject: @escaping RCTPromiseRejectBlock) {
     let intentConfiguration: PaymentSheet.IntentConfiguration
@@ -29,11 +30,12 @@ extension StripeSdkImpl {
       return
     }
 
-    guard let configuration = buildEmbeddedPaymentElementConfiguration(params: configuration).configuration else {
+    guard var configuration = buildEmbeddedPaymentElementConfiguration(params: configuration, client: client).configuration else {
       emitLoadingFailed(message: "Invalid configuration")
       resolve(nil)
       return
     }
+    applyCallClientEmbeddedOverrides(&configuration, client: client)
 
     Task {
       do {
@@ -181,7 +183,8 @@ class StripeSdkEmbeddedPaymentElementDelegate: EmbeddedPaymentElementDelegate {
 extension StripeSdkImpl {
   @nonobjc
   internal func buildEmbeddedPaymentElementConfiguration(
-    params: NSDictionary
+    params: NSDictionary,
+    client: NSDictionary? = nil
   ) -> (error: NSDictionary?, configuration: EmbeddedPaymentElement.Configuration?) {
     var configuration = EmbeddedPaymentElement.Configuration()
 
@@ -198,7 +201,7 @@ extension StripeSdkImpl {
     if let applePayParams = params["applePay"] as? NSDictionary {
       do {
         configuration.applePay = try ApplePayUtils.buildPaymentSheetApplePayConfig(
-          merchantIdentifier: self.merchantIdentifier,
+          merchantIdentifier: merchantIdentifier(for: client),
           merchantCountryCode: applePayParams["merchantCountryCode"] as? String,
           paymentSummaryItems: applePayParams["cartItems"] as? [[String: Any]],
           buttonType: applePayParams["buttonType"] as? NSNumber,

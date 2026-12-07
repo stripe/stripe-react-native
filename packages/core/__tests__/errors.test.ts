@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import {
   CanceledError,
   FailedError,
@@ -7,6 +9,29 @@ import {
   TimeoutError,
   UnknownError,
 } from '../src';
+
+const clientMismatchEnvelope = JSON.parse(
+  fs.readFileSync(
+    path.join(
+      __dirname,
+      '../../bridge-contracts/envelopes/client-mismatch-error.json'
+    ),
+    'utf8'
+  )
+) as {
+  mismatch: {
+    error: {
+      message: string;
+      localizedMessage: string;
+    };
+  };
+  notInitialized: {
+    error: {
+      message: string;
+      localizedMessage: string;
+    };
+  };
+};
 
 const MESSAGES = {
   Canceled: 'The operation was canceled',
@@ -237,6 +262,57 @@ describe('stripeErrorFromNative', () => {
     );
   });
 
+  it('maps a native client mismatch to Failed and keeps its stripeErrorCode', () => {
+    const message =
+      "Checkout on Android can only use the installed Stripe client. This call's client is pk_test_…9876 (stripeAccountId: none). The installed client is pk_test_…1234 (stripeAccountId: none). Use the root StripeClientProvider client for this call.";
+    const error = stripeErrorFromNative({
+      code: 'Failed',
+      message,
+      stripeErrorCode: 'client_mismatch',
+    });
+    expect(error).toBeInstanceOf(FailedError);
+    expect(fields(error)).toEqual({
+      name: 'FailedError',
+      code: 'Failed',
+      message,
+      localizedMessage: undefined,
+      declineCode: undefined,
+      stripeErrorCode: 'client_mismatch',
+      type: undefined,
+    });
+  });
+
+  it('normalizes the shared client_mismatch envelope null fields from either platform', () => {
+    const mismatch = stripeErrorFromNative({
+      error: clientMismatchEnvelope.mismatch.error,
+    });
+    expect(mismatch).toBeInstanceOf(FailedError);
+    expect(fields(mismatch)).toEqual({
+      name: 'FailedError',
+      code: 'Failed',
+      message: clientMismatchEnvelope.mismatch.error.message,
+      localizedMessage: clientMismatchEnvelope.mismatch.error.localizedMessage,
+      declineCode: undefined,
+      stripeErrorCode: 'client_mismatch',
+      type: undefined,
+    });
+
+    const notInitialized = stripeErrorFromNative({
+      error: clientMismatchEnvelope.notInitialized.error,
+    });
+    expect(notInitialized).toBeInstanceOf(FailedError);
+    expect(fields(notInitialized)).toEqual({
+      name: 'FailedError',
+      code: 'Failed',
+      message: clientMismatchEnvelope.notInitialized.error.message,
+      localizedMessage:
+        clientMismatchEnvelope.notInitialized.error.localizedMessage,
+      declineCode: undefined,
+      stripeErrorCode: undefined,
+      type: undefined,
+    });
+  });
+
   it('keeps every Stripe API error type', () => {
     const types = [
       'api_connection_error',
@@ -253,5 +329,28 @@ describe('stripeErrorFromNative', () => {
           .type
       ).toBe(type);
     }
+  });
+
+  it('keeps nativeErrorCode', () => {
+    const error = stripeErrorFromNative({
+      code: 'Failed',
+      message: 'native failed',
+      nativeErrorCode: 'com.stripe.lib:50',
+    }) as FailedError;
+    expect(error).toBeInstanceOf(FailedError);
+    expect(error.nativeErrorCode).toBe('com.stripe.lib:50');
+  });
+
+  it('sets cause to the native value', () => {
+    const envelope = {
+      error: {
+        code: 'Failed',
+        message: 'with cause',
+        nativeErrorCode: 'java.lang.IllegalStateException',
+      },
+    };
+    const error = stripeErrorFromNative(envelope) as FailedError;
+    expect(error.cause).toBe(envelope);
+    expect(error.nativeErrorCode).toBe('java.lang.IllegalStateException');
   });
 });

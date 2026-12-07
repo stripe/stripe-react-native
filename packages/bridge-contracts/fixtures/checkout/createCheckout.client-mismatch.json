@@ -1,0 +1,43 @@
+{
+  "method": "StripeSdk.createCheckout",
+  "description": "An unsupported paymentElement.paymentMethodLayout, called with a client other than the runners' process client (pk_test_bridge_contracts). Android Checkout reads PaymentConfiguration, so it rejects the client mismatch before it maps the configuration or builds a controller. iOS takes the call's client, maps the configuration and rejects the layout.",
+  "skipTypecheck": "PaymentMethodLayout is a closed union; this fixture passes an unknown value so iOS rejects before any network call.",
+  "input": {
+    "params": {
+      "clientSecret": "cs_test_bridge_secret_contracts",
+      "returnURL": "bridgecontracts://stripe-redirect",
+      "paymentElement": {
+        "paymentMethodLayout": "diagonal"
+      }
+    },
+    "controllerId": "bridge-contracts",
+    "client": {
+      "publishableKey": "pk_test_bridge_other"
+    }
+  },
+  "expect": {
+    "shared": {
+      "result.rejected.code": "Failed"
+    },
+    "ios": {
+      "result.rejected.message": "Unsupported Checkout configuration value `diagonal` for `paymentElement.paymentMethodLayout`."
+    },
+    "android": {
+      "result.rejected.stripeErrorCode": "client_mismatch",
+      "result.rejected.message": "Checkout on Android can only use the installed Stripe client. This call's client is pk_test_…ther (stripeAccountId: none). The installed client is pk_test_…acts (stripeAccountId: none). Use the root StripeClientProvider client for this call."
+    }
+  },
+  "parityGaps": {
+    "result.rejected.message": "D18: Android Checkout cannot take a client, so it fails on a different one; iOS takes it and reaches the mapper.",
+    "result.rejected.stripeErrorCode": "D18: Android Checkout cannot take a client, so it fails on a different one; iOS rejects the layout without one."
+  },
+  "covers": {
+    "params.paymentElement.paymentMethodLayout": "result.rejected.message",
+    "client.publishableKey": "result.rejected.message"
+  },
+  "unasserted": {
+    "params.clientSecret": "Used only after the configuration maps.",
+    "params.returnURL": "Used only after the configuration maps.",
+    "controllerId": "JS generates it; native uses it only as the registry key once the session loads."
+  }
+}

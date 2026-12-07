@@ -16,6 +16,7 @@ class FinancialConnections {
         withClientSecret: String,
         returnURL: String? = nil,
         configuration: FinancialConnectionsSheet.Configuration? = nil,
+        apiClient: STPAPIClient,
         preCollectedConsent: FinancialConnectionsPreCollectedConsent? = nil,
         onEvent: ((FinancialConnectionsEvent) -> Void)? = nil,
         resolve: @escaping RCTPromiseResolveBlock
@@ -26,6 +27,7 @@ class FinancialConnections {
                 returnURL: returnURL,
                 configuration: configuration ?? .init()
             )
+            financialConnectionsSheet.apiClient = apiClient
             financialConnectionsSheet.onEvent = onEvent
             financialConnectionsSheet.present(
                 from: findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController()),
@@ -47,6 +49,7 @@ class FinancialConnections {
         withClientSecret: String,
         returnURL: String? = nil,
         configuration: FinancialConnectionsSheet.Configuration? = nil,
+        apiClient: STPAPIClient,
         preCollectedConsent: FinancialConnectionsPreCollectedConsent? = nil,
         onEvent: ((FinancialConnectionsEvent) -> Void)? = nil,
         resolve: @escaping RCTPromiseResolveBlock
@@ -57,6 +60,7 @@ class FinancialConnections {
                 returnURL: returnURL,
                 configuration: configuration ?? .init()
             )
+            financialConnectionsSheet.apiClient = apiClient
             financialConnectionsSheet.onEvent = onEvent
             financialConnectionsSheet.presentForToken(
                 from: findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController()),
@@ -77,6 +81,20 @@ class FinancialConnections {
                     }
                 })
         }
+    }
+
+    /// The client the sheet runs on: the call's own client, or `STPAPIClient.shared` when it passes
+    /// none. A connected account gets a fresh client for that key and account, so neither
+    /// `STPAPIClient.shared` nor the call's client is modified.
+    internal static func apiClient(client: NSDictionary?, connectedAccountId: String?) -> STPAPIClient {
+        let base = CallAPIClients.client(for: client)
+        guard let connectedAccountId, let publishableKey = base.publishableKey, !publishableKey.isEmpty else {
+            return base
+        }
+        let apiClient = STPAPIClient(publishableKey: publishableKey)
+        apiClient.stripeAccount = connectedAccountId
+        apiClient.appInfo = base.appInfo
+        return apiClient
     }
 
     internal struct PreCollectedConsentError: LocalizedError {

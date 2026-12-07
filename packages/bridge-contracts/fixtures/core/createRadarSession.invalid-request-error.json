@@ -10,6 +10,15 @@
       "result.error.declineCode": "insufficient_funds",
       "result.error.type": "card_error",
       "result.error.stripeErrorCode": "card_declined"
+    },
+    "android": {
+      "result.error.nativeErrorCode": "com.stripe.android.core.exception.InvalidRequestException"
+    },
+    "ios": {
+      "result.error.nativeErrorCode": "com.stripe.lib:70"
     }
+  },
+  "parityGaps": {
+    "result.error.nativeErrorCode": "D19: nativeErrorCode is `<NSError domain>:<code>` on iOS and the exception class name on Android."
   }
 }

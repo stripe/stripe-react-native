@@ -20,8 +20,11 @@ import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.bridge.WritableNativeMap
 import com.facebook.react.module.annotations.ReactModule
+import com.reactnativestripe.core.ProcessClientGuard
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.utils.ErrorType
 import com.reactnativestripesdk.utils.createCanceledError
+import com.reactnativestripesdk.utils.createClientMismatchError
 import com.reactnativestripesdk.utils.createEmptyResult
 import com.reactnativestripesdk.utils.createError
 import com.reactnativestripesdk.utils.createMissingActivityError
@@ -29,6 +32,7 @@ import com.reactnativestripesdk.utils.createMissingInitError
 import com.reactnativestripesdk.utils.createResult
 import com.reactnativestripesdk.utils.getValOr
 import com.reactnativestripesdk.utils.mapToPaymentSheetAddress
+import com.stripe.android.PaymentConfiguration
 import com.stripe.android.crypto.onramp.ExperimentalCryptoOnramp
 import com.stripe.android.crypto.onramp.OnrampCoordinator
 import com.stripe.android.crypto.onramp.exception.SDKVersion
@@ -68,6 +72,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicInteger
+
+private const val CHANGED_CLIENT_RESTORED =
+  "Onramp configure changed PaymentConfiguration, so the SDK set it back to the installed client."
+private const val CONFIGURED_CLIENT_REPLACED =
+  "Another client was installed after configureOnramp. Call configureOnramp again for the installed client."
 
 @SuppressLint("RestrictedApi")
 @OptIn(ExperimentalCryptoOnramp::class, LinkControllerPreview::class)
@@ -81,6 +91,8 @@ class OnrampSdkModule(
   private var stripeAccountId: String? = null
 
   private var onrampCoordinator: OnrampCoordinator? = null
+  @Volatile private var configuredOnrampClient: ProcessClientGuard.CallClient? = null
+  private val configureGeneration = AtomicInteger()
   private var onrampCallbacks: OnrampCallbacks? = null
   private var onrampPresenter: OnrampCoordinator.Presenter? = null
 
@@ -138,6 +150,7 @@ class OnrampSdkModule(
     UiThreadUtil.runOnUiThread {
       clearOnrampPresenter()
       isOnrampConfigured = false
+      configuredOnrampClient = null
     }
   }
 
@@ -163,10 +176,15 @@ class OnrampSdkModule(
   @ReactMethod
   override fun configureOnramp(
     config: ReadableMap,
+    client: ReadableMap?,
     promise: Promise,
   ) {
     if (!::publishableKey.isInitialized) {
       promise.resolve(createMissingInitError())
+      return
+    }
+    onrampClientMismatch(client)?.let {
+      promise.resolve(createClientMismatchError(it))
       return
     }
 
@@ -194,21 +212,79 @@ class OnrampSdkModule(
         .build(application, SavedStateHandle(), onrampCallbacks)
         .also { this.onrampCoordinator = it }
 
+    configuredOnrampClient = null
+    val configuringClient = ProcessClientGuard.CallClient(publishableKey, stripeAccountId)
+    // The coordinator is shared, so only the latest configure may record its client.
+    val generation = configureGeneration.incrementAndGet()
     CoroutineScope(Dispatchers.IO).launch {
-      val configuration = mapConfig(config, publishableKey, onrampAdditionalSdkVersions())
+      val configuration = mapConfig(config, configuringClient.publishableKey, onrampAdditionalSdkVersions())
       val configureResult = coordinator.configure(configuration)
 
       rnScope.launch {
-        when (configureResult) {
-          is OnrampConfigurationResult.Completed -> {
+        val changed = restoreInstalledClientAfterConfigure()
+        when {
+          changed != null -> promise.resolve(createClientMismatchError(changed))
+          configureResult is OnrampConfigurationResult.Completed -> {
+            if (generation == configureGeneration.get()) configuredOnrampClient = configuringClient
             createOnrampPresenter(promise)
           }
-          is OnrampConfigurationResult.Failed -> {
+          configureResult is OnrampConfigurationResult.Failed ->
             promise.resolve(createOnrampFailedError(configureResult.error))
-          }
         }
       }
     }
+  }
+
+  // Configure is allowed only when Onramp's key equals the process client's key and the process
+  // client has no stripeAccountId (Onramp's PaymentConfiguration rewrite drops it). Under that invariant,
+  // stripe-android's PaymentConfiguration rewrite is the same value. Remove when Onramp stops
+  // writing PaymentConfiguration or takes ApiConfiguration in the pinned stripe-android.
+  // One OnrampCoordinator at a time: configuring again replaces the previous session.
+  private fun onrampClientMismatch(client: ReadableMap?): ProcessClientGuard.ClientMismatch? {
+    val context = reactApplicationContext
+    ProcessClientGuard.mismatch(context, "Onramp", ProcessClientGuard.callClientOrNull(client))?.let { return it }
+    ProcessClientGuard
+      .mismatch(context, "Onramp", ProcessClientGuard.CallClient(publishableKey, stripeAccountId))
+      ?.let { return it }
+    val account = StripeClientHolder.stripeAccountId?.takeIf { it.isNotEmpty() } ?: return null
+    return ProcessClientGuard.ClientMismatch(
+      notInitialized = false,
+      message =
+        "Onramp on Android can only use the installed Stripe client. " +
+          "The installed client has stripeAccountId $account, and Onramp configure would replace it " +
+          "with a client that has none. Use a root StripeClientProvider client without a stripeAccountId, " +
+          "and pass a per-call client for connected-account work.",
+    )
+  }
+
+  // Session and presenter methods compare the client the coordinator was configured with to the
+  // installed client (publishable key and stripeAccountId; nil equals empty). Install overwrites
+  // the module's own key, so only the client recorded by a completed configure can differ. With no
+  // recorded client there is nothing to compare, so the call reports Onramp as not configured.
+  private fun rejectConfiguredOnrampClientMismatch(promise: Promise): Boolean {
+    val configured =
+      configuredOnrampClient ?: run {
+        promise.resolve(createOnrampNotConfiguredError())
+        return true
+      }
+    val mismatch =
+      ProcessClientGuard.mismatch(reactApplicationContext, "Onramp", configured, CONFIGURED_CLIENT_REPLACED)
+        ?: return false
+    promise.resolve(createClientMismatchError(mismatch))
+    return true
+  }
+
+  // stripe-android may write PaymentConfiguration before configure finishes (success or failure).
+  // With the pre-configure invariant above, that write should match the process client; this
+  // restore only catches an install that ran during configure. Runs for both results.
+  private fun restoreInstalledClientAfterConfigure(): ProcessClientGuard.ClientMismatch? {
+    val changed =
+      ProcessClientGuard.mismatch(reactApplicationContext, "Onramp", null, CHANGED_CLIENT_RESTORED) ?: return null
+    val installedKey = StripeClientHolder.publishableKey
+    if (!changed.notInitialized && installedKey != null) {
+      PaymentConfiguration.init(reactApplicationContext, installedKey, StripeClientHolder.stripeAccountId)
+    }
+    return changed
   }
 
   private fun createOnrampCallbacks(): OnrampCallbacks =
@@ -320,6 +396,7 @@ class OnrampSdkModule(
     email: String,
     promise: Promise,
   ) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     val coordinator =
       onrampCoordinator ?: run {
         promise.resolve(createOnrampNotConfiguredError())
@@ -342,6 +419,7 @@ class OnrampSdkModule(
     info: ReadableMap,
     promise: Promise,
   ) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     val coordinator =
       onrampCoordinator ?: run {
         promise.resolve(createOnrampNotConfiguredError())
@@ -376,6 +454,7 @@ class OnrampSdkModule(
     network: String,
     promise: Promise,
   ) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     val coordinator =
       onrampCoordinator ?: run {
         promise.resolve(createOnrampNotConfiguredError())
@@ -404,6 +483,7 @@ class OnrampSdkModule(
     walletId: String,
     promise: Promise,
   ) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     val coordinator =
       onrampCoordinator ?: run {
         promise.resolve(createOnrampNotConfiguredError())
@@ -427,6 +507,7 @@ class OnrampSdkModule(
     network: String,
     promise: Promise,
   ) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     val coordinator =
       onrampCoordinator ?: run {
         promise.resolve(createOnrampNotConfiguredError())
@@ -460,6 +541,7 @@ class OnrampSdkModule(
     signature: String,
     promise: Promise,
   ) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     val coordinator =
       onrampCoordinator ?: run {
         promise.resolve(createOnrampNotConfiguredError())
@@ -486,6 +568,7 @@ class OnrampSdkModule(
     kycInfo: ReadableMap,
     promise: Promise,
   ) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     val coordinator =
       onrampCoordinator ?: run {
         promise.resolve(createOnrampNotConfiguredError())
@@ -507,6 +590,7 @@ class OnrampSdkModule(
 
   @ReactMethod
   override fun retrieveMissingIdentifiers(promise: Promise) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     val coordinator =
       onrampCoordinator ?: run {
         promise.resolve(createOnrampNotConfiguredError())
@@ -530,6 +614,7 @@ class OnrampSdkModule(
     identifiers: ReadableArray,
     promise: Promise,
   ) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     val coordinator =
       onrampCoordinator ?: run {
         promise.resolve(createOnrampNotConfiguredError())
@@ -564,6 +649,7 @@ class OnrampSdkModule(
 
   @ReactMethod
   override fun presentUserAttestation(promise: Promise) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     withOnrampPresenter(promise) { presenter ->
       userAttestationPromise = promise
       presenter.presentUserAttestation()
@@ -572,6 +658,7 @@ class OnrampSdkModule(
 
   @ReactMethod
   override fun fulfillKycRequirements(promise: Promise) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     withOnrampPresenter(promise) { presenter ->
       fulfillKycRequirementsPromise = promise
       presenter.fulfillKycRequirements()
@@ -580,6 +667,7 @@ class OnrampSdkModule(
 
   @ReactMethod
   override fun presentTermsAndConditionsIfNeeded(promise: Promise) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     withOnrampPresenter(promise) { presenter ->
       termsAndConditionsPromise = promise
       presenter.presentTermsAndConditionsIfNeeded()
@@ -588,6 +676,7 @@ class OnrampSdkModule(
 
   @ReactMethod
   override fun presentTermsOfServiceIfNeeded(promise: Promise) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     withOnrampPresenter(promise) { presenter ->
       termsOfServicePromise = promise
       presenter.presentTermsOfServiceIfNeeded()
@@ -599,6 +688,7 @@ class OnrampSdkModule(
     phone: String,
     promise: Promise,
   ) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     val coordinator =
       onrampCoordinator ?: run {
         promise.resolve(createOnrampNotConfiguredError())
@@ -618,6 +708,7 @@ class OnrampSdkModule(
 
   @ReactMethod
   override fun verifyIdentity(promise: Promise) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     withOnrampPresenter(promise) { presenter ->
       identityVerificationPromise = promise
 
@@ -630,6 +721,7 @@ class OnrampSdkModule(
     updatedAddress: ReadableMap?,
     promise: Promise,
   ) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     withOnrampPresenter(promise) { presenter ->
       val address = mapToPaymentSheetAddress(updatedAddress)
 
@@ -644,6 +736,7 @@ class OnrampSdkModule(
     platformPayParams: ReadableMap,
     promise: Promise,
   ) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     withOnrampPresenter(promise) { presenter ->
       val method =
         try {
@@ -661,6 +754,7 @@ class OnrampSdkModule(
 
   @ReactMethod
   override fun createCryptoPaymentToken(promise: Promise) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     val coordinator =
       onrampCoordinator ?: run {
         promise.resolve(createOnrampNotConfiguredError())
@@ -680,6 +774,7 @@ class OnrampSdkModule(
     onrampSessionId: String,
     promise: Promise,
   ) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     withOnrampPresenter(promise) { presenter ->
       checkoutPromise = promise
 
@@ -704,6 +799,7 @@ class OnrampSdkModule(
     linkAuthIntentId: String,
     promise: Promise,
   ) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     withOnrampPresenter(promise) { presenter ->
       authorizePromise = promise
 
@@ -811,12 +907,14 @@ class OnrampSdkModule(
 
   @ReactMethod
   override fun logout(promise: Promise) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     val coordinator =
       onrampCoordinator ?: run {
         promise.resolve(createOnrampNotConfiguredError())
         return
       }
 
+    configuredOnrampClient = null
     CoroutineScope(Dispatchers.IO).launch {
       val result = coordinator.logOut()
       CoroutineScope(Dispatchers.Main).launch {
@@ -830,6 +928,7 @@ class OnrampSdkModule(
     token: String,
     promise: Promise,
   ) {
+    if (rejectConfiguredOnrampClientMismatch(promise)) return
     val coordinator =
       onrampCoordinator ?: run {
         promise.resolve(createOnrampNotConfiguredError())

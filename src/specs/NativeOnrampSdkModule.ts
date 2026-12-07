@@ -1,11 +1,12 @@
 import { type TurboModule, TurboModuleRegistry } from 'react-native';
 import type { Address, InitialiseParams, Onramp } from '../types';
-import type { UnsafeObject } from './utils';
+import type { NativeCallClient, UnsafeObject } from './utils';
 
 export interface Spec extends TurboModule {
   initialise(params: UnsafeObject<InitialiseParams>): Promise<void>;
   configureOnramp(
-    config: UnsafeObject<Onramp.Configuration>
+    config: UnsafeObject<Onramp.Configuration>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<Onramp.VoidResult>;
   isSamsungPaySupported(): Promise<boolean>;
   hasLinkAccount(email: string): Promise<Onramp.HasLinkAccountResult>;

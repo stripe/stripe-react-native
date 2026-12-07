@@ -86,13 +86,6 @@ internal fun mapConfirmationMethod(captureMethod: PaymentIntent.ConfirmationMeth
     else -> "Unknown"
   }
 
-internal fun mapToReturnURL(urlScheme: String?): String? {
-  if (urlScheme != null) {
-    return "$urlScheme://safepay"
-  }
-  return null
-}
-
 internal fun mapIntentShipping(shipping: PaymentIntent.Shipping): WritableMap {
   val map: WritableMap = Arguments.createMap()
   val address: WritableMap = Arguments.createMap()

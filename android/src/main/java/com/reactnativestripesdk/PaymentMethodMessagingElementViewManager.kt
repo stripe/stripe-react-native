@@ -7,6 +7,7 @@ import com.facebook.react.uimanager.ViewGroupManager
 import com.facebook.react.uimanager.annotations.ReactProp
 import com.facebook.react.viewmanagers.PaymentMethodMessagingElementViewManagerDelegate
 import com.facebook.react.viewmanagers.PaymentMethodMessagingElementViewManagerInterface
+import com.reactnativestripe.core.ProcessClientGuard
 import com.reactnativestripesdk.utils.asMapOrNull
 import com.stripe.android.paymentmethodmessaging.element.PaymentMethodMessagingElementPreview
 
@@ -55,6 +56,17 @@ class PaymentMethodMessagingElementViewManager :
       .onFailure { error -> target.reportConfigureFailed(error) }
   }
 
+  @ReactProp(name = "client")
+  override fun setClient(
+    view: PaymentMethodMessagingElementView?,
+    value: Dynamic?,
+  ) {
+    val target = view ?: return
+    target.callClient = ProcessClientGuard.passedClientOrNull(value?.asMapOrNull())
+    target.clientPropApplied = true
+    target.latestElementConfig?.let { target.configure(it) }
+  }
+
   @ReactProp(name = "configuration")
   override fun setConfiguration(
     view: PaymentMethodMessagingElementView,
@@ -65,7 +77,7 @@ class PaymentMethodMessagingElementViewManager :
     runCatching { parseElementConfiguration(readableMap) }
       .onSuccess { elementConfig ->
         view.latestElementConfig = elementConfig
-        view.configure(elementConfig)
+        if (view.clientPropApplied) view.configure(elementConfig)
         view.post {
           view.requestLayout()
           view.invalidate()

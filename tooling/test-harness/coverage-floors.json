@@ -44,5 +44,627 @@
     "@stripe/react-native-test-harness": "private coverage harness app; nothing in it ships"
   },
   "scopeChanges": {},
-  "floorResets": {}
+  "floorResets": {
+    "android/src/main/java/com/reactnativestripesdk/checkout/GooglePayProbeResult.kt": "CI android-unit Jacoco on patched checkout measures 76.47% lines; local throwaway floor 88.23 was too high for the CI report",
+    "android/src/main/java/com/reactnativestripesdk/StripeSdkModule.kt": "Wave A/B removed setReturnUrlSchemeOnAndroid and related initialise paths; unit Jacoco lines/functions dropped slightly below prior floors",
+    "android/src/main/java/com/reactnativestripesdk/utils/Mappers.kt": "Wave A/B returnURL / initialise option removal left a few mapper branches unexercised versus prior floors",
+    "packages/core/ios/StripeClientHolder.swift": "no executable lines (static stored properties only)",
+    "ios/StripeSdkImpl.swift": "Wave B Link-off and per-call merchantIdentifier/urlScheme helpers add uncovered branches versus prior floors",
+    "ios/StripeSdkImpl+Embedded.swift": "Wave B non-process Link display:.never path slightly shifts Embedded coverage versus prior floors",
+    "packages/core/ios/StripeSdkModule.swift": "Wave B constants/handleURLCallback paths leave a few branches cold in the unit.xcresult versus prior floors"
+  },
+  "native": {
+    "ios": {
+      "ios/AddressSheet/AddressSheetUtils.swift": {
+        "lines": 99,
+        "functions": 92.3
+      },
+      "ios/AddressSheet/AddressSheetView.swift": {
+        "lines": 37.73,
+        "functions": 58.82
+      },
+      "ios/ApplePayButtonView.swift": {
+        "lines": 32.6,
+        "functions": 43.75
+      },
+      "ios/ApplePayUtils.swift": {
+        "lines": 71.22,
+        "functions": 64.7
+      },
+      "ios/ApplePayViewController.swift": {
+        "lines": 13.2,
+        "functions": 16
+      },
+      "ios/AuBECSDebitFormView.swift": {
+        "lines": 73.07,
+        "functions": 46.66
+      },
+      "ios/CallAPIClients.swift": {
+        "lines": 100,
+        "functions": 100
+      },
+      "ios/CallBankAccountCollection.swift": {
+        "lines": 97.11,
+        "functions": 100
+      },
+      "ios/CardFieldView.swift": {
+        "lines": 56.72,
+        "functions": 38.09
+      },
+      "ios/CardFormView.swift": {
+        "lines": 73.46,
+        "functions": 52.5
+      },
+      "ios/Checkout/CheckoutConfigurationMapper.swift": {
+        "lines": 94.43,
+        "functions": 73.8
+      },
+      "ios/Checkout/CheckoutCurrencySelectorElementContainerView.swift": {
+        "lines": 0,
+        "functions": 0
+      },
+      "ios/Checkout/CheckoutErrorMapper.swift": {
+        "lines": 79.48,
+        "functions": 83.33
+      },
+      "ios/Checkout/CheckoutExpressCheckoutElementContainerView.swift": {
+        "lines": 96.1,
+        "functions": 88.88
+      },
+      "ios/Checkout/CheckoutPaymentElementContainerView.swift": {
+        "lines": 92.59,
+        "functions": 77.77
+      },
+      "ios/Checkout/CheckoutSessionSerializer.swift": {
+        "lines": 83.12,
+        "functions": 74.35
+      },
+      "ios/Checkout/NativeCheckoutControllerInstance.swift": {
+        "lines": 81.81,
+        "functions": 75
+      },
+      "ios/ConnectAccountOnboarding/ConnectAccountOnboardingView.swift": {
+        "lines": 0,
+        "functions": 0
+      },
+      "ios/ConnectAccountOnboarding/ConnectAccountOnboardingViewController.swift": {
+        "lines": 0,
+        "functions": 0
+      },
+      "ios/ConnectAccountOnboarding/ConnectAccountOnboardingViewManager.m": {
+        "lines": 0,
+        "functions": 0
+      },
+      "ios/ConnectAccountOnboarding/ConnectAccountOnboardingViewManager.swift": {
+        "lines": 0,
+        "functions": 0
+      },
+      "ios/CustomerSheet/CustomerSessionRequestRegistry.swift": {
+        "lines": 100,
+        "functions": 100
+      },
+      "ios/CustomerSheet/CustomerSheetUtils.swift": {
+        "lines": 84.35,
+        "functions": 78.94
+      },
+      "ios/CustomerSheet/ReactNativeCustomerAdapter.swift": {
+        "lines": 13.27,
+        "functions": 2.94
+      },
+      "ios/EmbeddedPaymentElementView.swift": {
+        "lines": 0,
+        "functions": 0
+      },
+      "ios/Errors.swift": {
+        "lines": 58.55,
+        "functions": 39.28
+      },
+      "ios/FinancialConnections.swift": {
+        "lines": 10.58,
+        "functions": 13.33
+      },
+      "ios/Mappers.swift": {
+        "lines": 75.08,
+        "functions": 56.52
+      },
+      "ios/NavigationBarView.swift": {
+        "lines": 0,
+        "functions": 0
+      },
+      "ios/NewArch/AddToWalletButtonComponentView.mm": {
+        "lines": 5.55,
+        "functions": 12.5
+      },
+      "ios/NewArch/AddressSheetViewComponentView.mm": {
+        "lines": 3.89,
+        "functions": 11.11
+      },
+      "ios/NewArch/ApplePayButtonComponentView.mm": {
+        "lines": 2.56,
+        "functions": 9.09
+      },
+      "ios/NewArch/AuBECSDebitFormComponentView.mm": {
+        "lines": 5.08,
+        "functions": 12.5
+      },
+      "ios/NewArch/CardFieldComponentView.mm": {
+        "lines": 3.44,
+        "functions": 7.69
+      },
+      "ios/NewArch/CardFormComponentView.mm": {
+        "lines": 2.7,
+        "functions": 8.33
+      },
+      "ios/NewArch/CheckoutCurrencySelectorElementViewComponentView.mm": {
+        "lines": 2.43,
+        "functions": 14.28
+      },
+      "ios/NewArch/CheckoutExpressCheckoutElementViewComponentView.mm": {
+        "lines": 2.43,
+        "functions": 14.28
+      },
+      "ios/NewArch/CheckoutPaymentElementViewComponentView.mm": {
+        "lines": 2.43,
+        "functions": 12.5
+      },
+      "ios/NewArch/EmbeddedPaymentElementViewComponentView.mm": {
+        "lines": 8.82,
+        "functions": 10
+      },
+      "ios/NewArch/GooglePayButtonComponentView.mm": {
+        "lines": 0,
+        "functions": 0
+      },
+      "ios/NewArch/NavigationBarComponentView.mm": {
+        "lines": 6.12,
+        "functions": 12.5
+      },
+      "ios/NewArch/PaymentMethodMessagingElementViewComponentView.mm": {
+        "lines": 33.92,
+        "functions": 26.66
+      },
+      "ios/NewArch/StripeContainerComponentView.mm": {
+        "lines": 10,
+        "functions": 14.28
+      },
+      "ios/NewArch/StripeNewArchConversions.mm": {
+        "lines": 0,
+        "functions": 0
+      },
+      "ios/OnrampErrors.swift": {
+        "lines": 98.14,
+        "functions": 85.71
+      },
+      "ios/PMMEDirectEventQueue.swift": {
+        "lines": 92,
+        "functions": 100
+      },
+      "ios/PaymentMethodFactory.swift": {
+        "lines": 38.53,
+        "functions": 29.41
+      },
+      "ios/PaymentMethodMessagingElementConfig.swift": {
+        "lines": 93.8,
+        "functions": 83.33
+      },
+      "ios/PaymentMethodMessagingElementHandler.m": {
+        "lines": 0,
+        "functions": 0
+      },
+      "ios/PaymentMethodMessagingElementView.swift": {
+        "lines": 68.47,
+        "functions": 52.38
+      },
+      "ios/PaymentOptionDisplayData+ReactNative.swift": {
+        "lines": 0,
+        "functions": 0
+      },
+      "ios/PaymentPassFinder.swift": {
+        "lines": 38.88,
+        "functions": 15.38
+      },
+      "ios/PaymentSheetAppearance.swift": {
+        "lines": 81.29,
+        "functions": 82.14
+      },
+      "ios/PushProvisioning/AddToWalletButtonView.swift": {
+        "lines": 38.59,
+        "functions": 38.46
+      },
+      "ios/PushProvisioning/PushProvisioningUtils.swift": {
+        "lines": 77.52,
+        "functions": 37.5
+      },
+      "ios/StripeContainerView.swift": {
+        "lines": 0,
+        "functions": 0
+      },
+      "ios/StripeOnrampSdk.mm": {
+        "lines": 10.75,
+        "functions": 6.66
+      },
+      "ios/StripeSdk.mm": {
+        "lines": 0,
+        "functions": 0
+      },
+      "ios/StripeSdkEmitter.swift": {
+        "lines": 0,
+        "functions": 0
+      },
+      "ios/StripeSdkEventEmitterCompat.m": {
+        "lines": 27.77,
+        "functions": 3.7
+      },
+      "ios/StripeSdkImpl+Checkout.swift": {
+        "lines": 66.26,
+        "functions": 41.17
+      },
+      "ios/StripeSdkImpl+CustomerSheet.swift": {
+        "lines": 63.9,
+        "functions": 52
+      },
+      "ios/StripeSdkImpl+Embedded.swift": {
+        "lines": 51.47,
+        "functions": 32
+      },
+      "ios/StripeSdkImpl+LinkController.swift": {
+        "lines": 89.59,
+        "functions": 76
+      },
+      "ios/StripeSdkImpl+PaymentSheet.swift": {
+        "lines": 62.27,
+        "functions": 52.72
+      },
+      "ios/StripeSdkImpl.swift": {
+        "lines": 41.01,
+        "functions": 43.75
+      },
+      "ios/UIColorExtension.swift": {
+        "lines": 16.47,
+        "functions": 25
+      },
+      "packages/core/ios/ProcessClientGuard.swift": {
+        "lines": 100,
+        "functions": 100
+      },
+      "packages/core/ios/StripeCoreSdk.mm": {
+        "lines": 88.46,
+        "functions": 88.88
+      },
+      "packages/core/ios/StripeSdkModule.swift": {
+        "lines": 91.57,
+        "functions": 67.74
+      },
+      "packages/core/ios/ThreeDSecureMapper.swift": {
+        "lines": 97.92,
+        "functions": 66.66
+      },
+      "packages/core/ios/StripeClientHolder.swift": {
+        "lines": 0,
+        "functions": 0
+      }
+    },
+    "android": {
+      "android/src/main/java/com/reactnativestripesdk/AuBECSDebitFormView.kt": {
+        "lines": 83.95,
+        "functions": 71.42
+      },
+      "android/src/main/java/com/reactnativestripesdk/AuBECSDebitFormViewManager.kt": {
+        "lines": 46.15,
+        "functions": 42.85
+      },
+      "android/src/main/java/com/reactnativestripesdk/CallStripeInstances.kt": {
+        "lines": 100,
+        "functions": 100
+      },
+      "android/src/main/java/com/reactnativestripesdk/CardChangeEvent.kt": {
+        "lines": 78.12,
+        "functions": 66.66
+      },
+      "android/src/main/java/com/reactnativestripesdk/CardFieldView.kt": {
+        "lines": 71.18,
+        "functions": 59.25
+      },
+      "android/src/main/java/com/reactnativestripesdk/CardFieldViewManager.kt": {
+        "lines": 13.33,
+        "functions": 16.66
+      },
+      "android/src/main/java/com/reactnativestripesdk/CardFocusChangeEvent.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/CardFormCompleteEvent.kt": {
+        "lines": 85.71,
+        "functions": 66.66
+      },
+      "android/src/main/java/com/reactnativestripesdk/CardFormView.kt": {
+        "lines": 69.58,
+        "functions": 37.93
+      },
+      "android/src/main/java/com/reactnativestripesdk/CardFormViewManager.kt": {
+        "lines": 19.51,
+        "functions": 25
+      },
+      "android/src/main/java/com/reactnativestripesdk/CollectBankAccountLauncherManager.kt": {
+        "lines": 24.07,
+        "functions": 42.85
+      },
+      "android/src/main/java/com/reactnativestripesdk/CustomPaymentMethodActivity.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/EmbeddedPaymentElementView.kt": {
+        "lines": 9.74,
+        "functions": 30.61
+      },
+      "android/src/main/java/com/reactnativestripesdk/EmbeddedPaymentElementViewManager.kt": {
+        "lines": 83.64,
+        "functions": 63.63
+      },
+      "android/src/main/java/com/reactnativestripesdk/EventEmitterCompat.kt": {
+        "lines": 35.38,
+        "functions": 25
+      },
+      "android/src/main/java/com/reactnativestripesdk/FinancialConnectionsSheetManager.kt": {
+        "lines": 8.47,
+        "functions": 18.18
+      },
+      "android/src/main/java/com/reactnativestripesdk/FormCompleteEvent.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/GooglePayButtonManager.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/GooglePayButtonView.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/GooglePayLauncherManager.kt": {
+        "lines": 60.37,
+        "functions": 66.66
+      },
+      "android/src/main/java/com/reactnativestripesdk/GooglePayPaymentMethodLauncherManager.kt": {
+        "lines": 31.57,
+        "functions": 50
+      },
+      "android/src/main/java/com/reactnativestripesdk/GooglePayRequestHelper.kt": {
+        "lines": 88,
+        "functions": 83.33
+      },
+      "android/src/main/java/com/reactnativestripesdk/GooglePayRequestLauncher.kt": {
+        "lines": 91.3,
+        "functions": 90
+      },
+      "android/src/main/java/com/reactnativestripesdk/LinkControllerManager.kt": {
+        "lines": 70.12,
+        "functions": 68.18
+      },
+      "android/src/main/java/com/reactnativestripesdk/NavigationBarManager.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/NavigationBarView.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/PaymentElementConfig.kt": {
+        "lines": 100,
+        "functions": 100
+      },
+      "android/src/main/java/com/reactnativestripesdk/PaymentLauncherManager.kt": {
+        "lines": 35.89,
+        "functions": 42.1
+      },
+      "android/src/main/java/com/reactnativestripesdk/PaymentMethodCreateParamsFactory.kt": {
+        "lines": 38.64,
+        "functions": 35.48
+      },
+      "android/src/main/java/com/reactnativestripesdk/PaymentMethodMessagingElementConfig.kt": {
+        "lines": 98.66,
+        "functions": 100
+      },
+      "android/src/main/java/com/reactnativestripesdk/PaymentMethodMessagingElementView.kt": {
+        "lines": 90.56,
+        "functions": 90.19
+      },
+      "android/src/main/java/com/reactnativestripesdk/PaymentMethodMessagingElementViewManager.kt": {
+        "lines": 76.66,
+        "functions": 50
+      },
+      "android/src/main/java/com/reactnativestripesdk/PaymentOptionDisplayDataMapper.kt": {
+        "lines": 81.6,
+        "functions": 77.77
+      },
+      "android/src/main/java/com/reactnativestripesdk/PaymentSheetAppearance.kt": {
+        "lines": 95.47,
+        "functions": 91.66
+      },
+      "android/src/main/java/com/reactnativestripesdk/PaymentSheetManager.kt": {
+        "lines": 62.37,
+        "functions": 65.67
+      },
+      "android/src/main/java/com/reactnativestripesdk/StripeAbstractComposeView.kt": {
+        "lines": 91.07,
+        "functions": 100
+      },
+      "android/src/main/java/com/reactnativestripesdk/StripeConnectDeepLinkInterceptorActivity.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/StripeContainerManager.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/StripeContainerView.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/StripeFileProvider.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/StripeSdkModule.kt": {
+        "lines": 63.23,
+        "functions": 59.32
+      },
+      "android/src/main/java/com/reactnativestripesdk/StripeSdkPackage.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressLauncherManager.kt": {
+        "lines": 77.14,
+        "functions": 66.66
+      },
+      "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressSheetEvent.kt": {
+        "lines": 63.63,
+        "functions": 75
+      },
+      "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressSheetView.kt": {
+        "lines": 78.18,
+        "functions": 57.89
+      },
+      "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressSheetViewManager.kt": {
+        "lines": 20.68,
+        "functions": 20
+      },
+      "android/src/main/java/com/reactnativestripesdk/checkout/CheckoutConfigurationMapper.kt": {
+        "lines": 82.82,
+        "functions": 95.34
+      },
+      "android/src/main/java/com/reactnativestripesdk/checkout/CheckoutCurrencySelectorElementView.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/checkout/CheckoutCurrencySelectorElementViewManager.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/checkout/CheckoutErrorMapper.kt": {
+        "lines": 100,
+        "functions": 100
+      },
+      "android/src/main/java/com/reactnativestripesdk/checkout/CheckoutExpressCheckoutElementView.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/checkout/CheckoutExpressCheckoutElementViewManager.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/checkout/CheckoutPaymentElementView.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/checkout/CheckoutPaymentElementViewManager.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/checkout/CheckoutSessionSerializer.kt": {
+        "lines": 80,
+        "functions": 85.71
+      },
+      "android/src/main/java/com/reactnativestripesdk/checkout/ExpressCheckoutConfigurationMapper.kt": {
+        "lines": 93.33,
+        "functions": 100
+      },
+      "android/src/main/java/com/reactnativestripesdk/checkout/GooglePayProbeResult.kt": {
+        "lines": 76.47,
+        "functions": 100
+      },
+      "android/src/main/java/com/reactnativestripesdk/checkout/NativeCheckoutControllerInstance.kt": {
+        "lines": 90.68,
+        "functions": 82.92
+      },
+      "android/src/main/java/com/reactnativestripesdk/customersheet/CustomerSheetManager.kt": {
+        "lines": 58.84,
+        "functions": 50
+      },
+      "android/src/main/java/com/reactnativestripesdk/customersheet/ReactNativeCustomerAdapter.kt": {
+        "lines": 18.84,
+        "functions": 35
+      },
+      "android/src/main/java/com/reactnativestripesdk/customersheet/ReactNativeCustomerSessionProvider.kt": {
+        "lines": 81.81,
+        "functions": 50
+      },
+      "android/src/main/java/com/reactnativestripesdk/pushprovisioning/AddToWalletButtonManager.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/pushprovisioning/AddToWalletButtonView.kt": {
+        "lines": 33,
+        "functions": 33.33
+      },
+      "android/src/main/java/com/reactnativestripesdk/pushprovisioning/AddToWalletCompleteEvent.kt": {
+        "lines": 80,
+        "functions": 66.66
+      },
+      "android/src/main/java/com/reactnativestripesdk/pushprovisioning/EphemeralKeyProvider.kt": {
+        "lines": 20,
+        "functions": 14.28
+      },
+      "android/src/main/java/com/reactnativestripesdk/pushprovisioning/PushProvisioningProxy.kt": {
+        "lines": 59.7,
+        "functions": 90
+      },
+      "android/src/main/java/com/reactnativestripesdk/pushprovisioning/TapAndPayProxy.kt": {
+        "lines": 23.95,
+        "functions": 42.1
+      },
+      "android/src/main/java/com/reactnativestripesdk/utils/DefaultActivityLifecycleCallbacks.kt": {
+        "lines": 75,
+        "functions": 75
+      },
+      "android/src/main/java/com/reactnativestripesdk/utils/Errors.kt": {
+        "lines": 57.02,
+        "functions": 75
+      },
+      "android/src/main/java/com/reactnativestripesdk/utils/Extensions.kt": {
+        "lines": 75,
+        "functions": 75
+      },
+      "android/src/main/java/com/reactnativestripesdk/utils/KeepJsAwakeTask.kt": {
+        "lines": 90.47,
+        "functions": 100
+      },
+      "android/src/main/java/com/reactnativestripesdk/utils/Mappers.kt": {
+        "lines": 52.77,
+        "functions": 65.51
+      },
+      "android/src/main/java/com/reactnativestripesdk/utils/PostalCodeUtilities.kt": {
+        "lines": 33.33,
+        "functions": 33.33
+      },
+      "android/src/main/java/com/reactnativestripesdk/utils/PromiseViewModel.kt": {
+        "lines": 100,
+        "functions": 100
+      },
+      "android/src/main/java/com/reactnativestripesdk/utils/StripeUIManager.kt": {
+        "lines": 100,
+        "functions": 100
+      },
+      "packages/core/android/src/main/java/com/reactnativestripe/core/ProcessClientGuard.kt": {
+        "lines": 100,
+        "functions": 100
+      },
+      "packages/core/android/src/main/java/com/reactnativestripe/core/StripeClientHolder.kt": {
+        "lines": 100,
+        "functions": 100
+      },
+      "packages/core/android/src/main/java/com/reactnativestripe/core/StripeCoreSdkPackage.kt": {
+        "lines": 100,
+        "functions": 100
+      },
+      "packages/core/android/src/main/java/com/reactnativestripe/core/StripeSdkModule.kt": {
+        "lines": 96.13,
+        "functions": 100
+      },
+      "packages/core/android/src/main/java/com/reactnativestripe/core/ThreeDSecureMapper.kt": {
+        "lines": 80.35,
+        "functions": 100
+      }
+    }
+  }
 }

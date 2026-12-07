@@ -56,6 +56,9 @@ using namespace facebook::react;
 // `StripeSdkImpl.shared.embeddedInstance.view`, while create/update/confirm/
 // clear are routed through `StripeSdkImpl` module methods. The no-op methods
 // keep the generated Fabric command protocol satisfied on iOS.
+// The shared spec also has a `client` prop for the Android view. This view
+// ignores it. `createEmbeddedPaymentElement` still applies the client passed
+// to that call.
 - (void)clearPaymentOption
 {
 }

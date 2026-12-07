@@ -253,7 +253,9 @@ function App() {
 }
 ```
 
-`useStripeClient()` reads the client from the nearest provider. It returns `null` when there is no provider. `client.createRadarSession()` returns a Radar session id.
+`useStripeClient()` reads the client from the nearest provider. It returns `null` when there is no provider. `client.createRadarSession()` returns a Radar session id. It does not install its client.
+
+The root `StripeClientProvider` installs the process client, the one client native Stripe is configured with. When that root unmounts, the previous root provider still mounted is installed again. A nested provider never installs. `installStripeClient(client)` switches it; switching while a payment flow is in progress is the app's responsibility. Calls from this package that pass no client use the process client. `useEmbeddedPaymentElement`, `PaymentMethodMessagingElement`, and `AddToWalletButton` use the nearest provider's client ([Legacy call sites](docs/decisions/0001-per-call-client.md#legacy-call-sites)). Set `threeDSecure` and `advancedFraudSignalsEnabled` as props on the root provider, or with `configureStripe`. A call fails with `stripeErrorCode: 'client_mismatch'` when that API, on that platform, cannot run on the call's client, and when a legacy hook call or `CustomerSheet` that sends no client sits under a nested provider whose client differs from the process client. Switching the process client while a flow started without a client is in progress is not detected. See [Which client each API uses](docs/migration-1.0.md#which-client-each-api-uses).
 
 ## Testing
 

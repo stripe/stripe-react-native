@@ -1,5 +1,5 @@
-import UIKit
 import StripePaymentsUI
+import UIKit
 
 enum ThreeDSecureMapper {
     static func mapUICustomization(_ params: NSDictionary) -> STPThreeDSUICustomization {
@@ -178,7 +178,6 @@ enum ThreeDSecureMapper {
         return uiCustomization
     }
 }
-
 
 private extension UIColor {
     convenience init(hexString: String) {

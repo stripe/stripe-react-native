@@ -50,7 +50,7 @@ public class AddressSheetView: UIView {
     private func presentAddressSheet() {
         if STPAPIClient.shared.publishableKey == nil {
             onErrorAction!(
-                Errors.createError(ErrorType.Failed, "No publishable key set. Stripe has not been initialized. Initialize Stripe in your app with the StripeProvider component or the initStripe method.") as? [AnyHashable: Any]
+                Errors.createError(ErrorType.Failed, "No publishable key set. Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.") as? [AnyHashable: Any]
             )
             return
         }
