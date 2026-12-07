@@ -125,10 +125,6 @@ android {
     targetCompatibility JavaVersion.VERSION_1_8
   }
 
-  kotlinOptions {
-    allWarningsAsErrors = System.getenv("RN_STRIPE_WARNINGS_AS_ERRORS") == "true"
-  }
-
   buildFeatures {
     viewBinding true
     compose true
@@ -142,6 +138,11 @@ android {
       if (isOnrampIncluded()) {
         srcDirs += ["src/onramp/java"]
       }
+    }
+    // AGP 9's built-in Kotlin only compiles .kt files from the Kotlin source
+    // directories, so the onramp sources must be registered there too.
+    if (isOnrampIncluded()) {
+      kotlin.srcDirs += ["src/onramp/java"]
     }
   }
 
@@ -162,6 +163,12 @@ repositories {
 }
 
 def stripeVersion = getExtOrDefault("stripeVersion")
+
+// `android.kotlinOptions` is not available with AGP 9's built-in Kotlin, so
+// configure the compile tasks directly; this works with or without it.
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+  compilerOptions.allWarningsAsErrors.set(System.getenv("RN_STRIPE_WARNINGS_AS_ERRORS") == "true")
+}
 
 dependencies {
   // noinspection GradleDynamicVersion
