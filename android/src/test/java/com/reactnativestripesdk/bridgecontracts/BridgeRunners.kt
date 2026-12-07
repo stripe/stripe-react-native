@@ -1,9 +1,12 @@
 package com.reactnativestripesdk.bridgecontracts
 
 import android.os.Looper
+import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.FragmentActivity
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
+import com.facebook.react.bridge.ReactApplicationContext
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.EmbeddedPaymentElementViewManager
 import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.OnrampSdkModule
@@ -15,14 +18,26 @@ import com.reactnativestripesdk.buildIntentConfiguration
 import com.reactnativestripesdk.buildPaymentSheetConfiguration
 import com.reactnativestripesdk.mapToRowSelectionBehaviorType
 import com.reactnativestripesdk.utils.mapToPaymentMethodType
+import com.stripe.android.ApiResultCallback
 import com.stripe.android.PaymentAuthConfig
 import com.stripe.android.PaymentConfiguration
 import com.stripe.android.Stripe
+import com.stripe.android.core.StripeError
+import com.stripe.android.core.exception.APIException
+import com.stripe.android.core.exception.AuthenticationException
+import com.stripe.android.core.exception.InvalidRequestException
+import com.stripe.android.core.exception.PermissionException
+import com.stripe.android.exception.CardException
 import com.stripe.android.model.ConfirmStripeIntentParams
+import com.stripe.android.model.RadarSession
 import org.json.JSONObject
+import org.mockito.ArgumentMatchers.any
+import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.mock
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.util.ReflectionHelpers
 
 /**
  * One runner per bridge method. Each calls the production mapper with the
@@ -54,6 +69,7 @@ internal object BridgeRunners {
   private val coreAndConfirmRunners: Map<String, (BridgeFixture) -> BridgeObservation> =
     mapOf(
       "StripeSdk.initialise" to ::initialise,
+      "StripeSdk.createRadarSession" to ::createRadarSession,
       "OnrampSdk.initialise" to ::onrampInitialise,
       "StripeSdk.createPaymentMethod" to ::createPaymentMethod,
       "StripeSdk.confirmPayment" to ::confirmPayment,
@@ -194,6 +210,25 @@ internal object BridgeRunners {
     }
   }
 
+  /**
+   * Same as [moduleResult], and also hands the callback the context used to construct the payments
+   * module so callers can initialise the core module without reading a protected context.
+   */
+  fun moduleResult(
+    call: (StripeSdkModule, FakePromise, ReactApplicationContext) -> Unit,
+  ): BridgeObservation {
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val module = StripeSdkModule(context)
+    val promise = FakePromise()
+    try {
+      call(module, promise, context)
+      shadowOf(Looper.getMainLooper()).idle()
+      return BridgeObservation(roots = mapOf("result" to settledValue(promise)))
+    } finally {
+      module.invalidate()
+    }
+  }
+
   private fun createPaymentMethod(fixture: BridgeFixture): BridgeObservation {
     val params = requireNotNull(fixture.map("params"))
     val options = requireNotNull(fixture.map("options"))
@@ -235,10 +270,11 @@ internal object BridgeRunners {
     field: String,
     call: (StripeSdkModule, FakePromise) -> Unit,
   ): BridgeObservation {
-    val module = StripeSdkModule(BridgeReactContext(RuntimeEnvironment.getApplication()))
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val module = StripeSdkModule(context)
     val promise = FakePromise()
     try {
-      module.initialise(
+      com.reactnativestripe.core.StripeSdkModule(context).initialise(
         JavaOnlyMap.of(
           "publishableKey",
           PUBLISHABLE_KEY,
@@ -277,8 +313,15 @@ internal object BridgeRunners {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
     val module = StripeSdkModule(context)
     val promise = FakePromise()
+    val params = requireNotNull(fixture.map("params"))
+    val fraudSignalsBefore = Stripe.advancedFraudSignalsEnabled
+    if (params.hasKey("advancedFraudSignalsEnabled")) {
+      Stripe.advancedFraudSignalsEnabled = !params.getBoolean("advancedFraudSignalsEnabled")
+    } else {
+      Stripe.advancedFraudSignalsEnabled = true
+    }
     try {
-      module.initialise(requireNotNull(fixture.map("params")), promise)
+      com.reactnativestripe.core.StripeSdkModule(context).initialise(params, promise)
       val paymentConfiguration = PaymentConfiguration.getInstance(context)
       return BridgeObservation(
         roots =
@@ -290,12 +333,15 @@ internal object BridgeRunners {
                 "stripeAccount" to paymentConfiguration.stripeAccountId,
                 "appInfo" to Stripe.appInfo,
               ),
+            "fraudSignals" to mapOf("enabled" to Stripe.advancedFraudSignalsEnabled),
             "sdk" to module,
             "threeDS" to BridgeAssert.child(PaymentAuthConfig.get(), "stripe3ds2Config"),
           ),
         aliases = threeDSAliases,
       )
     } finally {
+      Stripe.advancedFraudSignalsEnabled = fraudSignalsBefore
+      ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
       module.invalidate()
       Stripe.appInfo = null
       PaymentAuthConfig.init(
@@ -306,6 +352,143 @@ internal object BridgeRunners {
       )
     }
   }
+
+  private fun createRadarSession(fixture: BridgeFixture): BridgeObservation {
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val module = com.reactnativestripe.core.StripeSdkModule(context)
+    val promise = FakePromise()
+    val saved =
+      ClientSnapshot(
+        StripeClientHolder.stripe,
+        StripeClientHolder.publishableKey,
+        StripeClientHolder.stripeAccountId,
+        StripeClientHolder.urlScheme,
+      )
+    val callsApi = radarCallsApi(fixture.name)
+    val host =
+      if (fixture.name.endsWith("success.json") || callsApi) {
+        Robolectric.buildActivity(AppCompatActivity::class.java).apply {
+          get().setTheme(androidx.appcompat.R.style.Theme_AppCompat)
+          setup()
+        }
+      } else {
+        null
+      }
+    try {
+      when {
+        fixture.name.endsWith("without-init.json") -> StripeClientHolder.stripe = null
+        fixture.name.endsWith("without-activity.json") -> StripeClientHolder.stripe = mock(Stripe::class.java)
+        fixture.name.endsWith("success.json") -> {
+          StripeClientHolder.stripeAccountId = "acct_bridge"
+          StripeClientHolder.stripe = radarStripe { callback ->
+            callback.onSuccess(RadarSession("rse_bridge_contracts"))
+          }
+          context.onHostResume(requireNotNull(host).get())
+        }
+        callsApi -> {
+          StripeClientHolder.stripeAccountId = "acct_bridge"
+          val failure = radarFailure(fixture.name)
+          StripeClientHolder.stripe = radarStripe { callback -> callback.onError(failure) }
+          context.onHostResume(requireNotNull(host).get())
+        }
+        else -> error("unsupported createRadarSession fixture ${fixture.name}")
+      }
+      module.createRadarSession(promise)
+      shadowOf(Looper.getMainLooper()).idle()
+      return BridgeObservation(roots = mapOf("result" to settledValue(promise)))
+    } finally {
+      host?.pause()?.stop()?.destroy()
+      StripeClientHolder.stripe = saved.stripe
+      StripeClientHolder.publishableKey = saved.publishableKey
+      StripeClientHolder.stripeAccountId = saved.stripeAccountId
+      StripeClientHolder.urlScheme = saved.urlScheme
+    }
+  }
+
+  private fun radarCallsApi(name: String): Boolean =
+    name.endsWith("stripe-error.json") ||
+      name.endsWith("card-error.json") ||
+      name.endsWith("invalid-request-error.json") ||
+      name.endsWith("authentication-error.json") ||
+      name.endsWith("stripe-exception.json") ||
+      name.endsWith("other-error.json")
+
+  private fun radarFailure(name: String): Exception {
+    fun declined(message: String) =
+      StripeError(
+        "card_error",
+        message,
+        "card_declined",
+        null,
+        "insufficient_funds",
+        null,
+        null,
+        null,
+      )
+    return when {
+      name.endsWith("stripe-error.json") ->
+        APIException(
+          StripeError(
+            "invalid_request_error",
+            "Radar is unavailable",
+            "radar_session_failed",
+            null,
+            null,
+            null,
+            null,
+            null,
+          ),
+          "req_bridge",
+          400,
+          "Radar is unavailable",
+          null,
+        )
+      name.endsWith("card-error.json") ->
+        CardException(declined("Card was declined for radar"), "req_bridge")
+      name.endsWith("invalid-request-error.json") ->
+        InvalidRequestException(
+          declined("Invalid radar request"),
+          "req_bridge",
+          400,
+          "Invalid radar request",
+          null,
+        )
+      name.endsWith("authentication-error.json") ->
+        AuthenticationException(declined("Radar authentication failed"), "req_bridge")
+      name.endsWith("stripe-exception.json") ->
+        PermissionException(declined("Radar permission denied"), "req_bridge")
+      name.endsWith("other-error.json") -> IllegalStateException("Radar failed unexpectedly")
+      else -> error("unsupported createRadarSession fixture $name")
+    }
+  }
+
+  private fun radarStripe(
+    deliver: (ApiResultCallback<RadarSession>) -> Unit,
+  ): Stripe {
+    val stripe = mock(Stripe::class.java)
+    doAnswer { invocation ->
+      @Suppress("UNCHECKED_CAST")
+      val callback = invocation.arguments[1] as ApiResultCallback<RadarSession>
+      deliver(callback)
+      null
+    }.`when`(stripe).createRadarSession(
+      nullableAny(String::class.java),
+      nullableAny<ApiResultCallback<RadarSession>>(ApiResultCallback::class.java),
+      nullableAny(AppCompatActivity::class.java),
+    )
+    return stripe
+  }
+
+  @Suppress("UNCHECKED_CAST")
+  private fun <T> nullableAny(type: Class<*>): T =
+    org.mockito.Mockito.any(type) as T
+
+  private data class ClientSnapshot(
+    val stripe: Stripe?,
+    val publishableKey: String?,
+    val stripeAccountId: String?,
+    val urlScheme: String?,
+  )
 
   private fun onrampInitialise(fixture: BridgeFixture): BridgeObservation {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())

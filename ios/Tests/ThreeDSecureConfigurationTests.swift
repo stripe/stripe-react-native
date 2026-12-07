@@ -1,5 +1,6 @@
 import Stripe
 @testable import stripe_react_native
+import StripeReactNativeCore
 import XCTest
 
 class ThreeDSecureConfigurationTests: XCTestCase {
@@ -16,8 +17,7 @@ class ThreeDSecureConfigurationTests: XCTestCase {
     }
 
     func test_configure3dSecure_setsAuthenticationTimeout() {
-        let sdk = StripeSdkImpl()
-        sdk.configure3dSecure(["timeout": 5])
+        StripeSdkModule.shared.configure3dSecure(["timeout": 5])
 
         XCTAssertEqual(
             STPPaymentHandler.shared().threeDSCustomizationSettings.authenticationTimeout,

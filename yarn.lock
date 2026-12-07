@@ -3681,7 +3681,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@stripe/bridge-contracts@workspace:packages/bridge-contracts":
+"@stripe/bridge-contracts@workspace:*, @stripe/bridge-contracts@workspace:packages/bridge-contracts":
   version: 0.0.0-use.local
   resolution: "@stripe/bridge-contracts@workspace:packages/bridge-contracts"
   languageName: unknown
@@ -3690,6 +3690,8 @@ __metadata:
 "@stripe/package-gate@workspace:tooling/package-gate":
   version: 0.0.0-use.local
   resolution: "@stripe/package-gate@workspace:tooling/package-gate"
+  dependencies:
+    "@stripe/bridge-contracts": "workspace:*"
   languageName: unknown
   linkType: soft
 
@@ -3705,9 +3707,12 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@stripe/react-native-core@workspace:packages/core":
+"@stripe/react-native-core@npm:0.0.0, @stripe/react-native-core@workspace:*, @stripe/react-native-core@workspace:packages/core":
   version: 0.0.0-use.local
   resolution: "@stripe/react-native-core@workspace:packages/core"
+  peerDependencies:
+    react: "*"
+    react-native: ">=0.82.0"
   languageName: unknown
   linkType: soft
 
@@ -3752,6 +3757,7 @@ __metadata:
     "@react-native-community/cli-platform-ios": "npm:^20.2.0"
     "@react-native/babel-preset": "catalog:"
     "@react-native/metro-config": "npm:^0.81.0"
+    "@stripe/react-native-core": "workspace:*"
     "@stripe/stripe-react-native": "workspace:*"
     babel-plugin-istanbul: "npm:^7.0.1"
     react: "catalog:"
@@ -3777,6 +3783,7 @@ __metadata:
     "@react-native/babel-preset": "catalog:"
     "@react-native/eslint-config": "catalog:"
     "@react-native/jest-preset": "catalog:"
+    "@stripe/react-native-core": "npm:0.0.0"
     "@testing-library/react-hooks": "catalog:"
     "@testing-library/react-native": "catalog:"
     "@types/jest": "catalog:"

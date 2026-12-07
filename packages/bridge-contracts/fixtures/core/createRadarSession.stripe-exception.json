@@ -1,0 +1,15 @@
+{
+  "method": "StripeSdk.createRadarSession",
+  "description": "createRadarSession keeps declineCode when the failure is a Stripe exception that is not a card, request, authentication, or API exception.",
+  "input": {},
+  "expect": {
+    "shared": {
+      "result.error.code": "Failed",
+      "result.error.message": "Radar permission denied",
+      "result.error.localizedMessage": "Radar permission denied",
+      "result.error.declineCode": "insufficient_funds",
+      "result.error.type": "card_error",
+      "result.error.stripeErrorCode": "card_declined"
+    }
+  }
+}

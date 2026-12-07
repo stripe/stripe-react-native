@@ -687,8 +687,10 @@ function typecheckInputs(fixtures, required, paramNames, fail) {
   const ts = loadTypeScript();
   const virtualFile = path.join(repoRoot, 'src', '__bridge_contracts__.ts');
   const lines = [
-    "import type { Spec as StripeSdk } from './specs/NativeStripeSdkModule';",
+    "import type { Spec as StripePaymentsSdk } from './specs/NativeStripeSdkModule';",
+    "import type { Spec as StripeCoreSdk } from '../packages/core/src/specs/NativeStripeCoreSdkModule';",
     "import type { Spec as OnrampSdk } from './specs/NativeOnrampSdkModule';",
+    'type StripeSdk = StripePaymentsSdk & StripeCoreSdk;',
     // JSON cannot name enum members, so string enums become their values.
     // Spec params typed `Object` stay untyped; only a type that declares
     // Object's own members (and accepts Object) is that type.

@@ -1,0 +1,24 @@
+{
+  "method": "StripeSdk.createRadarSession",
+  "description": "iOS only: createRadarSession resolves Unknown when the API returns neither an error nor a session. Android's callback is success or error.",
+  "platforms": ["ios"],
+  "input": {},
+  "expect": {
+    "ios": {
+      "result.error.code": "Unknown",
+      "result.error.message": "Radar session not available",
+      "result.error.localizedMessage": "Radar session not available",
+      "result.error.declineCode": null,
+      "result.error.type": null,
+      "result.error.stripeErrorCode": null
+    }
+  },
+  "parityGaps": {
+    "result.error.code": "D17: Android createRadarSession completes through onSuccess or onError, so it has no neither branch.",
+    "result.error.message": "D17: Android createRadarSession completes through onSuccess or onError, so it has no neither branch.",
+    "result.error.localizedMessage": "D17: Android createRadarSession completes through onSuccess or onError, so it has no neither branch.",
+    "result.error.declineCode": "D17: Android createRadarSession completes through onSuccess or onError, so it has no neither branch.",
+    "result.error.type": "D17: Android createRadarSession completes through onSuccess or onError, so it has no neither branch.",
+    "result.error.stripeErrorCode": "D17: Android createRadarSession completes through onSuccess or onError, so it has no neither branch."
+  }
+}

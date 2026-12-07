@@ -20,7 +20,6 @@ import type {
   FinancialConnections,
   HandleNextActionForSetupResult,
   HandleNextActionResult,
-  InitialiseParams,
   InitPaymentSheetResult,
   IsCardInWalletResult,
   LinkController,
@@ -36,7 +35,6 @@ import type {
   StripeError,
   Token,
   VerifyMicrodepositsParams,
-  CreateRadarSessionResult,
 } from '../types';
 import type {
   EmbeddedPaymentElementConfiguration,
@@ -66,7 +64,6 @@ type CheckoutCreateResult = UnsafeObject<{
 }>;
 
 export interface Spec extends TurboModule {
-  initialise(params: UnsafeObject<InitialiseParams>): Promise<void>;
   createPaymentMethod(
     params: UnsafeObject<PaymentMethod.CreateParams>,
     options: UnsafeObject<PaymentMethod.CreateOptions>
@@ -228,7 +225,6 @@ export interface Spec extends TurboModule {
     intentConfig: UnsafeObject<IntentConfiguration>
   ): Promise<UnsafeObject<any> | null>;
   clearEmbeddedPaymentOption(viewTag: CodegenTypes.Int32): Promise<void>;
-  createRadarSession(): Promise<CreateRadarSessionResult>;
 
   setFinancialConnectionsForceNativeFlow(enabled: boolean): Promise<void>;
 
@@ -328,4 +324,4 @@ export interface Spec extends TurboModule {
   removeListeners: (count: number) => void;
 }
 
-export default TurboModuleRegistry.getEnforcing<Spec>('StripeSdk');
+export default TurboModuleRegistry.getEnforcing<Spec>('StripePayments');

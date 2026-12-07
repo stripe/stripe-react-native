@@ -708,10 +708,12 @@ test('--package accepts a comma-separated list and checks only those floors', ()
     assert.deepEqual(failures, []);
     const text = lines.join('\n');
     assert.match(text, /@stripe\/react-native-payments/);
-    assert.match(text, /@stripe\/react-native-core/);
+    assert.match(
+      text,
+      /\[coverage\] @stripe\/react-native-core: jest .*--coverage/
+    );
     assert.equal(text.includes('@stripe/stripe-react-native'), false);
     assert.equal(text.includes('@stripe/react-native-issuing'), false);
-    assert.equal(text.includes('--coverage'), false);
   } finally {
     console.log = log;
   }

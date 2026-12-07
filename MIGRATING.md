@@ -1,5 +1,9 @@
 # Migration Guide
 
+## Platform floor
+
+Android `minSdkVersion` 24, iOS 15.0, and the React Native new architecture are required. [Migrating to 1.0](docs/migration-1.0.md) lists the previous floors and the settings to update.
+
 ## Migrating from versions < 0.86.0
 SDK v0.86.0 introduces breaking changes organized into two categories:
 
@@ -82,7 +86,8 @@ Recent versions of `@stripe/stripe-react-native` depend on `stripe-android 23.x`
 
 - `compileSdkVersion` 36
 - `targetSdkVersion` 36
-- `minSdkVersion` 23
+
+`stripe-android` 23.x declares `minSdkVersion` 23. This SDK requires `minSdkVersion` 24 or higher. The Android build fails when the app sets a lower value.
 
 Update your app's `android/build.gradle`:
 
@@ -91,7 +96,7 @@ android {
     compileSdkVersion 36
 
     defaultConfig {
-        minSdkVersion 23
+        minSdkVersion 24
         targetSdkVersion 36
     }
 }

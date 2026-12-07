@@ -2,6 +2,7 @@ package com.reactnativestripesdk.mappers
 
 import android.annotation.SuppressLint
 import com.facebook.react.bridge.WritableMap
+import com.reactnativestripe.core.mapToUICustomization
 import com.reactnativestripesdk.utils.createCanAddCardResult
 import com.reactnativestripesdk.utils.mapFinancialConnectionsEventErrorCode
 import com.reactnativestripesdk.utils.mapFromFinancialConnectionsEvent
@@ -12,7 +13,6 @@ import com.reactnativestripesdk.utils.mapToBillingDetails
 import com.reactnativestripesdk.utils.mapToPaymentMethodType
 import com.reactnativestripesdk.utils.mapToPreCollectedConsent
 import com.reactnativestripesdk.utils.mapToPreferredNetworks
-import com.reactnativestripesdk.utils.mapToUICustomization
 import com.reactnativestripesdk.utils.parseCustomPaymentMethods
 import com.reactnativestripesdk.utils.readableArrayOf
 import com.reactnativestripesdk.utils.readableMapOf

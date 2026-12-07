@@ -308,10 +308,7 @@ test('a family list checks that family and skips a broken fixture outside it', a
       false
     );
     errors.length = 0;
-    assert.equal(
-      runBridgeFixtureChecks(parsed, { families: [badFamily] }),
-      1
-    );
+    assert.equal(runBridgeFixtureChecks(parsed, { families: [badFamily] }), 1);
     assert.equal(
       errors.some((line) => line.includes('broken.json')),
       true

@@ -206,11 +206,12 @@ export interface InitStripeParams {
   /** iOS only. */
   merchantIdentifier?: string;
   urlScheme?: string;
-  setReturnUrlSchemeOnAndroid?: boolean;
+  advancedFraudSignalsEnabled?: boolean;
 }
 
 export interface InitialiseParams extends InitStripeParams {
   appInfo: AppInfo;
+  setReturnUrlSchemeOnAndroid?: boolean;
 }
 
 export type GooglePayInitResult =

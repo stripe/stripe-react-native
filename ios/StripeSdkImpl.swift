@@ -7,6 +7,7 @@ import Stripe
 import StripeFinancialConnections
 @_spi(ReactNativeSDK) import StripePayments
 @_spi(ReactNativeSDK) import StripePaymentsUI
+import StripeReactNativeCore
 import UIKit
 #if canImport(StripeCryptoOnramp)
 @_spi(CryptoOnrampAlpha) import StripeCryptoOnramp
@@ -60,14 +61,20 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         RCTPresentedViewController()
     }
 
-    var merchantIdentifier: String?
+    @objc public var merchantIdentifier: String? {
+        get { StripeClientHolder.merchantIdentifier }
+        set { StripeClientHolder.merchantIdentifier = newValue }
+    }
 
     internal var paymentSheet: PaymentSheet?
     internal var paymentSheetFlowController: PaymentSheet.FlowController?
     var paymentSheetIntentCreationCallback: ((Result<String, Error>) -> Void)?
     var paymentSheetConfirmationTokenIntentCreationCallback: ((Result<String, Error>) -> Void)?
 
-    var urlScheme: String?
+    @objc public var urlScheme: String? {
+        get { StripeClientHolder.urlScheme }
+        set { StripeClientHolder.urlScheme = newValue }
+    }
 
     var confirmPaymentResolver: RCTPromiseResolveBlock?
 
@@ -197,41 +204,6 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                 "reactNativeVersion": Self.reactNativeVersion,
             ],
         ]
-    }
-
-    @objc(initialise:resolver:rejecter:)
-    public func initialise(params: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-        let publishableKey = params["publishableKey"] as! String
-        let appInfo = params["appInfo"] as! NSDictionary
-        let stripeAccountId = params["stripeAccountId"] as? String
-        let params3ds = params["threeDSecureParams"] as? NSDictionary
-        let urlScheme = params["urlScheme"] as? String
-        let merchantIdentifier = params["merchantIdentifier"] as? String
-
-        if let params3ds = params3ds {
-            configure3dSecure(params3ds)
-        }
-
-        self.urlScheme = urlScheme
-
-        STPAPIClient.shared.publishableKey = publishableKey
-        StripeAPI.defaultPublishableKey = publishableKey
-        STPAPIClient.shared.stripeAccount = stripeAccountId
-
-        if STPAPIClient.shared.publishableKeyIsUserKey {
-            STPAPIClient.shared.userKeyLiveMode = UserDefaults.standard.object(forKey: "stripe_userKeyLiveMode") as? Bool ?? true
-        }
-
-        let name = appInfo["name"] as? String ?? ""
-        let partnerId = appInfo["partnerId"] as? String ?? ""
-        let version = appInfo["version"] as? String ?? ""
-        let url = appInfo["url"] as? String ?? ""
-
-        STPAPIClient.shared.appInfo = STPAppInfo(name: name, partnerId: partnerId, version: version, url: url)
-        ReactNativeAnalytics.isNewArchitecture = Self.isNewArchitecture
-        ReactNativeAnalytics.reactNativeVersion = Self.reactNativeVersion
-        self.merchantIdentifier = merchantIdentifier
-        resolve(NSNull())
     }
 
     @objc(initPaymentSheet:resolver:rejecter:)
@@ -612,16 +584,6 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             }
         } else {
             resolve(Errors.createError(ErrorType.Failed, "Payment not completed"))
-        }
-    }
-
-    func configure3dSecure(_ params: NSDictionary) {
-        let threeDSCustomizationSettings = STPPaymentHandler.shared().threeDSCustomizationSettings
-        let uiCustomization = Mappers.mapUICustomization(params)
-
-        threeDSCustomizationSettings.uiCustomization = uiCustomization
-        if let timeout = params["timeout"] as? NSNumber {
-            threeDSCustomizationSettings.authenticationTimeout = timeout.intValue
         }
     }
 
@@ -1350,26 +1312,6 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             }
         }
         #endif
-    }
-
-    @objc(createRadarSession:rejecter:)
-    public func createRadarSession(
-        resolver resolve: @escaping RCTPromiseResolveBlock,
-        rejecter reject: @escaping RCTPromiseRejectBlock
-    ) {
-        STPAPIClient.shared.createRadarSession { (session, error) in
-            if let error = error as NSError? {
-                resolve(Errors.createError(ErrorType.Failed, error))
-                return
-            }
-
-            guard let session else {
-                resolve(Errors.createError(ErrorType.Unknown, "Radar session not available"))
-                return
-            }
-
-            resolve(["id": session.id])
-        }
     }
 
 #if canImport(StripeCryptoOnramp)

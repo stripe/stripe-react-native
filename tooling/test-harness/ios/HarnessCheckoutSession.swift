@@ -15,7 +15,10 @@ public final class HarnessCheckoutSession: NSObject {
             do {
                 let controllerId = UUID().uuidString
                 let checkout = try await makeCheckout()
-                let instance = NativeCheckoutControllerInstance(checkout: checkout) { _ in }
+                let instance = NativeCheckoutControllerInstance(
+                    checkout: checkout,
+                    paymentElement: checkout.getPaymentElement()
+                ) { _ in }
                 instance.start(controllerId: controllerId)
                 StripeSdkImpl.shared.checkoutControllers[controllerId] = instance
                 resolve(controllerId as NSString)

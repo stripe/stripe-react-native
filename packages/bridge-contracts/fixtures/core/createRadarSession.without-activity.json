@@ -1,0 +1,16 @@
+{
+  "method": "StripeSdk.createRadarSession",
+  "description": "Android only: createRadarSession after initialise but before a host activity exists. iOS createRadarSession takes no activity.",
+  "platforms": ["android"],
+  "input": {},
+  "expect": {
+    "android": {
+      "result.error.code": "Failed",
+      "result.error.message": "Activity doesn't exist yet. You can safely retry this method."
+    }
+  },
+  "parityGaps": {
+    "result.error.code": "D15: iOS createRadarSession has no activity parameter, so it cannot reject a missing host activity.",
+    "result.error.message": "D15: iOS createRadarSession has no activity parameter, so it cannot reject a missing host activity."
+  }
+}

@@ -6,6 +6,9 @@ require "#{ws_dir}/node_modules/react-native-test-app/test_app.rb"
 
 workspace 'example.xcworkspace'
 
+# 15.1 matches this example's React Native 0.81 minimum. The SDK podspec floor is iOS 15.0.
+platform :ios, '15.1'
+
 # By default the Stripe iOS SDK is resolved through Swift Package Manager
 # (see stripe_spm.rb at the repo root). Set STRIPE_DISABLE_SPM=1 to exercise
 # the CocoaPods fallback path instead.
@@ -72,6 +75,11 @@ options = {
 use_test_app! options do |_target|
   pod 'stripe-react-native', path: '../node_modules/@stripe/stripe-react-native'
   pod 'stripe-react-native/Onramp', path: '../node_modules/@stripe/stripe-react-native'
+  # stripe-react-native/Core depends on this pod by name. The example does not
+  # install @stripe/react-native-core, so CocoaPods will not autolink it;
+  # point the name at the workspace package. Apps that depend on
+  # @stripe/react-native-core still get that package's own podspec.
+  pod 'stripe-react-native-core', path: '../../packages/core'
 
   # Declares the ReactTestAppTests target so CocoaPods integrates it (search
   # paths etc.); its test sources are added in post_integrate below. The SDK
@@ -104,6 +112,29 @@ post_integrate do |_installer|
 
     test_target.add_file_references([file_ref])
   end
+
+  # Loads the podspec with Ruby on the Mac host. ReactTestAppTests runs in the
+  # simulator, which cannot spawn macOS Ruby. PlatformFloorPodspecTests reads
+  # the result file this phase writes.
+  phase_name = 'Stripe platform floor podspec'
+  generated_ios = Pathname.new("#{ws_dir}/node_modules/.generated/ios").expand_path
+  phase_script = Pathname.new(File.expand_path('platform-floor-podspec.sh', __dir__))
+  podspec = Pathname.new(File.expand_path('../../stripe-react-native.podspec', __dir__))
+  result_file = Pathname.new(File.expand_path('../../ios/build/platform-floor-podspec.txt', __dir__))
+  phase = test_target.shell_script_build_phases.find { |item| item.name == phase_name }
+  phase ||= test_target.new_shell_script_build_phase(phase_name)
+  phase.shell_path = '/bin/sh'
+  phase.shell_script = <<~SCRIPT
+    set -eu
+    /bin/sh "${SRCROOT}/#{phase_script.relative_path_from(generated_ios)}"
+  SCRIPT
+  phase.input_paths = [
+    "$(SRCROOT)/#{podspec.relative_path_from(generated_ios)}",
+    "$(SRCROOT)/#{phase_script.relative_path_from(generated_ios)}",
+  ]
+  phase.output_paths = [
+    "$(SRCROOT)/#{result_file.relative_path_from(generated_ios)}",
+  ]
 
   test_target.build_configurations.each do |config|
     flags = Array(config.build_settings['OTHER_SWIFT_FLAGS'] || '$(inherited)')

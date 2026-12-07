@@ -343,9 +343,12 @@ private final class FailingAPIURLProtocol: URLProtocol {
         let client = client
         DispatchQueue.global(qos: .userInitiated).async {
             let answer = Self.state.record(request)
-            let body = answer ?? ["error": ["type": "invalid_request_error", "message": "Bridge contract stub"]]
+            let status = answer?["$status"] as? Int
+            let body = (status == nil ? answer : answer?["$body"] as? [String: Any])
+                ?? ["error": ["type": "invalid_request_error", "message": "Bridge contract stub"]]
+            let code = status ?? (answer == nil ? 400 : 200)
             guard let url = request.url,
-                  let response = HTTPURLResponse(url: url, statusCode: answer == nil ? 400 : 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])
+                  let response = HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: ["Content-Type": "application/json"])
             else {
                 client?.urlProtocol(self, didFailWithError: URLError(.badURL))
                 return

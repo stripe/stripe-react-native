@@ -21,6 +21,8 @@
     "lint": "eslint \"**/*.{js,ts,tsx}\" --ignore-pattern \"docs/api-reference/*\" --ignore-pattern \"packages/*\" --ignore-pattern \"tooling/*\" --ignore-pattern \"examples/*\" --ignore-path .gitignore",
     "build": "bob build && rm -rf lib/*/package.json",
     "pack": "yarn pack",
+    "prepack": "node scripts/pack-core-dependency.mjs",
+    "postpack": "node scripts/pack-core-dependency.mjs --restore",
     "prepare": "yarn build && husky",
     "propose": "./scripts/propose.rb",
     "release": "./scripts/publish.rb",
@@ -86,6 +88,9 @@
   ],
   "repository": "https://github.com/stripe/stripe-react-native",
   "license": "MIT",
+  "dependencies": {
+    "@stripe/react-native-core": "0.0.0"
+  },
   "bugs": {
     "url": "https://github.com/stripe/stripe-react-native/issues"
   },
@@ -145,7 +150,7 @@
     ],
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "<rootDir>/packages/",
+      "<rootDir>/packages/(?!core/)",
       "<rootDir>/tooling/",
       "<rootDir>/examples/"
     ],

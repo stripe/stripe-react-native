@@ -7,7 +7,7 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { Platform } from 'react-native';
+import { Platform, TurboModuleRegistry } from 'react-native';
 import React from 'react';
 import {
   act,
@@ -33,7 +33,7 @@ import NativeEmbeddedPaymentElement from '../../specs/NativeEmbeddedPaymentEleme
 import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
 import NativeOnrampSdk from '../../specs/NativeOnrampSdkModule';
 import * as stripe from '../../functions';
-import { initStripe } from '../../components/StripeProvider';
+import { createStripeClient } from '@stripe/react-native-core';
 import { CustomerSheet } from '../../components/CustomerSheet';
 import { createCheckoutElements } from '../../checkout/createCheckoutElements';
 import { useOnramp } from '../../hooks/useOnramp';
@@ -132,18 +132,62 @@ type Call = { mock: jest.Mock; args: any[] };
  */
 const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
   {
-    // initStripe adds appInfo itself; the last test checks its contents.
     'StripeSdk.initialise': async ({ params }) => {
-      await initStripe(toJs(withoutAppInfo(params)));
-      const { appInfo } = native.initialise.mock.calls[0][0];
-      return { mock: native.initialise, args: [{ ...params, appInfo }] };
+      const client = createStripeClient({
+        publishableKey: params.publishableKey,
+        stripeAccountId: params.stripeAccountId,
+        threeDSecure: params.threeDSecureParams,
+        iosMerchantIdentifier: params.merchantIdentifier,
+        iosUrlScheme: params.urlScheme,
+        advancedFraudSignalsEnabled: params.advancedFraudSignalsEnabled,
+      });
+      await client.createRadarSession();
+      const sent = native.initialise.mock.calls[0][0];
+      const expected: Record<string, unknown> = {
+        publishableKey: params.publishableKey,
+        appInfo: sent.appInfo,
+      };
+      if (params.stripeAccountId !== undefined) {
+        expected.stripeAccountId = params.stripeAccountId;
+      }
+      if (params.threeDSecureParams !== undefined) {
+        expected.threeDSecureParams = params.threeDSecureParams;
+      }
+      if (params.urlScheme !== undefined) {
+        expected.urlScheme = params.urlScheme;
+      }
+      if (Platform.OS === 'ios' && params.merchantIdentifier !== undefined) {
+        expected.merchantIdentifier = params.merchantIdentifier;
+      }
+      if (params.advancedFraudSignalsEnabled !== undefined) {
+        expected.advancedFraudSignalsEnabled =
+          params.advancedFraudSignalsEnabled;
+      }
+      return { mock: native.initialise, args: [expected] };
+    },
+    'StripeSdk.createRadarSession': async () => {
+      await stripe.createRadarSession();
+      return { mock: native.createRadarSession, args: [] };
     },
     'OnrampSdk.initialise': async ({ params }) => {
-      await withPlatform('android', () =>
-        initStripe(toJs(withoutAppInfo(params)))
-      );
+      await withPlatform('android', async () => {
+        const client = createStripeClient({
+          publishableKey: params.publishableKey,
+          stripeAccountId: params.stripeAccountId,
+        });
+        await client.createRadarSession();
+      });
       const { appInfo } = onramp.initialise.mock.calls[0][0];
-      return { mock: onramp.initialise, args: [{ ...params, appInfo }] };
+      return {
+        mock: onramp.initialise,
+        args: [
+          {
+            publishableKey: params.publishableKey,
+            stripeAccountId: params.stripeAccountId,
+            appInfo,
+          },
+        ],
+      };
     },
     'StripeSdk.createPaymentMethod': async ({ params, options }) => {
       await stripe.createPaymentMethod(toJs(params), toJs(options));
@@ -633,12 +677,6 @@ function customerSheetAndPlatformPayAdapters(): typeof adapters {
   };
 }
 
-function withoutAppInfo(params: Record<string, any>) {
-  const initParams = { ...params };
-  delete initParams.appInfo;
-  return initParams;
-}
-
 async function withPlatform<T>(
   os: typeof Platform.OS,
   run: () => Promise<T>
@@ -652,9 +690,30 @@ async function withPlatform<T>(
   }
 }
 
+const originalGetEnforcing =
+  TurboModuleRegistry.getEnforcing.bind(TurboModuleRegistry);
+const originalGet = TurboModuleRegistry.get.bind(TurboModuleRegistry);
+
 beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(console, 'warn').mockImplementation(() => {});
+  jest.spyOn(TurboModuleRegistry, 'getEnforcing').mockImplementation(((
+    name: string
+  ) => {
+    if (name === 'StripeSdk') {
+      return NativeStripeSdk;
+    }
+    return originalGetEnforcing(name);
+  }) as typeof TurboModuleRegistry.getEnforcing);
+  jest.spyOn(TurboModuleRegistry, 'get').mockImplementation(((name: string) => {
+    if (name === 'OnrampSdk') {
+      return NativeOnrampSdk;
+    }
+    return originalGet(name);
+  }) as typeof TurboModuleRegistry.get);
+  (native.createRadarSession as jest.Mock).mockResolvedValue({
+    id: 'rse_bridge',
+  });
 });
 
 afterEach(() => {
@@ -681,12 +740,19 @@ describe.each(fixtures)('$name', ({ fixture }) => {
   });
 });
 
-it('sends appInfo from package.json with initialise', async () => {
-  await initStripe({ publishableKey: 'pk_test_bridge_contracts' });
+it('sends appInfo from package.json with the Stripe client', async () => {
+  const client = createStripeClient({
+    publishableKey: 'pk_test_bridge_contracts',
+  });
+  await client.createRadarSession();
   expect(native.initialise.mock.calls[0][0].appInfo).toEqual(
     expect.objectContaining({
       name: pjson.name,
       version: pjson.version,
+      url: pjson.repository,
     })
+  );
+  expect(native.initialise.mock.calls[0][0].setReturnUrlSchemeOnAndroid).toBe(
+    undefined
   );
 });

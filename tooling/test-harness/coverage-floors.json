@@ -12,7 +12,12 @@
     },
     "@stripe/react-native-core": {
       "dir": "packages/core",
-      "floor": null
+      "floor": {
+        "statements": 100,
+        "branches": 100,
+        "functions": 100,
+        "lines": 100
+      }
     },
     "@stripe/react-native-payments": {
       "dir": "packages/payments",

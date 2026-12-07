@@ -1,0 +1,10 @@
+{
+  "method": "StripeSdk.createRadarSession",
+  "description": "createRadarSession resolves the Radar session id from a successful native response.",
+  "input": {},
+  "expect": {
+    "shared": {
+      "result.id": "rse_bridge_contracts"
+    }
+  }
+}

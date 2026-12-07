@@ -29,8 +29,11 @@
     "@stripe/react-native-core": {
       "alias": "core",
       "dir": "packages/core",
-      "status": "shell",
-      "families": ["core"]
+      "status": "ready",
+      "families": ["core"],
+      "expo": {
+        "probe": "probes/core.tsx"
+      }
     },
     "@stripe/react-native-payments": {
       "alias": "payments",

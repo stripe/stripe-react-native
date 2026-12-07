@@ -11,7 +11,7 @@ import { useEffect, type ComponentType } from 'react';
  * **Error styles on web**
  * - Result-style APIs (for example `initPaymentSheet`, `confirmPayment`) catch native failures and
  *   return `{ error }` where `error.code === 'WebUnsupported'`.
- * - Direct native calls (for example `initStripe`, `isPlatformPaySupported`) throw
+ * - Direct native calls (for example `isPlatformPaySupported`) throw
  *   {@link StripeWebUnsupportedError} at call time.
  * - Fabric components render `null` and throw from `useEffect` on mount so static rendering does
  *   not fail while still surfacing an error in the client.

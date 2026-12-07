@@ -400,8 +400,8 @@ internal object CheckoutAndVerticalRunners {
     if (consent.isSuccess) {
       return BridgeObservation(roots = mapOf("preCollectedConsent" to consent.getOrNull()))
     }
-    return BridgeRunners.moduleResult { module, promise ->
-      module.initialise(
+    return BridgeRunners.moduleResult { module, promise, context ->
+      com.reactnativestripe.core.StripeSdkModule(context).initialise(
         BridgeRunners.initialiseParams(),
         FakePromise(),
       )

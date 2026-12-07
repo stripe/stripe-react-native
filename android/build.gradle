@@ -36,13 +36,7 @@ def getExtOrIntegerDefault(name) {
   return rootProject.ext.has(name) ? rootProject.ext.get(name) : (project.properties["StripeSdk_" + name]).toInteger()
 }
 
-def isNewArchitectureEnabled =
-  project.findProperty("newArchEnabled")?.toString()?.toBoolean() ||
-    project.findProperty("react.newArchEnabled")?.toString()?.toBoolean()
-
-if (!isNewArchitectureEnabled) {
-  throw new GradleException("stripe-react-native requires the React Native new architecture. Set newArchEnabled=true in android/gradle.properties.")
-}
+apply from: file("$projectDir/requireNewArchitecture.gradle")
 
 def isOnrampIncluded() {
   return rootProject.ext.has("StripeSdk_includeOnramp") &&
@@ -72,6 +66,8 @@ if (kotlinMajor >= 2) {
 
 apply plugin: "com.facebook.react"
 
+apply from: file("$projectDir/stripeMinSdk.gradle")
+
 android {
   namespace "com.reactnativestripesdk"
   buildFeatures {
@@ -90,7 +86,7 @@ android {
   }
 
   defaultConfig {
-    minSdkVersion getExtOrIntegerDefault("minSdkVersion")
+    project.bindStripeMinSdk(delegate)
     targetSdkVersion getExtOrIntegerDefault("targetSdkVersion")
     versionCode 1
     versionName "1.0"
@@ -163,6 +159,7 @@ repositories {
 def stripeVersion = getExtOrDefault("stripeVersion")
 
 dependencies {
+  implementation project(":stripe_react-native-core")
   // noinspection GradleDynamicVersion
   api "com.facebook.react:react-native:+"
   implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion"
@@ -216,5 +213,134 @@ def lintRulesJar = file("$projectDir/lint-rules/build/libs/lint-rules-1.0.0.jar"
 if (lintRulesJar.exists()) {
   dependencies {
     lintChecks files(lintRulesJar)
+  }
+}
+
+def platformFloorRepo = file("${projectDir}/..")
+def platformFloorGradlew = new File(platformFloorRepo, "example/android/gradlew")
+def platformFloorMinSdk = new File(platformFloorRepo, "packages/core/__tests__/gradle/min-sdk")
+def platformFloorNewArch = new File(platformFloorRepo, "packages/core/__tests__/gradle/new-architecture")
+
+tasks.register("verifyPlatformFloor") {
+  group = "verification"
+  description = "Runs the minSdk and new-architecture Gradle fixtures."
+  inputs.file(file("${projectDir}/stripeMinSdk.gradle"))
+  inputs.file(file("${projectDir}/requireNewArchitecture.gradle"))
+  inputs.file(file("${projectDir}/gradle.properties"))
+  inputs.dir(platformFloorMinSdk)
+  inputs.dir(platformFloorNewArch)
+  inputs.file(platformFloorGradlew)
+  outputs.file(layout.buildDirectory.file("platform-floor/result.txt"))
+  doLast {
+    def libraryMinSdk = project.properties["StripeSdk_minSdkVersion"].toString()
+    def resultFile = layout.buildDirectory.file("platform-floor/result.txt").get().asFile
+    resultFile.parentFile.mkdirs()
+    def log = new StringBuilder()
+
+    def resolvedMinSdk = project.android.defaultConfig.minSdkVersion
+    def resolvedApi = null
+    if (resolvedMinSdk instanceof Number) {
+      resolvedApi = resolvedMinSdk.intValue()
+    } else if (resolvedMinSdk != null && resolvedMinSdk.metaClass.respondsTo(resolvedMinSdk, "getApiLevel")) {
+      def level = resolvedMinSdk.apiLevel
+      if (level instanceof Number) {
+        resolvedApi = level.intValue()
+      }
+    }
+    def floor = libraryMinSdk.toInteger()
+    if (resolvedApi == null || resolvedApi < floor) {
+      throw new GradleException("stripe-react-native library minSdk ${resolvedApi} is below StripeSdk_minSdkVersion ${floor}")
+    }
+
+    def runFixture = { File dir, List<String> args ->
+      def command = ([
+        platformFloorGradlew.absolutePath,
+        "-p",
+        dir.absolutePath,
+        "--console=plain",
+        "--no-daemon",
+      ] + args).collect { it.toString() }
+      def process = new ProcessBuilder(command as String[])
+        .directory(platformFloorRepo)
+        .redirectErrorStream(true)
+        .start()
+      def output = process.inputStream.getText("UTF-8")
+      def status = process.waitFor()
+      log.append("\n\$ ${args.join(' ')}\nstatus=${status}\n${output}\n")
+      return [status: status, output: output]
+    }
+
+    def requireZero = { result, String needle ->
+      if (result.status != 0 || !result.output.contains(needle)) {
+        throw new GradleException("platform floor fixture expected status 0 and '${needle}'\n${result.output}")
+      }
+    }
+
+    def requireFailure = { result, String needle ->
+      if (result.status == 0 || !result.output.contains(needle)) {
+        throw new GradleException("platform floor fixture expected a non-zero exit and '${needle}'\n${result.output}")
+      }
+    }
+
+    def parseScenarios = { result ->
+      if (result.status != 0) {
+        throw new GradleException("platform floor fixture exited ${result.status}\n${result.output}")
+      }
+      def scenarios = [:]
+      def state = [id: null, status: 0, body: new StringBuilder()]
+      def flush = {
+        if (state.id != null) {
+          scenarios[state.id] = [status: state.status, output: state.body.toString()]
+          state.id = null
+          state.body.setLength(0)
+        }
+      }
+      result.output.eachLine { line ->
+        def matcher = (line =~ /^PLATFORM_FLOOR_SCENARIO id=(\S+) status=(\d+)$/)
+        if (matcher.find()) {
+          flush()
+          state.id = matcher.group(1)
+          state.status = matcher.group(2).toInteger()
+          state.body.setLength(0)
+          return
+        }
+        if (line == "PLATFORM_FLOOR_SCENARIO_END") {
+          flush()
+          return
+        }
+        if (state.id != null) {
+          state.body.append(line).append("\n")
+        }
+      }
+      flush()
+      return scenarios
+    }
+
+    def scenario = { scenarios, String id ->
+      if (!scenarios.containsKey(id)) {
+        throw new GradleException("platform floor fixture missing scenario ${id}\n${scenarios.keySet()}")
+      }
+      return scenarios[id]
+    }
+
+    def minSdkMessage = "stripe-react-native requires Android minSdk ${libraryMinSdk} or higher (configured 21). Raise minSdkVersion in your app."
+    def newArchMessage = "stripe-react-native requires the React Native new architecture. Set newArchEnabled=true in android/gradle.properties."
+
+    def minSdkScenarios = parseScenarios(runFixture(platformFloorMinSdk, [
+      "verifyStripeMinSdk",
+      "-PStripeSdk_minSdkVersion=${libraryMinSdk}",
+    ]))
+    def newArchScenarios = parseScenarios(runFixture(platformFloorNewArch, [
+      "verifyNewArchitectureGuard",
+    ]))
+
+    requireZero(scenario(minSdkScenarios, "min-sdk-ext-28"), "STRIPE_MIN_SDK_RESOLVED value=28 class=java.lang.Integer")
+    requireZero(scenario(minSdkScenarios, "min-sdk-absent"), "STRIPE_MIN_SDK_RESOLVED value=${libraryMinSdk} class=java.lang.Integer")
+    requireFailure(scenario(minSdkScenarios, "min-sdk-low-21"), minSdkMessage)
+    requireFailure(scenario(newArchScenarios, "new-arch-disabled"), newArchMessage)
+    requireZero(scenario(newArchScenarios, "new-arch-enabled"), "STRIPE_NEW_ARCH_GUARD_PASSED")
+    requireZero(scenario(newArchScenarios, "react-new-arch-enabled"), "STRIPE_NEW_ARCH_GUARD_PASSED")
+
+    resultFile.setText(log.toString(), "UTF-8")
   }
 }

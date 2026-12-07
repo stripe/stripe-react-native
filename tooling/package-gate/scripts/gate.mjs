@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import {
   loadParsedFixtures,
   runBridgeFixtureChecks,
-} from '../../../packages/bridge-contracts/scripts/check.mjs';
+} from '@stripe/bridge-contracts/scripts/check.mjs';
 import { checkFamilies, familyIndex } from './checks/bridge-check.mjs';
 import {
   findPackage,

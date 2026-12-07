@@ -1,11 +1,14 @@
 import { NativeModules, Platform } from 'react-native';
 import {
+  createStripeClient,
+  installStripeClient,
+} from '@stripe/react-native-core';
+import {
   createPaymentMethod,
   createPlatformPayPaymentMethod,
   createToken,
   handleURLCallback,
   initPaymentSheet,
-  initStripe,
   isPlatformPaySupported,
 } from '@stripe/stripe-react-native';
 import { mountCheckoutElement } from './checkout-coverage';
@@ -27,12 +30,17 @@ type CheckoutCoverageModule = {
 export const scenarios: Scenario[] = [
   {
     name: 'initStripe',
-    run: () =>
-      initStripe({
+    timeoutMs: 4000,
+    run: async () => {
+      const client = createStripeClient({
         publishableKey: 'pk_test_test_harness',
-        merchantIdentifier: 'merchant.com.stripe.react.native.testharness',
-        urlScheme: 'stripe-test-harness',
-      }),
+        iosMerchantIdentifier: 'merchant.com.stripe.react.native.testharness',
+        iosUrlScheme: 'stripe-test-harness',
+        threeDSecure: { timeout: 5 },
+      });
+      await installStripeClient(client);
+      await client.createRadarSession();
+    },
   },
   {
     name: 'isPlatformPaySupported',

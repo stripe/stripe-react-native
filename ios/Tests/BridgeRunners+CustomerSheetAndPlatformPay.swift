@@ -5,6 +5,7 @@ import React
 @_spi(STP) import StripeCore
 @_spi(STP) import StripePayments
 @_spi(PrivateBetaCustomerSheet) @_spi(STP) import StripePaymentSheet
+import StripeReactNativeCore
 
 extension BridgeRunners {
     static let customerSheetAndPlatformPayRunners: [String: Runner] = [
@@ -199,7 +200,7 @@ extension BridgeRunners {
         }
         let sdk = StripeSdkImpl()
         let resolution = Resolution()
-        sdk.initialise(params: [
+        StripeSdkModule.shared.initialise(params: [
             "publishableKey": "pk_test_bridge_contracts",
             "merchantIdentifier": "merchant.com.stripe.bridge",
             "appInfo": ["name": "bridge-contracts"],

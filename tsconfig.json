@@ -21,5 +21,9 @@
     "target": "esnext",
     "types": ["node", "jest"]
   },
-  "include": ["src"]
+  "include": [
+    "src",
+    "packages/core/src",
+    "packages/core/__tests__"
+  ]
 }

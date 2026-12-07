@@ -1,0 +1,24 @@
+{
+  "method": "StripeSdk.initialise",
+  "description": "When advancedFraudSignalsEnabled is omitted, initialise leaves the value the runners seeded. The runners seed true, the opposite of a missing-boolean default, so a dropped presence check fails this fixture.",
+  "input": {
+    "params": {
+      "publishableKey": "pk_test_bridge_contracts",
+      "appInfo": {
+        "name": "@stripe/stripe-react-native",
+        "url": "https://github.com/stripe/stripe-react-native",
+        "version": "0.0.0-fixture"
+      }
+    }
+  },
+  "expect": {
+    "shared": {
+      "result": null,
+      "fraudSignals.enabled": true,
+      "apiClient.publishableKey": "pk_test_bridge_contracts",
+      "apiClient.appInfo.name": "@stripe/stripe-react-native",
+      "apiClient.appInfo.url": "https://github.com/stripe/stripe-react-native",
+      "apiClient.appInfo.version": "0.0.0-fixture"
+    }
+  }
+}

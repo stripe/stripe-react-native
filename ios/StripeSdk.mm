@@ -1,12 +1,12 @@
 #import "StripeSdk.h"
 #import "StripeSwiftInterop.h"
 
-@interface StripeSdk () <StripeSdkEmitter>
+@interface StripePaymentsModule () <StripeSdkEmitter>
 @end
 
-@implementation StripeSdk
+@implementation StripePaymentsModule
 
-RCT_EXPORT_MODULE()
+RCT_EXPORT_MODULE(StripePayments)
 
 + (BOOL)requiresMainQueueSetup
 {
@@ -383,13 +383,6 @@ RCT_EXPORT_METHOD(initPaymentSheet:(nonnull NSDictionary *)params
   [StripeSdkImpl.shared initPaymentSheet:params resolver:resolve rejecter:reject];
 }
 
-RCT_EXPORT_METHOD(initialise:(nonnull NSDictionary *)params
-                     resolve:(nonnull RCTPromiseResolveBlock)resolve
-                      reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  [StripeSdkImpl.shared initialise:params resolver:resolve rejecter:reject];
-}
-
 RCT_EXPORT_METHOD(intentCreationCallback:(nonnull NSDictionary *)result
                                  resolve:(nonnull RCTPromiseResolveBlock)resolve
                                   reject:(nonnull RCTPromiseRejectBlock)reject)
@@ -577,12 +570,6 @@ RCT_EXPORT_METHOD(customPaymentMethodResultCallback:(nonnull NSDictionary *)resu
                   reject:(RCTPromiseRejectBlock)reject)
 {
   [StripeSdkImpl.shared customPaymentMethodResultCallback:result resolver:resolve rejecter:reject];
-}
-
-RCT_EXPORT_METHOD(createRadarSession:(nonnull RCTPromiseResolveBlock)resolve
-                              reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  [StripeSdkImpl.shared createRadarSession:resolve rejecter:reject];
 }
 
 // LinkController - Private Preview

@@ -27,7 +27,7 @@ android {
   compileSdkVersion getExtOrDefault('compileSdkVersion', 30)
 
   defaultConfig {
-    minSdkVersion getExtOrDefault('minSdkVersion', 16)
+    minSdkVersion getExtOrDefault('minSdkVersion', 24)
     targetSdkVersion getExtOrDefault('targetSdkVersion', 28)
     versionCode 1
     versionName "1.0"

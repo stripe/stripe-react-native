@@ -38,6 +38,7 @@ import { Platform, EventSubscription } from 'react-native';
 import type { CollectFinancialConnectionsAccountsParams } from './types/FinancialConnections';
 import type { CollectBankAccountTokenParams } from './types/PaymentMethod';
 import { addListener } from './events';
+import { unsupportedModule } from './specs/webUnsupported';
 
 export const createPaymentMethod = async (
   params: PaymentMethod.CreateParams,
@@ -921,13 +922,29 @@ export const openPlatformPaySetup = async (): Promise<void> => {
   }
 };
 
+type CoreStripeSdk = {
+  createRadarSession(): Promise<CreateRadarSessionResult>;
+};
+
+let coreStripeSdk: CoreStripeSdk | undefined;
+
 /**
  * Creates a [Radar session](https://docs.stripe.com/radar/radar-session).
  * @returns A promise that resolves to a Radar session id, or an error.
  */
 export const createRadarSession =
   async (): Promise<CreateRadarSessionResult> => {
-    return await NativeStripeSdk.createRadarSession();
+    if (Platform.OS === 'web') {
+      return unsupportedModule<CoreStripeSdk>('StripeSdk').createRadarSession();
+    }
+    if (!coreStripeSdk) {
+      coreStripeSdk = (
+        require('@stripe/react-native-core/src/specs/NativeStripeCoreSdkModule') as {
+          default: CoreStripeSdk;
+        }
+      ).default;
+    }
+    return await coreStripeSdk.createRadarSession();
   };
 
 export const setFinancialConnectionsForceNativeFlow = async (

@@ -1,0 +1,15 @@
+{
+  "method": "StripeSdk.createRadarSession",
+  "description": "createRadarSession keeps declineCode when the failure is an authentication exception.",
+  "input": {},
+  "expect": {
+    "shared": {
+      "result.error.code": "Failed",
+      "result.error.message": "Radar authentication failed",
+      "result.error.localizedMessage": "Radar authentication failed",
+      "result.error.declineCode": "insufficient_funds",
+      "result.error.type": "card_error",
+      "result.error.stripeErrorCode": "card_declined"
+    }
+  }
+}

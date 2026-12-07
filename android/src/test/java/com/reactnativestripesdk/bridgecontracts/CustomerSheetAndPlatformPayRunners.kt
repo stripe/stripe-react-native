@@ -7,6 +7,7 @@ import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReadableMap
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.GooglePayLauncherManager
 import com.reactnativestripesdk.GooglePayRequestHelper
@@ -27,6 +28,7 @@ import org.mockito.Mockito.verify
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.util.ReflectionHelpers
 
 /** ReactNativeCustomerAdapter looks StripeSdkModule up from its context, which needs a CatalystInstance. */
 internal class ModuleReactContext : BridgeReactContext(RuntimeEnvironment.getApplication()) {
@@ -130,6 +132,7 @@ internal object CustomerSheetAndPlatformPayRunners {
     manager.javaClass.getDeclaredField("customerSheet").apply { isAccessible = true }.set(manager, sheet)
     val module = StripeSdkModule(context)
     module.javaClass.getDeclaredField("customerSheetManager").apply { isAccessible = true }.set(module, manager)
+    ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
     try {
       module.presentCustomerSheet(params, FakePromise())
       idle()

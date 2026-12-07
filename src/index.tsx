@@ -10,8 +10,6 @@ export { useLinkController } from './hooks/useLinkController';
 export { useCheckoutElements } from './hooks/useCheckoutElements';
 
 //components
-export { initStripe, StripeProvider } from './components/StripeProvider';
-export type { Props as StripeProviderProps } from './components/StripeProvider';
 export { CardField } from './components/CardField';
 export type { Props as CardFieldProps } from './components/CardField';
 export { CardForm } from './components/CardForm';

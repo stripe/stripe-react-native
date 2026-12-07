@@ -1,4 +1,9 @@
-import { initStripe } from '@stripe/stripe-react-native';
+import {
+  createStripeClient,
+  installStripeClient,
+  StripeClientProvider,
+  type StripeClient,
+} from '@stripe/react-native-core';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet } from 'react-native';
 import { colors } from '../colors';
@@ -16,21 +21,25 @@ const PaymentScreen: React.FC<Props> = ({
   onInit,
 }) => {
   const [loading, setLoading] = useState(true);
+  const [client, setClient] = useState<StripeClient | null>(null);
 
   useEffect(() => {
     async function initialize() {
       const publishableKey = await fetchPublishableKey(paymentMethod);
       if (publishableKey) {
-        await initStripe({
+        const nextClient = createStripeClient({
           publishableKey,
-          merchantIdentifier: 'merchant.com.stripe.react.native',
-          urlScheme: 'com.stripe.react.native',
-          // For Pay by Bank, leave the Android return URL unset so stripe-android's
-          // DefaultReturnUrl and StripeBrowserProxyReturnActivity can relay the Custom Tab
-          // result back to PaymentLauncher. Setting this routes `urlScheme://safepay`
-          // directly to the React Native activity and bypasses that relay.
+          iosMerchantIdentifier: 'merchant.com.stripe.react.native',
+          iosUrlScheme: 'com.stripe.react.native',
+          // Routes urlScheme://safepay back to PaymentLauncher. Pay by bank
+          // must not set this.
           setReturnUrlSchemeOnAndroid: paymentMethod !== 'pay_by_bank',
         });
+        // Native views such as PaymentMethodMessagingElement configure as soon
+        // as they mount. Install the client first so PaymentConfiguration
+        // exists before that configure call.
+        await installStripeClient(nextClient);
+        setClient(nextClient);
         setLoading(false);
         onInit?.();
       }
@@ -39,16 +48,20 @@ const PaymentScreen: React.FC<Props> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return loading ? (
-    <ActivityIndicator size="large" style={StyleSheet.absoluteFill} />
-  ) : (
-    <ScrollView
-      accessibilityLabel="payment-screen"
-      style={styles.container}
-      keyboardShouldPersistTaps="always"
-    >
-      {children}
-    </ScrollView>
+  if (loading || !client) {
+    return <ActivityIndicator size="large" style={StyleSheet.absoluteFill} />;
+  }
+
+  return (
+    <StripeClientProvider client={client}>
+      <ScrollView
+        accessibilityLabel="payment-screen"
+        style={styles.container}
+        keyboardShouldPersistTaps="always"
+      >
+        {children}
+      </ScrollView>
+    </StripeClientProvider>
   );
 };
 

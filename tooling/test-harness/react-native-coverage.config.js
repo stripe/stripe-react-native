@@ -12,10 +12,10 @@ module.exports = {
     iosProductName: 'ReactTestApp',
   },
   ios: {
-    frameworkNamePrefixes: ['stripe_react_native'],
+    frameworkNamePrefixes: ['stripe_react_native', 'StripeReactNativeCore'],
   },
   android: {
-    libraryProjectMatchers: ['stripe-react-native'],
+    libraryProjectMatchers: ['stripe-react-native', 'stripe_react-native-core'],
     coverageRelativePath: 'files/coverage.ec',
     jacocoReportXml: path.join(coverageDir, 'android/jacocoTestReport.xml'),
   },

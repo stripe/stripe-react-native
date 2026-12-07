@@ -16,6 +16,7 @@
     "pods": "pod install --project-directory=ios"
   },
   "dependencies": {
+    "@stripe/react-native-core": "workspace:*",
     "@stripe/stripe-react-native": "workspace:*",
     "react": "catalog:",
     "react-native": "catalog:",

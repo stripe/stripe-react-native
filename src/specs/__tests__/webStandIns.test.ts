@@ -109,9 +109,9 @@ describe('Native*.web.ts entries', () => {
         expect(NativeStripeSdk.getConstants().SYSTEM_INFO.deviceType).toBe(
           'web'
         );
-        expect(() => NativeStripeSdk.initialise({})).toThrow(
-          StripeWebUnsupportedError
-        );
+        expect(() =>
+          NativeStripeSdk.handleURLCallback('https://example.com')
+        ).toThrow(StripeWebUnsupportedError);
       });
     } else if (webFile === 'NativeOnrampSdkModule.web.ts') {
       it('NativeOnrampSdkModule.web exports null', () => {
@@ -130,24 +130,6 @@ describe('Native*.web.ts entries', () => {
 describe('web call-time error styles', () => {
   beforeEach(() => {
     jest.resetModules();
-  });
-
-  it('initStripe throws StripeWebUnsupportedError', async () => {
-    jest.doMock('../../specs/NativeStripeSdkModule', () =>
-      jest.requireActual('../../specs/NativeStripeSdkModule.web')
-    );
-    jest.doMock('../../specs/NativeOnrampSdkModule', () =>
-      jest.requireActual('../../specs/NativeOnrampSdkModule.web')
-    );
-    const { initStripe } = jest.requireActual(
-      '../../components/StripeProvider'
-    );
-    try {
-      await initStripe({ publishableKey: 'pk_test' });
-      throw new Error('expected initStripe to reject');
-    } catch (error) {
-      expectWebUnsupported(error);
-    }
   });
 
   it('initPaymentSheet returns { error: StripeWebUnsupportedError }', async () => {

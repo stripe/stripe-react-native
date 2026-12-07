@@ -10,11 +10,17 @@ import android.os.Looper
 import android.util.Log
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.findViewTreeSavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.facebook.react.ReactActivity
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -24,9 +30,9 @@ import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.bridge.WritableMap
-import com.facebook.react.bridge.WritableNativeMap
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.modules.systeminfo.ReactNativeVersion
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.addresssheet.AddressLauncherManager
 import com.reactnativestripesdk.checkout.CheckoutConfigurationMapper
 import com.reactnativestripesdk.checkout.CheckoutOperationException
@@ -51,7 +57,6 @@ import com.reactnativestripesdk.utils.createMissingActivityError
 import com.reactnativestripesdk.utils.createMissingInitError
 import com.reactnativestripesdk.utils.createResult
 import com.reactnativestripesdk.utils.getBooleanOr
-import com.reactnativestripesdk.utils.getIntOrNull
 import com.reactnativestripesdk.utils.getLongOrNull
 import com.reactnativestripesdk.utils.getValOr
 import com.reactnativestripesdk.utils.mapFromPaymentIntentResult
@@ -64,17 +69,12 @@ import com.reactnativestripesdk.utils.mapToPaymentMethodType
 import com.reactnativestripesdk.utils.mapToPreCollectedConsent
 import com.reactnativestripesdk.utils.mapToReturnURL
 import com.reactnativestripesdk.utils.mapToShippingDetails
-import com.reactnativestripesdk.utils.mapToUICustomization
 import com.stripe.android.ApiResultCallback
 import com.stripe.android.GooglePayJsonFactory
-import com.stripe.android.PaymentAuthConfig
-import com.stripe.android.PaymentConfiguration
 import com.stripe.android.Stripe
 import com.stripe.android.checkout.CheckoutElementsController
 import com.stripe.android.checkout.CheckoutSessionPreview
 import com.stripe.android.core.ApiVersion
-import com.stripe.android.core.AppInfo
-import com.stripe.android.core.reactnative.ReactNativeAnalytics
 import com.stripe.android.core.reactnative.ReactNativeSdkInternal
 import com.stripe.android.googlepaylauncher.GooglePayLauncher
 import com.stripe.android.model.BankAccountTokenParams
@@ -83,7 +83,6 @@ import com.stripe.android.model.ConfirmPaymentIntentParams
 import com.stripe.android.model.ConfirmSetupIntentParams
 import com.stripe.android.model.PaymentIntent
 import com.stripe.android.model.PaymentMethod
-import com.stripe.android.model.RadarSession
 import com.stripe.android.model.SetupIntent
 import com.stripe.android.model.Token
 import com.stripe.android.payments.bankaccount.CollectBankAccountConfiguration
@@ -108,10 +107,19 @@ class StripeSdkModule(
   var cardFieldView: CardFieldView? = null
   var cardFormView: CardFormView? = null
 
-  private lateinit var stripe: Stripe
-  private lateinit var publishableKey: String
-  private var stripeAccountId: String? = null
-  private var urlScheme: String? = null
+  private val stripe: Stripe
+    get() = StripeClientHolder.stripe ?: error("Stripe has not been initialized")
+
+  private val publishableKey: String
+    get() = StripeClientHolder.publishableKey ?: error("Stripe has not been initialized")
+
+  private val stripeAccountId: String?
+    get() = StripeClientHolder.stripeAccountId
+
+  internal val urlScheme: String?
+    get() = StripeClientHolder.urlScheme
+
+  private var boundClientGeneration = -1
 
   private var createPlatformPayPaymentMethodPromise: Promise? = null
   private var platformPayLauncher: GooglePayRequestLauncher? = null
@@ -176,22 +184,6 @@ class StripeSdkModule(
     stripeUIManagers.remove(uiManager)
   }
 
-  private fun configure3dSecure(params: ReadableMap) {
-    val stripe3dsConfigBuilder = PaymentAuthConfig.Stripe3ds2Config.Builder()
-    params.getIntOrNull("timeout")?.let { stripe3dsConfigBuilder.setTimeout(it) }
-    val uiCustomization = mapToUICustomization(params)
-
-    PaymentAuthConfig.init(
-      PaymentAuthConfig
-        .Builder()
-        .set3ds2Config(
-          stripe3dsConfigBuilder
-            .setUiCustomization(uiCustomization)
-            .build(),
-        ).build(),
-    )
-  }
-
   @SuppressLint("RestrictedApi")
   override fun getTypedExportedConstants(): Map<String, Any> {
     val packageInfo =
@@ -231,52 +223,12 @@ class StripeSdkModule(
     )
   }
 
-  @SuppressLint("RestrictedApi")
-  @ReactMethod
-  override fun initialise(
-    params: ReadableMap,
-    promise: Promise,
-  ) {
-    val publishableKey = getValOr(params, "publishableKey", null) as String
-    val appInfo = params.getMap("appInfo") as ReadableMap
-    this.stripeAccountId = getValOr(params, "stripeAccountId", null)
-    val urlScheme = getValOr(params, "urlScheme", null)
-    val setReturnUrlSchemeOnAndroid = params.getBooleanOr("setReturnUrlSchemeOnAndroid", false)
-    this.urlScheme = if (setReturnUrlSchemeOnAndroid) urlScheme else null
-
-    params.getMap("threeDSecureParams")?.let {
-      configure3dSecure(it)
-    }
-
-    this.publishableKey = publishableKey
-    AddressLauncherManager.publishableKey = publishableKey
-
-    val name = getValOr(appInfo, "name", "") as String
-    val partnerId = getValOr(appInfo, "partnerId", "")
-    val version = getValOr(appInfo, "version", "")
-
-    val url = getValOr(appInfo, "url", "")
-    Stripe.appInfo = AppInfo.create(name, version, url, partnerId)
-    stripe = Stripe(reactApplicationContext, publishableKey, stripeAccountId)
-
-    PaymentConfiguration.init(reactApplicationContext, publishableKey, stripeAccountId)
-
-    ReactNativeAnalytics.isNewArchitecture = true
-    ReactNativeAnalytics.reactNativeVersion =
-      with(ReactNativeVersion.VERSION) {
-        "${get("major")}.${get("minor")}.${get("patch")}"
-      }
-    preventActivityRecreation()
-    setupComposeCompatView()
-
-    promise.resolve(null)
-  }
-
   @ReactMethod
   override fun initPaymentSheet(
     params: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     if (paymentSheetManager != null) {
       UiThreadUtil.runOnUiThread {
         paymentSheetManager?.configure(params, promise)
@@ -294,6 +246,7 @@ class StripeSdkModule(
     options: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     if (paymentSheetManager == null) {
       promise.resolve(PaymentSheetManager.createMissingInitError())
       return
@@ -312,6 +265,7 @@ class StripeSdkModule(
 
   @ReactMethod
   override fun confirmPaymentSheetPayment(promise: Promise) {
+    bindInstalledClient()
     if (paymentSheetManager == null) {
       promise.resolve(PaymentSheetManager.createMissingInitError())
       return
@@ -322,6 +276,7 @@ class StripeSdkModule(
 
   @ReactMethod
   override fun resetPaymentSheetCustomer(promise: Promise) {
+    bindInstalledClient()
     PaymentSheet.resetCustomer(context = reactApplicationContext)
     promise.resolve(null)
   }
@@ -331,6 +286,7 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     embeddedIntentCreationCallback.complete(params)
     paymentSheetManager?.paymentSheetIntentCreationCallback?.complete(params)
     promise.resolve(null)
@@ -341,6 +297,7 @@ class StripeSdkModule(
     result: ReadableMap?,
     promise: Promise?,
   ) {
+    bindInstalledClient()
     // Complete the deferred with the result from JavaScript
     customPaymentMethodResultCallback.complete(result ?: Arguments.createMap())
     // Reset for next use
@@ -353,6 +310,7 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     embeddedConfirmationTokenCreationCallback.complete(params)
     paymentSheetConfirmationTokenCreationCallback.complete(params)
     paymentSheetManager?.paymentSheetConfirmationTokenCreationCallback?.complete(params)
@@ -365,6 +323,7 @@ class StripeSdkModule(
     options: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     val paymentMethodType =
       getValOr(data, "paymentMethodType")?.let { mapToPaymentMethodType(it) } ?: run {
         promise.resolve(
@@ -404,6 +363,7 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     val type = getValOr(params, "type", null)
     if (type == null) {
       promise.resolve(
@@ -541,6 +501,7 @@ class StripeSdkModule(
     cvc: String,
     promise: Promise,
   ) {
+    bindInstalledClient()
     stripe.createCvcUpdateToken(
       cvc,
       callback =
@@ -565,6 +526,7 @@ class StripeSdkModule(
     returnUrl: String?,
     promise: Promise,
   ) {
+    bindInstalledClient()
     unregisterStripeUIManager(paymentSheetManager)
     paymentLauncherManager =
       PaymentLauncherManager
@@ -586,6 +548,7 @@ class StripeSdkModule(
     returnUrl: String?,
     promise: Promise,
   ) {
+    bindInstalledClient()
     unregisterStripeUIManager(paymentLauncherManager)
     paymentLauncherManager =
       PaymentLauncherManager
@@ -627,6 +590,7 @@ class StripeSdkModule(
     options: ReadableMap?,
     promise: Promise,
   ) {
+    bindInstalledClient()
     val paymentMethodData = params?.getMap("paymentMethodData")
     val paymentMethodType =
       if (params != null) {
@@ -692,6 +656,7 @@ class StripeSdkModule(
     clientSecret: String,
     promise: Promise,
   ) {
+    bindInstalledClient()
     CoroutineScope(Dispatchers.IO).launch {
       try {
         val paymentIntent = stripe.retrievePaymentIntentSynchronous(clientSecret)
@@ -707,6 +672,7 @@ class StripeSdkModule(
     clientSecret: String,
     promise: Promise,
   ) {
+    bindInstalledClient()
     CoroutineScope(Dispatchers.IO).launch {
       try {
         val setupIntent = stripe.retrieveSetupIntentSynchronous(clientSecret)
@@ -724,6 +690,7 @@ class StripeSdkModule(
     options: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     val paymentMethodType =
       getValOr(params, "paymentMethodType")?.let { mapToPaymentMethodType(it) } ?: run {
         promise.resolve(
@@ -777,6 +744,7 @@ class StripeSdkModule(
     params: ReadableMap?,
     promise: Promise,
   ) {
+    bindInstalledClient()
     val googlePayParams = params?.getMap("googlePay")
     unregisterStripeUIManager(googlePayPaymentMethodLauncherManager)
     googlePayPaymentMethodLauncherManager =
@@ -797,7 +765,8 @@ class StripeSdkModule(
     isPaymentIntent: Boolean,
     promise: Promise,
   ) {
-    if (!::stripe.isInitialized) {
+    bindInstalledClient()
+    if (StripeClientHolder.stripe == null) {
       promise.resolve(createMissingInitError())
       return
     }
@@ -896,6 +865,7 @@ class StripeSdkModule(
     usesDeprecatedTokenFlow: Boolean,
     promise: Promise,
   ) {
+    bindInstalledClient()
     val googlePayParams: ReadableMap =
       params.getMap("googlePay") ?: run {
         promise.resolve(
@@ -942,6 +912,7 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     val last4 =
       getValOr(params, "cardLastFour", null) ?: run {
         promise.resolve(createError("Failed", "You must provide cardLastFour"))
@@ -982,6 +953,7 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     val last4 =
       getValOr(params, "cardLastFour", null) ?: run {
         promise.resolve(createError("Failed", "You must provide cardLastFour"))
@@ -1008,6 +980,7 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     val paymentMethodData = params.getMap("paymentMethodData")
     val paymentMethodType = mapToPaymentMethodType(getValOr(params, "paymentMethodType", null))
     if (paymentMethodType != PaymentMethod.Type.USBankAccount) {
@@ -1068,6 +1041,7 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     val amounts = params.getArray("amounts")
     val descriptorCode = params.getString("descriptorCode")
 
@@ -1152,7 +1126,8 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
-    if (!::stripe.isInitialized) {
+    bindInstalledClient()
+    if (StripeClientHolder.stripe == null) {
       promise.resolve(createMissingInitError())
       return
     }
@@ -1187,7 +1162,8 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
-    if (!::stripe.isInitialized) {
+    bindInstalledClient()
+    if (StripeClientHolder.stripe == null) {
       promise.resolve(createMissingInitError())
       return
     }
@@ -1222,7 +1198,8 @@ class StripeSdkModule(
     customerAdapterOverrides: ReadableMap,
     promise: Promise,
   ) {
-    if (!::stripe.isInitialized) {
+    bindInstalledClient()
+    if (StripeClientHolder.stripe == null) {
       promise.resolve(createMissingInitError())
       return
     }
@@ -1239,6 +1216,7 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     val timeout = params.getLongOrNull("timeout")
     customerSheetManager?.present(promise, timeout) ?: run {
       promise.resolve(CustomerSheetManager.createMissingInitError())
@@ -1247,6 +1225,7 @@ class StripeSdkModule(
 
   @ReactMethod
   override fun retrieveCustomerSheetPaymentOptionSelection(promise: Promise) {
+    bindInstalledClient()
     customerSheetManager?.retrievePaymentOptionSelection(promise) ?: run {
       promise.resolve(CustomerSheetManager.createMissingInitError())
     }
@@ -1257,6 +1236,7 @@ class StripeSdkModule(
     paymentMethodJsonObjects: ReadableArray,
     promise: Promise,
   ) {
+    bindInstalledClient()
     customerSheetManager?.let { fragment ->
       val paymentMethods = mutableListOf<PaymentMethod>()
       for (paymentMethodJson in paymentMethodJsonObjects.toArrayList()) {
@@ -1281,6 +1261,7 @@ class StripeSdkModule(
     paymentMethodJson: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     customerSheetManager?.let {
       val paymentMethod =
         try {
@@ -1320,6 +1301,7 @@ class StripeSdkModule(
     paymentMethodJson: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     customerSheetManager?.let {
       val paymentMethod =
         try {
@@ -1356,6 +1338,7 @@ class StripeSdkModule(
 
   @ReactMethod
   override fun customerAdapterSetSelectedPaymentOptionCallback(promise: Promise) {
+    bindInstalledClient()
     customerSheetManager?.let {
       it.customerAdapter?.setSelectedPaymentOptionCallback?.complete(Unit)
       promise.resolve(Arguments.createMap())
@@ -1369,6 +1352,7 @@ class StripeSdkModule(
     paymentOption: String?,
     promise: Promise,
   ) {
+    bindInstalledClient()
     customerSheetManager?.let {
       it.customerAdapter?.fetchSelectedPaymentOptionCallback?.complete(paymentOption)
       promise.resolve(Arguments.createMap())
@@ -1382,6 +1366,7 @@ class StripeSdkModule(
     clientSecret: String,
     promise: Promise,
   ) {
+    bindInstalledClient()
     customerSheetManager?.let {
       it.customerAdapter?.setupIntentClientSecretForCustomerAttachCallback?.complete(clientSecret)
       promise.resolve(Arguments.createMap())
@@ -1395,6 +1380,7 @@ class StripeSdkModule(
     setupIntentClientSecret: String,
     promise: Promise,
   ) {
+    bindInstalledClient()
     customerSheetManager?.let {
       it.customerSessionProvider?.provideSetupIntentClientSecretCallback?.complete(setupIntentClientSecret)
     } ?: run {
@@ -1408,6 +1394,7 @@ class StripeSdkModule(
     customerSessionClientSecretJson: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     val requestId = runCatching { customerSessionClientSecretJson.getString("requestId") }.getOrNull()
     if (requestId == null) {
       promise.resolve(createError(ErrorType.Failed.toString(), "Missing CustomerSession request ID"))
@@ -1428,32 +1415,8 @@ class StripeSdkModule(
   }
 
   @ReactMethod
-  override fun createRadarSession(promise: Promise) {
-    if (!::stripe.isInitialized) {
-      promise.resolve(createMissingInitError())
-      return
-    }
-
-    stripe.createRadarSession(
-      stripeAccountId = stripeAccountId,
-      callback =
-        object : com.stripe.android.ApiResultCallback<RadarSession> {
-          override fun onSuccess(result: RadarSession) {
-            val response = WritableNativeMap()
-            response.putString("id", result.id)
-            promise.resolve(response)
-          }
-
-          override fun onError(e: Exception) {
-            promise.resolve(createError(ErrorType.Failed.toString(), e))
-          }
-        },
-      activity = getCurrentActivityOrResolveWithError(promise) as? AppCompatActivity,
-    )
-  }
-
-  @ReactMethod
   override fun clearCheckoutLocalCustomerData(promise: Promise) {
+    bindInstalledClient()
     CheckoutElementsController.clearLocalCustomerData(context = reactApplicationContext)
     promise.resolve(null)
   }
@@ -1465,6 +1428,7 @@ class StripeSdkModule(
     controllerId: String,
     promise: Promise,
   ) {
+    bindInstalledClient()
     UiThreadUtil.runOnUiThread {
       if (checkoutControllersInvalidated) {
         return@runOnUiThread promise.rejectCheckout("Failed", "Stripe SDK was invalidated.", reactApplicationContext)
@@ -1551,6 +1515,7 @@ class StripeSdkModule(
     controllerId: String,
     promise: Promise,
   ) {
+    bindInstalledClient()
     UiThreadUtil.runOnUiThread {
       val instance = checkoutControllers.remove(controllerId)
       if (instance == null) {
@@ -1574,6 +1539,7 @@ class StripeSdkModule(
     email: String?,
     promise: Promise,
   ) {
+    bindInstalledClient()
     performCheckoutMutation(controllerId, promise) { controller ->
       controller.updateEmail(email)
     }
@@ -1585,6 +1551,7 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     performCheckoutMutation(controllerId, promise) { controller ->
       val name = params.getString("name")
       val address = params.getMap("address")?.let {
@@ -1600,6 +1567,7 @@ class StripeSdkModule(
     promotionCode: String,
     promise: Promise,
   ) {
+    bindInstalledClient()
     performCheckoutMutation(controllerId, promise) { controller ->
       controller.applyPromotionCode(promotionCode)
     }
@@ -1610,6 +1578,7 @@ class StripeSdkModule(
     controllerId: String,
     promise: Promise,
   ) {
+    bindInstalledClient()
     performCheckoutMutation(controllerId, promise) { controller ->
       controller.removePromotionCode()
     }
@@ -1620,6 +1589,7 @@ class StripeSdkModule(
     controllerId: String,
     promise: Promise,
   ) {
+    bindInstalledClient()
     performCheckoutMutation(controllerId, promise) { controller ->
       controller.clearPaymentOption()
     }
@@ -1628,6 +1598,7 @@ class StripeSdkModule(
   @ReactMethod
   @Suppress("TooGenericExceptionCaught")
   override fun confirmCheckout(controllerId: String, promise: Promise) {
+    bindInstalledClient()
     UiThreadUtil.runOnUiThread {
       val instance = checkoutControllers[controllerId]
       if (instance == null) {
@@ -1654,6 +1625,7 @@ class StripeSdkModule(
   @ReactMethod
   @Suppress("TooGenericExceptionCaught")
   override fun presentCheckoutPaymentElement(controllerId: String, promise: Promise) {
+    bindInstalledClient()
     UiThreadUtil.runOnUiThread {
       val instance = checkoutControllers[controllerId]
       if (instance == null) {
@@ -1683,6 +1655,7 @@ class StripeSdkModule(
   @ReactMethod
   @Suppress("TooGenericExceptionCaught")
   override fun presentCheckoutShippingAddressElement(controllerId: String, promise: Promise) {
+    bindInstalledClient()
     UiThreadUtil.runOnUiThread {
       val instance = checkoutControllers[controllerId]
       if (instance == null) {
@@ -1720,6 +1693,7 @@ class StripeSdkModule(
 
   @ReactMethod
   override fun runCheckoutServerUpdate(controllerId: String, operationId: String, promise: Promise) {
+    bindInstalledClient()
     performCheckoutMutation(controllerId, promise) { controller ->
       val instance = checkoutControllers.getValue(controllerId)
       controller.runServerUpdate {
@@ -1742,6 +1716,7 @@ class StripeSdkModule(
     error: String?,
     promise: Promise,
   ) {
+    bindInstalledClient()
     UiThreadUtil.runOnUiThread {
       val instance = checkoutControllers[controllerId]
       instance?.completeServerUpdate(operationId, error)
@@ -1805,6 +1780,7 @@ class StripeSdkModule(
     configuration: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     promise.resolve(null)
   }
 
@@ -1813,6 +1789,7 @@ class StripeSdkModule(
     viewTag: Double,
     promise: Promise,
   ) {
+    bindInstalledClient()
     // No-op on Android. JS dispatches confirm through the view command instead.
   }
 
@@ -1821,6 +1798,7 @@ class StripeSdkModule(
     intentConfig: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     promise.resolve(
       createError(
         ErrorType.Failed.toString(),
@@ -1834,6 +1812,7 @@ class StripeSdkModule(
     viewTag: Double,
     promise: Promise,
   ) {
+    bindInstalledClient()
     // No-op on Android. JS dispatches clear through the view command instead.
   }
 
@@ -1842,6 +1821,7 @@ class StripeSdkModule(
     enabled: Boolean,
     promise: Promise,
   ) {
+    bindInstalledClient()
     // noop, iOS only
   }
 
@@ -1851,6 +1831,7 @@ class StripeSdkModule(
     url: String,
     promise: Promise,
   ) {
+    bindInstalledClient()
     isAuthWebViewActive = true
     val activity = getCurrentActivityOrResolveWithError(promise) ?: return
 
@@ -1898,6 +1879,7 @@ class StripeSdkModule(
     filename: String?,
     promise: Promise,
   ) {
+    bindInstalledClient()
     CoroutineScope(Dispatchers.IO).launch {
       try {
         // Download file
@@ -2008,6 +1990,7 @@ class StripeSdkModule(
     id: String,
     promise: Promise,
   ) {
+    bindInstalledClient()
     isAuthWebViewActive = false
     promise.resolve(null)
   }
@@ -2021,6 +2004,7 @@ class StripeSdkModule(
     url: String,
     promise: Promise,
   ) {
+    bindInstalledClient()
     synchronized(pendingUrlsLock) {
       pendingStripeConnectUrls.add(url)
     }
@@ -2036,6 +2020,7 @@ class StripeSdkModule(
    */
   @ReactMethod
   override fun pollAndClearPendingStripeConnectUrls(promise: Promise) {
+    bindInstalledClient()
     try {
       val urlsArray = Arguments.createArray()
 
@@ -2087,10 +2072,12 @@ class StripeSdkModule(
     url: String,
     promise: Promise,
   ) {
+    bindInstalledClient()
     // noop, iOS only.
   }
 
   override fun openApplePaySetup(promise: Promise) {
+    bindInstalledClient()
     // noop, iOS only.
   }
 
@@ -2101,10 +2088,12 @@ class StripeSdkModule(
     authenticationToken: String,
     promise: Promise,
   ) {
+    bindInstalledClient()
     // noop, iOS only.
   }
 
   override fun dismissPlatformPay(promise: Promise?) {
+    bindInstalledClient()
     // noop, iOS only.
     promise?.resolve(false)
   }
@@ -2115,6 +2104,7 @@ class StripeSdkModule(
     errors: ReadableArray?,
     promise: Promise?,
   ) {
+    bindInstalledClient()
     // noop, iOS only.
     promise?.resolve(Arguments.createMap())
   }
@@ -2169,6 +2159,7 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     linkControllerManager?.destroy()
     linkControllerManager = LinkControllerManager(
       context = reactApplicationContext,
@@ -2180,6 +2171,7 @@ class StripeSdkModule(
 
   @ReactMethod
   override fun presentLinkController(promise: Promise) {
+    bindInstalledClient()
     val manager = linkControllerManager
     if (manager == null) {
       promise.resolve(createError(ErrorType.Failed.toString(), LINK_CONTROLLER_NOT_INITIALIZED_ERROR))
@@ -2195,6 +2187,7 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
+    bindInstalledClient()
     val manager = linkControllerManager
     if (manager == null) {
       promise.resolve(createError(ErrorType.Failed.toString(), LINK_CONTROLLER_NOT_INITIALIZED_ERROR))
@@ -2216,22 +2209,71 @@ class StripeSdkModule(
    * Note that because of some restrictions on some system ui like google
    * pay this might not always work.
    */
-  private fun preventActivityRecreation() {
+  internal fun bindInstalledClient() {
+    StripeClientHolder.publishableKey?.let { AddressLauncherManager.publishableKey = it }
+    // A repeated bind for the same client still means initialization finished, so a
+    // host recreation observed before this call must not dismiss the next Stripe UI.
     isRecreatingReactActivity = false
+    val generation = StripeClientHolder.generation
+    if (boundClientGeneration == generation) {
+      return
+    }
+    boundClientGeneration = generation
+    preventActivityRecreation()
+    if (generation != 0) {
+      setupComposeCompatView()
+    }
+  }
+
+  private fun preventActivityRecreation() {
     application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
     application.registerActivityLifecycleCallbacks(activityLifecycleCallbacks)
   }
 
   private fun setupComposeCompatView() {
-    UiThreadUtil.runOnUiThread {
-      composeCompatView = composeCompatView ?: StripeAbstractComposeView.CompatView(
-        context = reactApplicationContext
-      ).also {
-        reactApplicationContext.currentActivity?.findViewById<ViewGroup>(android.R.id.content)?.addView(
-          it,
-        )
-      }
+    val install = Runnable { installComposeCompatView() }
+    if (Looper.myLooper() == Looper.getMainLooper()) {
+      install.run()
+    } else {
+      UiThreadUtil.runOnUiThread(install)
     }
+  }
+
+  private fun installComposeCompatView() {
+    val activity = reactApplicationContext.currentActivity
+    val contentView =
+      activity?.findViewById<ViewGroup>(android.R.id.content) ?: return
+    if (activity is LifecycleOwner && contentView.findViewTreeLifecycleOwner() == null) {
+      contentView.setViewTreeLifecycleOwner(activity)
+    }
+    if (activity is SavedStateRegistryOwner &&
+      contentView.findViewTreeSavedStateRegistryOwner() == null
+    ) {
+      contentView.setViewTreeSavedStateRegistryOwner(activity)
+    }
+    val lifecycleOwner = contentView.findViewTreeLifecycleOwner() ?: return
+    if (contentView.findViewTreeSavedStateRegistryOwner() == null) {
+      return
+    }
+    if (composeCompatView != null) {
+      return
+    }
+    val compatView =
+      StripeAbstractComposeView.CompatView(
+        context = reactApplicationContext,
+      )
+    contentView.addView(compatView)
+    composeCompatView = compatView
+    // Compose reads its cached view-tree owners on detach, after the activity lifecycle has
+    // already dispatched ON_DESTROY and dropped them. Detach while those owners are still set.
+    lifecycleOwner.lifecycle.addObserver(
+      object : DefaultLifecycleObserver {
+        override fun onDestroy(owner: LifecycleOwner) {
+          owner.lifecycle.removeObserver(this)
+          (compatView.parent as? ViewGroup)?.removeView(compatView)
+        }
+      },
+    )
   }
 
   companion object {
