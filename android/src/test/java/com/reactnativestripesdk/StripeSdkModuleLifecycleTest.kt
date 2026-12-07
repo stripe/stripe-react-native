@@ -210,6 +210,9 @@ class StripeSdkModuleLifecycleTest {
   }
 
   private fun runScenario(block: suspend Scenario.() -> Unit) = runTest {
+    // A previous test can leave a client installed. bindInstalledClient adds a compat view
+    // whenever the holder is not cleared, including before this scenario installs one.
+    resetInstalledClient()
     val scenario = Scenario()
     val advancedFraudSignalsEnabled = Stripe.advancedFraudSignalsEnabled
     try {

@@ -1,5 +1,6 @@
 package com.reactnativestripesdk
 
+import android.os.Looper
 import com.reactnativestripe.core.StripeClientHolder
 import com.stripe.android.PaymentConfiguration
 import com.stripe.android.Stripe
@@ -12,6 +13,7 @@ import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -53,8 +55,17 @@ class StripeClientHolderTest {
       index
     }
     start.countDown()
-    assertTrue(done.await(5, TimeUnit.SECONDS))
-    pool.shutdownNow()
+    try {
+      // Install listeners post to the main looper. Idling here lets those tasks run.
+      // A blocking await pins this thread, so the posts stay queued and the workers stall.
+      val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+      while (done.count > 0 && System.nanoTime() < deadlineNanos) {
+        shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS)
+      }
+      assertTrue(done.count == 0L)
+    } finally {
+      pool.shutdownNow()
+    }
     assertTrue(seen.all { it in pairs || it.first == null })
     assertTrue(seen.any { it == pairs[0] })
     assertTrue(seen.any { it == pairs[1] })

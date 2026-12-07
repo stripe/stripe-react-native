@@ -63,7 +63,7 @@ async function request(
 export async function fetchCheckoutPublishableKey(
   backendURL = hostedBackendURL
 ): Promise<string> {
-  const result = await request(backendURL, 'publishable_key?merchant=us_tax');
+  const result = await request(backendURL, 'publishable_key');
   if (
     typeof result.publishable_key !== 'string' ||
     !result.publishable_key.startsWith('pk_test_')
@@ -78,7 +78,6 @@ export async function createCheckoutSession(
   backendURL = hostedBackendURL
 ): Promise<string> {
   const result = await request(backendURL, 'create_checkout_session', {
-    merchant: 'us_tax',
     stripe_version: '2026-08-26.preview',
     request_params: requestParams,
   });
@@ -95,7 +94,6 @@ export async function createCheckoutCustomer(
   backendURL = hostedBackendURL
 ): Promise<string> {
   const result = await request(backendURL, 'create_customer', {
-    merchant: 'us_tax',
     request_params: requestParams,
   });
   if (typeof result.id !== 'string') {
