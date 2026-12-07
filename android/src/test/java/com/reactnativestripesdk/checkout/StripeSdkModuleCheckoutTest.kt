@@ -17,6 +17,7 @@ import com.reactnativestripesdk.ReactContextRule
 import com.reactnativestripesdk.StripeAbstractComposeView
 import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.bridgecontracts.ModuleReactContext
+import com.reactnativestripesdk.setHolderFields
 import com.reactnativestripesdk.withInstalledClient
 import com.stripe.android.Stripe
 import com.stripe.android.checkout.CheckoutElementsController
@@ -515,7 +516,7 @@ class StripeSdkModuleCheckoutTest {
         }
       }
     } finally {
-      StripeClientHolder.stripe = savedStripe
+      setHolderFields(stripe = savedStripe)
       module.invalidate()
       activity.pause().stop().destroy()
     }

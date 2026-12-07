@@ -54,6 +54,14 @@ export declare function resolveClientArgs(client: StripeClient): {
  */
 export declare function installedClientUrlScheme(): string | undefined;
 
+/**
+ * @internal
+ * `urlScheme` of a core install that is in flight. Undefined when no install
+ * is pending or the pending client has no `urlScheme`. While that install
+ * runs, `installedClientUrlScheme` is unset.
+ */
+export declare function pendingClientUrlScheme(): string | undefined;
+
 export declare function createStripeClient(
   options: StripeClientOptions
 ): StripeClient;
@@ -88,10 +96,12 @@ export declare function compareClientToProcessClient(
 /**
  * @internal
  * Guards legacy hook and component call sites under any provider whose client
- * is not the process client: a nested provider, or a sibling root that is not
- * the most recently mounted root. Under a root before any client is installed,
- * the guard passes and native reports not initialised. Imperative
- * `functions.ts` exports stay on the silent path and must not use this hook.
+ * is not the process client: a nested provider, a sibling root that is not
+ * the most recently mounted root, or any provider after a later
+ * `installStripeClient` call installed a different client. Under any provider
+ * before any client is installed, the guard passes and native reports not
+ * initialised. Imperative `functions.ts` exports stay on the silent path and
+ * must not use this hook.
  */
 export declare function useLegacyClientGuard(): {
   check(): LegacyClientMismatchError | null;

@@ -560,13 +560,11 @@ class EmbeddedPaymentElementViewManagerTest {
   ) {
     val savedKey = StripeClientHolder.publishableKey
     val savedAccount = StripeClientHolder.stripeAccountId
-    StripeClientHolder.publishableKey = publishableKey
-    StripeClientHolder.stripeAccountId = null
+    setHolderFields(publishableKey = publishableKey, stripeAccountId = null)
     try {
       block()
     } finally {
-      StripeClientHolder.publishableKey = savedKey
-      StripeClientHolder.stripeAccountId = savedAccount
+      setHolderFields(publishableKey = savedKey, stripeAccountId = savedAccount)
     }
   }
 }

@@ -93,6 +93,29 @@ public enum ProcessClientGuard {
         )
     }
 
+    /// Hard-fail surfaces run on `STPAPIClient.shared`. A publishable key or account that
+    /// disagrees with the process snapshot is a client mismatch. Nil and empty are equal.
+    /// `callClientOrNull` does not use this, so call-client routing keeps the snapshot.
+    public static func sharedDriftMismatch(
+        surface: String,
+        sharedPublishableKey: String?,
+        sharedStripeAccountId: String?,
+        against process: StripeClientHolder.Process?
+    ) -> ClientMismatch? {
+        let sharedKey = sharedPublishableKey ?? ""
+        let installedKey = process?.publishableKey ?? ""
+        guard !sameClient(sharedKey, sharedStripeAccountId, installedKey, process?.stripeAccountId) else {
+            return nil
+        }
+        return ClientMismatch(
+            notInitialized: false,
+            message: "\(surface) on iOS can only use the installed Stripe client. "
+                + "This call's client is \(describe(sharedKey, sharedStripeAccountId)). "
+                + "The installed client is \(describe(installedKey, process?.stripeAccountId)). "
+                + "Use the root StripeClientProvider client for this call."
+        )
+    }
+
     private static func truncateKey(_ publishableKey: String) -> String {
         let prefix = keyPrefixes.first { publishableKey.hasPrefix($0) } ?? ""
         return "\(prefix)…\(publishableKey.dropFirst(prefix.count).suffix(4))"

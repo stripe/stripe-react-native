@@ -6,7 +6,6 @@ import com.facebook.react.bridge.JavaOnlyMap
 import com.google.common.truth.Truth.assertThat
 import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.utils.readableMapOf
-import com.stripe.android.PaymentConfiguration
 import com.stripe.android.Stripe
 import com.stripe.android.model.ConfirmPaymentIntentParams
 import com.stripe.android.model.ConfirmSetupIntentParams
@@ -29,18 +28,14 @@ class ConfirmReturnUrlTest {
   @Before
   fun setUp() {
     savedStripe = StripeClientHolder.stripe
-    StripeClientHolder.stripe = mock(Stripe::class.java)
-    StripeClientHolder.publishableKey = "pk_test_return_url"
-    StripeClientHolder.stripeAccountId = null
-    StripeClientHolder.markInstalled()
-    PaymentConfiguration.init(context, "pk_test_return_url", null)
+    StripeClientHolder.install(context, mock(Stripe::class.java), "pk_test_return_url", null)
     module = StripeSdkModule(context)
   }
 
   @After
   fun tearDown() {
     module.invalidate()
-    StripeClientHolder.stripe = savedStripe
+    setHolderFields(stripe = savedStripe)
     ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
   }
 

@@ -6,6 +6,7 @@ import com.facebook.react.bridge.ReadableMap
 import com.google.common.truth.Truth.assertThat
 import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.utils.readableMapOf
+import com.stripe.android.PaymentConfiguration
 import com.stripe.android.Stripe
 import com.stripe.android.financialconnections.FinancialConnectionsSheet
 import org.junit.After
@@ -25,24 +26,26 @@ class BankAndLinkCallClientTest {
   private var savedStripe: Stripe? = null
   private var savedKey: String? = null
   private var savedAccount: String? = null
+  private var savedGeneration = 0
+  private var savedConfiguration: PaymentConfiguration? = null
 
   @Before
   fun installProcessClient() {
     savedStripe = StripeClientHolder.stripe
     savedKey = StripeClientHolder.publishableKey
     savedAccount = StripeClientHolder.stripeAccountId
-    StripeClientHolder.stripe = mock(Stripe::class.java)
-    StripeClientHolder.publishableKey = PROCESS_KEY
-    StripeClientHolder.stripeAccountId = PROCESS_ACCOUNT
+    savedGeneration = StripeClientHolder.generation
+    savedConfiguration = savedPaymentConfiguration(context)
+    StripeClientHolder.install(context, mock(Stripe::class.java), PROCESS_KEY, PROCESS_ACCOUNT)
     module = StripeSdkModule(context)
   }
 
   @After
   fun restoreHolder() {
     module.invalidate()
-    StripeClientHolder.stripe = savedStripe
-    StripeClientHolder.publishableKey = savedKey
-    StripeClientHolder.stripeAccountId = savedAccount
+    setHolderFields(savedStripe, savedKey, savedAccount)
+    ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
+    restorePaymentConfiguration(context, savedConfiguration)
   }
 
   @Test

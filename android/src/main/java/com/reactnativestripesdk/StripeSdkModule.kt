@@ -109,30 +109,12 @@ class StripeSdkModule(
   var cardFieldView: CardFieldView? = null
   var cardFormView: CardFormView? = null
 
-  private val stripe: Stripe
-    get() = StripeClientHolder.stripe ?: error("Stripe has not been initialized")
+  private data class InstalledCall(
+    val stripe: Stripe,
+    val publishableKey: String,
+    val stripeAccountId: String?,
+  )
 
-  private val publishableKey: String
-    get() = StripeClientHolder.publishableKey ?: error("Stripe has not been initialized")
-
-  private val stripeAccountId: String?
-    get() = StripeClientHolder.stripeAccountId
-
-  // Each reads the installed client first so a call client still gets the not-initialized error.
-  private fun stripeFor(callClient: ProcessClientGuard.CallClient?): Stripe {
-    val processStripe = stripe
-    return callClient?.let { CallStripeInstances.stripe(reactApplicationContext, it) } ?: processStripe
-  }
-
-  private fun publishableKeyFor(callClient: ProcessClientGuard.CallClient?): String {
-    val processKey = publishableKey
-    return callClient?.publishableKey ?: processKey
-  }
-
-  private fun stripeAccountIdFor(callClient: ProcessClientGuard.CallClient?): String? =
-    if (callClient != null) callClient.stripeAccountId else stripeAccountId
-
-  // [installed] is the single read from createToken, shared with the call-client compare.
   private fun tokenStripeAndAccount(
     callClient: ProcessClientGuard.CallClient?,
     installed: StripeClientHolder.Installed,
@@ -143,6 +125,25 @@ class StripeSdkModule(
     } else {
       processStripe to installed.stripeAccountId
     }
+  }
+
+  private fun installedCall(
+    client: ReadableMap?,
+    promise: Promise,
+  ): InstalledCall? {
+    val installed = StripeClientHolder.installed()
+    val callClient = ProcessClientGuard.callClientOrNull(client, installed)
+    val (stripe, account) =
+      tokenStripeAndAccount(callClient, installed) ?: run {
+        promise.resolve(createMissingInitError())
+        return null
+      }
+    val publishableKey =
+      callClient?.publishableKey ?: installed.publishableKey ?: run {
+        promise.resolve(createMissingInitError())
+        return null
+      }
+    return InstalledCall(stripe, publishableKey, account)
   }
 
   private var boundClientGeneration = -1
@@ -360,6 +361,7 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
+    val call = installedCall(client, promise) ?: return
     val paymentMethodType =
       getValOr(data, "paymentMethodType")?.let { mapToPaymentMethodType(it) } ?: run {
         promise.resolve(
@@ -375,7 +377,7 @@ class StripeSdkModule(
       PaymentMethodCreateParamsFactory(paymentMethodData, options, cardFieldView, cardFormView)
     try {
       val paymentMethodCreateParams = factory.createPaymentMethodParams(paymentMethodType)
-      stripeFor(ProcessClientGuard.callClientOrNull(client)).createPaymentMethod(
+      call.stripe.createPaymentMethod(
         paymentMethodCreateParams,
         callback =
           object : ApiResultCallback<PaymentMethod> {
@@ -447,12 +449,7 @@ class StripeSdkModule(
     getValOr(params, "personalId", null)?.let { personalId ->
       val (tokenStripe, tokenAccount) =
         tokenStripeAndAccount(callClient, installed) ?: run {
-          promise.resolve(
-            createError(
-              CreateTokenErrorType.Failed.toString(),
-              "Stripe has not been initialized",
-            ),
-          )
+          promise.resolve(createMissingInitError())
           return
         }
       CoroutineScope(Dispatchers.IO).launch {
@@ -497,12 +494,7 @@ class StripeSdkModule(
       )
     val (tokenStripe, tokenAccount) =
       tokenStripeAndAccount(callClient, installed) ?: run {
-        promise.resolve(
-          createError(
-            CreateTokenErrorType.Failed.toString(),
-            "Stripe has not been initialized",
-          ),
-        )
+        promise.resolve(createMissingInitError())
         return
       }
     CoroutineScope(Dispatchers.IO).launch {
@@ -553,12 +545,7 @@ class StripeSdkModule(
 
     val (tokenStripe, tokenAccount) =
       tokenStripeAndAccount(callClient, installed) ?: run {
-        promise.resolve(
-          createError(
-            CreateTokenErrorType.Failed.toString(),
-            "Stripe has not been initialized",
-          ),
-        )
+        promise.resolve(createMissingInitError())
         return
       }
     CoroutineScope(Dispatchers.IO).launch {
@@ -582,7 +569,8 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
-    stripeFor(ProcessClientGuard.callClientOrNull(client)).createCvcUpdateToken(
+    val call = installedCall(client, promise) ?: return
+    call.stripe.createCvcUpdateToken(
       cvc,
       callback =
         object : ApiResultCallback<Token> {
@@ -608,15 +596,15 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
+    val call = installedCall(client, promise) ?: return
     unregisterStripeUIManager(paymentSheetManager)
-    val callClient = ProcessClientGuard.callClientOrNull(client)
     paymentLauncherManager =
       PaymentLauncherManager
         .forNextActionPayment(
           context = reactApplicationContext,
-          stripeFor(callClient),
-          publishableKeyFor(callClient),
-          stripeAccountIdFor(callClient),
+          call.stripe,
+          call.publishableKey,
+          call.stripeAccountId,
           paymentIntentClientSecret,
         ).also {
           registerStripeUIManager(it)
@@ -632,15 +620,15 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
+    val call = installedCall(client, promise) ?: return
     unregisterStripeUIManager(paymentLauncherManager)
-    val callClient = ProcessClientGuard.callClientOrNull(client)
     paymentLauncherManager =
       PaymentLauncherManager
         .forNextActionSetup(
           context = reactApplicationContext,
-          stripeFor(callClient),
-          publishableKeyFor(callClient),
-          stripeAccountIdFor(callClient),
+          call.stripe,
+          call.publishableKey,
+          call.stripeAccountId,
           setupIntentClientSecret,
         ).also {
           registerStripeUIManager(it)
@@ -676,6 +664,7 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
+    val call = installedCall(client, promise) ?: return
     val paymentMethodData = params?.getMap("paymentMethodData")
     val paymentMethodType =
       if (params != null) {
@@ -718,14 +707,13 @@ class StripeSdkModule(
       confirmParams.shipping =
         mapToShippingDetails(paymentMethodData?.getMap("shippingDetails"))
       unregisterStripeUIManager(paymentLauncherManager)
-      val callClient = ProcessClientGuard.callClientOrNull(client)
       paymentLauncherManager =
         PaymentLauncherManager
           .forPayment(
             context = reactApplicationContext,
-            stripeFor(callClient),
-            publishableKeyFor(callClient),
-            stripeAccountIdFor(callClient),
+            call.stripe,
+            call.publishableKey,
+            call.stripeAccountId,
             paymentIntentClientSecret,
             confirmParams,
           ).also {
@@ -800,6 +788,7 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
+    val call = installedCall(client, promise) ?: return
     val paymentMethodType =
       getValOr(params, "paymentMethodType")?.let { mapToPaymentMethodType(it) } ?: run {
         promise.resolve(
@@ -830,14 +819,13 @@ class StripeSdkModule(
         confirmParams = confirmParams.copy(returnUrl = it)
       }
       unregisterStripeUIManager(paymentLauncherManager)
-      val callClient = ProcessClientGuard.callClientOrNull(client)
       paymentLauncherManager =
         PaymentLauncherManager
           .forSetup(
             context = reactApplicationContext,
-            stripeFor(callClient),
-            publishableKeyFor(callClient),
-            stripeAccountIdFor(callClient),
+            call.stripe,
+            call.publishableKey,
+            call.stripeAccountId,
             setupIntentClientSecret,
             confirmParams,
           ).also {
@@ -906,6 +894,13 @@ class StripeSdkModule(
       promise.resolve(createMissingInitError())
       return
     }
+    val installed = StripeClientHolder.installed()
+    val retrieveStripe =
+      installed.stripe ?: run {
+        promise.resolve(createMissingInitError())
+        return
+      }
+    val retrieveAccountId = installed.stripeAccountId
     // Remove when GooglePayLauncher takes ApiConfiguration in the pinned stripe-android. The
     // launcher reads PaymentConfiguration, so the compare runs again before it is created.
     val clientMismatchError = { callClient: ProcessClientGuard.CallClient? ->
@@ -917,7 +912,7 @@ class StripeSdkModule(
           GOOGLE_PAY_CONFIRM_REMEDY.takeIf { callClient != null },
         )?.let(::createClientMismatchError)
     }
-    clientMismatchError(ProcessClientGuard.callClientOrNull(client))?.let {
+    clientMismatchError(ProcessClientGuard.callClientOrNull(client, installed))?.let {
       promise.resolve(it)
       return
     }
@@ -948,16 +943,14 @@ class StripeSdkModule(
         } else if (launcherResult != null) {
           when (launcherResult) {
             GooglePayLauncher.Result.Completed -> {
-              val installed = StripeClientHolder.installed()
-              val installedStripe = installed.stripe ?: error("Stripe has not been initialized")
               if (isPaymentIntent) {
-                installedStripe.retrievePaymentIntent(
+                retrieveStripe.retrievePaymentIntent(
                   clientSecret,
-                  installed.stripeAccountId,
+                  retrieveAccountId,
                   expand = listOf("payment_method"),
                   object : ApiResultCallback<PaymentIntent> {
                     override fun onError(e: Exception) {
-                      promise.resolve(createResult("paymentIntent", Arguments.createMap()))
+                      promise.resolve(createError(ErrorType.Failed.toString(), e))
                     }
 
                     override fun onSuccess(result: PaymentIntent) {
@@ -971,13 +964,13 @@ class StripeSdkModule(
                   },
                 )
               } else {
-                installedStripe.retrieveSetupIntent(
+                retrieveStripe.retrieveSetupIntent(
                   clientSecret,
-                  installed.stripeAccountId,
+                  retrieveAccountId,
                   expand = listOf("payment_method"),
                   object : ApiResultCallback<SetupIntent> {
                     override fun onError(e: Exception) {
-                      promise.resolve(createResult("setupIntent", Arguments.createMap()))
+                      promise.resolve(createError(ErrorType.Failed.toString(), e))
                     }
 
                     override fun onSuccess(result: SetupIntent) {
@@ -1150,6 +1143,7 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
+    val call = installedCall(client, promise) ?: return
     val paymentMethodData = params.getMap("paymentMethodData")
     val paymentMethodType = mapToPaymentMethodType(getValOr(params, "paymentMethodType", null))
     if (paymentMethodType != PaymentMethod.Type.USBankAccount) {
@@ -1188,12 +1182,11 @@ class StripeSdkModule(
       }
 
     unregisterStripeUIManager(collectBankAccountLauncherManager)
-    val callClient = ProcessClientGuard.callClientOrNull(client)
     collectBankAccountLauncherManager =
       CollectBankAccountLauncherManager(
         context = reactApplicationContext,
-        publishableKey = publishableKeyFor(callClient),
-        stripeAccountId = stripeAccountIdFor(callClient),
+        publishableKey = call.publishableKey,
+        stripeAccountId = call.stripeAccountId,
         clientSecret = clientSecret,
         isPaymentIntent = isPaymentIntent,
         collectParams = collectParams,
@@ -1214,6 +1207,7 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
+    val call = installedCall(client, promise) ?: return
     val amounts = params.getArray("amounts")
     val descriptorCode = params.getString("descriptorCode")
 
@@ -1249,7 +1243,6 @@ class StripeSdkModule(
         }
       }
 
-    val callClient = ProcessClientGuard.callClientOrNull(client)
     amounts?.let {
       if (it.size() != 2) {
         promise.resolve(
@@ -1262,14 +1255,14 @@ class StripeSdkModule(
       }
 
       if (isPaymentIntent) {
-        stripeFor(callClient).verifyPaymentIntentWithMicrodeposits(
+        call.stripe.verifyPaymentIntentWithMicrodeposits(
           clientSecret,
           it.getInt(0),
           it.getInt(1),
           paymentCallback,
         )
       } else {
-        stripeFor(callClient).verifySetupIntentWithMicrodeposits(
+        call.stripe.verifySetupIntentWithMicrodeposits(
           clientSecret,
           it.getInt(0),
           it.getInt(1),
@@ -1278,13 +1271,13 @@ class StripeSdkModule(
       }
     } ?: descriptorCode?.let {
       if (isPaymentIntent) {
-        stripeFor(callClient).verifyPaymentIntentWithMicrodeposits(
+        call.stripe.verifyPaymentIntentWithMicrodeposits(
           clientSecret,
           it,
           paymentCallback,
         )
       } else {
-        stripeFor(callClient).verifySetupIntentWithMicrodeposits(
+        call.stripe.verifySetupIntentWithMicrodeposits(
           clientSecret,
           it,
           setupCallback,
@@ -1301,14 +1294,10 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
-    if (StripeClientHolder.stripe == null) {
-      promise.resolve(createMissingInitError())
-      return
-    }
+    val call = installedCall(client, promise) ?: return
 
     // Use connectedAccountId from params if provided, otherwise fall back to the call's or global stripeAccountId
-    val callClient = ProcessClientGuard.callClientOrNull(client)
-    val accountId = getValOr(params, "connectedAccountId", null) ?: stripeAccountIdFor(callClient)
+    val accountId = getValOr(params, "connectedAccountId", null) ?: call.stripeAccountId
 
     val preCollectedConsent =
       mapToPreCollectedConsent(params).getOrElse {
@@ -1322,7 +1311,7 @@ class StripeSdkModule(
         context = reactApplicationContext,
         clientSecret = clientSecret,
         mode = FinancialConnectionsSheetManager.Mode.ForToken,
-        publishableKey = publishableKeyFor(callClient),
+        publishableKey = call.publishableKey,
         stripeAccountId = accountId,
         preCollectedConsent = preCollectedConsent,
       ).also {
@@ -1339,14 +1328,10 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
-    if (StripeClientHolder.stripe == null) {
-      promise.resolve(createMissingInitError())
-      return
-    }
+    val call = installedCall(client, promise) ?: return
 
     // Use connectedAccountId from params if provided, otherwise fall back to the call's or global stripeAccountId
-    val callClient = ProcessClientGuard.callClientOrNull(client)
-    val accountId = getValOr(params, "connectedAccountId", null) ?: stripeAccountIdFor(callClient)
+    val accountId = getValOr(params, "connectedAccountId", null) ?: call.stripeAccountId
 
     val preCollectedConsent =
       mapToPreCollectedConsent(params).getOrElse {
@@ -1360,7 +1345,7 @@ class StripeSdkModule(
         context = reactApplicationContext,
         clientSecret = clientSecret,
         mode = FinancialConnectionsSheetManager.Mode.ForSession,
-        publishableKey = publishableKeyFor(callClient),
+        publishableKey = call.publishableKey,
         stripeAccountId = accountId,
         preCollectedConsent = preCollectedConsent,
       ).also {
@@ -2392,11 +2377,17 @@ class StripeSdkModule(
   ) {
     bindInstalledClient()
     linkControllerManager?.destroy()
-    val callClient = ProcessClientGuard.callClientOrNull(client)
+    val installed = StripeClientHolder.installed()
+    val processKey =
+      installed.publishableKey ?: error("Stripe has not been initialized")
+    val callClient = ProcessClientGuard.callClientOrNull(client, installed)
+    val publishableKey = callClient?.publishableKey ?: processKey
+    val stripeAccountId =
+      if (callClient != null) callClient.stripeAccountId else installed.stripeAccountId
     linkControllerManager = LinkControllerManager(
       context = reactApplicationContext,
-      publishableKey = publishableKeyFor(callClient),
-      stripeAccountId = stripeAccountIdFor(callClient),
+      publishableKey = publishableKey,
+      stripeAccountId = stripeAccountId,
     )
     linkControllerManager?.configure(params, promise)
   }

@@ -29,14 +29,14 @@ class ConfirmPlatformPayClientGuardTest {
   @Before
   fun setUp() {
     savedStripe = StripeClientHolder.stripe
-    StripeClientHolder.stripe = mock(Stripe::class.java)
+    setHolderFields(stripe = mock(Stripe::class.java))
     module = StripeSdkModule(context)
   }
 
   @After
   fun tearDown() {
     module.invalidate()
-    StripeClientHolder.stripe = savedStripe
+    setHolderFields(stripe = savedStripe)
   }
 
   @Test

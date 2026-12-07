@@ -10,6 +10,7 @@ import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.bridgecontracts.ModuleReactContext
+import com.reactnativestripesdk.setHolderFields
 import com.reactnativestripesdk.utils.readableArrayOf
 import com.reactnativestripesdk.withInstalledClient
 import com.stripe.android.PaymentConfiguration
@@ -64,7 +65,12 @@ class CustomerSheetClientGuardTest {
   fun initCustomerSheetPassesTheCallClientToTheGuard() = runTest {
     withInstalledClient(PROCESS_KEY, PROCESS_ACCOUNT) {
       val savedStripe = StripeClientHolder.stripe
-      StripeClientHolder.stripe = mock(Stripe::class.java)
+      StripeClientHolder.install(
+        RuntimeEnvironment.getApplication(),
+        mock(Stripe::class.java),
+        PROCESS_KEY,
+        PROCESS_ACCOUNT,
+      )
       try {
         val result =
           withModule { _, module ->
@@ -80,7 +86,7 @@ class CustomerSheetClientGuardTest {
           }
         assertMismatch(result)
       } finally {
-        StripeClientHolder.stripe = savedStripe
+        setHolderFields(stripe = savedStripe)
       }
     }
   }

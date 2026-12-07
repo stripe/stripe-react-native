@@ -163,8 +163,20 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     @MainActor var customerSessionRequests: CustomerSessionRequestRegistry?
 
 #if canImport(StripeCryptoOnramp)
-    @MainActor var cryptoOnrampCoordinator: CryptoOnrampCoordinating?
-    @MainActor var storedOnrampClient: NSDictionary?
+    private let onrampLock = NSLock()
+    private var onrampCoordinatorStorage: CryptoOnrampCoordinating?
+    private var onrampClientStorage: NSDictionary?
+
+    var cryptoOnrampCoordinator: CryptoOnrampCoordinating? {
+        get { onrampLock.withLock { onrampCoordinatorStorage } }
+        set { onrampLock.withLock { onrampCoordinatorStorage = newValue } }
+    }
+
+    var storedOnrampClient: NSDictionary? {
+        get { onrampLock.withLock { onrampClientStorage } }
+        set { onrampLock.withLock { onrampClientStorage = newValue } }
+    }
+
     @MainActor private var onrampConfigureGeneration = 0
     var createOnrampCoordinator: (STPAPIClient, Mappers.OnrampConfiguration, [SDKVersion]) async throws -> CryptoOnrampCoordinating = {
         apiClient, configuration, additionalSDKVersions in
@@ -434,6 +446,16 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     /// Remove when stripe-ios exposes <API> under _spi(ReactNativeSDK) in the pinned version.
     private func rejectNonProcessClient(_ client: NSDictionary?, surface: String, resolve: RCTPromiseResolveBlock) -> Bool {
         let process = StripeClientHolder.process
+        let shared = STPAPIClient.shared
+        if let mismatch = ProcessClientGuard.sharedDriftMismatch(
+            surface: surface,
+            sharedPublishableKey: shared.publishableKey,
+            sharedStripeAccountId: shared.stripeAccount,
+            against: process
+        ) {
+            resolve(Errors.createClientMismatchError(mismatch))
+            return true
+        }
         guard process != nil,
               let call = ProcessClientGuard.callClientOrNull(client, against: process),
               let mismatch = ProcessClientGuard.mismatch(surface: surface, call: call, against: process) else { return false }
@@ -1518,8 +1540,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                 let coordinator = try await createOnrampCoordinator(apiClient, configuration, additionalSDKVersions)
                 // An earlier configure that finishes last must not replace the latest one's coordinator.
                 if generation == onrampConfigureGeneration {
-                    cryptoOnrampCoordinator = coordinator
-                    storedOnrampClient = client
+                    storeConfiguredOnramp(coordinator, client: client)
                 }
                 resolve([:])  // Return empty object on success
             } catch {
@@ -2316,17 +2337,22 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     /// Resolves the not-configured error before the method returns.
     /// Bridge fixtures read the promise as soon as the call returns, and `Task { @MainActor in }`
-    /// runs only after that. A configured call still loads the coordinator with `requireOnrampCoordinator` on the main actor.
+    /// runs only after that. The coordinator is stored behind a lock, so this check is safe on the
+    /// React Native module queue. A configured call still loads the coordinator with `requireOnrampCoordinator` on the main actor.
     private func rejectIfOnrampNotConfigured(_ resolve: @escaping RCTPromiseResolveBlock) -> Bool {
-        let rejected: Bool
-        if Thread.isMainThread {
-            rejected = MainActor.assumeIsolated { requireOnrampCoordinator(resolve) == nil }
-        } else {
-            rejected = DispatchQueue.main.sync {
-                MainActor.assumeIsolated { requireOnrampCoordinator(resolve) == nil }
-            }
+        guard cryptoOnrampCoordinator == nil else {
+            return false
         }
-        return rejected
+        let errorResult = OnrampErrors.createNotConfiguredError()
+        resolve(["error": errorResult["error"]!])
+        return true
+    }
+
+    private func storeConfiguredOnramp(_ coordinator: CryptoOnrampCoordinating, client: NSDictionary?) {
+        onrampLock.withLock {
+            onrampCoordinatorStorage = coordinator
+            onrampClientStorage = client
+        }
     }
 
     /// Returns the shared `CryptoOnrampCoordinator`, calling the resolve block with an error if CryptoOnramp has not yet been configured.

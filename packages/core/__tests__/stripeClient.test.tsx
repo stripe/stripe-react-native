@@ -1736,26 +1736,50 @@ describe('useLegacyClientGuard', () => {
   });
 
   it('returns null under a root provider when no client is installed', async () => {
-    initialise.mockRejectedValueOnce(new Error('native down'));
-    jest.spyOn(console, 'error').mockImplementation(() => {});
-    const client = createStripeClient({
-      publishableKey: 'pk_legacy_not_installed',
+    const reactModule = jest.requireActual('react');
+    const reactNative = jest.requireActual('react-native');
+    const jsxRuntime = jest.requireActual('react/jsx-runtime');
+    const jsxDevRuntime = jest.requireActual('react/jsx-dev-runtime');
+    await jest.isolateModulesAsync(async () => {
+      jest.doMock('react', () => reactModule);
+      jest.doMock('react/jsx-runtime', () => jsxRuntime);
+      jest.doMock('react/jsx-dev-runtime', () => jsxDevRuntime);
+      jest.doMock('react-native', () => reactNative);
+      try {
+        const {
+          compareClientToProcessClient: compareIsolated,
+          createStripeClient: createIsolated,
+          StripeClientProvider: IsolatedProvider,
+          useLegacyClientGuard: useGuardIsolated,
+        } = require('../src/client') as typeof import('../src/client');
+
+        initialise.mockRejectedValueOnce(new Error('native down'));
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const client = createIsolated({
+          publishableKey: 'pk_legacy_not_installed',
+        });
+        const guard: {
+          current: ReturnType<typeof useGuardIsolated> | null;
+        } = { current: null };
+        function Probe() {
+          guard.current = useGuardIsolated();
+          return <Text>child</Text>;
+        }
+        const view = render(
+          <IsolatedProvider client={client}>
+            <Probe />
+          </IsolatedProvider>
+        );
+        await waitFor(() => expect(view.getByText('child')).toBeTruthy());
+        expect(guard.current?.check()).toBeNull();
+        expect(compareIsolated(client)).toBe('not_initialized');
+      } finally {
+        jest.unmock('react');
+        jest.unmock('react/jsx-runtime');
+        jest.unmock('react/jsx-dev-runtime');
+        jest.unmock('react-native');
+      }
     });
-    const guard: {
-      current: ReturnType<typeof useLegacyClientGuard> | null;
-    } = { current: null };
-    function Probe() {
-      guard.current = useLegacyClientGuard();
-      return <Text>child</Text>;
-    }
-    const view = render(
-      <StripeClientProvider client={client}>
-        <Probe />
-      </StripeClientProvider>
-    );
-    await waitFor(() => expect(view.getByText('child')).toBeTruthy());
-    expect(guard.current?.check()).toBeNull();
-    expect(compareClientToProcessClient(client)).toBe('not_initialized');
   });
 });
 

@@ -115,25 +115,19 @@ class StripeSdkModuleLifecycleTest {
     val savedGeneration = ReflectionHelpers.getField<Int>(StripeClientHolder, "generation")
     val installed = mock(Stripe::class.java)
     try {
-      StripeClientHolder.stripe = installed
-      StripeClientHolder.publishableKey = "pk_test_holder_read"
-      StripeClientHolder.stripeAccountId = "acct_holder_read"
+      StripeClientHolder.install(context, installed, "pk_test_holder_read", "acct_holder_read")
 
       assertThat(getter(module, "getPublishableKey")).isEqualTo("pk_test_holder_read")
       assertThat(getter(module, "getStripeAccountId")).isEqualTo("acct_holder_read")
       assertThat(getter(module, "getStripe")).isSameInstanceAs(installed)
 
-      StripeClientHolder.stripe = null
-      StripeClientHolder.publishableKey = null
-      StripeClientHolder.stripeAccountId = null
+      setHolderFields(stripe = null, publishableKey = null, stripeAccountId = null)
 
       assertThat(getter(module, "getStripeAccountId")).isNull()
       assertUnsetHolder(module, "getPublishableKey")
       assertUnsetHolder(module, "getStripe")
     } finally {
-      StripeClientHolder.stripe = savedStripe
-      StripeClientHolder.publishableKey = savedKey
-      StripeClientHolder.stripeAccountId = savedAccount
+      setHolderFields(savedStripe, savedKey, savedAccount)
       ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
       module.invalidate()
     }
@@ -301,8 +295,6 @@ class StripeSdkModuleLifecycleTest {
 }
 
 private fun resetInstalledClient() {
-  StripeClientHolder.stripe = null
-  StripeClientHolder.publishableKey = null
-  StripeClientHolder.stripeAccountId = null
+  setHolderFields(stripe = null, publishableKey = null, stripeAccountId = null)
   ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
 }

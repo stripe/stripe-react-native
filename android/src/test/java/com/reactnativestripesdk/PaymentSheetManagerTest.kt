@@ -12,7 +12,7 @@ import com.facebook.react.bridge.WritableMap
 import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.utils.readableArrayOf
 import com.reactnativestripesdk.utils.readableMapOf
-import com.stripe.android.PaymentConfiguration
+import com.stripe.android.Stripe
 import com.stripe.android.core.ApiConfiguration
 import com.stripe.android.core.ApiConfigurationPreview
 import com.stripe.android.paymentelement.PaymentMethodOptionsSetupFutureUsagePreview
@@ -96,12 +96,13 @@ class PaymentSheetManagerTest {
   fun initPaymentSheet_SetsApiConfigurationWheneverTheCallPassesAClient() {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
     val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    val savedStripe = StripeClientHolder.stripe
     val savedKey = StripeClientHolder.publishableKey
     val savedAccount = StripeClientHolder.stripeAccountId
+    val savedGeneration = StripeClientHolder.generation
     val savedConfiguration = savedPaymentConfiguration(context)
-    StripeClientHolder.publishableKey = "pk_test_installed"
-    StripeClientHolder.stripeAccountId = null
-    PaymentConfiguration.init(context, "pk_test_installed")
+    val stripe = savedStripe ?: mock(Stripe::class.java)
+    StripeClientHolder.install(context, stripe, "pk_test_installed", null)
     context.onHostResume(host.get())
     val module = StripeSdkModule(context)
     val params = readableMapOf("merchantDisplayName" to "Example, Inc.", "paymentIntentClientSecret" to "pi_1_secret_2")
@@ -126,8 +127,8 @@ class PaymentSheetManagerTest {
       module.invalidate()
       context.onHostPause()
       host.pause().stop().destroy()
-      StripeClientHolder.publishableKey = savedKey
-      StripeClientHolder.stripeAccountId = savedAccount
+      setHolderFields(savedStripe, savedKey, savedAccount)
+      ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
       restorePaymentConfiguration(context, savedConfiguration)
     }
   }

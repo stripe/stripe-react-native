@@ -332,6 +332,16 @@ export function installedClientUrlScheme(): string | undefined {
   return installedParams?.urlScheme;
 }
 
+/**
+ * @internal
+ * `urlScheme` of a core install that is in flight. Undefined when no install
+ * is pending or the pending client has no `urlScheme`. While that install
+ * runs, `installedClientUrlScheme` is unset.
+ */
+export function pendingClientUrlScheme(): string | undefined {
+  return pendingParams?.urlScheme;
+}
+
 function stripeAccountForCompare(account?: string): string {
   return account ?? '';
 }
@@ -567,10 +577,12 @@ export function useStripeClient(): StripeClient | null {
 /**
  * @internal
  * Guards legacy hook and component call sites under any provider whose client
- * is not the process client: a nested provider, or a sibling root that is not
- * the most recently mounted root. Under a root before any client is installed,
- * the guard passes and native reports not initialised. Imperative
- * `functions.ts` exports stay on the silent path and must not use this hook.
+ * is not the process client: a nested provider, a sibling root that is not
+ * the most recently mounted root, or any provider after a later
+ * `installStripeClient` call installed a different client. Under any provider
+ * before any client is installed, the guard passes and native reports not
+ * initialised. Imperative `functions.ts` exports stay on the silent path and
+ * must not use this hook.
  */
 export function useLegacyClientGuard(): {
   check(): LegacyClientMismatchError | null;
@@ -581,10 +593,7 @@ export function useLegacyClientGuard(): {
       return null;
     }
     const comparison = compareClientToProcessClient(value.client);
-    if (
-      comparison === 'match' ||
-      (comparison === 'not_initialized' && !value.nested)
-    ) {
+    if (comparison === 'match' || comparison === 'not_initialized') {
       return null;
     }
     return createLegacyClientMismatchError();

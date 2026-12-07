@@ -51,6 +51,7 @@ class CallStripeInstancesTest {
   private var savedStripe: Stripe? = null
   private var savedKey: String? = null
   private var savedAccount: String? = null
+  private var savedGeneration = 0
   private var savedConfiguration: PaymentConfiguration? = null
 
   @Before
@@ -58,21 +59,18 @@ class CallStripeInstancesTest {
     savedStripe = StripeClientHolder.stripe
     savedKey = StripeClientHolder.publishableKey
     savedAccount = StripeClientHolder.stripeAccountId
+    savedGeneration = StripeClientHolder.generation
     savedConfiguration = savedPaymentConfiguration(context)
     processStripe = mock(Stripe::class.java, withSettings().defaultAnswer { failCallback(it.arguments) })
-    StripeClientHolder.stripe = processStripe
-    StripeClientHolder.publishableKey = PROCESS_KEY
-    StripeClientHolder.stripeAccountId = PROCESS_ACCOUNT
-    PaymentConfiguration.init(context, PROCESS_KEY, PROCESS_ACCOUNT)
+    StripeClientHolder.install(context, processStripe, PROCESS_KEY, PROCESS_ACCOUNT)
     module = StripeSdkModule(context)
   }
 
   @After
   fun restoreHolder() {
     module.invalidate()
-    StripeClientHolder.stripe = savedStripe
-    StripeClientHolder.publishableKey = savedKey
-    StripeClientHolder.stripeAccountId = savedAccount
+    setHolderFields(savedStripe, savedKey, savedAccount)
+    ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
     restorePaymentConfiguration(context, savedConfiguration)
   }
 
@@ -254,14 +252,18 @@ class CallStripeInstancesTest {
 
   @Test
   fun aCallClientWithoutAnInstalledClientKeepsTheNotInitializedError() {
-    StripeClientHolder.stripe = null
-    StripeClientHolder.publishableKey = null
+    setHolderFields(stripe = null, publishableKey = null)
 
-    val error =
-      runCatching { module.createTokenForCVCUpdate("123", client("pk_test_call_init", null), FakePromise()) }
-        .exceptionOrNull()
+    val promise = FakePromise()
+    module.createTokenForCVCUpdate("123", client("pk_test_call_init", null), promise)
+    val error = (promise.resolveCalls.takeItem().value as ReadableMap).getMap("error")
 
-    assertThat(error).hasMessageThat().isEqualTo("Stripe has not been initialized")
+    assertThat(error?.getString("code")).isEqualTo("Failed")
+    assertThat(error?.getString("message"))
+      .isEqualTo(
+        "Stripe has not been initialized. Mount a StripeClientProvider or " +
+          "call installStripeClient before this call.",
+      )
   }
 
   /**

@@ -22,6 +22,7 @@ import com.reactnativestripesdk.buildPaymentSheetConfiguration
 import com.reactnativestripesdk.mapToRowSelectionBehaviorType
 import com.reactnativestripesdk.restorePaymentConfiguration
 import com.reactnativestripesdk.savedPaymentConfiguration
+import com.reactnativestripesdk.setHolderFields
 import com.reactnativestripesdk.utils.mapToPaymentMethodType
 import com.stripe.android.ApiResultCallback
 import com.stripe.android.PaymentAuthConfig
@@ -155,7 +156,7 @@ internal object BridgeRunners {
     val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
     val promise = FakePromise()
     val savedKey = StripeClientHolder.publishableKey
-    StripeClientHolder.publishableKey = PUBLISHABLE_KEY
+    setHolderFields(publishableKey = PUBLISHABLE_KEY)
     PaymentConfiguration.init(context, "pk_test_bridge_contracts")
     context.onHostResume(host.get())
     val callClient = ProcessClientGuard.passedClientOrNull(fixture.map("client"))
@@ -183,7 +184,7 @@ internal object BridgeRunners {
       context.onHostPause()
       context.onHostDestroy()
       host.pause().stop().destroy()
-      StripeClientHolder.publishableKey = savedKey
+      setHolderFields(publishableKey = savedKey)
     }
   }
 
@@ -198,7 +199,7 @@ internal object BridgeRunners {
     val module = StripeSdkModule(context)
     val configuration = requireNotNull(fixture.map("configuration"))
     val savedKey = StripeClientHolder.publishableKey
-    StripeClientHolder.publishableKey = PUBLISHABLE_KEY
+    setHolderFields(publishableKey = PUBLISHABLE_KEY)
     val element =
       try {
         module.createEmbeddedPaymentElement(
@@ -210,7 +211,7 @@ internal object BridgeRunners {
         val view = EmbeddedPaymentElementView(context)
         runCatching { manager.parseElementConfiguration(configuration, view) }
       } finally {
-        StripeClientHolder.publishableKey = savedKey
+        setHolderFields(publishableKey = savedKey)
         module.invalidate()
       }
     val intent = runCatching { manager.parseIntentConfiguration(requireNotNull(fixture.map("intentConfig"))) }
@@ -494,19 +495,24 @@ internal object BridgeRunners {
       }
     try {
       when {
-        fixture.name.endsWith("without-init.json") -> StripeClientHolder.stripe = null
-        fixture.name.endsWith("without-activity.json") -> StripeClientHolder.stripe = mock(Stripe::class.java)
+        fixture.name.endsWith("without-init.json") -> setHolderFields(stripe = null)
+        fixture.name.endsWith("without-activity.json") -> setHolderFields(stripe = mock(Stripe::class.java))
         fixture.name.endsWith("success.json") -> {
-          StripeClientHolder.stripeAccountId = "acct_bridge"
-          StripeClientHolder.stripe = radarStripe { callback ->
-            callback.onSuccess(RadarSession("rse_bridge_contracts"))
-          }
+          setHolderFields(
+            stripe =
+              radarStripe { callback ->
+                callback.onSuccess(RadarSession("rse_bridge_contracts"))
+              },
+            stripeAccountId = "acct_bridge",
+          )
           context.onHostResume(requireNotNull(host).get())
         }
         callsApi -> {
-          StripeClientHolder.stripeAccountId = "acct_bridge"
           val failure = radarFailure(fixture.name)
-          StripeClientHolder.stripe = radarStripe { callback -> callback.onError(failure) }
+          setHolderFields(
+            stripe = radarStripe { callback -> callback.onError(failure) },
+            stripeAccountId = "acct_bridge",
+          )
           context.onHostResume(requireNotNull(host).get())
         }
         else -> error("unsupported createRadarSession fixture ${fixture.name}")
@@ -516,9 +522,7 @@ internal object BridgeRunners {
       return BridgeObservation(roots = mapOf("result" to settledValue(promise)))
     } finally {
       host?.pause()?.stop()?.destroy()
-      StripeClientHolder.stripe = saved.stripe
-      StripeClientHolder.publishableKey = saved.publishableKey
-      StripeClientHolder.stripeAccountId = saved.stripeAccountId
+      setHolderFields(saved.stripe, saved.publishableKey, saved.stripeAccountId)
     }
   }
 
@@ -545,12 +549,8 @@ internal object BridgeRunners {
         setup()
       }
     try {
-      StripeClientHolder.publishableKey = "pk_test_bridge_process"
-      StripeClientHolder.stripeAccountId = "acct_bridge_process"
-      StripeClientHolder.markInstalled()
-      PaymentConfiguration.init(context, "pk_test_bridge_process", "acct_bridge_process")
+      StripeClientHolder.install(context, mock(Stripe::class.java), "pk_test_bridge_process", "acct_bridge_process")
       context.onHostResume(host.get())
-      StripeClientHolder.stripe = mock(Stripe::class.java)
       val radarClient = if (recordClient) recordRadarClient { module.createRadarSession(client, promise) } else null
       if (!recordClient) module.createRadarSession(client, promise)
       val installed = PaymentConfiguration.getInstance(context)
@@ -568,9 +568,7 @@ internal object BridgeRunners {
       )
     } finally {
       host.pause().stop().destroy()
-      StripeClientHolder.stripe = saved.stripe
-      StripeClientHolder.publishableKey = saved.publishableKey
-      StripeClientHolder.stripeAccountId = saved.stripeAccountId
+      setHolderFields(saved.stripe, saved.publishableKey, saved.stripeAccountId)
       ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
       restorePaymentConfiguration(context, savedConfiguration)
       module.invalidate()
@@ -589,9 +587,7 @@ internal object BridgeRunners {
         StripeClientHolder.stripeAccountId,
       )
     try {
-      StripeClientHolder.stripe = null
-      StripeClientHolder.publishableKey = null
-      StripeClientHolder.stripeAccountId = null
+      setHolderFields(stripe = null, publishableKey = null, stripeAccountId = null)
       val created =
         mockConstruction(Stripe::class.java).use { construction ->
           module.createRadarSession(client, promise)
@@ -602,9 +598,7 @@ internal object BridgeRunners {
         roots = mapOf("result" to settledValue(promise), "callClientCreated" to created),
       )
     } finally {
-      StripeClientHolder.stripe = saved.stripe
-      StripeClientHolder.publishableKey = saved.publishableKey
-      StripeClientHolder.stripeAccountId = saved.stripeAccountId
+      setHolderFields(saved.stripe, saved.publishableKey, saved.stripeAccountId)
       module.invalidate()
     }
   }
@@ -617,7 +611,7 @@ internal object BridgeRunners {
       requestedAccounts += account
       callback.onSuccess(RadarSession("rse_bridge_contracts"))
     }
-    StripeClientHolder.stripe = stubRadar(mock(Stripe::class.java), deliver)
+    setHolderFields(stripe = stubRadar(mock(Stripe::class.java), deliver))
     mockConstruction(Stripe::class.java) { stripe, construction ->
       constructedKeys += construction.arguments().filterIsInstance<String>().first()
       stubRadar(stripe, deliver)

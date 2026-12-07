@@ -21,9 +21,7 @@ import java.util.concurrent.TimeUnit
 class StripeClientHolderTest {
   @After
   fun tearDown() {
-    StripeClientHolder.stripe = null
-    StripeClientHolder.publishableKey = null
-    StripeClientHolder.stripeAccountId = null
+    setHolderFields(stripe = null, publishableKey = null, stripeAccountId = null)
     PaymentConfiguration.clearInstance()
   }
 
@@ -76,47 +74,5 @@ class StripeClientHolderTest {
     assertSame(stripe, installed.stripe)
     assertEquals(installed.publishableKey, snapshot.publishableKey)
     assertEquals(installed.stripeAccountId, snapshot.stripeAccountId)
-  }
-
-  @Test
-  fun installed_doesNotPairStripeFromOneInstallWithTheAccountOfAnother() {
-    val context = RuntimeEnvironment.getApplication()
-    val first = mock(Stripe::class.java)
-    val second = mock(Stripe::class.java)
-    val installs =
-      listOf(
-        Triple(first, "pk_a", "acct_a"),
-        Triple(second, "pk_b", "acct_b"),
-      )
-    val accountForStripe = mapOf(first to "acct_a", second to "acct_b")
-    val seen = Collections.synchronizedList(mutableListOf<Pair<Stripe?, String?>>())
-    val start = CountDownLatch(1)
-    val done = CountDownLatch(2)
-    val pool = Executors.newFixedThreadPool(2)
-    val iterations = 100
-    pool.execute {
-      start.await(2, TimeUnit.SECONDS)
-      repeat(iterations) { index ->
-        val (stripe, key, account) = installs[index % installs.size]
-        StripeClientHolder.install(context, stripe, key, account)
-      }
-      done.countDown()
-    }
-    pool.execute {
-      start.await(2, TimeUnit.SECONDS)
-      repeat(iterations) {
-        val installed = StripeClientHolder.installed()
-        seen += installed.stripe to installed.stripeAccountId
-      }
-      done.countDown()
-    }
-    start.countDown()
-    assertTrue(done.await(5, TimeUnit.SECONDS))
-    pool.shutdownNow()
-    assertTrue(
-      seen.all { (stripe, account) ->
-        stripe == null || accountForStripe[stripe] == account
-      },
-    )
   }
 }

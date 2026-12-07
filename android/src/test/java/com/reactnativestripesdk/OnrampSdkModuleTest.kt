@@ -34,12 +34,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockConstruction
 import org.mockito.Mockito.mockingDetails
+import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -233,18 +236,41 @@ class OnrampSdkModuleTest {
     withInstalledClient(KEY) {
       val context = RuntimeEnvironment.getApplication()
       val savedStripe = StripeClientHolder.stripe
+      val newer = mock(Stripe::class.java)
+      // Fires after installed() snapshots the pre-install client and before restore writes it back.
+      val installNewer = AtomicReference<(() -> Unit)?>(null)
       val (module, _) =
         initialisedModule(KEY, null) {
           PaymentConfiguration.init(context, OTHER_KEY, "acct_newer")
+          installNewer.set {
+            StripeClientHolder.install(context, newer, OTHER_KEY, "acct_newer")
+          }
         }
       try {
-        configure(module, null)
-        StripeClientHolder.install(context, mock(Stripe::class.java), OTHER_KEY, "acct_newer")
+        mockConstruction(StripeClientHolder.Installed::class.java) { mocked, construction ->
+          val capturedStripe = construction.arguments()[0] as Stripe?
+          val capturedKey = construction.arguments()[1] as String?
+          val capturedAccount = construction.arguments()[2] as String?
+          `when`(mocked.publishableKey).thenAnswer { _ ->
+            installNewer.getAndSet(null)?.invoke()
+            capturedKey
+          }
+          `when`(mocked.stripe).thenAnswer { _ -> capturedStripe }
+          `when`(mocked.stripeAccountId).thenAnswer { _ -> capturedAccount }
+        }.use {
+          val error = requireNotNull(configure(module, null).getMap("error"))
+          assertEquals("client_mismatch", error.getString("stripeErrorCode"))
+        }
         val configuration = PaymentConfiguration.getInstance(context)
         assertEquals(OTHER_KEY, configuration.publishableKey)
         assertEquals("acct_newer", configuration.stripeAccountId)
+        val installed = StripeClientHolder.installed()
+        assertSame(newer, installed.stripe)
+        assertEquals(OTHER_KEY, installed.publishableKey)
+        assertEquals("acct_newer", installed.stripeAccountId)
       } finally {
-        StripeClientHolder.stripe = savedStripe
+        installNewer.set(null)
+        setHolderFields(stripe = savedStripe)
         module.invalidate()
       }
     }

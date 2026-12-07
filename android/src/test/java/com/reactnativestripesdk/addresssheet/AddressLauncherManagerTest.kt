@@ -6,6 +6,7 @@ import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.WritableMap
 import com.google.common.truth.Truth.assertThat
 import com.reactnativestripe.core.StripeClientHolder
+import com.reactnativestripesdk.setHolderFields
 import com.stripe.android.paymentsheet.PaymentSheet
 import com.stripe.android.paymentsheet.addresselement.AddressLauncher
 import org.junit.After
@@ -33,21 +34,21 @@ class AddressLauncherManagerTest {
 
   @After
   fun restoreHolder() {
-    StripeClientHolder.publishableKey = savedKey
+    setHolderFields(publishableKey = savedKey)
     context.onHostPause()
   }
 
   @Test
   fun presentUsesTheInstalledKeyWhenTheSheetOpens() {
-    StripeClientHolder.publishableKey = "pk_test_first_install"
+    setHolderFields(publishableKey = "pk_test_first_install")
     val manager = newManager()
 
     val presentedKeys =
       mockConstruction(AddressLauncher::class.java).use { construction ->
-        StripeClientHolder.publishableKey = "pk_test_second_install"
+        setHolderFields(publishableKey = "pk_test_second_install")
         manager.present()
         idle()
-        StripeClientHolder.publishableKey = "pk_test_third_install"
+        setHolderFields(publishableKey = "pk_test_third_install")
         manager.present()
         idle()
         construction.constructed().flatMap { launcher ->
@@ -61,7 +62,7 @@ class AddressLauncherManagerTest {
 
   @Test
   fun presentWithoutAnInstalledKeyReportsNotInitialized() {
-    StripeClientHolder.publishableKey = null
+    setHolderFields(publishableKey = null)
 
     val constructed =
       mockConstruction(AddressLauncher::class.java).use { construction ->

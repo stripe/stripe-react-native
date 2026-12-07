@@ -26,6 +26,7 @@ import type {
 import type { EventSubscription } from 'react-native';
 import {
   installedClientUrlScheme,
+  pendingClientUrlScheme,
   resolveClientArgs,
   useStripeClient,
 } from '@stripe/react-native-core';
@@ -420,12 +421,6 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
   const { fonts, publishableKey, fetchClientSecret, overrides } =
     connectInstance.initParams as StripeConnectInitParamsInternal;
   const stripeClient = useStripeClient();
-  const urlScheme =
-    stripeClient != null
-      ? resolveClientArgs(stripeClient).urlScheme
-      : Platform.OS === 'ios'
-        ? installedClientUrlScheme()
-        : undefined;
 
   const {
     component,
@@ -834,6 +829,15 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
           cleanup,
         };
 
+        // Read at call time. A client install does not re-render this
+        // component, and installed params are unset while that install runs.
+        const urlScheme =
+          stripeClient != null
+            ? resolveClientArgs(stripeClient).urlScheme
+            : Platform.OS === 'ios'
+              ? (pendingClientUrlScheme() ?? installedClientUrlScheme())
+              : undefined;
+
         const resultPromise: Promise<FinancialConnections.TokenResult> =
           NativeStripeSdk.collectBankAccountToken(
             clientSecret,
@@ -1016,7 +1020,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       fetchClientSecret,
       handleUnexpectedError,
       publishableKey,
-      urlScheme,
+      stripeClient,
       inline,
       onContentHeightChange,
       onLoadError,

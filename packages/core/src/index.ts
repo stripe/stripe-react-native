@@ -3,6 +3,7 @@ export {
   createStripeClient,
   installStripeClient,
   installedClientUrlScheme,
+  pendingClientUrlScheme,
   resolveClientArgs,
   StripeClientProvider,
   useLegacyClientGuard,

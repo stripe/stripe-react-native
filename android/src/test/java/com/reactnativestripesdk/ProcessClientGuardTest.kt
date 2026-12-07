@@ -8,10 +8,12 @@ import com.reactnativestripe.core.ProcessClientGuard.CallClient
 import com.reactnativestripe.core.ProcessClientGuard.ClientMismatch
 import com.reactnativestripe.core.StripeClientHolder
 import com.stripe.android.PaymentConfiguration
+import com.stripe.android.Stripe
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.util.ReflectionHelpers
@@ -19,6 +21,7 @@ import org.robolectric.util.ReflectionHelpers
 @RunWith(RobolectricTestRunner::class)
 class ProcessClientGuardTest {
   private val context: Context = RuntimeEnvironment.getApplication()
+  private var savedStripe: Stripe? = null
   private var savedKey: String? = null
   private var savedAccount: String? = null
   private var savedGeneration = 0
@@ -26,6 +29,7 @@ class ProcessClientGuardTest {
 
   @Before
   fun saveHolder() {
+    savedStripe = StripeClientHolder.stripe
     savedKey = StripeClientHolder.publishableKey
     savedAccount = StripeClientHolder.stripeAccountId
     savedGeneration = ReflectionHelpers.getField(StripeClientHolder, "generation")
@@ -34,8 +38,7 @@ class ProcessClientGuardTest {
 
   @After
   fun restoreHolder() {
-    StripeClientHolder.publishableKey = savedKey
-    StripeClientHolder.stripeAccountId = savedAccount
+    setHolderFields(savedStripe, savedKey, savedAccount)
     ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
     restorePaymentConfiguration(context, savedConfiguration)
   }
@@ -165,15 +168,15 @@ class ProcessClientGuardTest {
   @Test
   fun mismatchIsNotInitializedBeforeTheFirstInstall() {
     PaymentConfiguration.init(context, KEY)
-    StripeClientHolder.publishableKey = KEY
+    setHolderFields(publishableKey = KEY)
     ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
     assertNotInitialized(ProcessClientGuard.mismatch(context, "Checkout", CallClient(OTHER_KEY, null)))
   }
 
   @Test
   fun mismatchIsNotInitializedWithoutAPaymentConfiguration() {
-    StripeClientHolder.publishableKey = KEY
-    StripeClientHolder.markInstalled()
+    val stripe = StripeClientHolder.stripe ?: mock(Stripe::class.java)
+    StripeClientHolder.install(context, stripe, KEY, StripeClientHolder.stripeAccountId)
     PaymentConfiguration.clearInstance()
     assertNotInitialized(ProcessClientGuard.mismatch(context, "Checkout", null))
   }
@@ -196,10 +199,8 @@ class ProcessClientGuardTest {
     publishableKey: String,
     stripeAccountId: String?,
   ) {
-    StripeClientHolder.publishableKey = publishableKey
-    StripeClientHolder.stripeAccountId = stripeAccountId
-    StripeClientHolder.markInstalled()
-    PaymentConfiguration.init(context, publishableKey, stripeAccountId)
+    val stripe = StripeClientHolder.stripe ?: mock(Stripe::class.java)
+    StripeClientHolder.install(context, stripe, publishableKey, stripeAccountId)
   }
 
   private fun args(

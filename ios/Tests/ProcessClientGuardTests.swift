@@ -1,3 +1,4 @@
+import React
 @testable import stripe_react_native
 import StripeCore
 import StripePayments
@@ -174,14 +175,38 @@ final class ProcessClientGuardTests: XCTestCase {
     func test_guard_readsOneProcessSnapshot_notTheTwoSharedFields() {
         StripeClientHolder.installProcess(.init(publishableKey: "pk_test_snapshot", stripeAccountId: "acct_snapshot"))
         STPAPIClient.shared.stripeAccount = "acct_torn"
-        XCTAssertNil(ProcessClientGuard.callClientOrNull([
+        let client = [
             "publishableKey": "pk_test_snapshot",
             "stripeAccountId": "acct_snapshot",
-        ] as NSDictionary))
-        XCTAssertNil(ProcessClientGuard.mismatch(
-            surface: "confirmPayment",
-            call: .init(publishableKey: "pk_test_snapshot", stripeAccountId: "acct_snapshot")
-        ))
+        ] as NSDictionary
+        XCTAssertNil(ProcessClientGuard.callClientOrNull(client))
+
+        let sdk = StripeSdkImpl()
+        var resolved: NSDictionary?
+        let finished = expectation(description: "confirmPayment")
+        sdk.confirmPayment(
+            paymentIntentClientSecret: "pi_snapshot_secret",
+            params: ["paymentMethodType": "Card", "paymentMethodData": ["paymentMethodId": "pm_card_visa"]],
+            options: [:],
+            client: client,
+            resolver: { value in
+                resolved = value as? NSDictionary
+                finished.fulfill()
+            },
+            rejecter: { _, _, _ in }
+        )
+        wait(for: [finished], timeout: 1)
+
+        let error = resolved?["error"] as? NSDictionary
+        XCTAssertEqual(error?["code"] as? String, "Failed")
+        XCTAssertEqual(error?["stripeErrorCode"] as? String, "client_mismatch")
+        XCTAssertEqual(
+            error?["message"] as? String,
+            "confirmPayment on iOS can only use the installed Stripe client. "
+                + "This call's client is pk_test_…shot (stripeAccountId: acct_torn). "
+                + "The installed client is pk_test_…shot (stripeAccountId: acct_snapshot). "
+                + "Use the root StripeClientProvider client for this call."
+        )
     }
 
     func test_installProcess_writesSharedAndSnapshotTogether() {

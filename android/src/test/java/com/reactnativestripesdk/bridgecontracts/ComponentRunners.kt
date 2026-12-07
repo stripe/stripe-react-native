@@ -40,6 +40,7 @@ import com.reactnativestripesdk.pushprovisioning.AddToWalletButtonManager
 import com.reactnativestripesdk.pushprovisioning.AddToWalletButtonView
 import com.reactnativestripesdk.pushprovisioning.AddToWalletCompleteEvent
 import com.reactnativestripesdk.pushprovisioning.TapAndPayProxy
+import com.reactnativestripesdk.setHolderFields
 import com.reactnativestripesdk.withInstalledClient
 import com.stripe.android.PaymentConfiguration
 import com.stripe.android.model.PaymentMethod
@@ -246,12 +247,12 @@ internal object ComponentRunners {
     val activity = Robolectric.buildActivity(FragmentActivity::class.java).get()
     val view = AddressSheetView(recordingContext(dispatcher, activity))
     val savedKey = StripeClientHolder.publishableKey
-    StripeClientHolder.publishableKey = null
+    setHolderFields(publishableKey = null)
     try {
       view.setVisible(true)
       shadowOf(Looper.getMainLooper()).idle()
     } finally {
-      StripeClientHolder.publishableKey = savedKey
+      setHolderFields(publishableKey = savedKey)
     }
     return lastEventData<AddressSheetEvent>(dispatcher)
   }

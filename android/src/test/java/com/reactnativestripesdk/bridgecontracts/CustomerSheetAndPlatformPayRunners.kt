@@ -16,6 +16,7 @@ import com.reactnativestripesdk.ReactNativeCustomerAdapter
 import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.customersheet.CustomerSheetManager
 import com.reactnativestripesdk.customersheet.buildCustomerSheetConfiguration
+import com.reactnativestripesdk.setHolderFields
 import com.reactnativestripesdk.withInstalledClient
 import com.stripe.android.GooglePayJsonFactory
 import com.stripe.android.PaymentConfiguration
@@ -138,7 +139,12 @@ internal object CustomerSheetAndPlatformPayRunners {
   ): BridgeObservation =
     withInstalledClient(BridgeRunners.PUBLISHABLE_KEY) {
       val savedStripe = StripeClientHolder.stripe
-      StripeClientHolder.stripe = mock(Stripe::class.java)
+      StripeClientHolder.install(
+        RuntimeEnvironment.getApplication(),
+        mock(Stripe::class.java),
+        BridgeRunners.PUBLISHABLE_KEY,
+        StripeClientHolder.stripeAccountId,
+      )
       try {
         withModule { module, _ ->
           val promise = FakePromise()
@@ -159,7 +165,7 @@ internal object CustomerSheetAndPlatformPayRunners {
           )
         }
       } finally {
-        StripeClientHolder.stripe = savedStripe
+        setHolderFields(stripe = savedStripe)
       }
     }
 

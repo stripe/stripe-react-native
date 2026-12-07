@@ -1865,6 +1865,69 @@ describe('EmbeddedComponent', () => {
       }
     });
 
+    it('passes the second client urlScheme installed after render', async () => {
+      const previousPlatform = Platform.OS;
+      Platform.OS = 'ios' as any;
+      const getEnforcing = jest
+        .spyOn(TurboModuleRegistry, 'getEnforcing')
+        .mockImplementation(((name: string) => {
+          if (name !== 'StripeSdk') {
+            throw new Error(`unexpected module ${name}`);
+          }
+          return { initialise: jest.fn(async () => undefined) };
+        }) as typeof TurboModuleRegistry.getEnforcing);
+      const mockCollectBankAccountToken =
+        NativeStripeSdk.collectBankAccountToken as jest.Mock;
+      mockCollectBankAccountToken.mockResolvedValue({
+        session: mockSession,
+        token: mockToken,
+      });
+
+      try {
+        await installStripeClient(
+          createStripeClient({
+            publishableKey: 'pk_test_first',
+            iosUrlScheme: 'firstapp',
+          })
+        );
+
+        mockLoadWebView = true;
+        renderComponent({ component: 'account-onboarding' });
+        await waitFor(() => expect(webViewOnMessage).toBeDefined());
+
+        await installStripeClient(
+          createStripeClient({
+            publishableKey: 'pk_test_second',
+            iosUrlScheme: 'secondapp',
+          })
+        );
+
+        await act(async () => {
+          sendBridgeMessage({
+            type: 'openFinancialConnections',
+            data: {
+              id: 'request',
+              clientSecret: 'client_secret',
+              connectedAccountId: 'connected_account',
+            },
+          });
+        });
+
+        expect(mockCollectBankAccountToken).toHaveBeenCalledWith(
+          'client_secret',
+          { connectedAccountId: 'connected_account' },
+          { publishableKey: 'pk_test_123', urlScheme: 'secondapp' }
+        );
+      } finally {
+        await installStripeClient(
+          createStripeClient({ publishableKey: 'pk_test_installed' })
+        );
+        cleanup();
+        getEnforcing.mockRestore();
+        Platform.OS = previousPlatform;
+      }
+    });
+
     it('passes the Connect publishable key and no stripeAccountId', async () => {
       connectInstance = loadConnectAndInitialize({
         ...mockInitParams,

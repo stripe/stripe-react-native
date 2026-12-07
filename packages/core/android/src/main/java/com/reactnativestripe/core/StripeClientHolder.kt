@@ -8,12 +8,15 @@ import java.util.concurrent.CopyOnWriteArraySet
 object StripeClientHolder {
   @Volatile
   var stripe: Stripe? = null
+    private set
 
   @Volatile
   var publishableKey: String? = null
+    private set
 
   @Volatile
   var stripeAccountId: String? = null
+    private set
 
   @Volatile
   var generation: Int = 0

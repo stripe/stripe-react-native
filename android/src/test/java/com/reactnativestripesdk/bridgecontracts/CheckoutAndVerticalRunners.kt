@@ -21,6 +21,7 @@ import com.reactnativestripesdk.checkout.checkoutSession
 import com.reactnativestripesdk.mapConfig
 import com.reactnativestripesdk.mapToComplianceIdentifiers
 import com.reactnativestripesdk.mapToKycInfo
+import com.reactnativestripesdk.setHolderFields
 import com.reactnativestripesdk.utils.mapToPaymentSheetAddress
 import com.reactnativestripesdk.utils.mapToPreCollectedConsent
 import com.reactnativestripesdk.withInstalledClient
@@ -519,11 +520,11 @@ internal object CheckoutAndVerticalRunners {
     client: ReadableMap?,
   ): BridgeObservation {
     val savedKey = StripeClientHolder.publishableKey
-    StripeClientHolder.publishableKey = BridgeRunners.PUBLISHABLE_KEY
+    setHolderFields(publishableKey = BridgeRunners.PUBLISHABLE_KEY)
     try {
       return BridgeRunners.moduleResult { module, promise -> module.initLinkController(params, client, promise) }
     } finally {
-      StripeClientHolder.publishableKey = savedKey
+      setHolderFields(publishableKey = savedKey)
     }
   }
 }

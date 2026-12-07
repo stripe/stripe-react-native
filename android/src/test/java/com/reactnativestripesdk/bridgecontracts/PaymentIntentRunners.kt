@@ -5,6 +5,9 @@ import com.facebook.react.bridge.BridgeReactContext
 import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.StripeSdkModule
+import com.reactnativestripesdk.restorePaymentConfiguration
+import com.reactnativestripesdk.savedPaymentConfiguration
+import com.reactnativestripesdk.setHolderFields
 import com.stripe.android.ApiResultCallback
 import com.stripe.android.Stripe
 import com.stripe.android.core.StripeError
@@ -13,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import org.mockito.Mockito.mock
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.util.ReflectionHelpers
 
 /** Runners for the intent and token calls that reach the Stripe API through the holder `Stripe`. */
 internal object PaymentIntentRunners {
@@ -63,6 +67,9 @@ internal object PaymentIntentRunners {
     val savedStripe = StripeClientHolder.stripe
     val savedKey = StripeClientHolder.publishableKey
     val savedAccount = StripeClientHolder.stripeAccountId
+    val savedGeneration = StripeClientHolder.generation
+    val context = RuntimeEnvironment.getApplication()
+    val savedConfiguration = savedPaymentConfiguration(context)
     val failure =
       InvalidRequestException(
         StripeError("invalid_request_error", "Bridge contract stub", null, null, null, null, null, null),
@@ -71,16 +78,18 @@ internal object PaymentIntentRunners {
         "Bridge contract stub",
         null,
       )
-    StripeClientHolder.stripe =
+    StripeClientHolder.install(
+      context,
       mock(Stripe::class.java) { invocation ->
         val callback = invocation.arguments.filterIsInstance<ApiResultCallback<*>>().singleOrNull() ?: throw failure
         callback.onError(failure)
         null
-      }
-    StripeClientHolder.publishableKey = BridgeRunners.PUBLISHABLE_KEY
-    StripeClientHolder.stripeAccountId = null
-    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-    val module = StripeSdkModule(context)
+      },
+      BridgeRunners.PUBLISHABLE_KEY,
+      null,
+    )
+    val reactContext = BridgeReactContext(context)
+    val module = StripeSdkModule(reactContext)
     val promise = FakePromise()
     try {
       call(module, promise)
@@ -88,9 +97,9 @@ internal object PaymentIntentRunners {
       return BridgeObservation(roots = mapOf("result" to runBlocking { promise.resolveCalls.awaitItem().value }))
     } finally {
       module.invalidate()
-      StripeClientHolder.stripe = savedStripe
-      StripeClientHolder.publishableKey = savedKey
-      StripeClientHolder.stripeAccountId = savedAccount
+      setHolderFields(savedStripe, savedKey, savedAccount)
+      ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
+      restorePaymentConfiguration(context, savedConfiguration)
     }
   }
 }
