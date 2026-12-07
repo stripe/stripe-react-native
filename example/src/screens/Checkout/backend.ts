@@ -1,5 +1,5 @@
 export const hostedBackendURL =
-  'https://stp-mobile-playground-backend-v7.stripedemos.com';
+  'https://stripe-mobile-example-ci-backends.vercelapp.stripe.dev/playground';
 
 async function request(
   backendURL: string,
