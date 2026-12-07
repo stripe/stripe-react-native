@@ -5,11 +5,13 @@ package com.reactnativestripesdk.bridgecontracts
 import android.app.Activity
 import android.os.Looper
 import android.util.DisplayMetrics
+import android.view.Choreographer
 import android.view.ContextThemeWrapper
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.EditText
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.fragment.app.FragmentActivity
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.CatalystInstance
@@ -58,7 +60,14 @@ import org.mockito.Mockito.withSettings
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.LooperMode
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowPausedMessageQueue
 import java.time.Duration
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Component runners apply fixture props through the view manager's prop setters, then read
@@ -157,12 +166,13 @@ internal object ComponentRunners {
    * The onConfigureResult events of a view that applies the fixture's props inside a resumed
    * activity's window. [PaymentMethodMessagingElementView.runConfigure] reports loading, then
    * loaded once the element double's configure succeeds, and only after Compose collects the
-   * configure event. Each iteration idles one frame. The loop returns as soon as both of those
-   * results have been dispatched; [COMPOSE_FRAMES] is only the ceiling for a cold Compose start,
-   * which can spend the first slices before that collect. The events that did arrive are what
-   * the fixture asserts.
+   * configure event. Each iteration idles one frame and then runs the Compose dispatcher frame
+   * the recomposer is suspended on. The loop returns as soon as both of those results have been
+   * dispatched; [COMPOSE_FRAMES] is only the ceiling for a cold Compose start, which can spend
+   * the first slices before that collect. The events that did arrive are what the fixture asserts.
    */
   private fun composedConfigureResults(fixture: BridgeFixture): List<Any?> {
+    prepareComposeLooper()
     val dispatcher = mock(EventDispatcher::class.java)
     val host = Robolectric.buildActivity(ComponentActivity::class.java).setup()
     val succeeded =
@@ -191,6 +201,7 @@ internal object ComponentRunners {
           eventsData<PaymentMethodMessagingElementConfigureEvent>(dispatcher).size < 2
         ) {
           looper.idleFor(FRAME)
+          runAndroidUiDispatcherFrame()
           frames++
         }
       }
@@ -199,6 +210,69 @@ internal object ComponentRunners {
       view.handleOnDropViewInstance()
       host.pause().stop().destroy()
     }
+  }
+
+  /**
+   * [AndroidUiDispatcher] is a process singleton. The test that first composes binds it to that
+   * test's choreographer. Robolectric's between-test reset then drops the main queue and installs a
+   * new choreographer, so the singleton still believes its frame callback will run. [idleFor]
+   * advances the new looper and this view's compose effect never collects. Drop a leftover queue,
+   * unpause [ShadowChoreographer] when a test left it paused, and clear that schedule before this
+   * activity composes.
+   */
+  private fun prepareComposeLooper() {
+    if (ShadowLooper.looperMode() == LooperMode.Mode.PAUSED) {
+      if (ShadowChoreographer.isPaused()) {
+        ShadowChoreographer.setPaused(false)
+      }
+      Shadow.extract<ShadowPausedMessageQueue>(Looper.getMainLooper().queue).reset()
+    }
+    clearLeakedAndroidUiDispatcher()
+  }
+
+  private fun clearLeakedAndroidUiDispatcher() {
+    val dispatcher = initializedAndroidUiDispatcher() ?: return
+    val lock = dispatcherField("lock").get(dispatcher)
+    synchronized(lock) {
+      dispatcherField("scheduledTrampolineDispatch").setBoolean(dispatcher, false)
+      dispatcherField("scheduledFrameDispatch").setBoolean(dispatcher, false)
+      clearDispatcherList(dispatcher, "toRunTrampolined")
+      clearDispatcherList(dispatcher, "toRunOnFrame")
+      clearDispatcherList(dispatcher, "spareToRunOnFrame")
+    }
+  }
+
+  /**
+   * Applies one Compose frame on [AndroidUiDispatcher]. The recomposer resumes
+   * [androidx.compose.runtime.MonotonicFrameClock.withFrameNanos] from this callback. When the
+   * dispatcher still holds a choreographer Robolectric replaced, the looper's frame never reaches
+   * it.
+   */
+  private fun runAndroidUiDispatcherFrame() {
+    val dispatcher = initializedAndroidUiDispatcher() ?: return
+    val callback =
+      dispatcherField("dispatchCallback").get(dispatcher) as Choreographer.FrameCallback
+    callback.doFrame(System.nanoTime())
+  }
+
+  private fun initializedAndroidUiDispatcher(): AndroidUiDispatcher? {
+    val lazy = dispatcherField("Main\$delegate").get(null) as Lazy<*>
+    if (!lazy.isInitialized()) {
+      return null
+    }
+    val context = lazy.value as CoroutineContext
+    return context[ContinuationInterceptor] as? AndroidUiDispatcher
+  }
+
+  private fun dispatcherField(name: String) =
+    AndroidUiDispatcher::class.java.getDeclaredField(name).apply { isAccessible = true }
+
+  private fun clearDispatcherList(
+    dispatcher: AndroidUiDispatcher,
+    name: String,
+  ) {
+    val list = dispatcherField(name).get(dispatcher)
+    list.javaClass.getMethod("clear").invoke(list)
   }
 
   private const val COMPOSE_FRAMES = 60
