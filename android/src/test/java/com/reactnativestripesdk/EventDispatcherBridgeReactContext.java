@@ -14,10 +14,15 @@ import com.facebook.react.uimanager.events.EventDispatcherProvider;
  */
 public class EventDispatcherBridgeReactContext extends BridgeReactContext
     implements EventDispatcherProvider {
-  private final EventDispatcher eventDispatcher = mock(EventDispatcher.class);
+  private final EventDispatcher eventDispatcher;
 
   public EventDispatcherBridgeReactContext(Context context) {
+    this(context, mock(EventDispatcher.class));
+  }
+
+  public EventDispatcherBridgeReactContext(Context context, EventDispatcher eventDispatcher) {
     super(context);
+    this.eventDispatcher = eventDispatcher;
   }
 
   @Override

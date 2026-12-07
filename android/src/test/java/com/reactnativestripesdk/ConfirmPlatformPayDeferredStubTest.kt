@@ -2,8 +2,9 @@ package com.reactnativestripesdk
 
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
+import com.facebook.react.bridge.ReadableMap
 import com.google.common.truth.Truth.assertThat
-import com.reactnativestripesdk.utils.FakePromise
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,21 +21,25 @@ class ConfirmPlatformPayDeferredStubTest {
     module.invalidate()
   }
 
+  @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
   @Test
-  fun confirmPlatformPayDeferred_resolvesIosOnlyError() {
-    val promise = FakePromise()
+  fun confirmPlatformPayDeferred_resolvesIosOnlyError() =
+    runTest {
+      val promise = FakePromise()
 
-    module.confirmPlatformPayDeferred(
-      JavaOnlyMap(),
-      true,
-      null,
-      promise,
-    )
+      module.confirmPlatformPayDeferred(
+        JavaOnlyMap(),
+        true,
+        null,
+        promise,
+      )
 
-    val error = promise.result?.getMap("error")
-    assertThat(error?.getString("code")).isEqualTo("Failed")
-    assertThat(error?.getString("message")).isEqualTo(
-      "confirmPlatformPayDeferred is only available on iOS.",
-    )
-  }
+      val result = promise.resolveCalls.awaitItem().value as ReadableMap
+      val error = result.getMap("error")
+      assertThat(error?.getString("code")).isEqualTo("Failed")
+      assertThat(error?.getString("message")).isEqualTo(
+        "confirmPlatformPayDeferred is only available on iOS.",
+      )
+      promise.ensureAllEventsConsumed()
+    }
 }

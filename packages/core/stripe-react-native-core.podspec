@@ -2,7 +2,7 @@ require 'json'
 
 package = JSON.parse(File.read(File.join(__dir__, 'package.json')))
 # Keep in sync with stripe_version in stripe-react-native.podspec.
-stripe_version = '26.16.1'
+stripe_version = '27.0.0'
 
 if ENV['RCT_NEW_ARCH_ENABLED'] == '0'
   raise 'stripe-react-native-core requires the React Native new architecture. Use RCT_NEW_ARCH_ENABLED=1 in your Podfile.'

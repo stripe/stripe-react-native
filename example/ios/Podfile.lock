@@ -2320,10 +2320,10 @@ SPEC CHECKSUMS:
   RNCPicker: 9cba90c2c940e048f38b4f9ccc6fef5faa4bc802
   RNScreens: 4bac14b997bcf160be0a967bfdae27956847f289
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
-  stripe-react-native-core: 33c751ba20a31cbe026da101d70e4106d70deb8c
+  stripe-react-native-core: 824c02aa0c3ccb5b74ff68b78cb4fff4a922ba1d
   stripe-react-native: a0a595e7d6228d042e4847870bfdd2d03d4d6981
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 
-PODFILE CHECKSUM: 7748571f811a56be67fc8600e7da5b66636bbdd8
+PODFILE CHECKSUM: 397aee0ee06bc4056fb4db3ab1d39c57e1c8061b
 
 COCOAPODS: 1.17.0

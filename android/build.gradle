@@ -149,7 +149,7 @@ android {
       def coreClassesDir = "${coreProject.layout.buildDirectory.get()}/tmp/kotlin-classes/debug"
       def coreSourcesDir = "${coreProject.projectDir}/src/main/java"
 
-      executionData.from(agpCoverage.flatMap { it.jacocoHostTestCoverageFile })
+      executionData.from(agpCoverage.flatMap { it.coverageFiles.elements })
       classDirectories.from(fileTree(dir: coreClassesDir))
       sourceDirectories.from(files(coreSourcesDir))
       reports {

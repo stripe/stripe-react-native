@@ -9,6 +9,7 @@ import com.reactnativestripesdk.utils.readableMapOf
 import com.stripe.android.PaymentConfiguration
 import com.stripe.android.Stripe
 import com.stripe.android.model.ConfirmPaymentIntentParams
+import com.stripe.android.model.ConfirmSetupIntentParams
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -45,24 +46,30 @@ class ConfirmReturnUrlTest {
 
   @Test
   fun confirmPayment_usesOptionsReturnURL() {
-    val params = confirmParams(returnURL = "myapp://safepay")
+    val params = confirmPaymentParams(returnURL = "myapp://safepay")
     assertThat(params.returnUrl).isEqualTo("myapp://safepay")
   }
 
   @Test
   fun confirmPayment_sendsNoReturnUrlWithoutOptionsReturnURL() {
-    val params = confirmParams(returnURL = null)
+    val params = confirmPaymentParams(returnURL = null)
     assertThat(params.returnUrl.isNullOrEmpty()).isTrue()
   }
 
-  private fun confirmParams(returnURL: String?): ConfirmPaymentIntentParams {
+  @Test
+  fun confirmSetupIntent_usesOptionsReturnURL() {
+    val params = confirmSetupParams(returnURL = "myapp://setup-return")
+    assertThat(params.returnUrl).isEqualTo("myapp://setup-return")
+  }
+
+  @Test
+  fun confirmSetupIntent_sendsNoReturnUrlWithoutOptionsReturnURL() {
+    val params = confirmSetupParams(returnURL = null)
+    assertThat(params.returnUrl.isNullOrEmpty()).isTrue()
+  }
+
+  private fun confirmPaymentParams(returnURL: String?): ConfirmPaymentIntentParams {
     val promise = FakePromise()
-    val options =
-      if (returnURL == null) {
-        JavaOnlyMap()
-      } else {
-        readableMapOf("returnURL" to returnURL)
-      }
     module.confirmPayment(
       "pi_secret",
       readableMapOf(
@@ -70,7 +77,7 @@ class ConfirmReturnUrlTest {
         "paymentMethodData" to
           readableMapOf("paymentMethodId" to "pm_card_visa"),
       ),
-      options,
+      options(returnURL),
       null,
       promise,
     )
@@ -78,4 +85,29 @@ class ConfirmReturnUrlTest {
     val launcher = ReflectionHelpers.getField<Any>(module, "paymentLauncherManager")
     return ReflectionHelpers.getField(launcher, "confirmPaymentParams")
   }
+
+  private fun confirmSetupParams(returnURL: String?): ConfirmSetupIntentParams {
+    val promise = FakePromise()
+    module.confirmSetupIntent(
+      "seti_secret",
+      readableMapOf(
+        "paymentMethodType" to "Card",
+        "paymentMethodData" to
+          readableMapOf("paymentMethodId" to "pm_card_visa"),
+      ),
+      options(returnURL),
+      null,
+      promise,
+    )
+    shadowOf(Looper.getMainLooper()).idle()
+    val launcher = ReflectionHelpers.getField<Any>(module, "paymentLauncherManager")
+    return ReflectionHelpers.getField(launcher, "confirmSetupParams")
+  }
+
+  private fun options(returnURL: String?) =
+    if (returnURL == null) {
+      JavaOnlyMap()
+    } else {
+      readableMapOf("returnURL" to returnURL)
+    }
 }

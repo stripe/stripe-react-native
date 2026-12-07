@@ -171,7 +171,6 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
         XCTAssertEqual(rejection.localizedDescription, "This promotion code is invalid.")
         XCTAssertEqual(rejection.userInfo["localizedMessage"] as? String, "This promotion code is invalid.")
 
-        // Bridge errors describe integration problems, so customers see a generic message.
         XCTAssertEqual(
             checkoutRejectionError(CheckoutBridgeError.destroyed).userInfo["localizedMessage"] as? String,
             checkoutUnexpectedErrorMessage()
@@ -192,6 +191,152 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
         // as the diagnostic message instead.
         XCTAssertNil(checkoutDebugDescription(for: CheckoutError.apiError(message: "This promotion code is invalid.")))
         XCTAssertNil(checkoutDebugDescription(for: nativeError))
+        XCTAssertNil(checkoutDebugDescription(for: CheckoutError.apiError(message: "This promotion code is invalid.")))
+        XCTAssertNil(checkoutDebugDescription(for: nativeError))
+
+        struct GenericMessageWithoutDebugDescription: LocalizedError {
+            var errorDescription: String? { checkoutUnexpectedErrorMessage() }
+        }
+        XCTAssertNil(checkoutDebugDescription(for: GenericMessageWithoutDebugDescription()))
+    }
+
+    func test_checkoutRejectSitesPreferDebugDescription_createCheckout() throws {
+        XCTAssertEqual(
+            checkoutRejectMessage(for: CheckoutError.timedOut),
+            "Timed out waiting for a Checkout operation to complete."
+        )
+        XCTAssertEqual(
+            checkoutRejectMessage(for: CheckoutError.apiError(message: "This promotion code is invalid.")),
+            "This promotion code is invalid."
+        )
+
+        try BridgeRunners.withFailingStripeAPI {
+            let sdk = StripeSdkImpl()
+            let generic = BridgeRunners.Resolution()
+            sdk.createCheckout(
+                params: ["clientSecret": "", "returnURL": "https://example.com/checkout"],
+                controllerId: "reject-create-generic",
+                client: nil,
+                resolver: generic.resolve,
+                rejecter: generic.reject
+            )
+            let genericRejected = try XCTUnwrap(generic.wait().result as? [String: Any])
+            let genericPayload = try XCTUnwrap(genericRejected["rejected"] as? [String: Any])
+            XCTAssertEqual(genericPayload["code"] as? String, "Failed")
+            XCTAssertEqual(
+                genericPayload["message"] as? String,
+                checkoutRejectMessage(for: CheckoutError.invalidClientSecret)
+            )
+
+            let api = BridgeRunners.Resolution()
+            sdk.createCheckout(
+                params: ["clientSecret": "cs_test_secret", "returnURL": "https://example.com/checkout"],
+                controllerId: "reject-create-api",
+                client: nil,
+                resolver: api.resolve,
+                rejecter: api.reject
+            )
+            let apiRejected = try XCTUnwrap(api.wait().result as? [String: Any])
+            let apiPayload = try XCTUnwrap(apiRejected["rejected"] as? [String: Any])
+            XCTAssertEqual(apiPayload["code"] as? String, "Failed")
+            XCTAssertEqual(apiPayload["message"] as? String, "Bridge contract stub")
+        }
+
+    }
+
+    func test_checkoutRejectSitesPreferDebugDescription_confirmAndMutation() async throws {
+        let sdk = StripeSdkImpl()
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        window.rootViewController = UIViewController()
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        sdk.checkoutPresentingViewControllerProvider = { window.rootViewController }
+
+        let confirmId = "reject-confirm"
+        let confirmInstance = NativeCheckoutControllerInstance(
+            checkout: try await makeCheckout(),
+            emitEvent: { _ in }
+        )
+        sdk.checkoutControllers[confirmId] = confirmInstance
+        defer { sdk.checkoutControllers.removeValue(forKey: confirmId)?.destroy() }
+        try confirmInstance.confirm(from: window.rootViewController!) { _ in }
+
+        let confirmRejected = expectation(description: "confirmCheckout rejects concurrent attempt")
+        sdk.confirmCheckout(
+            controllerId: confirmId,
+            resolver: { _ in
+                XCTFail("Concurrent confirmCheckout should reject")
+                confirmRejected.fulfill()
+            },
+            rejecter: { code, message, _ in
+                XCTAssertEqual(code, "Failed")
+                XCTAssertEqual(
+                    message,
+                    checkoutRejectMessage(for: CheckoutBridgeError.confirmationInProgress)
+                )
+                confirmRejected.fulfill()
+            }
+        )
+        await fulfillment(of: [confirmRejected], timeout: 5)
+
+        let apiErrorMessage = "This promotion code is invalid."
+        CheckoutFixtureURLProtocol.stub = .promotionAPIError(message: apiErrorMessage)
+        defer { CheckoutFixtureURLProtocol.stub = .success }
+        let apiMutationId = "reject-mutation-api"
+        sdk.checkoutControllers[apiMutationId] = NativeCheckoutControllerInstance(
+            checkout: try await makeCheckout(),
+            emitEvent: { _ in }
+        )
+        defer { sdk.checkoutControllers.removeValue(forKey: apiMutationId)?.destroy() }
+
+        let apiRejected = expectation(description: "applyCheckoutPromotionCode rejects API error")
+        sdk.applyCheckoutPromotionCode(
+            controllerId: apiMutationId,
+            promotionCode: "bad_promo",
+            resolver: { _ in
+                XCTFail("Invalid promotion code should reject")
+                apiRejected.fulfill()
+            },
+            rejecter: { code, message, _ in
+                let expected = CheckoutError.apiError(message: apiErrorMessage)
+                XCTAssertEqual(code, checkoutErrorCode(for: expected))
+                XCTAssertEqual(message, checkoutRejectMessage(for: expected))
+                apiRejected.fulfill()
+            }
+        )
+        await fulfillment(of: [apiRejected], timeout: 10)
+
+        CheckoutFixtureURLProtocol.stub = .success
+        CheckoutFixtureURLProtocol.allowedShippingCountries = ["US"]
+        defer { CheckoutFixtureURLProtocol.allowedShippingCountries = nil }
+        let genericMutationId = "reject-mutation-generic"
+        sdk.checkoutControllers[genericMutationId] = NativeCheckoutControllerInstance(
+            checkout: try await makeCheckout(),
+            emitEvent: { _ in }
+        )
+        defer { sdk.checkoutControllers.removeValue(forKey: genericMutationId)?.destroy() }
+
+        let genericRejected = expectation(description: "updateCheckoutShippingAddress rejects generic CheckoutError")
+        sdk.updateCheckoutShippingAddress(
+            controllerId: genericMutationId,
+            params: ["address": ["country": "DE"]],
+            resolver: { _ in
+                XCTFail("Disallowed shipping country should reject")
+                genericRejected.fulfill()
+            },
+            rejecter: { code, message, _ in
+                let expected = CheckoutError.invalidShippingCountry(countryCode: "DE")
+                XCTAssertEqual(code, checkoutErrorCode(for: expected))
+                XCTAssertEqual(message, checkoutRejectMessage(for: expected))
+                XCTAssertNotEqual(
+                    message,
+                    expected.localizedDescription,
+                    "Reject message must use debug description, not only localizedDescription"
+                )
+                genericRejected.fulfill()
+            }
+        )
+        await fulfillment(of: [genericRejected], timeout: 10)
     }
 
     func test_confirmationRejectsConcurrentAttemptsAndCancelsIfDestroyedBeforeStarting() async throws {
@@ -373,6 +518,26 @@ private final class PaymentElementHeightDelegate: PaymentElementViewDelegate {
 }
 
 private final class CheckoutFixtureURLProtocol: URLProtocol {
+    enum Stub {
+        case success
+        case promotionAPIError(message: String)
+    }
+
+    private static let lock = NSLock()
+    private static var _stub: Stub = .success
+    private static var _requestCount = 0
+    private static var _allowedShippingCountries: [String]?
+
+    static var stub: Stub {
+        get { lock.withLock { _stub } }
+        set { lock.withLock { (_stub, _requestCount) = (newValue, 0) } }
+    }
+
+    static var allowedShippingCountries: [String]? {
+        get { lock.withLock { _allowedShippingCountries } }
+        set { lock.withLock { _allowedShippingCountries = newValue } }
+    }
+
     override static func canInit(with request: URLRequest) -> Bool {
         request.url?.host == "checkout.test"
     }
@@ -380,15 +545,28 @@ private final class CheckoutFixtureURLProtocol: URLProtocol {
     override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        do {
-            let data = try JSONSerialization.data(withJSONObject: CheckoutTestFixtures.response())
-            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: data)
-            client?.urlProtocolDidFinishLoading(self)
-        } catch {
-            client?.urlProtocol(self, didFailWithError: error)
+        let snapshot = Self.lock.withLock { () -> (Stub, Int) in
+            Self._requestCount += 1
+            return (Self._stub, Self._requestCount)
         }
+        let body: [String: Any]
+        let status: Int
+        if case .promotionAPIError(let message) = snapshot.0,
+           snapshot.1 > 1,
+           (request.httpMethod ?? "GET").uppercased() != "GET" {
+            status = 400
+            body = ["error": ["type": "invalid_request_error", "message": message]]
+        } else {
+            status = 200
+            body = CheckoutTestFixtures.response(
+                allowedShippingCountries: Self.allowedShippingCountries
+            )
+        }
+        let data = try! JSONSerialization.data(withJSONObject: body)
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
     }
 
     override func stopLoading() {}

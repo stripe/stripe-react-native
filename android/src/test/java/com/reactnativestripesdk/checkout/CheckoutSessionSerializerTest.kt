@@ -63,6 +63,18 @@ class CheckoutSessionSerializerTest {
       CheckoutSessionSerializer.serialize(completed)
     assertEquals("completed", completedResult.getString("status"))
     assertEquals("paid", completedResult.getString("paymentStatus"))
+    assertEquals(
+      "unpaid",
+      CheckoutSessionSerializer.serializePaymentStatus(
+        CheckoutElementsController.Session.Status.PaymentStatus.Unpaid,
+      ),
+    )
+    assertEquals(
+      "noPaymentRequired",
+      CheckoutSessionSerializer.serializePaymentStatus(
+        CheckoutElementsController.Session.Status.PaymentStatus.NoPaymentRequired,
+      ),
+    )
     val canceled = CheckoutSessionSerializer.serialize(NativeCheckoutFixtures.canceledResult())
     assertEquals("canceled", canceled.getString("status"))
     val failed = CheckoutSessionSerializer.serialize(

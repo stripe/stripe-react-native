@@ -27,9 +27,10 @@ enum CheckoutTestFixtures {
     static func response(
         status: String = "open",
         paymentStatus: String = "unpaid",
-        paymentMethods: [String] = ["card"]
+        paymentMethods: [String] = ["card"],
+        allowedShippingCountries: [String]? = nil
     ) -> [String: Any] {
-        [
+        var payload: [String: Any] = [
             "id": "cs_test",
             "ui_mode": "mobile_elements",
             "livemode": false,
@@ -76,5 +77,9 @@ enum CheckoutTestFixtures {
             "elements_session_id": "es_test",
             "ordered_payment_method_types_and_wallets": paymentMethods,
         ]
+        if let allowedShippingCountries {
+            payload["shipping_address_collection"] = ["allowed_countries": allowedShippingCountries]
+        }
+        return payload
     }
 }

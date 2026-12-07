@@ -71,3 +71,9 @@ func checkoutDebugDescription(for error: Error) -> String? {
     }
     return String(reflecting: error)
 }
+
+/// Promise reject `message` for a Checkout bridge failure: prefer the diagnostic debug description
+/// when the customer-facing localized description is the generic fallback.
+func checkoutRejectMessage(for error: Error) -> String {
+    checkoutDebugDescription(for: error) ?? error.localizedDescription
+}

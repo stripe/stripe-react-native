@@ -102,12 +102,12 @@ if [[ -z "$EXPO_SDK_VERSION" ]]; then
   exit 1
 fi
 
-# Peer floor: package peers require react-native >=0.82 (Expo SDK 55+ /
-# tooling/package-gate expoSdk: 55 / STR-5). Callers/CI that still pass 54
-# are lifted so installs resolve without --legacy-peer-deps.
-MIN_EXPO_SDK_VERSION=55
+# Peer floor: package peers require react-native >=0.87 (Expo SDK 58+).
+# Callers/CI that still pass an older SDK are lifted so installs resolve
+# without --legacy-peer-deps.
+MIN_EXPO_SDK_VERSION=58
 if [[ "$EXPO_SDK_VERSION" =~ ^[0-9]+$ ]] && (( 10#$EXPO_SDK_VERSION < MIN_EXPO_SDK_VERSION )); then
-  echo "Notice: requested Expo SDK $EXPO_SDK_VERSION is below the peer floor (SDK ${MIN_EXPO_SDK_VERSION}+ / RN 0.82+); lifting to ${MIN_EXPO_SDK_VERSION} (Expo 55 → RN 0.83)."
+  echo "Notice: requested Expo SDK $EXPO_SDK_VERSION is below the peer floor (SDK ${MIN_EXPO_SDK_VERSION}+ / RN 0.87+); lifting to ${MIN_EXPO_SDK_VERSION}."
   EXPO_SDK_VERSION="$MIN_EXPO_SDK_VERSION"
 fi
 
