@@ -434,7 +434,15 @@ import { createPlatformPay } from '@stripe/react-native-payments';
 const client = createStripeClient({ publishableKey: 'pk_...' });
 
 const platformPay = await createPlatformPay(client, {
-  paymentIntentClientSecret,
+  intent: {
+    mode: {
+      type: 'payment',
+      amount: 1099,
+      currencyCode: 'USD',
+      captureMethod: 'Automatic',
+    },
+    onConfirm: async () => ({ clientSecret: 'pi_..._secret_...' }),
+  },
   applePay: {
     merchantCountryCode: 'US',
     currencyCode: 'USD',
@@ -452,7 +460,7 @@ const platformPay = await createPlatformPay(client, {
 const result = await platformPay.present();
 ```
 
-Pass `intent` instead of a client secret when the PaymentIntent or SetupIntent is created after the wallet authorizes. `onConfirm` receives the PaymentMethod and returns `{ clientSecret }`. `confirmHandler` does the same through its callback. The intent path calls `StripeSdk.createPlatformPayPaymentMethod`, then `StripeSdk.confirmPayment` or `StripeSdk.confirmSetupIntent`, then `StripeSdk.handleNextAction` or `StripeSdk.handleNextActionForSetup` when the status is `RequiresAction`. Optional `returnURL` on `createPlatformPay` is the only return URL, used as the confirm `options.returnURL` and as the next-action return URL. On iOS, `StripeSdk.confirmPayment` and `StripeSdk.handleNextAction` fail with `stripeErrorCode: 'client_mismatch'` when the client differs from the process client, after the wallet authorizes. The payments path does not call `StripeSdk.confirmPlatformPayDeferred`. Do not pass `confirmationTokenConfirmHandler`. Do not pass more than one of `intent`, `paymentIntentClientSecret`, and `setupIntentClientSecret`.
+`createPlatformPay` requires `intent` and does not accept a PaymentIntent client secret or a SetupIntent client secret. `onConfirm` receives the PaymentMethod and returns `{ clientSecret }`. `confirmHandler` does the same through its callback. The path calls `StripeSdk.createPlatformPayPaymentMethod`, then `StripeSdk.confirmPayment` or `StripeSdk.confirmSetupIntent`, then `StripeSdk.handleNextAction` or `StripeSdk.handleNextActionForSetup` when the status is `RequiresAction`. Optional `returnURL` on `createPlatformPay` is the only return URL, used as the confirm `options.returnURL` and as the next-action return URL. On iOS, `StripeSdk.confirmPayment` and `StripeSdk.handleNextAction` fail with `stripeErrorCode: 'client_mismatch'` when the client differs from the process client, after the wallet authorizes. The payments path does not call `StripeSdk.confirmPlatformPayDeferred`. Do not pass `confirmationTokenConfirmHandler`.
 
 `present` resolves a `PlatformPayResult`: `completed`, `canceled`, or `failed`. iOS requires `applePay`. Android requires `googlePay`. `isSupported` is on the controller. `update`, `dismiss`, and `openSetup` run on iOS. On Android they do nothing. A destroyed controller throws `FailedError` from `This Platform Pay has been destroyed.`
 

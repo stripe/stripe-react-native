@@ -32,10 +32,7 @@ const TOKEN_HANDLER =
 const MISSING_HANDLER =
   'Platform Pay intent requires onConfirm or confirmHandler.';
 const MISSING_WALLET = 'Platform Pay requires applePay or googlePay.';
-const MISSING_INTENT =
-  'Platform Pay requires an intent, a PaymentIntent client secret, or a SetupIntent client secret.';
-const ONE_INTENT =
-  'Platform Pay accepts only one of intent, paymentIntentClientSecret, or setupIntentClientSecret.';
+const MISSING_INTENT = 'Platform Pay requires an intent.';
 const MISSING_APPLE_PAY = 'You must provide the `applePay` parameter.';
 const MISSING_GOOGLE_PAY = 'You must provide the `googlePay` parameter.';
 const APPLE_IN_PROGRESS = 'Apple Pay is already in progress';
@@ -46,12 +43,6 @@ const MISSING_PAYMENT_METHOD = 'Missing PaymentMethod';
 
 type NativeSdk = {
   isPlatformPaySupported(params: Record<string, unknown>): Promise<boolean>;
-  confirmPlatformPay(
-    clientSecret: string,
-    params: Record<string, unknown>,
-    isPaymentIntent: boolean,
-    client?: ReturnType<typeof resolveClientArgs> | null
-  ): Promise<unknown>;
   createPlatformPayPaymentMethod(
     params: Record<string, unknown>,
     usesDeprecatedTokenFlow: boolean,
@@ -144,20 +135,13 @@ function failureResult(caught: unknown): PlatformPayResult {
 }
 
 function assertPlatformPayOptions(options: CreatePlatformPayOptions): void {
+  if (options.intent == null) {
+    throw new FailedError(MISSING_INTENT);
+  }
   if (options.applePay == null && options.googlePay == null) {
     throw new FailedError(MISSING_WALLET);
   }
-  const secrets =
-    Number(options.intent != null) +
-    Number(hasText(options.paymentIntentClientSecret)) +
-    Number(hasText(options.setupIntentClientSecret));
-  if (secrets !== 1) {
-    throw new FailedError(secrets === 0 ? MISSING_INTENT : ONE_INTENT);
-  }
   const intent = options.intent;
-  if (intent == null) {
-    return;
-  }
   const hasConfirm = typeof intent.confirmHandler === 'function';
   const hasToken = typeof intent.confirmationTokenConfirmHandler === 'function';
   if (hasConfirm && hasToken) {
@@ -400,22 +384,6 @@ export async function createPlatformPay(
     }
   }
 
-  async function confirmWithSecret(
-    clientSecret: string,
-    isPaymentIntent: boolean,
-    params: WalletParams
-  ): Promise<PlatformPayResult> {
-    const result = await callNative((sdk) =>
-      sdk.confirmPlatformPay(
-        clientSecret,
-        params,
-        isPaymentIntent,
-        resolveClientArgs(client)
-      )
-    );
-    return resultFromNative(result);
-  }
-
   async function confirmDeferred(
     params: WalletParams
   ): Promise<PlatformPayResult> {
@@ -511,20 +479,6 @@ export async function createPlatformPay(
         const missing = missingWallet(params);
         if (missing != null) {
           return { status: 'failed', error: new FailedError(missing) };
-        }
-        if (hasText(options.paymentIntentClientSecret)) {
-          return await confirmWithSecret(
-            options.paymentIntentClientSecret,
-            true,
-            params
-          );
-        }
-        if (hasText(options.setupIntentClientSecret)) {
-          return await confirmWithSecret(
-            options.setupIntentClientSecret,
-            false,
-            params
-          );
         }
         return await confirmDeferred(params);
       } catch (caught) {

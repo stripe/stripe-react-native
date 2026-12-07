@@ -16,7 +16,6 @@ const getEnforcing = TurboModuleRegistry.getEnforcing.bind(TurboModuleRegistry);
 
 const native = {
   isPlatformPaySupported: jest.fn(),
-  confirmPlatformPay: jest.fn(),
   createPlatformPayPaymentMethod: jest.fn(),
   updatePlatformPaySheet: jest.fn(),
   dismissPlatformPay: jest.fn(),
@@ -63,6 +62,16 @@ function client(): StripeClient {
   return createStripeClient({ publishableKey: 'pk_test_platform_pay' });
 }
 
+const paymentIntent: NonNullable<CreatePlatformPayOptions['intent']> = {
+  mode: {
+    type: 'payment',
+    amount: 1099,
+    currencyCode: 'USD',
+    captureMethod: 'Automatic',
+  },
+  onConfirm: async () => ({ clientSecret: 'pi_intent_secret' }),
+};
+
 function intentOptions(
   intent: CreatePlatformPayOptions['intent']
 ): CreatePlatformPayOptions {
@@ -73,7 +82,6 @@ beforeEach(() => {
   Platform.OS = 'android';
   Object.values(native).forEach((method) => method.mockReset());
   native.isPlatformPaySupported.mockResolvedValue(true);
-  native.confirmPlatformPay.mockResolvedValue({ paymentIntent: { id: 'pi' } });
   native.createPlatformPayPaymentMethod.mockResolvedValue({ paymentMethod });
   native.updatePlatformPaySheet.mockResolvedValue([]);
   native.dismissPlatformPay.mockResolvedValue(false);
@@ -98,7 +106,7 @@ describe('createPlatformPay', () => {
   it('checks support with the Google Pay flags', async () => {
     const stripe = client();
     const platformPay = await createPlatformPay(stripe, {
-      paymentIntentClientSecret: 'pi_abc_secret_xyz',
+      intent: paymentIntent,
       applePay: apple,
       googlePay: google,
     });
@@ -112,7 +120,7 @@ describe('createPlatformPay', () => {
   it('checks Apple Pay support without Google Pay params', async () => {
     Platform.OS = 'ios';
     const platformPay = await createPlatformPay(client(), {
-      paymentIntentClientSecret: 'pi_abc_secret_xyz',
+      intent: paymentIntent,
       applePay: apple,
       googlePay: { ...google, existingPaymentMethodRequired: undefined },
     });
@@ -122,7 +130,7 @@ describe('createPlatformPay', () => {
 
   it('omits an unset Google Pay existing-method flag', async () => {
     const platformPay = await createPlatformPay(client(), {
-      setupIntentClientSecret: 'seti_abc_secret_xyz',
+      intent: paymentIntent,
       googlePay: {
         testEnv: false,
         merchantCountryCode: 'US',
@@ -137,66 +145,33 @@ describe('createPlatformPay', () => {
 
   it('checks support with an empty payload when Android has no Google Pay config', async () => {
     const platformPay = await createPlatformPay(client(), {
-      paymentIntentClientSecret: 'pi_abc_secret_xyz',
+      intent: paymentIntent,
       applePay: apple,
     });
     await platformPay.isSupported();
     expect(native.isPlatformPaySupported).toHaveBeenCalledWith({});
   });
 
-  it('rejects a missing wallet, a missing intent, and more than one intent source', async () => {
+  it('rejects a missing wallet and a missing intent without a native call', async () => {
     await expect(
       createPlatformPay(client(), {
-        paymentIntentClientSecret: 'pi_abc_secret_xyz',
+        intent: paymentIntent,
       })
     ).rejects.toMatchObject({
       code: 'Failed',
       message: 'Platform Pay requires applePay or googlePay.',
     });
     await expect(
-      createPlatformPay(client(), { applePay: apple })
-    ).rejects.toMatchObject({
-      message:
-        'Platform Pay requires an intent, a PaymentIntent client secret, or a SetupIntent client secret.',
-    });
-    await expect(
       createPlatformPay(client(), {
         applePay: apple,
-        paymentIntentClientSecret: '',
-        setupIntentClientSecret: '',
-      })
+      } as CreatePlatformPayOptions)
     ).rejects.toMatchObject({
-      message:
-        'Platform Pay requires an intent, a PaymentIntent client secret, or a SetupIntent client secret.',
+      code: 'Failed',
+      message: 'Platform Pay requires an intent.',
     });
-    await expect(
-      createPlatformPay(client(), {
-        applePay: apple,
-        paymentIntentClientSecret: 'pi_abc_secret_xyz',
-        setupIntentClientSecret: 'seti_abc_secret_xyz',
-      })
-    ).rejects.toMatchObject({
-      message:
-        'Platform Pay accepts only one of intent, paymentIntentClientSecret, or setupIntentClientSecret.',
-    });
-    await expect(
-      createPlatformPay(client(), {
-        ...intentOptions({
-          mode: {
-            type: 'payment',
-            amount: 1099,
-            currencyCode: 'USD',
-            captureMethod: 'Automatic',
-          },
-          onConfirm: async () => ({ clientSecret: 'pi_secret' }),
-        }),
-        paymentIntentClientSecret: 'pi_abc_secret_xyz',
-      })
-    ).rejects.toMatchObject({
-      message:
-        'Platform Pay accepts only one of intent, paymentIntentClientSecret, or setupIntentClientSecret.',
-    });
-    expect(native.confirmPlatformPay).not.toHaveBeenCalled();
+    expect(native.createPlatformPayPaymentMethod).not.toHaveBeenCalled();
+    expect(native.confirmPayment).not.toHaveBeenCalled();
+    expect(native.isPlatformPaySupported).not.toHaveBeenCalled();
   });
 
   it('rejects both confirm handlers, a confirmation token handler, and an intent with no handler', async () => {
@@ -251,32 +226,31 @@ describe('createPlatformPay', () => {
     });
   });
 
-  it('confirms a PaymentIntent client secret and maps the native result', async () => {
+  it('maps confirm results after the wallet authorizes', async () => {
     const stripe = client();
     const platformPay = await createPlatformPay(stripe, {
-      paymentIntentClientSecret: 'pi_abc_secret_xyz',
+      intent: paymentIntent,
       applePay: apple,
       googlePay: google,
     });
     await expect(platformPay.present()).resolves.toEqual({
       status: 'completed',
     });
-    expect(native.confirmPlatformPay).toHaveBeenCalledWith(
-      'pi_abc_secret_xyz',
+    expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
       { applePay: apple, googlePay: google },
-      true,
+      false,
       resolveClientArgs(stripe)
     );
     expect(platformPay.status).toBe('ready');
 
-    native.confirmPlatformPay.mockResolvedValueOnce({
+    native.confirmPayment.mockResolvedValueOnce({
       error: { code: 'Canceled', message: 'The payment has been canceled' },
     });
     await expect(platformPay.present({})).resolves.toEqual({
       status: 'canceled',
     });
 
-    native.confirmPlatformPay.mockResolvedValueOnce({
+    native.confirmPayment.mockResolvedValueOnce({
       error: { code: 'Failed', message: 'Card declined' },
     });
     await expect(platformPay.present()).resolves.toEqual({
@@ -287,33 +261,33 @@ describe('createPlatformPay', () => {
       }),
     });
 
-    native.confirmPlatformPay.mockResolvedValueOnce(null);
+    native.confirmPayment.mockResolvedValueOnce(null);
     await expect(platformPay.present()).resolves.toEqual({
       status: 'completed',
     });
-    native.confirmPlatformPay.mockResolvedValueOnce([]);
+    native.confirmPayment.mockResolvedValueOnce([]);
     await expect(platformPay.present()).resolves.toEqual({
       status: 'completed',
     });
-    native.confirmPlatformPay.mockResolvedValueOnce('nope');
+    native.confirmPayment.mockResolvedValueOnce('nope');
     await expect(platformPay.present()).resolves.toEqual({
       status: 'completed',
     });
-    native.confirmPlatformPay.mockResolvedValueOnce({ error: null });
+    native.confirmPayment.mockResolvedValueOnce({ error: null });
     await expect(platformPay.present()).resolves.toEqual({
       status: 'completed',
     });
-    native.confirmPlatformPay.mockRejectedValueOnce(new Error('network'));
+    native.confirmPayment.mockRejectedValueOnce(new Error('network'));
     await expect(platformPay.present()).resolves.toEqual({
       status: 'failed',
       error: expect.objectContaining({ code: 'Failed', message: 'network' }),
     });
-    native.confirmPlatformPay.mockRejectedValueOnce('down');
+    native.confirmPayment.mockRejectedValueOnce('down');
     await expect(platformPay.present()).resolves.toEqual({
       status: 'failed',
       error: expect.objectContaining({ code: 'Failed', message: 'down' }),
     });
-    native.confirmPlatformPay.mockRejectedValueOnce(
+    native.confirmPayment.mockRejectedValueOnce(
       new CanceledError('The payment has been canceled')
     );
     await expect(platformPay.present()).resolves.toEqual({
@@ -321,51 +295,10 @@ describe('createPlatformPay', () => {
     });
   });
 
-  it('surfaces a client mismatch from Android Google Pay confirm', async () => {
-    native.confirmPlatformPay.mockResolvedValueOnce({
-      error: {
-        code: 'Failed',
-        stripeErrorCode: 'client_mismatch',
-        message:
-          'Google Pay confirm on Android can only use the installed Stripe client.',
-      },
-    });
-    const platformPay = await createPlatformPay(client(), {
-      paymentIntentClientSecret: 'pi_abc_secret_xyz',
-      googlePay: google,
-    });
-    await expect(platformPay.present()).resolves.toEqual({
-      status: 'failed',
-      error: expect.objectContaining({
-        code: 'Failed',
-        stripeErrorCode: 'client_mismatch',
-        message:
-          'Google Pay confirm on Android can only use the installed Stripe client.',
-      }),
-    });
-    expect(platformPay.status).toBe('ready');
-  });
-
-  it('confirms a SetupIntent client secret', async () => {
-    const platformPay = await createPlatformPay(client(), {
-      setupIntentClientSecret: 'seti_abc_secret_xyz',
-      googlePay: google,
-    });
-    await expect(platformPay.present()).resolves.toEqual({
-      status: 'completed',
-    });
-    expect(native.confirmPlatformPay).toHaveBeenCalledWith(
-      'seti_abc_secret_xyz',
-      { googlePay: google },
-      false,
-      resolveClientArgs(client())
-    );
-  });
-
   it('merges present-time wallet overrides', async () => {
     Platform.OS = 'ios';
     const platformPay = await createPlatformPay(client(), {
-      paymentIntentClientSecret: 'pi_abc_secret_xyz',
+      intent: paymentIntent,
       applePay: apple,
     });
     const addedGoogle = {
@@ -377,20 +310,19 @@ describe('createPlatformPay', () => {
       applePay: { merchantCountryCode: 'CA' },
       googlePay: addedGoogle,
     });
-    expect(native.confirmPlatformPay).toHaveBeenCalledWith(
-      'pi_abc_secret_xyz',
+    expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
       {
         applePay: { ...apple, merchantCountryCode: 'CA' },
         googlePay: addedGoogle,
       },
-      true,
+      false,
       resolveClientArgs(client())
     );
   });
 
   it('fails present when the platform wallet config is missing', async () => {
     const androidPay = await createPlatformPay(client(), {
-      paymentIntentClientSecret: 'pi_abc_secret_xyz',
+      intent: paymentIntent,
       applePay: apple,
     });
     await expect(androidPay.present()).resolves.toEqual({
@@ -400,12 +332,12 @@ describe('createPlatformPay', () => {
         message: 'You must provide the `googlePay` parameter.',
       }),
     });
-    expect(native.confirmPlatformPay).not.toHaveBeenCalled();
+    expect(native.createPlatformPayPaymentMethod).not.toHaveBeenCalled();
     expect(androidPay.status).toBe('ready');
 
     Platform.OS = 'ios';
     const iosPay = await createPlatformPay(client(), {
-      paymentIntentClientSecret: 'pi_abc_secret_xyz',
+      intent: paymentIntent,
       googlePay: google,
     });
     await expect(iosPay.present({ applePay: undefined })).resolves.toEqual({
@@ -414,7 +346,7 @@ describe('createPlatformPay', () => {
         message: 'You must provide the `applePay` parameter.',
       }),
     });
-    expect(native.confirmPlatformPay).not.toHaveBeenCalled();
+    expect(native.createPlatformPayPaymentMethod).not.toHaveBeenCalled();
   });
 
   it('confirms the PaymentMethod returned after wallet authorization', async () => {
@@ -455,7 +387,6 @@ describe('createPlatformPay', () => {
       {},
       resolveClientArgs(client())
     );
-    expect(native.confirmPlatformPay).not.toHaveBeenCalled();
   });
 
   it('confirms a SetupIntent for a setup mode', async () => {
@@ -841,11 +772,11 @@ describe('createPlatformPay', () => {
 
   it('rejects a second present while one is open and keeps destroyed after destroy', async () => {
     const platformPay = await createPlatformPay(client(), {
-      paymentIntentClientSecret: 'pi_abc_secret_xyz',
+      intent: paymentIntent,
       googlePay: google,
     });
     let release: (value: unknown) => void = () => undefined;
-    native.confirmPlatformPay.mockImplementation(
+    native.createPlatformPayPaymentMethod.mockImplementation(
       () =>
         new Promise((resolve) => {
           release = resolve;
@@ -857,18 +788,18 @@ describe('createPlatformPay', () => {
       code: 'Failed',
       message: 'A Google Pay request is already in progress.',
     });
-    release({});
+    release({ paymentMethod: { id: 'pm_wallet' } });
     await expect(pending).resolves.toEqual({ status: 'completed' });
     expect(platformPay.status).toBe('ready');
 
     Platform.OS = 'ios';
     const iosPay = await createPlatformPay(client(), {
-      paymentIntentClientSecret: 'pi_abc_secret_xyz',
+      intent: paymentIntent,
       applePay: apple,
     });
-    native.confirmPlatformPay.mockImplementation(async () => {
+    native.createPlatformPayPaymentMethod.mockImplementation(async () => {
       await iosPay.destroy();
-      return {};
+      return { paymentMethod: { id: 'pm_wallet' } };
     });
     await expect(iosPay.present()).resolves.toEqual({ status: 'completed' });
     expect(iosPay.status).toBe('destroyed');
@@ -891,27 +822,27 @@ describe('createPlatformPay', () => {
     expect(iosPay.status).toBe('destroyed');
 
     let overlap: (value: unknown) => void = () => undefined;
-    native.confirmPlatformPay.mockImplementation(
+    native.createPlatformPayPaymentMethod.mockImplementation(
       () =>
         new Promise((resolve) => {
           overlap = resolve;
         })
     );
     const again = await createPlatformPay(client(), {
-      paymentIntentClientSecret: 'pi_abc_secret_xyz',
+      intent: paymentIntent,
       applePay: apple,
     });
     const first = again.present();
     await expect(again.present()).rejects.toMatchObject({
       message: 'Apple Pay is already in progress',
     });
-    overlap({});
+    overlap({ paymentMethod: { id: 'pm_wallet' } });
     await first;
   });
 
   it('updates, dismisses, and opens setup on iOS, and does nothing on Android', async () => {
     const androidPay = await createPlatformPay(client(), {
-      paymentIntentClientSecret: 'pi_abc_secret_xyz',
+      intent: paymentIntent,
       applePay: { ...apple, shippingMethods: undefined },
       googlePay: google,
     });
@@ -926,7 +857,7 @@ describe('createPlatformPay', () => {
 
     Platform.OS = 'ios';
     const iosPay = await createPlatformPay(client(), {
-      paymentIntentClientSecret: 'pi_abc_secret_xyz',
+      intent: paymentIntent,
       applePay: apple,
     });
     await iosPay.update({});
@@ -977,7 +908,7 @@ describe('createPlatformPay', () => {
     );
 
     const bare = await createPlatformPay(client(), {
-      paymentIntentClientSecret: 'pi_abc_secret_xyz',
+      intent: paymentIntent,
       applePay: {
         merchantCountryCode: 'US',
         currencyCode: 'USD',

@@ -30,18 +30,25 @@ const getEnforcing = TurboModuleRegistry.getEnforcing.bind(TurboModuleRegistry);
 
 const native = {
   isPlatformPaySupported: jest.fn(),
-  confirmPlatformPay: jest.fn(),
   createPlatformPayPaymentMethod: jest.fn(),
+  confirmPayment: jest.fn(),
   updatePlatformPaySheet: jest.fn(),
   dismissPlatformPay: jest.fn(),
   openApplePaySetup: jest.fn(),
-  confirmPayment: jest.fn(),
   addListener: jest.fn(),
   removeListeners: jest.fn(),
 };
 
 const ready: CreatePlatformPayOptions = {
-  paymentIntentClientSecret: 'pi_abc_secret_xyz',
+  intent: {
+    mode: {
+      type: 'payment',
+      amount: 1099,
+      currencyCode: 'USD',
+      captureMethod: 'Automatic',
+    },
+    onConfirm: async () => ({ clientSecret: 'pi_intent_secret' }),
+  },
   googlePay: {
     testEnv: true,
     merchantCountryCode: 'US',
@@ -59,7 +66,7 @@ beforeEach(() => {
   contextClient.mockReturnValue(null);
   Object.values(native).forEach((method) => method.mockReset());
   native.isPlatformPaySupported.mockResolvedValue(true);
-  native.confirmPlatformPay.mockResolvedValue({});
+  native.confirmPayment.mockResolvedValue({ paymentIntent: { id: 'pi' } });
   native.createPlatformPayPaymentMethod.mockResolvedValue({
     paymentMethod: { id: 'pm_wallet' },
   });
@@ -158,7 +165,7 @@ describe('usePlatformPay', () => {
     });
     let release: (value: unknown) => void = () => undefined;
     const started = new Promise<void>((resolve) => {
-      native.confirmPlatformPay.mockImplementation(
+      native.createPlatformPayPaymentMethod.mockImplementation(
         () =>
           new Promise((done) => {
             release = done;
@@ -187,8 +194,7 @@ describe('usePlatformPay', () => {
       status: 'failed',
       error: expect.objectContaining({ message: 'Card declined' }),
     });
-    expect(native.confirmPlatformPay).toHaveBeenCalledWith(
-      'pi_abc_secret_xyz',
+    expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
       {
         googlePay: {
           testEnv: false,
@@ -196,7 +202,7 @@ describe('usePlatformPay', () => {
           currencyCode: 'USD',
         },
       },
-      true,
+      false,
       resolveClientArgs(stripe)
     );
 
