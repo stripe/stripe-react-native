@@ -31,6 +31,7 @@ export type CreatePlatformPayOptions = {
   intent?: IntentConfiguration;
   paymentIntentClientSecret?: string;
   setupIntentClientSecret?: string;
+  returnURL?: string;
   applePay?: ApplePayBaseParams & ApplePayConfirmParams;
   googlePay?: GooglePayBaseParams;
 };

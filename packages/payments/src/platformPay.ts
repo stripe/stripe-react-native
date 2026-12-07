@@ -7,6 +7,8 @@ import {
 } from '@stripe/react-native-core';
 import type { Result as PaymentMethod } from './types/paymentMethod';
 import type { IntentConfiguration } from './types/paymentSheet';
+import { Status as PaymentIntentStatus } from './types/paymentIntent';
+import { Status as SetupIntentStatus } from './types/setupIntent';
 import type {
   CartSummaryItem,
   GooglePayBaseParams,
@@ -74,6 +76,16 @@ type NativeSdk = {
     options: Record<string, unknown>,
     client?: ReturnType<typeof resolveClientArgs> | null
   ): Promise<unknown>;
+  handleNextAction(
+    clientSecret: string,
+    returnURL: string | null,
+    client?: ReturnType<typeof resolveClientArgs> | null
+  ): Promise<unknown>;
+  handleNextActionForSetup(
+    clientSecret: string,
+    returnURL: string | null,
+    client?: ReturnType<typeof resolveClientArgs> | null
+  ): Promise<unknown>;
 };
 
 type WalletParams = {
@@ -85,9 +97,7 @@ function nativeSdk(): NativeSdk {
   return TurboModuleRegistry.getEnforcing('StripePayments') as NativeSdk;
 }
 
-async function callNative<T>(
-  call: (sdk: NativeSdk) => Promise<T>
-): Promise<T> {
+async function callNative<T>(call: (sdk: NativeSdk) => Promise<T>): Promise<T> {
   try {
     return await call(nativeSdk());
   } catch (error) {
@@ -233,6 +243,30 @@ function inProgressMessage(): string {
     return GOOGLE_IN_PROGRESS;
   }
   return APPLE_IN_PROGRESS;
+}
+
+function confirmOptions(
+  options: CreatePlatformPayOptions
+): Record<string, unknown> {
+  if (options.returnURL == null) {
+    return {};
+  }
+  return { returnURL: options.returnURL };
+}
+
+function intentStatus(
+  result: unknown,
+  key: 'paymentIntent' | 'setupIntent'
+): string | null {
+  if (typeof result !== 'object' || result == null || !(key in result)) {
+    return null;
+  }
+  const intent = (result as Record<string, unknown>)[key];
+  if (typeof intent !== 'object' || intent == null || !('status' in intent)) {
+    return null;
+  }
+  const status = (intent as { status?: unknown }).status;
+  return typeof status === 'string' ? status : null;
 }
 
 function cardConfirmParams(paymentMethodId: string): Record<string, unknown> {
@@ -412,25 +446,48 @@ export async function createPlatformPay(
     const confirmParams = cardConfirmParams(
       requirePaymentMethodId(paymentMethod)
     );
-    const confirmed =
-      intent.mode.type === 'payment'
-        ? await callNative((sdk) =>
-            sdk.confirmPayment(
-              secret,
-              confirmParams,
-              {},
-              resolveClientArgs(client)
-            )
+    const optionsForConfirm = confirmOptions(options);
+    const nativeClient = resolveClientArgs(client);
+    const payment = intent.mode.type === 'payment';
+    const confirmed = payment
+      ? await callNative((sdk) =>
+          sdk.confirmPayment(
+            secret,
+            confirmParams,
+            optionsForConfirm,
+            nativeClient
           )
-        : await callNative((sdk) =>
-            sdk.confirmSetupIntent(
-              secret,
-              confirmParams,
-              {},
-              resolveClientArgs(client)
-            )
-          );
-    return resultFromNative(confirmed);
+        )
+      : await callNative((sdk) =>
+          sdk.confirmSetupIntent(
+            secret,
+            confirmParams,
+            optionsForConfirm,
+            nativeClient
+          )
+        );
+    if (readNativeError(confirmed) != null) {
+      return resultFromNative(confirmed);
+    }
+    const confirmedStatus = intentStatus(
+      confirmed,
+      payment ? 'paymentIntent' : 'setupIntent'
+    );
+    const needsAction = payment
+      ? confirmedStatus === PaymentIntentStatus.RequiresAction
+      : confirmedStatus === SetupIntentStatus.RequiresAction;
+    if (!needsAction) {
+      return resultFromNative(confirmed);
+    }
+    const returnURL = options.returnURL ?? null;
+    const next = payment
+      ? await callNative((sdk) =>
+          sdk.handleNextAction(secret, returnURL, nativeClient)
+        )
+      : await callNative((sdk) =>
+          sdk.handleNextActionForSetup(secret, returnURL, nativeClient)
+        );
+    return resultFromNative(next);
   }
 
   const controller: PlatformPayController = {

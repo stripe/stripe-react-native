@@ -23,6 +23,8 @@ const native = {
   openApplePaySetup: jest.fn(),
   confirmPayment: jest.fn(),
   confirmSetupIntent: jest.fn(),
+  handleNextAction: jest.fn(),
+  handleNextActionForSetup: jest.fn(),
   addListener: jest.fn(),
   removeListeners: jest.fn(),
 };
@@ -485,6 +487,151 @@ describe('createPlatformPay', () => {
       resolveClientArgs(client())
     );
     expect(native.confirmPayment).not.toHaveBeenCalled();
+    expect(native.handleNextActionForSetup).not.toHaveBeenCalled();
+  });
+
+  it('handles the next action when a PaymentIntent requires action', async () => {
+    const stripe = client();
+    native.confirmPayment.mockResolvedValueOnce({
+      paymentIntent: { id: 'pi_next', status: 'RequiresAction' },
+    });
+    native.handleNextAction.mockResolvedValueOnce({
+      paymentIntent: { id: 'pi_next', status: 'Succeeded' },
+    });
+    const platformPay = await createPlatformPay(stripe, {
+      ...intentOptions({
+        mode: {
+          type: 'payment',
+          amount: 1099,
+          currencyCode: 'USD',
+          captureMethod: 'Automatic',
+        },
+        onConfirm: async () => ({ clientSecret: 'pi_next_secret' }),
+      }),
+      returnURL: 'app://return',
+    });
+    await expect(platformPay.present()).resolves.toEqual({
+      status: 'completed',
+    });
+    expect(native.confirmPayment).toHaveBeenCalledWith(
+      'pi_next_secret',
+      {
+        paymentMethodType: 'Card',
+        paymentMethodData: { paymentMethodId: 'pm_wallet' },
+      },
+      { returnURL: 'app://return' },
+      resolveClientArgs(stripe)
+    );
+    expect(native.handleNextAction).toHaveBeenCalledWith(
+      'pi_next_secret',
+      'app://return',
+      resolveClientArgs(stripe)
+    );
+  });
+
+  it('handles the next action when a SetupIntent requires action', async () => {
+    const stripe = client();
+    native.confirmSetupIntent.mockResolvedValueOnce({
+      setupIntent: { id: 'seti_next', status: 'RequiresAction' },
+    });
+    native.handleNextActionForSetup.mockResolvedValueOnce({
+      setupIntent: { id: 'seti_next', status: 'Succeeded' },
+    });
+    const platformPay = await createPlatformPay(stripe, {
+      ...intentOptions({
+        mode: {
+          type: 'setup',
+          currencyCode: 'USD',
+          setupFutureUsage: 'OffSession',
+        },
+        onConfirm: async () => ({ clientSecret: 'seti_next_secret' }),
+      }),
+      returnURL: 'app://return',
+    });
+    await expect(platformPay.present()).resolves.toEqual({
+      status: 'completed',
+    });
+    expect(native.handleNextActionForSetup).toHaveBeenCalledWith(
+      'seti_next_secret',
+      'app://return',
+      resolveClientArgs(stripe)
+    );
+    expect(native.handleNextAction).not.toHaveBeenCalled();
+  });
+
+  it('does not handle the next action when the PaymentIntent succeeded', async () => {
+    native.confirmPayment.mockResolvedValueOnce({
+      paymentIntent: { id: 'pi_done', status: 'Succeeded' },
+    });
+    const platformPay = await createPlatformPay(
+      client(),
+      intentOptions({
+        mode: {
+          type: 'payment',
+          amount: 1099,
+          currencyCode: 'USD',
+          captureMethod: 'Automatic',
+        },
+        onConfirm: async () => ({ clientSecret: 'pi_done_secret' }),
+      })
+    );
+    await expect(platformPay.present()).resolves.toEqual({
+      status: 'completed',
+    });
+    expect(native.confirmPayment).toHaveBeenCalledWith(
+      'pi_done_secret',
+      expect.any(Object),
+      {},
+      resolveClientArgs(client())
+    );
+    expect(native.handleNextAction).not.toHaveBeenCalled();
+  });
+
+  it('maps client_mismatch from confirm and from the next action', async () => {
+    const mismatch = {
+      code: 'Failed',
+      message: 'client mismatch',
+      stripeErrorCode: 'client_mismatch',
+    };
+    native.confirmPayment.mockResolvedValueOnce({ error: mismatch });
+    const confirming = await createPlatformPay(
+      client(),
+      intentOptions({
+        mode: {
+          type: 'payment',
+          amount: 1099,
+          currencyCode: 'USD',
+          captureMethod: 'Automatic',
+        },
+        onConfirm: async () => ({ clientSecret: 'pi_mismatch_secret' }),
+      })
+    );
+    await expect(confirming.present()).resolves.toEqual({
+      status: 'failed',
+      error: expect.objectContaining({ stripeErrorCode: 'client_mismatch' }),
+    });
+    expect(native.handleNextAction).not.toHaveBeenCalled();
+
+    native.confirmPayment.mockResolvedValueOnce({
+      paymentIntent: { status: 'RequiresAction' },
+    });
+    native.handleNextAction.mockResolvedValueOnce({ error: mismatch });
+    const next = await createPlatformPay(
+      client(),
+      intentOptions({
+        mode: {
+          type: 'payment',
+          amount: 1099,
+          currencyCode: 'USD',
+          captureMethod: 'Automatic',
+        },
+        onConfirm: async () => ({ clientSecret: 'pi_next_mismatch' }),
+      })
+    );
+    await expect(next.present()).resolves.toEqual({
+      status: 'failed',
+      error: expect.objectContaining({ stripeErrorCode: 'client_mismatch' }),
+    });
   });
 
   it('uses confirmHandler and maps a handler error, an empty secret, and a thrown cancel', async () => {
