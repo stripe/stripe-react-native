@@ -9,6 +9,19 @@ import UIKit
 public class StripeSdkModule: NSObject {
     @objc public static let shared = StripeSdkModule()
 
+    /// Drops the process client when no live runtime owns it. `shared` outlives a JS reload,
+    /// so a new `StripeCoreSdk` calls this from init.
+    @objc public static func clearProcessClientForNewRuntime() {
+        StripeClientHolder.clearForNewRuntime()
+    }
+
+    /// Marks `owner` invalidated and drops the process client only when `owner` still installed it.
+    @objc(clearProcessClientOwnedBy:)
+    public static func clearProcessClient(ownedBy owner: AnyObject) {
+        StripeClientHolder.markRuntimeInvalidated(owner)
+        StripeClientHolder.clearIfOwnedBy(owner)
+    }
+
     private static let isNewArchitecture = true
 
     private static var reactNativeVersion: String {
@@ -47,17 +60,33 @@ public class StripeSdkModule: NSObject {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
+        initialise(params: params, owner: nil, resolver: resolve, rejecter: reject)
+    }
+
+    @objc(initialise:owner:resolver:rejecter:)
+    public func initialise(
+        params: NSDictionary,
+        owner: AnyObject?,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
         let publishableKey = params["publishableKey"] as! String
         let appInfo = params["appInfo"] as! NSDictionary
         let stripeAccountId = params["stripeAccountId"] as? String
         let urlScheme = params["urlScheme"] as? String
         let merchantIdentifier = params["merchantIdentifier"] as? String
 
-        StripeClientHolder.installProcess(
+        let wrote = StripeClientHolder.installProcess(
             .init(publishableKey: publishableKey, stripeAccountId: stripeAccountId),
             urlScheme: urlScheme,
-            merchantIdentifier: merchantIdentifier
+            merchantIdentifier: merchantIdentifier,
+            owner: owner
         )
+        // A runtime already in `invalidatedOwners` must not touch the live shared client.
+        if !wrote {
+            resolve(Self.missingInitError())
+            return
+        }
 
         if STPAPIClient.shared.publishableKeyIsUserKey {
             STPAPIClient.shared.userKeyLiveMode = UserDefaults.standard.object(forKey: "stripe_userKeyLiveMode") as? Bool ?? true
@@ -157,6 +186,13 @@ public class StripeSdkModule: NSObject {
             "nativeErrorCode": "\(root.domain):\(root.code)",
         ]
         return ["error": value]
+    }
+
+    private static func missingInitError() -> NSDictionary {
+        messageError(
+            code: "Failed",
+            message: "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
+        )
     }
 
     private static func messageError(code: String, message: String) -> NSDictionary {

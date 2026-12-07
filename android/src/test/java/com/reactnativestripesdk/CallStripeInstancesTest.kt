@@ -52,6 +52,7 @@ class CallStripeInstancesTest {
   private var savedKey: String? = null
   private var savedAccount: String? = null
   private var savedGeneration = 0
+  private var savedCleared = true
   private var savedConfiguration: PaymentConfiguration? = null
 
   @Before
@@ -60,6 +61,7 @@ class CallStripeInstancesTest {
     savedKey = StripeClientHolder.publishableKey
     savedAccount = StripeClientHolder.stripeAccountId
     savedGeneration = StripeClientHolder.generation
+    savedCleared = StripeClientHolder.cleared
     savedConfiguration = savedPaymentConfiguration(context)
     processStripe = mock(Stripe::class.java, withSettings().defaultAnswer { failCallback(it.arguments) })
     StripeClientHolder.install(context, processStripe, PROCESS_KEY, PROCESS_ACCOUNT)
@@ -71,6 +73,7 @@ class CallStripeInstancesTest {
     module.invalidate()
     setHolderFields(savedStripe, savedKey, savedAccount)
     ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
+    ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
     restorePaymentConfiguration(context, savedConfiguration)
   }
 
@@ -253,6 +256,7 @@ class CallStripeInstancesTest {
   @Test
   fun aCallClientWithoutAnInstalledClientKeepsTheNotInitializedError() {
     setHolderFields(stripe = null, publishableKey = null)
+    ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
 
     val promise = FakePromise()
     module.createTokenForCVCUpdate("123", client("pk_test_call_init", null), promise)

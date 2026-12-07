@@ -28,6 +28,23 @@ import com.stripe.android.model.RadarSession
 class StripeSdkModule(
   reactContext: ReactApplicationContext,
 ) : NativeStripeCoreSdkModuleSpec(reactContext) {
+  @Volatile
+  internal var runtimeInvalidated: Boolean = false
+    private set
+
+  init {
+    // A new module instance is a new JS runtime. The holder survives reload.
+    // Clear only a leftover client or one whose owner runtime is already gone.
+    StripeClientHolder.clearIfUnownedOrInvalidated()
+  }
+
+  override fun invalidate() {
+    // Before clearIfOwnedBy takes the holder lock, so install sees the invalidated runtime.
+    runtimeInvalidated = true
+    StripeClientHolder.clearIfOwnedBy(this)
+    super.invalidate()
+  }
+
   override fun getTypedExportedConstants(): MutableMap<String, Any> {
     val packageInfo =
       try {
@@ -78,6 +95,12 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
+    // A module is not reused after invalidate. A late initialise must not install again.
+    if (runtimeInvalidated) {
+      promise.resolve(missingInitError())
+      return
+    }
+
     val publishableKey = stringOrNull(params, "publishableKey") as String
     val appInfo = params.getMap("appInfo") as ReadableMap
     val stripeAccountId = stringOrNull(params, "stripeAccountId")
@@ -89,7 +112,18 @@ class StripeSdkModule(
     Stripe.appInfo = AppInfo.create(name, version, url, partnerId)
 
     val stripe = Stripe(reactApplicationContext, publishableKey, stripeAccountId)
-    StripeClientHolder.install(reactApplicationContext, stripe, publishableKey, stripeAccountId)
+    val wrote =
+      StripeClientHolder.install(
+        reactApplicationContext,
+        stripe,
+        publishableKey,
+        stripeAccountId,
+        owner = this,
+      )
+    if (!wrote) {
+      promise.resolve(missingInitError())
+      return
+    }
 
     ReactNativeAnalytics.isNewArchitecture = true
     ReactNativeAnalytics.reactNativeVersion =

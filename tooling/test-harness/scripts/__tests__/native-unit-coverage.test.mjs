@@ -315,6 +315,33 @@ test('android coverage scope includes core when legacy unit tests measure it', (
   }
 });
 
+test('android coverage scope lists each core source once', () => {
+  const scope = listNativeSources(repoRoot, 'android');
+  const coreIncluded = [
+    'packages/core/android/src/main/java/com/reactnativestripe/core/StripeSdkModule.kt',
+    'packages/core/android/src/main/java/com/reactnativestripe/core/StripeClientHolder.kt',
+    'packages/core/android/src/main/java/com/reactnativestripe/core/ThreeDSecureMapper.kt',
+    'packages/core/android/src/main/java/com/reactnativestripe/core/StripeCoreSdkPackage.kt',
+    'packages/core/android/src/main/java/com/reactnativestripe/core/ProcessClientGuard.kt',
+  ];
+  for (const file of coreIncluded) {
+    assert.equal(
+      scope.filter((entry) => entry === file).length,
+      1,
+      file
+    );
+  }
+  // Same file name in another package stays. Dedupe is by repo-relative path.
+  assert.deepEqual(
+    scope.filter((entry) => entry.endsWith('/StripeSdkModule.kt')),
+    [
+      'android/src/main/java/com/reactnativestripesdk/StripeSdkModule.kt',
+      'packages/core/android/src/main/java/com/reactnativestripe/core/StripeSdkModule.kt',
+    ]
+  );
+  assert.equal(new Set(scope).size, scope.length);
+});
+
 test('runAndroidUnit is one gradle invocation and copies each report.xml', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'android-run-'));
   const settingsDir = path.join(root, 'example/android');

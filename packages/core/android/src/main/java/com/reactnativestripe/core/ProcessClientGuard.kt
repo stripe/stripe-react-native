@@ -51,16 +51,22 @@ object ProcessClientGuard {
     return CallClient(publishableKey, args.stringOrNull("stripeAccountId")?.takeIf { it.isNotEmpty() })
   }
 
-  /** [remedy] replaces the message's last sentence. */
+  /**
+   * [remedy] replaces the last sentence. [expected] is compared when [call] is null. A null [call]
+   * whose [expected] client differs from the holder names that entry client and uses the
+   * call-client remedy. A null [call] with no [expected], or one equal to the holder, keeps the
+   * PaymentConfiguration-drift detail and the install-again remedy.
+   */
   fun mismatch(
     context: Context,
     surface: String,
     call: CallClient?,
     remedy: String? = null,
+    expected: CallClient? = null,
   ): ClientMismatch? {
     val snapshot = StripeClientHolder.snapshot()
     val installed =
-      if (snapshot.generation == 0) {
+      if (snapshot.cleared) {
         null
       } else {
         try {
@@ -73,7 +79,7 @@ object ProcessClientGuard {
       return ClientMismatch(notInitialized = true, message = NOT_INITIALIZED_MESSAGE)
     }
     val holder = CallClient(snapshot.publishableKey.orEmpty(), snapshot.stripeAccountId)
-    val effective = call ?: holder
+    val effective = call ?: expected ?: holder
     if (
       sameClient(
         effective.publishableKey,
@@ -85,19 +91,34 @@ object ProcessClientGuard {
       return null
     }
     val configured = describe(installed.publishableKey, installed.stripeAccountId)
+    val entry = expected
+    val replacedEntryClient =
+      call == null &&
+        entry != null &&
+        !sameClient(
+          entry.publishableKey,
+          entry.stripeAccountId,
+          holder.publishableKey,
+          holder.stripeAccountId,
+        )
     val detail =
       if (call != null) {
         "This call's client is ${describe(call.publishableKey, call.stripeAccountId)}. " +
           "The installed client is $configured."
+      } else if (replacedEntryClient) {
+        val described = checkNotNull(entry)
+        "This call's client is ${describe(described.publishableKey, described.stripeAccountId)}. " +
+          "The installed client is $configured."
       } else {
+        val described = entry ?: holder
         "Native PaymentConfiguration no longer matches it: the installed client is " +
-          "${describe(holder.publishableKey, holder.stripeAccountId)}, and PaymentConfiguration holds $configured."
+          "${describe(described.publishableKey, described.stripeAccountId)}, and PaymentConfiguration holds $configured."
       }
     return ClientMismatch(
       notInitialized = false,
       message =
         "$surface on Android can only use the installed Stripe client. $detail " +
-          (remedy ?: if (call != null) CALL_CLIENT_REMEDY else CHANGED_CONFIGURATION_REMEDY),
+          (remedy ?: if (call != null || replacedEntryClient) CALL_CLIENT_REMEDY else CHANGED_CONFIGURATION_REMEDY),
     )
   }
 

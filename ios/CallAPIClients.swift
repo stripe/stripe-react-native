@@ -14,15 +14,6 @@ enum CallAPIClients {
     private static let lock = NSLock()
     private static var clients: [Key: STPAPIClient] = [:]
 
-    /// The call's client when it differs from the installed one. Nil when no client is installed,
-    /// so those calls keep today's not-initialized behavior on `STPAPIClient.shared`.
-    static func callClient(_ args: NSDictionary?) -> ProcessClientGuard.CallClient? {
-        guard let process = StripeClientHolder.process else {
-            return nil
-        }
-        return ProcessClientGuard.callClientOrNull(args, against: process)
-    }
-
     /// The call's own client whenever it passes one, and `STPAPIClient.shared` when it passes none
     /// or no client is installed.
     static func client(for args: NSDictionary?) -> STPAPIClient {

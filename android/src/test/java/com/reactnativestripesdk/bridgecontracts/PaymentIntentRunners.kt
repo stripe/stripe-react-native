@@ -68,6 +68,7 @@ internal object PaymentIntentRunners {
     val savedKey = StripeClientHolder.publishableKey
     val savedAccount = StripeClientHolder.stripeAccountId
     val savedGeneration = StripeClientHolder.generation
+    val savedCleared = StripeClientHolder.cleared
     val context = RuntimeEnvironment.getApplication()
     val savedConfiguration = savedPaymentConfiguration(context)
     val failure =
@@ -99,6 +100,7 @@ internal object PaymentIntentRunners {
       module.invalidate()
       setHolderFields(savedStripe, savedKey, savedAccount)
       ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
       restorePaymentConfiguration(context, savedConfiguration)
     }
   }

@@ -199,11 +199,17 @@ RCT_EXPORT_METHOD(getCryptoTokenDisplayData:(nonnull NSDictionary *)token
   [StripeSdkImpl.shared getCryptoTokenDisplayData:token resolver:resolve rejecter:reject];
 }
 
+- (void)invalidate
+{
+  [StripeSdkModule clearProcessClientOwnedBy:self];
+  [super invalidate];
+}
+
 RCT_EXPORT_METHOD(initialise:(nonnull NSDictionary *)params
                      resolve:(nonnull RCTPromiseResolveBlock)resolve
                       reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkModule.shared initialise:params resolver:resolve rejecter:reject];
+  [StripeSdkModule.shared initialise:params owner:self resolver:resolve rejecter:reject];
 }
 
 

@@ -25,6 +25,7 @@ class ProcessClientGuardTest {
   private var savedKey: String? = null
   private var savedAccount: String? = null
   private var savedGeneration = 0
+  private var savedCleared = true
   private var savedConfiguration: PaymentConfiguration? = null
 
   @Before
@@ -33,6 +34,7 @@ class ProcessClientGuardTest {
     savedKey = StripeClientHolder.publishableKey
     savedAccount = StripeClientHolder.stripeAccountId
     savedGeneration = ReflectionHelpers.getField(StripeClientHolder, "generation")
+    savedCleared = StripeClientHolder.cleared
     savedConfiguration = savedPaymentConfiguration(context)
   }
 
@@ -40,6 +42,7 @@ class ProcessClientGuardTest {
   fun restoreHolder() {
     setHolderFields(savedStripe, savedKey, savedAccount)
     ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
+    ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
     restorePaymentConfiguration(context, savedConfiguration)
   }
 
@@ -170,6 +173,7 @@ class ProcessClientGuardTest {
     PaymentConfiguration.init(context, KEY)
     setHolderFields(publishableKey = KEY)
     ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
+    ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
     assertNotInitialized(ProcessClientGuard.mismatch(context, "Checkout", CallClient(OTHER_KEY, null)))
   }
 
@@ -177,7 +181,19 @@ class ProcessClientGuardTest {
   fun mismatchIsNotInitializedWithoutAPaymentConfiguration() {
     val stripe = StripeClientHolder.stripe ?: mock(Stripe::class.java)
     StripeClientHolder.install(context, stripe, KEY, StripeClientHolder.stripeAccountId)
+    // clearInstance() drops only the in-memory singleton. getInstance reloads the client
+    // install() stored, which still matches the holder and is a match, not "not initialized".
     PaymentConfiguration.clearInstance()
+    context.applicationContext
+      .getSharedPreferences(
+        checkNotNull(PaymentConfiguration::class.java.canonicalName),
+        Context.MODE_PRIVATE,
+      )
+      .edit()
+      .clear()
+      .commit()
+    assertThat(runCatching { PaymentConfiguration.getInstance(context) }.exceptionOrNull())
+      .isInstanceOf(IllegalStateException::class.java)
     assertNotInitialized(ProcessClientGuard.mismatch(context, "Checkout", null))
   }
 

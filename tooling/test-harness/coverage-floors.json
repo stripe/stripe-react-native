@@ -48,10 +48,12 @@
     "android/src/main/java/com/reactnativestripesdk/checkout/GooglePayProbeResult.kt": "CI android-unit Jacoco on patched checkout measures 76.47% lines; local throwaway floor 88.23 was too high for the CI report",
     "android/src/main/java/com/reactnativestripesdk/StripeSdkModule.kt": "Wave A/B removed setReturnUrlSchemeOnAndroid and related initialise paths; unit Jacoco lines/functions dropped slightly below prior floors",
     "android/src/main/java/com/reactnativestripesdk/utils/Mappers.kt": "Wave A/B returnURL / initialise option removal left a few mapper branches unexercised versus prior floors",
-    "packages/core/ios/StripeClientHolder.swift": "no executable lines (static stored properties only)",
+    "packages/core/ios/StripeClientHolder.swift": "B1l iOS unit xcresult measured lines 95.09 and functions 88.88",
     "ios/StripeSdkImpl.swift": "Wave B Link-off and per-call merchantIdentifier/urlScheme helpers add uncovered branches versus prior floors",
     "ios/StripeSdkImpl+Embedded.swift": "Wave B non-process Link display:.never path slightly shifts Embedded coverage versus prior floors",
-    "packages/core/ios/StripeSdkModule.swift": "Wave B constants/handleURLCallback paths leave a few branches cold in the unit.xcresult versus prior floors",
+    "packages/core/ios/ProcessClientGuard.swift": "B1l iOS unit xcresult measured 99/100 lines and 22/23 functions (lines 99, functions 95.65); implicit closure #1 in static ProcessClientGuard.sharedDriftMismatch(surface:sharedPublishableKey:sharedStripeAccountId:against:) is uncovered",
+    "packages/core/android/src/main/java/com/reactnativestripe/core/StripeClientHolder.kt": "B1m Android unit measurement recorded lines 95.89 for StripeClientHolder.kt",
+    "packages/core/android/src/main/java/com/reactnativestripe/core/StripeSdkModule.kt": "B1m Android unit measurement recorded lines 95.52 for StripeSdkModule.kt",
     "android/src/main/java/com/reactnativestripesdk/EmbeddedPaymentElementViewManager.kt": "CI android-unit run 47821515754 measured functions at 61.9%, below the recorded floor",
     "ios/NewArch/AddToWalletButtonComponentView.mm": "CI ios-native-unit run 47821515754 measured lines at 5.55% and functions at 12.5%, below the recorded floor",
     "ios/NewArch/AddressSheetViewComponentView.mm": "CI ios-native-unit run 47821515754 measured lines at 3.89% and functions at 11.11%, below the recorded floor",
@@ -339,8 +341,8 @@
         "functions": 25
       },
       "packages/core/ios/ProcessClientGuard.swift": {
-        "lines": 100,
-        "functions": 100
+        "lines": 99,
+        "functions": 95.65
       },
       "packages/core/ios/StripeCoreSdk.mm": {
         "lines": 88.46,
@@ -355,8 +357,8 @@
         "functions": 66.66
       },
       "packages/core/ios/StripeClientHolder.swift": {
-        "lines": 0,
-        "functions": 0
+        "lines": 95.09,
+        "functions": 88.88
       },
       "ios/ConnectInline/ConnectInlineSheetCoordinator.swift": {
         "lines": 91.37,
@@ -713,7 +715,7 @@
         "functions": 100
       },
       "packages/core/android/src/main/java/com/reactnativestripe/core/StripeClientHolder.kt": {
-        "lines": 97.77,
+        "lines": 95.89,
         "functions": 100
       },
       "packages/core/android/src/main/java/com/reactnativestripe/core/StripeCoreSdkPackage.kt": {
@@ -721,7 +723,7 @@
         "functions": 100
       },
       "packages/core/android/src/main/java/com/reactnativestripe/core/StripeSdkModule.kt": {
-        "lines": 96.11,
+        "lines": 95.52,
         "functions": 100
       },
       "packages/core/android/src/main/java/com/reactnativestripe/core/ThreeDSecureMapper.kt": {

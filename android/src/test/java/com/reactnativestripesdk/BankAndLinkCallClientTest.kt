@@ -27,6 +27,7 @@ class BankAndLinkCallClientTest {
   private var savedKey: String? = null
   private var savedAccount: String? = null
   private var savedGeneration = 0
+  private var savedCleared = true
   private var savedConfiguration: PaymentConfiguration? = null
 
   @Before
@@ -35,6 +36,7 @@ class BankAndLinkCallClientTest {
     savedKey = StripeClientHolder.publishableKey
     savedAccount = StripeClientHolder.stripeAccountId
     savedGeneration = StripeClientHolder.generation
+    savedCleared = StripeClientHolder.cleared
     savedConfiguration = savedPaymentConfiguration(context)
     StripeClientHolder.install(context, mock(Stripe::class.java), PROCESS_KEY, PROCESS_ACCOUNT)
     module = StripeSdkModule(context)
@@ -45,6 +47,7 @@ class BankAndLinkCallClientTest {
     module.invalidate()
     setHolderFields(savedStripe, savedKey, savedAccount)
     ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
+    ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
     restorePaymentConfiguration(context, savedConfiguration)
   }
 

@@ -97,14 +97,44 @@ class ConfirmPlatformPayClientGuardTest {
     }
 
   @Test
+  fun resolvesTheMismatchWhenNoClientIsPassedAndAnotherClientIsInstalledBeforeTheLauncherIsCreated() =
+    withInstalledClient(PROCESS_KEY, PROCESS_ACCOUNT) {
+      val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+      try {
+        val promise = FakePromise()
+        module.confirmPlatformPay("pi_secret", googlePayParams(), true, null, promise)
+        // Resumed after the call so the module installs no Compose view into this activity.
+        context.onHostResume(host.get())
+        withInstalledClient(CALL_KEY) { shadowOf(Looper.getMainLooper()).idle() }
+        val error = requireNotNull((promise.resolveCalls.takeItem().value as ReadableMap).getMap("error"))
+        val message = error.getString("message")
+        assertThat(message).contains("This call's client is pk_test_…cess (stripeAccountId: acct_process)")
+        assertThat(message).contains("The installed client is pk_test_…call (stripeAccountId: none)")
+        assertThat(message).endsWith("Use the root StripeClientProvider client for this call.")
+        assertThat(message).doesNotContain("install the client again")
+        assertThat(message).doesNotContain("Native PaymentConfiguration")
+        assertThat(error.getString("stripeErrorCode")).isEqualTo("client_mismatch")
+        val manager = ReflectionHelpers.getField<GooglePayLauncherManager>(module, "googlePayLauncherManager")
+        assertThat(ReflectionHelpers.getField<Any?>(manager, "launcher")).isNull()
+      } finally {
+        context.onHostPause()
+        context.onHostDestroy()
+        host.pause().stop().destroy()
+      }
+    }
+
+  @Test
   fun resolvesTheInstallAgainRemedyWhenPaymentConfigurationChanged() =
     withInstalledClient(PROCESS_KEY, PROCESS_ACCOUNT) {
-      PaymentConfiguration.init(context, CALL_KEY)
-      val error = requireNotNull((confirm(null) as ReadableMap).getMap("error"))
-      assertThat(error.getString("stripeErrorCode")).isEqualTo("client_mismatch")
-      assertThat(error.getString("message"))
-        .endsWith("install the client again with installStripeClient.")
-      assertThat(ReflectionHelpers.getField<GooglePayLauncherManager?>(module, "googlePayLauncherManager")).isNull()
+      for (passed in listOf(null, client(PROCESS_KEY, PROCESS_ACCOUNT))) {
+        PaymentConfiguration.init(context, CALL_KEY)
+        val error = requireNotNull((confirm(passed) as ReadableMap).getMap("error"))
+        assertThat(error.getString("stripeErrorCode")).isEqualTo("client_mismatch")
+        assertThat(error.getString("message")).contains("Native PaymentConfiguration no longer matches it")
+        assertThat(error.getString("message"))
+          .endsWith("install the client again with installStripeClient.")
+        assertThat(ReflectionHelpers.getField<GooglePayLauncherManager?>(module, "googlePayLauncherManager")).isNull()
+      }
     }
 
   private fun confirm(client: ReadableMap?): Any? {

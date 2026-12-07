@@ -21,6 +21,7 @@ internal inline fun <T> withInstalledClient(
   val savedKey = StripeClientHolder.publishableKey
   val savedAccount = StripeClientHolder.stripeAccountId
   val savedGeneration = StripeClientHolder.generation
+  val savedCleared = StripeClientHolder.cleared
   val savedConfiguration = runCatching { PaymentConfiguration.getInstance(context) }.getOrNull()
   val stripe = savedStripe ?: mock(Stripe::class.java)
   StripeClientHolder.install(context, stripe, publishableKey, stripeAccountId)
@@ -29,6 +30,7 @@ internal inline fun <T> withInstalledClient(
   } finally {
     setHolderFields(savedStripe, savedKey, savedAccount)
     ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
+    ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
     if (savedConfiguration == null) {
       PaymentConfiguration.clearInstance()
     } else {

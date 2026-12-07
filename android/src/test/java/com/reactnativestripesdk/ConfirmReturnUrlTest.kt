@@ -37,6 +37,7 @@ class ConfirmReturnUrlTest {
     module.invalidate()
     setHolderFields(stripe = savedStripe)
     ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
+    ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
   }
 
   @Test

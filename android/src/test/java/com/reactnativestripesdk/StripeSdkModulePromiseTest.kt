@@ -23,6 +23,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockingDetails
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -273,6 +275,16 @@ class StripeSdkModulePromiseTest {
   }
 
   @Test
+  fun initLinkController_withNothingInstalled_resolvesFailed() = runTest {
+    assertNothingInstalledResolvesFailed { module, promise ->
+      val manager = mock(LinkControllerManager::class.java)
+      ReflectionHelpers.setField(module, "linkControllerManager", manager)
+      module.initLinkController(JavaOnlyMap(), null, promise)
+      verify(manager, never()).destroy()
+    }
+  }
+
+  @Test
   fun confirmPlatformPay_completedAfterInstallSwitch_retrievesWithTheEntryStripe() = runTest {
     val firstStripe = mock(Stripe::class.java)
     val secondStripe = mock(Stripe::class.java)
@@ -294,6 +306,7 @@ class StripeSdkModulePromiseTest {
     val savedKey = StripeClientHolder.publishableKey
     val savedAccount = StripeClientHolder.stripeAccountId
     val savedGeneration = StripeClientHolder.generation
+    val savedCleared = StripeClientHolder.cleared
     val savedConfiguration = savedPaymentConfiguration(context)
     StripeClientHolder.install(context, mock(Stripe::class.java), "pk_test_installed_token", "acct_installed_token")
     try {
@@ -322,6 +335,7 @@ class StripeSdkModulePromiseTest {
     } finally {
       setHolderFields(savedStripe, savedKey, savedAccount)
       ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
       restorePaymentConfiguration(context, savedConfiguration)
     }
   }
@@ -331,7 +345,9 @@ class StripeSdkModulePromiseTest {
     val savedStripe = StripeClientHolder.stripe
     val savedKey = StripeClientHolder.publishableKey
     val savedAccount = StripeClientHolder.stripeAccountId
+    val savedCleared = StripeClientHolder.cleared
     setHolderFields(stripe = null)
+    ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
     try {
       runWithModule { module ->
         val promise = FakePromise()
@@ -354,6 +370,7 @@ class StripeSdkModulePromiseTest {
       }
     } finally {
       setHolderFields(savedStripe, savedKey, savedAccount)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
     }
   }
 
@@ -449,7 +466,9 @@ class StripeSdkModulePromiseTest {
     val savedStripe = StripeClientHolder.stripe
     val savedKey = StripeClientHolder.publishableKey
     val savedAccount = StripeClientHolder.stripeAccountId
+    val savedCleared = StripeClientHolder.cleared
     setHolderFields(stripe = null, publishableKey = null, stripeAccountId = null)
+    ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
     try {
       runWithModule { module ->
         val promise = FakePromise()
@@ -461,6 +480,7 @@ class StripeSdkModulePromiseTest {
       }
     } finally {
       setHolderFields(savedStripe, savedKey, savedAccount)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
     }
   }
 

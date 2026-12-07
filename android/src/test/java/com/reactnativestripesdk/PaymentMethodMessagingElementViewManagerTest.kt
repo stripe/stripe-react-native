@@ -310,6 +310,7 @@ class PaymentMethodMessagingElementViewManagerTest {
   fun setConfiguration_BeforeTheFirstInstall_ReportsNotInitialized() =
     withInstalledClient(KEY) {
       ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
       val fixture = messagingElementFixture(viewTag = 309)
       try {
         val manager = PaymentMethodMessagingElementViewManager()

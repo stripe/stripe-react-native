@@ -100,6 +100,7 @@ class PaymentSheetManagerTest {
     val savedKey = StripeClientHolder.publishableKey
     val savedAccount = StripeClientHolder.stripeAccountId
     val savedGeneration = StripeClientHolder.generation
+    val savedCleared = StripeClientHolder.cleared
     val savedConfiguration = savedPaymentConfiguration(context)
     val stripe = savedStripe ?: mock(Stripe::class.java)
     StripeClientHolder.install(context, stripe, "pk_test_installed", null)
@@ -129,6 +130,7 @@ class PaymentSheetManagerTest {
       host.pause().stop().destroy()
       setHolderFields(savedStripe, savedKey, savedAccount)
       ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
       restorePaymentConfiguration(context, savedConfiguration)
     }
   }

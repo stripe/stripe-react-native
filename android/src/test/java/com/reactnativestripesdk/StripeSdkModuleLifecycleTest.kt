@@ -107,29 +107,39 @@ class StripeSdkModuleLifecycleTest {
 
   @Test
   fun holderGettersReadStripeClientHolder() {
-    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-    val module = StripeSdkModule(context)
+    val context = RuntimeEnvironment.getApplication()
     val savedStripe = StripeClientHolder.stripe
     val savedKey = StripeClientHolder.publishableKey
     val savedAccount = StripeClientHolder.stripeAccountId
     val savedGeneration = ReflectionHelpers.getField<Int>(StripeClientHolder, "generation")
-    val installed = mock(Stripe::class.java)
+    val savedCleared = StripeClientHolder.cleared
+    val installedStripe = mock(Stripe::class.java)
     try {
-      StripeClientHolder.install(context, installed, "pk_test_holder_read", "acct_holder_read")
+      StripeClientHolder.install(context, installedStripe, "pk_test_holder_read", "acct_holder_read")
 
-      assertThat(getter(module, "getPublishableKey")).isEqualTo("pk_test_holder_read")
-      assertThat(getter(module, "getStripeAccountId")).isEqualTo("acct_holder_read")
-      assertThat(getter(module, "getStripe")).isSameInstanceAs(installed)
+      assertThat(StripeClientHolder.publishableKey).isEqualTo("pk_test_holder_read")
+      assertThat(StripeClientHolder.stripeAccountId).isEqualTo("acct_holder_read")
+      assertThat(StripeClientHolder.stripe).isSameInstanceAs(installedStripe)
+      assertThat(StripeClientHolder.installed()).isEqualTo(
+        StripeClientHolder.Installed(
+          stripe = installedStripe,
+          publishableKey = "pk_test_holder_read",
+          stripeAccountId = "acct_holder_read",
+        ),
+      )
 
       setHolderFields(stripe = null, publishableKey = null, stripeAccountId = null)
 
-      assertThat(getter(module, "getStripeAccountId")).isNull()
-      assertUnsetHolder(module, "getPublishableKey")
-      assertUnsetHolder(module, "getStripe")
+      assertThat(StripeClientHolder.publishableKey).isNull()
+      assertThat(StripeClientHolder.stripeAccountId).isNull()
+      assertThat(StripeClientHolder.stripe).isNull()
+      assertThat(StripeClientHolder.installed()).isEqualTo(
+        StripeClientHolder.Installed(stripe = null, publishableKey = null, stripeAccountId = null),
+      )
     } finally {
       setHolderFields(savedStripe, savedKey, savedAccount)
       ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
-      module.invalidate()
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
     }
   }
 
@@ -148,6 +158,12 @@ class StripeSdkModuleLifecycleTest {
       StripeClientHolder.markInstalled()
       module.bindInstalledClient()
       verify(app, times(2)).registerActivityLifecycleCallbacks(
+        any(Application.ActivityLifecycleCallbacks::class.java),
+      )
+      StripeClientHolder.clear()
+      StripeClientHolder.markInstalled()
+      module.bindInstalledClient()
+      verify(app, times(3)).registerActivityLifecycleCallbacks(
         any(Application.ActivityLifecycleCallbacks::class.java),
       )
     } finally {
@@ -265,21 +281,6 @@ class StripeSdkModuleLifecycleTest {
     }
   }
 
-  private fun getter(module: StripeSdkModule, methodName: String): Any? {
-    val method = StripeSdkModule::class.java.getDeclaredMethod(methodName)
-    method.isAccessible = true
-    return method.invoke(module)
-  }
-
-  private fun assertUnsetHolder(module: StripeSdkModule, methodName: String) {
-    try {
-      getter(module, methodName)
-      throw AssertionError("$methodName should throw when the holder is unset")
-    } catch (error: java.lang.reflect.InvocationTargetException) {
-      assertThat(error.cause).isInstanceOf(IllegalStateException::class.java)
-    }
-  }
-
   private fun compatViews(content: ViewGroup): List<StripeAbstractComposeView.CompatView> {
     val views = mutableListOf<StripeAbstractComposeView.CompatView>()
     for (index in 0 until content.childCount) {
@@ -297,4 +298,5 @@ class StripeSdkModuleLifecycleTest {
 private fun resetInstalledClient() {
   setHolderFields(stripe = null, publishableKey = null, stripeAccountId = null)
   ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
+  ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
 }

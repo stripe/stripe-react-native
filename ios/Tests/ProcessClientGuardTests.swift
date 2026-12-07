@@ -172,7 +172,7 @@ final class ProcessClientGuardTests: XCTestCase {
         )
     }
 
-    func test_guard_readsOneProcessSnapshot_notTheTwoSharedFields() {
+    func test_hardFailSurface_rejectsSharedDriftFromTheProcessSnapshot() {
         StripeClientHolder.installProcess(.init(publishableKey: "pk_test_snapshot", stripeAccountId: "acct_snapshot"))
         STPAPIClient.shared.stripeAccount = "acct_torn"
         let client = [
@@ -203,9 +203,39 @@ final class ProcessClientGuardTests: XCTestCase {
         XCTAssertEqual(
             error?["message"] as? String,
             "confirmPayment on iOS can only use the installed Stripe client. "
-                + "This call's client is pk_test_…shot (stripeAccountId: acct_torn). "
-                + "The installed client is pk_test_…shot (stripeAccountId: acct_snapshot). "
-                + "Use the root StripeClientProvider client for this call."
+                + "STPAPIClient.shared no longer matches the installed client: "
+                + "the installed client is pk_test_…shot (stripeAccountId: acct_snapshot), "
+                + "and STPAPIClient.shared holds pk_test_…shot (stripeAccountId: acct_torn). "
+                + "Something outside the Stripe client changed STPAPIClient.shared; "
+                + "install the client again with installStripeClient."
+        )
+    }
+
+    func test_confirmPayment_afterTheProcessClientIsCleared_resolvesNotInitialized() {
+        StripeClientHolder.installProcess(.init(publishableKey: key, stripeAccountId: "acct_process"))
+        StripeClientHolder.installProcess(nil)
+
+        let sdk = StripeSdkImpl()
+        var resolved: NSDictionary?
+        let finished = expectation(description: "confirmPayment")
+        sdk.confirmPayment(
+            paymentIntentClientSecret: "pi_cleared_secret",
+            params: ["paymentMethodType": "Card", "paymentMethodData": ["paymentMethodId": "pm_card_visa"]],
+            options: [:],
+            client: ["publishableKey": key, "stripeAccountId": "acct_process"],
+            resolver: { value in
+                resolved = value as? NSDictionary
+                finished.fulfill()
+            },
+            rejecter: { _, _, _ in }
+        )
+        wait(for: [finished], timeout: 1)
+
+        let error = resolved?["error"] as? NSDictionary
+        XCTAssertEqual(error?["code"] as? String, "Failed")
+        XCTAssertEqual(
+            error?["message"] as? String,
+            "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
         )
     }
 

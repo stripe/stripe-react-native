@@ -445,7 +445,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     /// Remove when stripe-ios exposes <API> under _spi(ReactNativeSDK) in the pinned version.
     private func rejectNonProcessClient(_ client: NSDictionary?, surface: String, resolve: RCTPromiseResolveBlock) -> Bool {
-        let process = StripeClientHolder.process
+        guard let process = StripeClientHolder.process else {
+            resolve(Errors.MISSING_INIT_ERROR)
+            return true
+        }
         let shared = STPAPIClient.shared
         if let mismatch = ProcessClientGuard.sharedDriftMismatch(
             surface: surface,
@@ -456,8 +459,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             resolve(Errors.createClientMismatchError(mismatch))
             return true
         }
-        guard process != nil,
-              let call = ProcessClientGuard.callClientOrNull(client, against: process),
+        guard let call = ProcessClientGuard.callClientOrNull(client, against: process),
               let mismatch = ProcessClientGuard.mismatch(surface: surface, call: call, against: process) else { return false }
         resolve(Errors.createClientMismatchError(mismatch))
         return true

@@ -425,7 +425,7 @@ internal object BridgeRunners {
       )
     } finally {
       Stripe.advancedFraudSignalsEnabled = fraudSignalsBefore
-      ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
+      StripeClientHolder.clear()
       module.invalidate()
       Stripe.appInfo = null
       initThreeDSTimeout(null)
@@ -467,13 +467,7 @@ internal object BridgeRunners {
   }
 
   private fun createRadarSession(fixture: BridgeFixture): BridgeObservation {
-    fixture.map("client")?.let {
-      return if (fixture.name.endsWith("without-init.json")) {
-        createRadarSessionWithClientWithoutInit(it)
-      } else {
-        createRadarSessionWithClient(it, recordClient = !fixture.name.endsWith("invalid-key.json"))
-      }
-    }
+    fixture.map("client")?.let { return createRadarSessionForClient(fixture, it) }
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
     val module = com.reactnativestripe.core.StripeSdkModule(context)
     val promise = FakePromise()
@@ -483,6 +477,7 @@ internal object BridgeRunners {
         StripeClientHolder.publishableKey,
         StripeClientHolder.stripeAccountId,
       )
+    val savedCleared = StripeClientHolder.cleared
     val callsApi = radarCallsApi(fixture.name)
     val host =
       if (fixture.name.endsWith("success.json") || callsApi) {
@@ -495,7 +490,10 @@ internal object BridgeRunners {
       }
     try {
       when {
-        fixture.name.endsWith("without-init.json") -> setHolderFields(stripe = null)
+        fixture.name.endsWith("without-init.json") -> {
+          setHolderFields(stripe = null)
+          ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
+        }
         fixture.name.endsWith("without-activity.json") -> setHolderFields(stripe = mock(Stripe::class.java))
         fixture.name.endsWith("success.json") -> {
           setHolderFields(
@@ -523,8 +521,16 @@ internal object BridgeRunners {
     } finally {
       host?.pause()?.stop()?.destroy()
       setHolderFields(saved.stripe, saved.publishableKey, saved.stripeAccountId)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
     }
   }
+
+  private fun createRadarSessionForClient(fixture: BridgeFixture, client: ReadableMap): BridgeObservation =
+    if (fixture.name.endsWith("without-init.json")) {
+      createRadarSessionWithClientWithoutInit(client)
+    } else {
+      createRadarSessionWithClient(client, recordClient = !fixture.name.endsWith("invalid-key.json"))
+    }
 
   /**
    * Installs a process client, records the `Stripe` instance the module creates the session
@@ -541,7 +547,8 @@ internal object BridgeRunners {
         StripeClientHolder.publishableKey,
         StripeClientHolder.stripeAccountId,
       )
-    val savedGeneration = ReflectionHelpers.getField<Int>(StripeClientHolder, "generation")
+    val savedGeneration = StripeClientHolder.generation
+    val savedCleared = StripeClientHolder.cleared
     val savedConfiguration = savedPaymentConfiguration(context)
     val host =
       Robolectric.buildActivity(AppCompatActivity::class.java).apply {
@@ -570,6 +577,7 @@ internal object BridgeRunners {
       host.pause().stop().destroy()
       setHolderFields(saved.stripe, saved.publishableKey, saved.stripeAccountId)
       ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
       restorePaymentConfiguration(context, savedConfiguration)
       module.invalidate()
     }
@@ -586,8 +594,10 @@ internal object BridgeRunners {
         StripeClientHolder.publishableKey,
         StripeClientHolder.stripeAccountId,
       )
+    val savedCleared = StripeClientHolder.cleared
     try {
       setHolderFields(stripe = null, publishableKey = null, stripeAccountId = null)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
       val created =
         mockConstruction(Stripe::class.java).use { construction ->
           module.createRadarSession(client, promise)
@@ -599,6 +609,7 @@ internal object BridgeRunners {
       )
     } finally {
       setHolderFields(saved.stripe, saved.publishableKey, saved.stripeAccountId)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
       module.invalidate()
     }
   }

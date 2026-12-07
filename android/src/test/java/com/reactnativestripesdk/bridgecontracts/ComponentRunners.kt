@@ -155,8 +155,12 @@ internal object ComponentRunners {
 
   /**
    * The onConfigureResult events of a view that applies the fixture's props inside a resumed
-   * activity's window. Loading messaging content calls the network, so the element the view
-   * creates reports that it configured.
+   * activity's window. [PaymentMethodMessagingElementView.runConfigure] reports loading, then
+   * loaded once the element double's configure succeeds, and only after Compose collects the
+   * configure event. Each iteration idles one frame. The loop returns as soon as both of those
+   * results have been dispatched; [COMPOSE_FRAMES] is only the ceiling for a cold Compose start,
+   * which can spend the first slices before that collect. The events that did arrive are what
+   * the fixture asserts.
    */
   private fun composedConfigureResults(fixture: BridgeFixture): List<Any?> {
     val dispatcher = mock(EventDispatcher::class.java)
@@ -181,7 +185,14 @@ internal object ComponentRunners {
         manager.setClient(view, DynamicFromObject(fixture.map("client")))
         manager.setConfiguration(view, DynamicFromObject(requireNotNull(fixture.map("configuration"))))
         host.get().addContentView(view, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        repeat(COMPOSE_FRAMES) { shadowOf(Looper.getMainLooper()).idleFor(FRAME) }
+        val looper = shadowOf(Looper.getMainLooper())
+        var frames = 0
+        while (frames < COMPOSE_FRAMES &&
+          eventsData<PaymentMethodMessagingElementConfigureEvent>(dispatcher).size < 2
+        ) {
+          looper.idleFor(FRAME)
+          frames++
+        }
       }
       return eventsData<PaymentMethodMessagingElementConfigureEvent>(dispatcher)
     } finally {
@@ -190,7 +201,7 @@ internal object ComponentRunners {
     }
   }
 
-  private const val COMPOSE_FRAMES = 10
+  private const val COMPOSE_FRAMES = 60
   private val FRAME = Duration.ofMillis(16)
 
   private fun addressSheet(fixture: BridgeFixture): BridgeObservation {

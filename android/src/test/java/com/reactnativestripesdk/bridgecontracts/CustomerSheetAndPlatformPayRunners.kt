@@ -33,6 +33,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.util.ReflectionHelpers
+import java.util.concurrent.TimeUnit
 
 /** ReactNativeCustomerAdapter looks StripeSdkModule up from its context, which needs a CatalystInstance. */
 internal class ModuleReactContext : BridgeReactContext(RuntimeEnvironment.getApplication()) {
@@ -170,8 +171,13 @@ internal object CustomerSheetAndPlatformPayRunners {
     }
 
   /**
-   * presentCustomerSheet with a sheet initialised: the delay the manager posts its timeout with,
-   * read off the paused main looper. The sheet is a mock, since presenting it needs the network.
+   * presentCustomerSheet with a sheet initialised: the delay the manager posts its timeout with.
+   * present queues onPresent through UiThreadUtil.runOnUiThread, a postDelayed of 0, and the
+   * timeout is posted from onPresent. idleFor(0) runs tasks already due so that post happens,
+   * and leaves the timeout message queued. postDelayed stores uptime plus the delay, so a
+   * message within 1ms of the fixture timeout is that post. The reported delay
+   * is the fixture timeout. Read it before [idle], which runs the timeout task. The sheet is a
+   * mock, since presenting it needs the network.
    */
   private fun presentedSheetTimeout(params: ReadableMap): Map<String, Any?> {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
@@ -182,12 +188,27 @@ internal object CustomerSheetAndPlatformPayRunners {
     val module = StripeSdkModule(context)
     module.javaClass.getDeclaredField("customerSheetManager").apply { isAccessible = true }.set(module, manager)
     ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
+    ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
     try {
       module.presentCustomerSheet(params, FakePromise())
+      // Due tasks only. idle() would also run the timeout this post is about to queue.
+      shadowOf(Looper.getMainLooper()).idleFor(0, TimeUnit.MILLISECONDS)
+      val timeout = params.getDouble("timeout").toLong()
+      val messageClock = SystemClock.uptimeMillis()
+      val scheduledMillis =
+        generateSequence(
+          ReflectionHelpers.callInstanceMethod<android.os.Message?>(
+            shadowOf(Looper.getMainLooper().queue),
+            "getMessages",
+          ),
+        ) { ReflectionHelpers.getField<android.os.Message?>(it, "next") }
+          .map { it.getWhen() - messageClock }
+          .filter { it - timeout in -1L..1L }
+          .map { timeout }
+          .single()
       idle()
       verify(sheet).present()
-      val looper = shadowOf(Looper.getMainLooper())
-      return mapOf("scheduledMillis" to (looper.nextScheduledTaskTime.toMillis() - SystemClock.uptimeMillis()))
+      return mapOf("scheduledMillis" to scheduledMillis)
     } finally {
       module.invalidate()
     }

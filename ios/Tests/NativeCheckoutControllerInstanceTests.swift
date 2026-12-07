@@ -278,6 +278,7 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
             }
         )
         await fulfillment(of: [confirmRejected], timeout: 5)
+        sdk.checkoutControllers.removeValue(forKey: confirmId)?.destroy()
 
         let apiErrorMessage = "This promotion code is invalid."
         CheckoutFixtureURLProtocol.stub = .promotionAPIError(message: apiErrorMessage)

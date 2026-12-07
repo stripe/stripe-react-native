@@ -881,6 +881,16 @@ class StripeSdkModule(
     promise.resolve(null)
   }
 
+  private fun <T : Any> valueOrMissingInit(
+    value: T?,
+    promise: Promise,
+  ): T? {
+    if (value == null) {
+      promise.resolve(createMissingInitError())
+    }
+    return value
+  }
+
   @ReactMethod
   override fun confirmPlatformPay(
     clientSecret: String,
@@ -890,33 +900,30 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
-    if (StripeClientHolder.stripe == null) {
-      promise.resolve(createMissingInitError())
-      return
-    }
     val installed = StripeClientHolder.installed()
-    val retrieveStripe =
-      installed.stripe ?: run {
-        promise.resolve(createMissingInitError())
-        return
-      }
+    val publishableKey = valueOrMissingInit(installed.publishableKey, promise) ?: return
+    val retrieveStripe = valueOrMissingInit(installed.stripe, promise) ?: return
     val retrieveAccountId = installed.stripeAccountId
+    val passedClient = ProcessClientGuard.passedClientOrNull(client)
+    val flowClient =
+      passedClient ?: ProcessClientGuard.CallClient(publishableKey, installed.stripeAccountId)
     // Remove when GooglePayLauncher takes ApiConfiguration in the pinned stripe-android. The
     // launcher reads PaymentConfiguration, so the compare runs again before it is created.
-    val clientMismatchError = { callClient: ProcessClientGuard.CallClient? ->
+    val clientMismatchError = {
+      val callClient = ProcessClientGuard.callClientOrNull(client, StripeClientHolder.installed())
       ProcessClientGuard
         .mismatch(
           reactApplicationContext,
           "Google Pay confirm",
-          callClient,
-          GOOGLE_PAY_CONFIRM_REMEDY.takeIf { callClient != null },
+          call = callClient,
+          remedy = GOOGLE_PAY_CONFIRM_REMEDY.takeIf { callClient != null },
+          expected = flowClient,
         )?.let(::createClientMismatchError)
     }
-    clientMismatchError(ProcessClientGuard.callClientOrNull(client, installed))?.let {
+    clientMismatchError()?.let {
       promise.resolve(it)
       return
     }
-    val passedClient = ProcessClientGuard.passedClientOrNull(client)
 
     val googlePayParams: ReadableMap =
       params.getMap("googlePay") ?: run {
@@ -936,7 +943,7 @@ class StripeSdkModule(
         clientSecret,
         if (isPaymentIntent) GooglePayLauncherManager.Mode.ForPayment else GooglePayLauncherManager.Mode.ForSetup,
         googlePayParams,
-        clientMismatchError = { clientMismatchError(passedClient) },
+        clientMismatchError = { clientMismatchError() },
       ) { launcherResult, errorMap ->
         if (errorMap != null) {
           promise.resolve(errorMap)
@@ -2376,10 +2383,13 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
-    linkControllerManager?.destroy()
     val installed = StripeClientHolder.installed()
     val processKey =
-      installed.publishableKey ?: error("Stripe has not been initialized")
+      installed.publishableKey ?: run {
+        promise.resolve(createMissingInitError())
+        return
+      }
+    linkControllerManager?.destroy()
     val callClient = ProcessClientGuard.callClientOrNull(client, installed)
     val publishableKey = callClient?.publishableKey ?: processKey
     val stripeAccountId =
@@ -2436,13 +2446,13 @@ class StripeSdkModule(
     // A repeated bind for the same client still means initialization finished, so a
     // host recreation observed before this call must not dismiss the next Stripe UI.
     isRecreatingReactActivity = false
-    val generation = StripeClientHolder.generation
-    if (boundClientGeneration == generation) {
+    val snapshot = StripeClientHolder.snapshot()
+    if (boundClientGeneration == snapshot.generation) {
       return
     }
-    boundClientGeneration = generation
+    boundClientGeneration = snapshot.generation
     preventActivityRecreation()
-    if (generation != 0) {
+    if (!snapshot.cleared) {
       setupComposeCompatView()
     }
   }

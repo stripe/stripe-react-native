@@ -402,6 +402,7 @@ class StripeSdkModuleCheckoutTest {
       )
 
       ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
       val (notInitialized, notInitializedBuilders) = create(null)
       assertEquals(0, notInitializedBuilders)
       val notInitializedRejection = notInitialized.rejectCalls.takeItem()

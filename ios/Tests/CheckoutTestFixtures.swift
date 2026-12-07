@@ -36,6 +36,7 @@ enum CheckoutTestFixtures {
             "livemode": false,
             "status": status,
             "payment_status": paymentStatus,
+            "confirmation_status": "succeeded",
             "presentment_currency": "usd",
             "integration_currency": "usd",
             "items": [[

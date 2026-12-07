@@ -1735,7 +1735,7 @@ describe('useLegacyClientGuard', () => {
     expect(compareClientToProcessClient(clientA)).toBe('match');
   });
 
-  it('returns null under a root provider when no client is installed', async () => {
+  it('returns null under a nested provider when no client is installed', async () => {
     const reactModule = jest.requireActual('react');
     const reactNative = jest.requireActual('react-native');
     const jsxRuntime = jest.requireActual('react/jsx-runtime');
@@ -1755,8 +1755,12 @@ describe('useLegacyClientGuard', () => {
 
         initialise.mockRejectedValueOnce(new Error('native down'));
         jest.spyOn(console, 'error').mockImplementation(() => {});
-        const client = createIsolated({
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const root = createIsolated({
           publishableKey: 'pk_legacy_not_installed',
+        });
+        const nested = createIsolated({
+          publishableKey: 'pk_legacy_not_installed_nested',
         });
         const guard: {
           current: ReturnType<typeof useGuardIsolated> | null;
@@ -1766,13 +1770,15 @@ describe('useLegacyClientGuard', () => {
           return <Text>child</Text>;
         }
         const view = render(
-          <IsolatedProvider client={client}>
-            <Probe />
+          <IsolatedProvider client={root}>
+            <IsolatedProvider client={nested}>
+              <Probe />
+            </IsolatedProvider>
           </IsolatedProvider>
         );
         await waitFor(() => expect(view.getByText('child')).toBeTruthy());
         expect(guard.current?.check()).toBeNull();
-        expect(compareIsolated(client)).toBe('not_initialized');
+        expect(compareIsolated(nested)).toBe('not_initialized');
       } finally {
         jest.unmock('react');
         jest.unmock('react/jsx-runtime');

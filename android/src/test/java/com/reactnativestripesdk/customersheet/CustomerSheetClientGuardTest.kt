@@ -233,6 +233,7 @@ class CustomerSheetClientGuardTest {
   fun resolvesTheNotInitializedErrorBeforeTheFirstInstall() = runTest {
     withInstalledClient(PROCESS_KEY) {
       ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
       val created = create(ephemeralKeyArguments(), null)
       val error = requireNotNull(created.result.getMap("error"))
       assertThat(error.getString("code")).isEqualTo("Failed")

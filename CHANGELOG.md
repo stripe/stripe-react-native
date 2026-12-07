@@ -7,6 +7,7 @@
 * [Changed] `@stripe/react-native-core`: `threeDSecure` and `advancedFraudSignalsEnabled` are no longer client options. Set them as props on the root `StripeClientProvider` or with `configureStripe`.
 * [Changed] `@stripe/react-native-core`: `client.createRadarSession()` no longer installs its client. Mount a `StripeClientProvider` or call `installStripeClient` first.
 * [Changed] `OnrampSdk.configureOnramp` on Android fails with `stripeErrorCode: 'client_mismatch'` when the installed Stripe client has a `stripeAccountId`, because configure would replace it with a client without one. Use a root client without a `stripeAccountId`.
+* [Changed] Android: `confirmPlatformPay` for a payment intent and a setup intent resolves with code `Failed` when the retrieve after Google Pay Completed fails, where it previously resolved an empty intent.
 
 **Changes**
 

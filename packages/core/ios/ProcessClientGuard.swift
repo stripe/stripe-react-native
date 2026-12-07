@@ -94,25 +94,29 @@ public enum ProcessClientGuard {
     }
 
     /// Hard-fail surfaces run on `STPAPIClient.shared`. A publishable key or account that
-    /// disagrees with the process snapshot is a client mismatch. Nil and empty are equal.
-    /// `callClientOrNull` does not use this, so call-client routing keeps the snapshot.
+    /// disagrees with the process snapshot is a client mismatch. The caller reports a
+    /// missing process before this runs and passes the bound process here. Nil and empty
+    /// accounts are equal. `callClientOrNull` does not use this, so call-client routing
+    /// keeps the snapshot.
     public static func sharedDriftMismatch(
         surface: String,
         sharedPublishableKey: String?,
         sharedStripeAccountId: String?,
-        against process: StripeClientHolder.Process?
+        against process: StripeClientHolder.Process
     ) -> ClientMismatch? {
         let sharedKey = sharedPublishableKey ?? ""
-        let installedKey = process?.publishableKey ?? ""
-        guard !sameClient(sharedKey, sharedStripeAccountId, installedKey, process?.stripeAccountId) else {
+        let installedKey = process.publishableKey
+        guard !sameClient(sharedKey, sharedStripeAccountId, installedKey, process.stripeAccountId) else {
             return nil
         }
         return ClientMismatch(
             notInitialized: false,
             message: "\(surface) on iOS can only use the installed Stripe client. "
-                + "This call's client is \(describe(sharedKey, sharedStripeAccountId)). "
-                + "The installed client is \(describe(installedKey, process?.stripeAccountId)). "
-                + "Use the root StripeClientProvider client for this call."
+                + "STPAPIClient.shared no longer matches the installed client: "
+                + "the installed client is \(describe(installedKey, process.stripeAccountId)), "
+                + "and STPAPIClient.shared holds \(describe(sharedKey, sharedStripeAccountId)). "
+                + "Something outside the Stripe client changed STPAPIClient.shared; "
+                + "install the client again with installStripeClient."
         )
     }
 

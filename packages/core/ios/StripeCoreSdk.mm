@@ -10,6 +10,22 @@ RCT_EXPORT_MODULE(StripeSdk)
   return NO;
 }
 
+- (instancetype)init
+{
+  self = [super init];
+  if (self) {
+    // StripeSdkModule.shared and StripeClientHolder survive a JS reload.
+    // Clear only when no live runtime owns the install.
+    [StripeSdkModule clearProcessClientForNewRuntime];
+  }
+  return self;
+}
+
+- (void)invalidate
+{
+  [StripeSdkModule clearProcessClientOwnedBy:self];
+}
+
 - (dispatch_queue_t)methodQueue
 {
   return dispatch_get_main_queue();
@@ -29,7 +45,7 @@ RCT_EXPORT_METHOD(initialise:(nonnull NSDictionary *)params
                   resolve:(nonnull RCTPromiseResolveBlock)resolve
                   reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkModule.shared initialise:params resolver:resolve rejecter:reject];
+  [StripeSdkModule.shared initialise:params owner:self resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(configure:(nonnull NSDictionary *)params

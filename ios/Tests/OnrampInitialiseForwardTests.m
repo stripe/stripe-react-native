@@ -13,6 +13,10 @@
 - (void)initialise:(NSDictionary *)params
            resolve:(RCTPromiseResolveBlock)resolve
             reject:(RCTPromiseRejectBlock)reject;
+- (void)initialise:(NSDictionary *)params
+             owner:(id)owner
+          resolver:(RCTPromiseResolveBlock)resolve
+          rejecter:(RCTPromiseRejectBlock)reject;
 @end
 
 @implementation OnrampInitialiseForwardTests
@@ -22,16 +26,18 @@
   Class onrampClass = NSClassFromString(@"StripeOnrampSdk");
   XCTAssertNotNil(onrampClass, "StripeOnrampSdk is compiled into the Onramp subspec this target links");
 
-  SEL moduleSelector = @selector(initialise:resolver:rejecter:);
+  SEL moduleSelector = @selector(initialise:owner:resolver:rejecter:);
   Method method = class_getInstanceMethod([StripeSdkModule class], moduleSelector);
-  XCTAssertTrue(method != NULL, "StripeSdkModule.initialise:resolver:rejecter: is missing");
+  XCTAssertTrue(method != NULL, "StripeSdkModule.initialise:owner:resolver:rejecter: is missing");
 
   IMP original = method_getImplementation(method);
   __block id receiver = nil;
+  __block id seenOwner = nil;
   __block NSDictionary *seenParams = nil;
-  IMP replacement = imp_implementationWithBlock(^void(id selfObject, NSDictionary *params, RCTPromiseResolveBlock resolve, RCTPromiseRejectBlock reject) {
+  IMP replacement = imp_implementationWithBlock(^void(id selfObject, NSDictionary *params, id owner, RCTPromiseResolveBlock resolve, RCTPromiseRejectBlock reject) {
     (void)reject;
     receiver = selfObject;
+    seenOwner = owner;
     seenParams = [params copy];
     if (resolve) {
       resolve([NSNull null]);
@@ -50,6 +56,7 @@
                 }];
 
     XCTAssertEqual(receiver, [StripeSdkModule shared]);
+    XCTAssertEqual(seenOwner, onramp);
     XCTAssertEqualObjects(seenParams[@"publishableKey"], @"pk_test_onramp_forward");
   } @finally {
     method_setImplementation(method, original);
