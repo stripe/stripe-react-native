@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## Unreleased
+
+**Breaking changes**
+
+* [Changed] `@stripe/react-native-core`: `threeDSecure` and `advancedFraudSignalsEnabled` are no longer client options. Set them as props on the root `StripeClientProvider` or with `configureStripe`.
+* [Changed] `@stripe/react-native-core`: `client.createRadarSession()` no longer installs its client. Mount a `StripeClientProvider` or call `installStripeClient` first.
+* [Changed] `OnrampSdk.configureOnramp` on Android fails with `stripeErrorCode: 'client_mismatch'` when the installed Stripe client has a `stripeAccountId`, because configure would replace it with a client without one. Use a root client without a `stripeAccountId`.
+
+**Changes**
+
+* [Added] `@stripe/react-native-core`: `configureStripe({ threeDSecure, advancedFraudSignalsEnabled })` and the matching root `StripeClientProvider` props. Nested providers ignore them.
+* [Added] `@stripe/react-native-core`: `resolveClientArgs(client)` returns the publishable key and account to pass to a native call without installing the client.
+* [Added] Native calls accept a per-call Stripe client. Each API runs on that client, or, where the pinned native SDK for that platform cannot take one, fails with code `Failed` and `stripeErrorCode: 'client_mismatch'` instead of running on the installed client. [Which client each API uses](docs/migration-1.0.md#which-client-each-api-uses) lists every API on each platform.
+* [Changed] Calls from `@stripe/stripe-react-native` that pass no client use the installed client. `useEmbeddedPaymentElement`, `PaymentMethodMessagingElement`, and `AddToWalletButton` use the nearest `StripeClientProvider`'s client. Under a nested provider whose client differs from the installed client, a guarded legacy hook call or `CustomerSheet` returns `stripeErrorCode: 'client_mismatch'` instead of running on the installed client, and `useCheckoutElements` reports that error in its `error` state. See [The process client](docs/migration-1.0.md#the-process-client).
+* [Changed] Android: after `useOnramp().logOut`, Onramp session calls report that Onramp is not configured until `useOnramp().configure` runs again.
+
+**Fixes**
+
+* [Fixed] Android: Address Sheet uses the publishable key of the Stripe client installed when the sheet opens.
+* [Fixed] iOS: Financial Connections no longer changes the shared Stripe client's `stripeAccountId` while a sheet is open.
+
 ## 0.87.0 - 2026-12-08
 
 **Features**
@@ -23,26 +44,12 @@ See our [migration guide](https://github.com/stripe/stripe-react-native/blob/mas
 * [Changed] iOS: Apps that include Onramp (the `stripe-react-native/Onramp` pod or the Expo `includeOnramp` option) now require Xcode 26.4 or later. `pod install` now enables the `Identity` package trait on the Stripe iOS Swift package, which StripeCryptoOnramp requires as of stripe-ios 27.0.0.
 * [Changed] Android: `minSdkVersion` is now 24 (previously 23) and `compileSdkVersion` must be 37 or higher (previously 36).
 * [Changed] The native SDKs now use Stripe API version `2026-09-30.endive` instead of `2020-08-27`. Your server can keep using its current API version.
-* [Changed] `@stripe/react-native-core`: `threeDSecure` and `advancedFraudSignalsEnabled` are no longer client options. Set them as props on the root `StripeClientProvider` or with `configureStripe`.
-* [Changed] `@stripe/react-native-core`: `client.createRadarSession()` no longer installs its client. Mount a `StripeClientProvider` or call `installStripeClient` first.
-* [Changed] `OnrampSdk.configureOnramp` on Android fails with `stripeErrorCode: 'client_mismatch'` when the installed Stripe client has a `stripeAccountId`, because configure would replace it with a client without one. Use a root client without a `stripeAccountId`.
 
 **Features**
 
 * [Added] Added `allowedPaymentMethodTypes` and `excludedPaymentMethodTypes` to `IntentConfiguration`. If your server creates the PaymentIntent or SetupIntent with `allowed_payment_method_types` or `excluded_payment_method_types`, set the matching property to the same list.
 
-**Changes**
-
-* [Added] `@stripe/react-native-core`: `configureStripe({ threeDSecure, advancedFraudSignalsEnabled })` and the matching root `StripeClientProvider` props. Nested providers ignore them.
-* [Added] `@stripe/react-native-core`: `resolveClientArgs(client)` returns the publishable key and account to pass to a native call without installing the client.
-* [Added] Native calls accept a per-call Stripe client. Each API runs on that client, or, where the pinned native SDK for that platform cannot take one, fails with code `Failed` and `stripeErrorCode: 'client_mismatch'` instead of running on the installed client. [Which client each API uses](docs/migration-1.0.md#which-client-each-api-uses) lists every API on each platform.
-* [Changed] Calls from `@stripe/stripe-react-native` that pass no client use the installed client. `useEmbeddedPaymentElement`, `PaymentMethodMessagingElement`, and `AddToWalletButton` use the nearest `StripeClientProvider`'s client. Under a nested provider whose client differs from the installed client, a guarded legacy hook call or `CustomerSheet` returns `stripeErrorCode: 'client_mismatch'` instead of running on the installed client, and `useCheckoutElements` reports that error in its `error` state. See [The process client](docs/migration-1.0.md#the-process-client).
-* [Changed] Android: after `useOnramp().logOut`, Onramp session calls report that Onramp is not configured until `useOnramp().configure` runs again.
-
 **Fixes**
-
-* [Fixed] Android: Address Sheet uses the publishable key of the Stripe client installed when the sheet opens.
-* [Fixed] iOS: Financial Connections no longer changes the shared Stripe client's `stripeAccountId` while a sheet is open.
 
 * [Fixed] iOS: Connect now blocks top-frame WebView navigation away from the hosted Connect page for every navigation type (previously only navigation triggered by a click was blocked), and routes it to the system browser instead.
 * [Fixed] Connect popups (e.g. links that open a new window) now open in the system browser on both platforms. Previously they were silently dropped on Android.

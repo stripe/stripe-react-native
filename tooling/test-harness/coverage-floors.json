@@ -68,12 +68,12 @@
         "functions": 43.75
       },
       "ios/ApplePayUtils.swift": {
-        "lines": 71.22,
+        "lines": 71.46,
         "functions": 64.7
       },
       "ios/ApplePayViewController.swift": {
-        "lines": 13.2,
-        "functions": 16
+        "lines": 35.22,
+        "functions": 28.57
       },
       "ios/AuBECSDebitFormView.swift": {
         "lines": 73.07,
@@ -104,8 +104,8 @@
         "functions": 0
       },
       "ios/Checkout/CheckoutErrorMapper.swift": {
-        "lines": 79.48,
-        "functions": 83.33
+        "lines": 98.03,
+        "functions": 100
       },
       "ios/Checkout/CheckoutExpressCheckoutElementContainerView.swift": {
         "lines": 96.1,
@@ -116,11 +116,11 @@
         "functions": 77.77
       },
       "ios/Checkout/CheckoutSessionSerializer.swift": {
-        "lines": 83.12,
+        "lines": 83.4,
         "functions": 74.35
       },
       "ios/Checkout/NativeCheckoutControllerInstance.swift": {
-        "lines": 81.81,
+        "lines": 82.32,
         "functions": 75
       },
       "ios/ConnectAccountOnboarding/ConnectAccountOnboardingView.swift": {
@@ -160,8 +160,8 @@
         "functions": 39.28
       },
       "ios/FinancialConnections.swift": {
-        "lines": 10.58,
-        "functions": 13.33
+        "lines": 14.2,
+        "functions": 21.42
       },
       "ios/Mappers.swift": {
         "lines": 75.08,
@@ -172,60 +172,60 @@
         "functions": 0
       },
       "ios/NewArch/AddToWalletButtonComponentView.mm": {
-        "lines": 5.55,
-        "functions": 12.5
+        "lines": 11.11,
+        "functions": 25
       },
       "ios/NewArch/AddressSheetViewComponentView.mm": {
-        "lines": 3.89,
-        "functions": 11.11
+        "lines": 7.79,
+        "functions": 22.22
       },
       "ios/NewArch/ApplePayButtonComponentView.mm": {
-        "lines": 2.56,
-        "functions": 9.09
+        "lines": 5.12,
+        "functions": 18.18
       },
       "ios/NewArch/AuBECSDebitFormComponentView.mm": {
-        "lines": 5.08,
-        "functions": 12.5
+        "lines": 10.16,
+        "functions": 25
       },
       "ios/NewArch/CardFieldComponentView.mm": {
-        "lines": 3.44,
-        "functions": 7.69
+        "lines": 6.89,
+        "functions": 15.38
       },
       "ios/NewArch/CardFormComponentView.mm": {
-        "lines": 2.7,
-        "functions": 8.33
+        "lines": 5.4,
+        "functions": 16.66
       },
       "ios/NewArch/CheckoutCurrencySelectorElementViewComponentView.mm": {
-        "lines": 2.43,
-        "functions": 14.28
+        "lines": 9.75,
+        "functions": 28.57
       },
       "ios/NewArch/CheckoutExpressCheckoutElementViewComponentView.mm": {
-        "lines": 2.43,
-        "functions": 14.28
+        "lines": 9.75,
+        "functions": 28.57
       },
       "ios/NewArch/CheckoutPaymentElementViewComponentView.mm": {
-        "lines": 2.43,
-        "functions": 12.5
+        "lines": 9.75,
+        "functions": 25
       },
       "ios/NewArch/EmbeddedPaymentElementViewComponentView.mm": {
-        "lines": 8.82,
-        "functions": 10
+        "lines": 17.64,
+        "functions": 20
       },
       "ios/NewArch/GooglePayButtonComponentView.mm": {
         "lines": 0,
         "functions": 0
       },
       "ios/NewArch/NavigationBarComponentView.mm": {
-        "lines": 6.12,
-        "functions": 12.5
+        "lines": 12.24,
+        "functions": 25
       },
       "ios/NewArch/PaymentMethodMessagingElementViewComponentView.mm": {
-        "lines": 33.92,
-        "functions": 26.66
+        "lines": 36.6,
+        "functions": 33.33
       },
       "ios/NewArch/StripeContainerComponentView.mm": {
-        "lines": 10,
-        "functions": 14.28
+        "lines": 20,
+        "functions": 28.57
       },
       "ios/NewArch/StripeNewArchConversions.mm": {
         "lines": 0,
@@ -244,7 +244,7 @@
         "functions": 29.41
       },
       "ios/PaymentMethodMessagingElementConfig.swift": {
-        "lines": 93.8,
+        "lines": 93.85,
         "functions": 83.33
       },
       "ios/PaymentMethodMessagingElementHandler.m": {
@@ -252,8 +252,8 @@
         "functions": 0
       },
       "ios/PaymentMethodMessagingElementView.swift": {
-        "lines": 68.47,
-        "functions": 52.38
+        "lines": 70.89,
+        "functions": 56.52
       },
       "ios/PaymentOptionDisplayData+ReactNative.swift": {
         "lines": 0,
@@ -268,8 +268,8 @@
         "functions": 82.14
       },
       "ios/PushProvisioning/AddToWalletButtonView.swift": {
-        "lines": 38.59,
-        "functions": 38.46
+        "lines": 40.83,
+        "functions": 42.85
       },
       "ios/PushProvisioning/PushProvisioningUtils.swift": {
         "lines": 77.52,
@@ -292,16 +292,16 @@
         "functions": 0
       },
       "ios/StripeSdkEventEmitterCompat.m": {
-        "lines": 27.77,
-        "functions": 3.7
+        "lines": 30.35,
+        "functions": 7.14
       },
       "ios/StripeSdkImpl+Checkout.swift": {
-        "lines": 66.26,
-        "functions": 41.17
+        "lines": 71.2,
+        "functions": 50
       },
       "ios/StripeSdkImpl+CustomerSheet.swift": {
-        "lines": 63.9,
-        "functions": 52
+        "lines": 70.33,
+        "functions": 68
       },
       "ios/StripeSdkImpl+Embedded.swift": {
         "lines": 51.47,
@@ -312,12 +312,12 @@
         "functions": 76
       },
       "ios/StripeSdkImpl+PaymentSheet.swift": {
-        "lines": 62.27,
+        "lines": 62.56,
         "functions": 52.72
       },
       "ios/StripeSdkImpl.swift": {
-        "lines": 41.01,
-        "functions": 43.75
+        "lines": 43.51,
+        "functions": 46.4
       },
       "ios/UIColorExtension.swift": {
         "lines": 16.47,
@@ -342,6 +342,26 @@
       "packages/core/ios/StripeClientHolder.swift": {
         "lines": 0,
         "functions": 0
+      },
+      "ios/ConnectInline/ConnectInlineSheetCoordinator.swift": {
+        "lines": 91.37,
+        "functions": 87.5
+      },
+      "ios/ConnectInline/ConnectInlineSheetRules.swift": {
+        "lines": 86.17,
+        "functions": 90.9
+      },
+      "ios/ConnectInline/ConnectInlineSheetViewController.swift": {
+        "lines": 75.11,
+        "functions": 72.22
+      },
+      "ios/ConnectInline/ConnectInlineWebViewProxies.swift": {
+        "lines": 72.88,
+        "functions": 81.25
+      },
+      "ios/NewArch/ConnectInlineHostComponentView.mm": {
+        "lines": 6.74,
+        "functions": 13.33
       }
     },
     "android": {

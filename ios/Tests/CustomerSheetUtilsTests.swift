@@ -3,6 +3,7 @@
 //  stripe-react-native-Unit-Tests
 //
 
+import React
 @testable import stripe_react_native
 @testable @_spi(ReactNativeSDK) import StripePaymentSheet
 import XCTest
@@ -288,5 +289,50 @@ class CustomerSheetCallClientTests: XCTestCase {
         XCTAssertTrue(legacy.customerAdapter?.apiClient === own)
         let session = initSheet(["intentConfiguration": [:]], client: client)
         XCTAssertTrue(session.customerSheetConfiguration.apiClient === own)
+    }
+
+    func test_adapterCallbacks_resumeTheWaitingAdapter() {
+        let sdk = StripeSdkImpl()
+        var selected = 0
+        var fetched: [CustomerPaymentOption?] = []
+        var attachSecret: String?
+        var providerSecret: String?
+        sdk.setSelectedPaymentOptionCallback = { selected += 1 }
+        sdk.fetchSelectedPaymentOptionCallback = { fetched.append($0) }
+        sdk.setupIntentClientSecretForCustomerAttachCallback = { attachSecret = $0 }
+        sdk.clientSecretProviderSetupIntentClientSecretCallback = { providerSecret = $0 }
+
+        var results: [Any?] = []
+        let resolve: RCTPromiseResolveBlock = { results.append($0) }
+        let reject: RCTPromiseRejectBlock = { _, _, _ in }
+        sdk.customerAdapterSetSelectedPaymentOptionCallback(resolver: resolve, rejecter: reject)
+        sdk.customerAdapterFetchSelectedPaymentOptionCallback(
+            paymentOption: "pm_customer",
+            resolver: resolve,
+            rejecter: reject
+        )
+        sdk.customerAdapterFetchSelectedPaymentOptionCallback(
+            paymentOption: nil,
+            resolver: resolve,
+            rejecter: reject
+        )
+        sdk.customerAdapterSetupIntentClientSecretForCustomerAttachCallback(
+            clientSecret: "seti_customer_secret",
+            resolver: resolve,
+            rejecter: reject
+        )
+        sdk.clientSecretProviderSetupIntentClientSecretCallback(
+            setupIntentClientSecret: "seti_provider_secret",
+            resolver: resolve,
+            rejecter: reject
+        )
+
+        XCTAssertEqual(selected, 1)
+        XCTAssertEqual(fetched.count, 2)
+        XCTAssertEqual(fetched[0]?.value, "pm_customer")
+        XCTAssertNil(fetched[1])
+        XCTAssertEqual(attachSecret, "seti_customer_secret")
+        XCTAssertEqual(providerSecret, "seti_provider_secret")
+        XCTAssertEqual(results.compactMap { $0 as? NSArray }.count, 5)
     }
 }

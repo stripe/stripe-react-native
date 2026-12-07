@@ -52,7 +52,6 @@ import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockConstruction
 import org.mockito.Mockito.mockingDetails
-import org.mockito.Mockito.spy
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.withSettings
 import org.robolectric.Robolectric

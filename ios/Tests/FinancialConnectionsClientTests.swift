@@ -101,4 +101,16 @@ final class FinancialConnectionsClientTests: XCTestCase {
         XCTAssertEqual(STPAPIClient.shared.publishableKey, processKey)
         XCTAssertEqual(STPAPIClient.shared.stripeAccount, "acct_fc_process")
     }
+
+    func test_mapFromTokenResult_mapsAnAbsentToken() {
+        let mapped = FinancialConnections.mapFromTokenResult(nil)
+
+        XCTAssertTrue(mapped["bankAccount"] is NSNull)
+        XCTAssertEqual(mapped["livemode"] as? Bool, false)
+        XCTAssertTrue(mapped["id"] is NSNull)
+        XCTAssertEqual(mapped["used"] as? Bool, false)
+        XCTAssertEqual(mapped["type"] as? String, "BankAccount")
+        XCTAssertTrue(mapped["created"] is NSNull)
+        XCTAssertNil(FinancialConnections.mapFromBankAccount(bankAccount: nil))
+    }
 }
