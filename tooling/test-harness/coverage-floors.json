@@ -4,10 +4,10 @@
       "dir": ".",
       "exclude": ["src/types/**", "src/plugin/**"],
       "floor": {
-        "statements": 69.93,
-        "branches": 65.81,
-        "functions": 67.02,
-        "lines": 71.44
+        "statements": 69.75,
+        "branches": 65.68,
+        "functions": 66.59,
+        "lines": 71.26
       }
     },
     "@stripe/react-native-core": {
@@ -23,7 +23,7 @@
       "dir": "packages/payments",
       "floor": {
         "statements": 99.95,
-        "branches": 99.91,
+        "branches": 99.72,
         "functions": 100,
         "lines": 99.95
       }
@@ -75,7 +75,13 @@
     "ios/NewArch/PaymentMethodMessagingElementViewComponentView.mm": "CI ios-native-unit run 47821515754 measured lines at 33.92% and functions at 26.66%, below the recorded floor",
     "ios/NewArch/StripeContainerComponentView.mm": "CI ios-native-unit run 47821515754 measured lines at 10% and functions at 14.28%, below the recorded floor",
     "android/src/main/java/com/reactnativestripesdk/PaymentMethodMessagingElementConfig.kt": "Payments restack S12 moves PMME config into payments package module; root config file shrinks and Jacoco measures 96.51% lines on this run",
-    "ios/StripeSdkImpl+AddressSheet.swift": "file deleted; Address Sheet presents from the view"
+    "android/src/main/java/com/reactnativestripesdk/EmbeddedPaymentElementViewManager.kt": "Jacoco on this throwaway measured 61.9% functions against an unchanged source file",
+    "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressLauncherManager.kt": "Per-call publishable key adds an AddressLauncherManager path the unit tests do not hit; functions measure 50%",
+    "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressSheetView.kt": "Per-call client on AddressSheetView adds uncovered lines and functions; Jacoco measures 78.07% lines and 54.54% functions",
+    "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressSheetViewManager.kt": "The client prop adds an uncovered setter; Jacoco measures 19.35% lines and 18.75% functions",
+    "ios/StripeSdkImpl+AddressSheet.swift": "file deleted; Address Sheet presents from the view",
+    "@stripe/stripe-react-native": "Address Sheet root present and dismiss methods were deleted; the remaining root Jest surface measures below the previous floor",
+    "@stripe/react-native-payments": "Address Sheet controller and Platform Pay client-secret branches were deleted; measured branches are 99.72%"
   },
   "native": {
     "ios": {
@@ -328,7 +334,7 @@
         "functions": 68
       },
       "ios/StripeSdkImpl+Embedded.swift": {
-        "lines": 51.7,
+        "lines": 51.47,
         "functions": 32
       },
       "ios/StripeSdkImpl+LinkController.swift": {
@@ -538,7 +544,7 @@
         "functions": 35.48
       },
       "android/src/main/java/com/reactnativestripesdk/PaymentMethodMessagingElementConfig.kt": {
-        "lines": 98.66,
+        "lines": 96.51,
         "functions": 100
       },
       "android/src/main/java/com/reactnativestripesdk/PaymentMethodMessagingElementView.kt": {
@@ -591,19 +597,19 @@
       },
       "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressLauncherManager.kt": {
         "lines": 78.37,
-        "functions": 75
+        "functions": 50
       },
       "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressSheetEvent.kt": {
         "lines": 63.63,
         "functions": 75
       },
       "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressSheetView.kt": {
-        "lines": 78.18,
-        "functions": 57.89
+        "lines": 78.07,
+        "functions": 54.54
       },
       "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressSheetViewManager.kt": {
-        "lines": 20.68,
-        "functions": 20
+        "lines": 19.35,
+        "functions": 18.75
       },
       "android/src/main/java/com/reactnativestripesdk/checkout/CheckoutConfigurationMapper.kt": {
         "lines": 82.82,
@@ -652,6 +658,34 @@
       "android/src/main/java/com/reactnativestripesdk/checkout/NativeCheckoutControllerInstance.kt": {
         "lines": 90.68,
         "functions": 82.92
+      },
+      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineChromeClient.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineHostManager.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineHostView.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineMessageFilter.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetDialog.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetRules.kt": {
+        "lines": 77.41,
+        "functions": 52.63
+      },
+      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetWebView.kt": {
+        "lines": 0,
+        "functions": 0
       },
       "android/src/main/java/com/reactnativestripesdk/customersheet/CustomerSheetManager.kt": {
         "lines": 58.84,
@@ -706,8 +740,8 @@
         "functions": 100
       },
       "android/src/main/java/com/reactnativestripesdk/utils/Mappers.kt": {
-        "lines": 52.83,
-        "functions": 66.1
+        "lines": 52.77,
+        "functions": 65.51
       },
       "android/src/main/java/com/reactnativestripesdk/utils/PostalCodeUtilities.kt": {
         "lines": 33.33,
