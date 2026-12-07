@@ -1,27 +1,28 @@
 @testable import stripe_react_native
+import StripeCore
 import StripePayments
 @testable import StripePaymentSheet
+import StripeReactNativeCore
 import XCTest
 
 final class PaymentSheetLinkClientTests: XCTestCase {
     private let processKey = "pk_test_link_process"
     private let sheetKey = "pk_test_link_sheet"
 
-    private var savedKey: String?
-    private var savedAccount: String?
+    private var savedProcess: StripeClientHolder.Process?
+    private var savedDefaultPublishableKey: String?
 
     override func setUp() {
         super.setUp()
-        savedKey = STPAPIClient.shared.publishableKey
-        savedAccount = STPAPIClient.shared.stripeAccount
-        STPAPIClient.shared.publishableKey = processKey
-        STPAPIClient.shared.stripeAccount = nil
+        savedProcess = StripeClientHolder.process
+        savedDefaultPublishableKey = StripeAPI.defaultPublishableKey
+        StripeClientHolder.installProcess(.init(publishableKey: processKey, stripeAccountId: nil))
         RecordingAPI.reset()
     }
 
     override func tearDown() {
-        STPAPIClient.shared.publishableKey = savedKey
-        STPAPIClient.shared.stripeAccount = savedAccount
+        StripeClientHolder.installProcess(savedProcess)
+        StripeAPI.defaultPublishableKey = savedDefaultPublishableKey
         RecordingAPI.reset()
         super.tearDown()
     }

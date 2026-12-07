@@ -32,7 +32,7 @@ test('test:unit:ios enables coverage and writes unit.xcresult', () => {
   const defaults = iosUnitArgs({});
   assert.equal(
     defaults[defaults.indexOf('-destination') + 1],
-    'platform=iOS Simulator,name=iPhone 16 Pro Max'
+    'platform=iOS Simulator,name=iPhone 18 Pro Max'
   );
   assert.equal(defaults[defaults.indexOf('-enableCodeCoverage') + 1], 'YES');
   assert.equal(
@@ -50,6 +50,12 @@ test('test:unit:ios enables coverage and writes unit.xcresult', () => {
   assert.equal(
     named[named.indexOf('-destination') + 1],
     'platform=iOS Simulator,name=iPhone 15'
+  );
+  assert.equal(defaults.includes('-derivedDataPath'), false);
+  const derived = iosUnitArgs({ DERIVED_DATA_PATH: '/tmp/ios-unit-dd' });
+  assert.equal(
+    derived[derived.indexOf('-derivedDataPath') + 1],
+    '/tmp/ios-unit-dd'
   );
 });
 

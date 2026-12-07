@@ -20,15 +20,21 @@ object ProcessClientGuard {
     "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
 
   /** The call's client when it differs from the installed one. */
-  fun callClientOrNull(args: ReadableMap?): CallClient? {
+  fun callClientOrNull(args: ReadableMap?): CallClient? =
+    callClientOrNull(args, StripeClientHolder.installed())
+
+  /** The call's client when it differs from [installed]. An empty account equals a missing one. */
+  fun callClientOrNull(
+    args: ReadableMap?,
+    installed: StripeClientHolder.Installed,
+  ): CallClient? {
     val call = passedClientOrNull(args) ?: return null
-    val snapshot = StripeClientHolder.snapshot()
     if (
       sameClient(
         call.publishableKey,
         call.stripeAccountId,
-        snapshot.publishableKey,
-        snapshot.stripeAccountId,
+        installed.publishableKey,
+        installed.stripeAccountId,
       )
     ) {
       return null

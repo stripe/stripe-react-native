@@ -237,7 +237,7 @@ const mockOnrampLogout = onrampSdk.logout as jest.Mock;
 const clientMismatchError = {
   code: 'Failed',
   stripeErrorCode: 'client_mismatch',
-  message: expect.stringContaining('nested StripeClientProvider'),
+  message: expect.stringContaining('not the process client'),
 };
 
 function nestedProviders(rootKey: string, nestedKey: string) {

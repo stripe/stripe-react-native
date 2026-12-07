@@ -109,7 +109,7 @@ export interface AddressSheetProps extends AccessibilityProps {
 }
 
 // @public
-export function AddToWalletButton(input: AddToWalletButtonProps): React_2.JSX.Element | null;
+export function AddToWalletButton(input: AddToWalletButtonProps): React_2.JSX.Element;
 
 // @public
 export interface AddToWalletButtonProps extends AccessibilityProps {

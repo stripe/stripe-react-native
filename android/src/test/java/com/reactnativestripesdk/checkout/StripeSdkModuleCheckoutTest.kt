@@ -500,7 +500,7 @@ class StripeSdkModuleCheckoutTest {
         clearInvocations(controller, presenter)
 
         withInstalledClient("pk_test_checkout_later") {
-          StripeClientHolder.install(mock(Stripe::class.java), "pk_test_checkout_later", null)
+          StripeClientHolder.install(context, mock(Stripe::class.java), "pk_test_checkout_later", null)
           shadowOf(Looper.getMainLooper()).idle()
           assertEquals(null, element(createdSelector))
           assertSame(processPresenter.currencySelectorElement(), element(processSelector))

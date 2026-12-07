@@ -16,11 +16,11 @@ const SIMULATOR_ID =
   /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
 
 export function iosUnitArgs(env = process.env) {
-  const destination = env.IOS_SIMULATOR || 'iPhone 16 Pro Max';
+  const destination = env.IOS_SIMULATOR || 'iPhone 18 Pro Max';
   const specifier = SIMULATOR_ID.test(destination)
     ? `id=${destination}`
     : `name=${destination}`;
-  return [
+  const args = [
     'test',
     '-workspace',
     'example/ios/example.xcworkspace',
@@ -34,6 +34,10 @@ export function iosUnitArgs(env = process.env) {
     '-resultBundlePath',
     'coverage/ios/unit.xcresult',
   ];
+  if (env.DERIVED_DATA_PATH) {
+    args.push('-derivedDataPath', env.DERIVED_DATA_PATH);
+  }
+  return args;
 }
 
 function main() {

@@ -11,7 +11,6 @@ import com.facebook.react.bridge.WritableMap
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.modules.systeminfo.ReactNativeVersion
 import com.stripe.android.PaymentAuthConfig
-import com.stripe.android.PaymentConfiguration
 import com.stripe.android.Stripe
 import com.stripe.android.core.ApiVersion
 import com.stripe.android.core.AppInfo
@@ -90,9 +89,7 @@ class StripeSdkModule(
     Stripe.appInfo = AppInfo.create(name, version, url, partnerId)
 
     val stripe = Stripe(reactApplicationContext, publishableKey, stripeAccountId)
-    // Install listeners compare against PaymentConfiguration, so it must hold the new client first.
-    PaymentConfiguration.init(reactApplicationContext, publishableKey, stripeAccountId)
-    StripeClientHolder.install(stripe, publishableKey, stripeAccountId)
+    StripeClientHolder.install(reactApplicationContext, stripe, publishableKey, stripeAccountId)
 
     ReactNativeAnalytics.isNewArchitecture = true
     ReactNativeAnalytics.reactNativeVersion =
@@ -118,14 +115,15 @@ class StripeSdkModule(
     client: ReadableMap?,
     promise: Promise,
   ) {
-    val processStripe = StripeClientHolder.stripe
+    val installed = StripeClientHolder.installed()
+    val processStripe = installed.stripe
     if (processStripe == null) {
       promise.resolve(missingInitError())
       return
     }
 
     val activity = currentActivity(promise) ?: return
-    val callClient = ProcessClientGuard.callClientOrNull(client)
+    val callClient = ProcessClientGuard.callClientOrNull(client, installed)
     val stripe =
       try {
         callClient?.let { Stripe(reactApplicationContext, it.publishableKey, it.stripeAccountId) }
@@ -135,7 +133,7 @@ class StripeSdkModule(
         return
       }
     stripe.createRadarSession(
-      stripeAccountId = if (callClient != null) callClient.stripeAccountId else StripeClientHolder.stripeAccountId,
+      stripeAccountId = if (callClient != null) callClient.stripeAccountId else installed.stripeAccountId,
       callback =
         object : com.stripe.android.ApiResultCallback<RadarSession> {
           override fun onSuccess(result: RadarSession) {

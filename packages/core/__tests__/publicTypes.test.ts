@@ -115,6 +115,7 @@ const RUNTIME_EXPORTS = [
   'createStripeClient',
   'handleURLCallback',
   'installStripeClient',
+  'installedClientUrlScheme',
   'resolveClientArgs',
   'stripeErrorFromNative',
   'useLegacyClientGuard',

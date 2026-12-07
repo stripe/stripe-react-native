@@ -63,7 +63,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     @objc public var merchantIdentifier: String? {
         get { StripeClientHolder.merchantIdentifier }
-        set { StripeClientHolder.merchantIdentifier = newValue }
+        set { StripeClientHolder.setMerchantIdentifier(newValue) }
     }
 
     internal var paymentSheet: PaymentSheet?
@@ -73,21 +73,21 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     @objc public var urlScheme: String? {
         get { StripeClientHolder.urlScheme }
-        set { StripeClientHolder.urlScheme = newValue }
+        set { StripeClientHolder.setUrlScheme(newValue) }
     }
 
     func urlScheme(for client: NSDictionary?) -> String? {
-        if let call = CallAPIClients.callClient(client) {
-            return call.urlScheme
+        guard let client, client["publishableKey"] is String else {
+            return StripeClientHolder.urlScheme
         }
-        return StripeClientHolder.urlScheme
+        return (client["urlScheme"] as? String).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     func merchantIdentifier(for client: NSDictionary?) -> String? {
-        if let call = CallAPIClients.callClient(client) {
-            return call.merchantIdentifier
+        guard let client, client["publishableKey"] is String else {
+            return StripeClientHolder.merchantIdentifier
         }
-        return StripeClientHolder.merchantIdentifier
+        return (client["merchantIdentifier"] as? String).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     var confirmPaymentResolver: RCTPromiseResolveBlock?
@@ -163,8 +163,8 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     @MainActor var customerSessionRequests: CustomerSessionRequestRegistry?
 
 #if canImport(StripeCryptoOnramp)
-    var cryptoOnrampCoordinator: CryptoOnrampCoordinating?
-    var storedOnrampClient: NSDictionary?
+    @MainActor var cryptoOnrampCoordinator: CryptoOnrampCoordinating?
+    @MainActor var storedOnrampClient: NSDictionary?
     @MainActor private var onrampConfigureGeneration = 0
     var createOnrampCoordinator: (STPAPIClient, Mappers.OnrampConfiguration, [SDKVersion]) async throws -> CryptoOnrampCoordinating = {
         apiClient, configuration, additionalSDKVersions in
@@ -433,8 +433,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     /// Remove when stripe-ios exposes <API> under _spi(ReactNativeSDK) in the pinned version.
     private func rejectNonProcessClient(_ client: NSDictionary?, surface: String, resolve: RCTPromiseResolveBlock) -> Bool {
-        guard let call = CallAPIClients.callClient(client),
-              let mismatch = ProcessClientGuard.mismatch(surface: surface, call: call) else { return false }
+        let process = StripeClientHolder.process
+        guard process != nil,
+              let call = ProcessClientGuard.callClientOrNull(client, against: process),
+              let mismatch = ProcessClientGuard.mismatch(surface: surface, call: call, against: process) else { return false }
         resolve(Errors.createClientMismatchError(mismatch))
         return true
     }
@@ -1533,11 +1535,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
             return
         }
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 let hasLinkAccount = try await coordinator.hasLinkAccount(with: email)
                 resolve(["hasLinkAccount": hasLinkAccount])
@@ -1554,7 +1559,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
+            return
+        }
+        if rejectIfOnrampNotConfigured(resolve) {
             return
         }
 
@@ -1563,7 +1571,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         let country = info["country"] as? String ?? ""
         let fullName = info["fullName"] as? String
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 let customerId = try await coordinator.registerLinkUser(email: email, fullName: fullName, phone: phone, country: country)
                 resolve(["customerId": customerId])
@@ -1580,13 +1591,15 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
             return
         }
 
-        if rejectNonProcessClient(storedOnrampClient, surface: "authenticateUserWithToken", resolve: resolve) { return }
-
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
+            if rejectNonProcessClient(storedOnrampClient, surface: "authenticateUserWithToken", resolve: resolve) { return }
             do {
                 try await coordinator.authenticateUserWithToken(linkAuthTokenClientSecret)
                 resolve([:])  // Return empty object on success
@@ -1611,7 +1624,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
+            return
+        }
+        if rejectIfOnrampNotConfigured(resolve) {
             return
         }
 
@@ -1621,7 +1637,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             return
         }
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 try await coordinator.registerWalletAddress(walletAddress: address, network: cryptoNetwork)
                 resolve([:])  // Return empty object on success
@@ -1638,11 +1657,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
             return
         }
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 try await coordinator.deleteWalletAddress(walletId: walletId)
                 resolve([:])  // Return empty object on success
@@ -1660,7 +1682,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
+            return
+        }
+        if rejectIfOnrampNotConfigured(resolve) {
             return
         }
 
@@ -1670,7 +1695,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             return
         }
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 let challenge = try await coordinator.getWalletOwnershipChallenge(
                     walletAddress: walletAddress,
@@ -1691,11 +1719,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
             return
         }
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 let consumerWallet = try await coordinator.submitWalletOwnershipSignature(
                     challengeId: challengeId,
@@ -1715,7 +1746,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
+            return
+        }
+        if rejectIfOnrampNotConfigured(resolve) {
             return
         }
 
@@ -1725,7 +1759,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             return
         }
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 let kycInfo = try Mappers.mapToKycInfo(kycInfoDictionary)
                 try await coordinator.attachKYCInfo(info: kycInfo)
@@ -1747,11 +1784,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
             return
         }
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 let requirements = try await coordinator.retrieveMissingIdentifiers()
                 resolve(Mappers.mapFromComplianceIdentifierRequirements(requirements))
@@ -1768,7 +1808,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
+            return
+        }
+        if rejectIfOnrampNotConfigured(resolve) {
             return
         }
 
@@ -1778,7 +1821,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             return
         }
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 let complianceIdentifiers = try identifierDictionaries.map(Mappers.mapToComplianceIdentifier)
                 let result = try await coordinator.submitIdentifiers(complianceIdentifiers)
@@ -1801,11 +1847,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
             return
         }
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 let presentingViewController = await MainActor.run {
                     findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
@@ -1830,11 +1879,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
             return
         }
 
         Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 let presenter = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
                 let result = try await coordinator.fulfillKYCRequirements(from: presenter)
@@ -1850,11 +1902,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
             return
         }
 
         Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 let presenter = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
                 let result = try await coordinator.presentTermsAndConditionsIfNeeded(from: presenter)
@@ -1870,11 +1925,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
             return
         }
 
         Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 let presenter = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
                 let result = try await coordinator.presentTermsOfServiceIfNeeded(from: presenter)
@@ -1891,7 +1949,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
+            return
+        }
+        if rejectIfOnrampNotConfigured(resolve) {
             return
         }
 
@@ -1908,7 +1969,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             updatedAddress = nil
         }
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 let presentingViewController = await MainActor.run {
                     findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
@@ -1936,11 +2000,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
             return
         }
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 try await coordinator.updatePhoneNumber(to: phone)
                 resolve([:]) // Return empty object on success
@@ -1956,11 +2023,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
             return
         }
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 try await coordinator.logOut()
                 resolve([:]) // Return empty object on success
@@ -1976,11 +2046,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
             return
         }
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 let presentingViewController = await MainActor.run {
                     findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
@@ -2006,7 +2079,11 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
+            return
+        }
+        // Not-configured must win over the Apple Pay merchant-id check below.
+        if rejectIfOnrampNotConfigured(resolve) {
             return
         }
 
@@ -2039,7 +2116,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             return
         }
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 let presentingViewController = await MainActor.run {
                     findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
@@ -2073,11 +2153,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
             return
         }
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 let token = try await coordinator.createCryptoPaymentToken()
                 resolve(["cryptoPaymentToken": token])
@@ -2094,11 +2177,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
             return
         }
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 let result = try await coordinator.performCheckout(onrampSessionId: onrampSessionId, authenticationContext: self) { [weak self] onrampSessionId in
                     self?.onrampEmitter?.emitOnCheckoutClientSecretRequested(["onrampSessionId": onrampSessionId])
@@ -2144,11 +2230,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+        guard isPublishableKeyAvailable(resolve) else {
             return
         }
 
-        Task {
+        Task { @MainActor in
+            guard let coordinator = requireOnrampCoordinator(resolve) else {
+                return
+            }
             do {
                 let presentingViewController = await MainActor.run {
                     findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
@@ -2225,10 +2314,25 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
+    /// Resolves the not-configured error before the method returns.
+    /// Bridge fixtures read the promise as soon as the call returns, and `Task { @MainActor in }`
+    /// runs only after that. A configured call still loads the coordinator with `requireOnrampCoordinator` on the main actor.
+    private func rejectIfOnrampNotConfigured(_ resolve: @escaping RCTPromiseResolveBlock) -> Bool {
+        let rejected: Bool
+        if Thread.isMainThread {
+            rejected = MainActor.assumeIsolated { requireOnrampCoordinator(resolve) == nil }
+        } else {
+            rejected = DispatchQueue.main.sync {
+                MainActor.assumeIsolated { requireOnrampCoordinator(resolve) == nil }
+            }
+        }
+        return rejected
+    }
+
     /// Returns the shared `CryptoOnrampCoordinator`, calling the resolve block with an error if CryptoOnramp has not yet been configured.
     /// - Parameter resolve: The resolve block that is called with an error if CryptoOnramp has not yet been configured.
     /// - Returns: The shared `CryptoOnrampCoordinator`, nor `nil` if CryptoOnramp has not yet been configured.
-    private func requireOnrampCoordinator(_ resolve: @escaping RCTPromiseResolveBlock) -> CryptoOnrampCoordinating? {
+    @MainActor private func requireOnrampCoordinator(_ resolve: @escaping RCTPromiseResolveBlock) -> CryptoOnrampCoordinating? {
         guard let coordinator = cryptoOnrampCoordinator else {
             let errorResult = OnrampErrors.createNotConfiguredError()
             resolve(["error": errorResult["error"]!])

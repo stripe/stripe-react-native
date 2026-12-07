@@ -27,7 +27,7 @@ export type LegacyClientMismatchError = {
 };
 
 const LEGACY_CLIENT_MISMATCH_MESSAGE =
-  'This @stripe/stripe-react-native call is inside a nested StripeClientProvider whose client differs from the process client. Legacy calls always run on the process client. Use the product package API that takes a client, or move this call outside the nested provider.';
+  'This @stripe/stripe-react-native call is under a StripeClientProvider whose client is not the process client. Legacy calls always run on the process client: the client of the most recently mounted root StripeClientProvider, or of a later installStripeClient call. Use the product package API that takes a client, or move this call under the provider whose client is the process client.';
 
 function createLegacyClientMismatchError(): LegacyClientMismatchError {
   return {
@@ -117,8 +117,10 @@ type StripeClientContextValue = {
 const StripeClientContext = React.createContext<StripeClientContextValue>(null);
 
 let didRegisterHeadlessTask = false;
-let installedClient: StripeClient | null = null;
 let installedParams: NativeInitialiseParams | null = null;
+let pendingParams: NativeInitialiseParams | null = null;
+let switchingFrom: NativeInitialiseParams | null = null;
+let onrampParams: NativeInitialiseParams | null = null;
 let nativeTail: Promise<void> = Promise.resolve();
 const mountedRoots: RootEntry[] = [];
 
@@ -199,13 +201,14 @@ async function performInstall(client: StripeClient): Promise<void> {
     throw new StripeWebUnsupportedError('createStripeClient');
   }
 
-  if (installedClient === client) {
-    return;
-  }
-
   const params = nativeParams(client);
-  if (deepEqual(installedParams, params)) {
-    installedClient = client;
+  const onramp =
+    Platform.OS === 'android'
+      ? (TurboModuleRegistry.get('OnrampSdk') as StripeNative | null)
+      : null;
+  const coreCurrent = deepEqual(installedParams, params);
+  const onrampCurrent = onramp === null || deepEqual(onrampParams, params);
+  if (coreCurrent && onrampCurrent) {
     return;
   }
 
@@ -216,33 +219,40 @@ async function performInstall(client: StripeClient): Promise<void> {
     didRegisterHeadlessTask = true;
   }
 
-  installedClient = null;
-  installedParams = null;
-  const stripe = coreNative();
-  try {
-    await stripe.initialise(params);
-
-    if (Platform.OS === 'android') {
-      const onramp = TurboModuleRegistry.get(
-        'OnrampSdk'
-      ) as StripeNative | null;
-      if (onramp) {
-        await onramp.initialise(params);
-      }
+  if (!coreCurrent) {
+    const previous = installedParams;
+    switchingFrom = installedParams;
+    pendingParams = params;
+    installedParams = null;
+    try {
+      await coreNative().initialise(params);
+    } catch (error) {
+      installedParams = previous;
+      throw stripeErrorFromNative(error);
+    } finally {
+      pendingParams = null;
+      switchingFrom = null;
     }
-  } catch (error) {
-    throw stripeErrorFromNative(error);
+    installedParams = params;
   }
 
-  installedClient = client;
-  installedParams = params;
+  if (onramp && !onrampCurrent) {
+    onrampParams = null;
+    try {
+      await onramp.initialise(params);
+    } catch (error) {
+      throw stripeErrorFromNative(error);
+    }
+    onrampParams = params;
+  }
 }
 
 /**
  * Low-level. Replaces the process client in call order with other installs.
  * Prefer a root `StripeClientProvider`. Package code must not call this; pass
- * `resolveClientArgs(client)` with each native call. A root provider that
- * mounts or unmounts later reinstalls its own client.
+ * `resolveClientArgs(client)` with each native call. Mounting or unmounting a
+ * root provider, or changing a root provider's client, installs the most
+ * recently mounted root that is still mounted and replaces this install.
  */
 export function installStripeClient(client: StripeClient): Promise<void> {
   if (Platform.OS === 'web') {
@@ -313,6 +323,15 @@ export function resolveClientArgs(client: StripeClient): {
   return args;
 }
 
+/**
+ * @internal
+ * `urlScheme` of the installed process client. Undefined when no client is
+ * installed or the installed client has no `urlScheme`.
+ */
+export function installedClientUrlScheme(): string | undefined {
+  return installedParams?.urlScheme;
+}
+
 function stripeAccountForCompare(account?: string): string {
   return account ?? '';
 }
@@ -338,23 +357,41 @@ function credentialsFromClient(client: StripeClient): {
   };
 }
 
+function sameProcessCredentials(
+  client: StripeClient,
+  params: NativeInitialiseParams
+): boolean {
+  const call = credentialsFromClient(client);
+  const process = credentialsFromInstalled(params);
+  return (
+    call.publishableKey === process.publishableKey &&
+    call.stripeAccountId === process.stripeAccountId
+  );
+}
+
 /**
  * @internal
  * Compares a client with the installed process client on publishable key and
- * stripe account (nil equals empty).
+ * stripe account (nil equals empty). While a core install is in flight, the
+ * client matches only when it matches the params being installed and the
+ * params being replaced, or there were no params to replace.
  */
 export function compareClientToProcessClient(
   client: StripeClient
 ): ProcessClientComparison {
+  if (pendingParams !== null) {
+    const matchesPending = sameProcessCredentials(client, pendingParams);
+    const matchesSwitchingFrom =
+      switchingFrom === null || sameProcessCredentials(client, switchingFrom);
+    if (matchesPending && matchesSwitchingFrom) {
+      return 'match';
+    }
+    return 'mismatch';
+  }
   if (installedParams === null) {
     return 'not_initialized';
   }
-  const call = credentialsFromClient(client);
-  const process = credentialsFromInstalled(installedParams);
-  if (
-    call.publishableKey === process.publishableKey &&
-    call.stripeAccountId === process.stripeAccountId
-  ) {
+  if (sameProcessCredentials(client, installedParams)) {
     return 'match';
   }
   return 'mismatch';
@@ -529,19 +566,25 @@ export function useStripeClient(): StripeClient | null {
 
 /**
  * @internal
- * Guards legacy hook and component call sites under a nested provider whose
- * client differs from the process client. Imperative `functions.ts` exports
- * stay on the silent path and must not use this hook.
+ * Guards legacy hook and component call sites under any provider whose client
+ * is not the process client: a nested provider, or a sibling root that is not
+ * the most recently mounted root. Under a root before any client is installed,
+ * the guard passes and native reports not initialised. Imperative
+ * `functions.ts` exports stay on the silent path and must not use this hook.
  */
 export function useLegacyClientGuard(): {
   check(): LegacyClientMismatchError | null;
 } {
   const value = useContext(StripeClientContext);
   const check = React.useCallback((): LegacyClientMismatchError | null => {
-    if (!value?.nested) {
+    if (!value) {
       return null;
     }
-    if (compareClientToProcessClient(value.client) === 'match') {
+    const comparison = compareClientToProcessClient(value.client);
+    if (
+      comparison === 'match' ||
+      (comparison === 'not_initialized' && !value.nested)
+    ) {
       return null;
     }
     return createLegacyClientMismatchError();

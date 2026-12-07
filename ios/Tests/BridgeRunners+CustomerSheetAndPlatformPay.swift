@@ -105,9 +105,15 @@ extension BridgeRunners {
 
     static func withPublishableKey<T>(_ run: () throws -> T) rethrows -> T {
         let client = STPAPIClient.shared
-        let saved = client.publishableKey
-        client.publishableKey = "pk_test_bridge_contracts"
-        defer { client.publishableKey = saved }
+        let savedProcess = StripeClientHolder.process
+        let saved = (client.publishableKey, client.stripeAccount, StripeAPI.defaultPublishableKey)
+        StripeClientHolder.installProcess(.init(publishableKey: "pk_test_bridge_contracts", stripeAccountId: saved.1))
+        defer {
+            StripeClientHolder.installProcess(savedProcess)
+            client.publishableKey = saved.0
+            client.stripeAccount = saved.1
+            StripeAPI.defaultPublishableKey = saved.2
+        }
         return try run()
     }
 
@@ -204,11 +210,13 @@ extension BridgeRunners {
         // applePayRequest restores STPAPIClient.shared; CallAPIClients.client(for:) requires an
         // installed process key before it will attach the call client to the context.
         let shared = STPAPIClient.shared
-        let saved = (shared.publishableKey, shared.stripeAccount, shared.appInfo)
-        shared.publishableKey = "pk_test_bridge_contracts"
-        shared.stripeAccount = nil
+        let savedProcess = StripeClientHolder.process
+        let saved = (shared.publishableKey, shared.stripeAccount, shared.appInfo, StripeAPI.defaultPublishableKey)
+        StripeClientHolder.installProcess(.init(publishableKey: "pk_test_bridge_contracts", stripeAccountId: nil))
         defer {
-            (shared.publishableKey, shared.stripeAccount, shared.appInfo) = saved
+            StripeClientHolder.installProcess(savedProcess)
+            (shared.publishableKey, shared.stripeAccount, shared.appInfo) = (saved.0, saved.1, saved.2)
+            StripeAPI.defaultPublishableKey = saved.3
         }
         let sdk = StripeSdkImpl()
         let context = try require(
@@ -226,8 +234,10 @@ extension BridgeRunners {
         let params = try require(fixture.dictionary("params"), "params")
         let sdk = StripeSdkImpl()
         let client = STPAPIClient.shared
+        let savedProcess = StripeClientHolder.process
         let saved = (client.publishableKey, client.stripeAccount, client.appInfo, StripeAPI.defaultPublishableKey)
         defer {
+            StripeClientHolder.installProcess(savedProcess)
             client.publishableKey = saved.0
             client.stripeAccount = saved.1
             client.appInfo = saved.2
@@ -258,8 +268,10 @@ extension BridgeRunners {
     private static func applePayRequest(_ fixture: BridgeFixture) throws -> BridgeObservation {
         let applePay = try require(fixture.dictionary("params")?["applePay"] as? NSDictionary, "params.applePay")
         let client = STPAPIClient.shared
+        let savedProcess = StripeClientHolder.process
         let saved = (client.publishableKey, client.stripeAccount, client.appInfo, StripeAPI.defaultPublishableKey)
         defer {
+            StripeClientHolder.installProcess(savedProcess)
             client.publishableKey = saved.0
             client.stripeAccount = saved.1
             client.appInfo = saved.2

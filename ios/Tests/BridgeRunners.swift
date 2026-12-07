@@ -405,12 +405,14 @@ enum BridgeRunners {
         if name.hasSuffix("without-init.json") {
             return withFailingStripeAPI {
                 let client = STPAPIClient.shared
-                let savedKey = (client.publishableKey, StripeAPI.defaultPublishableKey)
-                client.publishableKey = nil
-                StripeAPI.defaultPublishableKey = nil
+                let savedProcess = StripeClientHolder.process
+                let savedKey = (client.publishableKey, client.stripeAccount, StripeAPI.defaultPublishableKey)
+                StripeClientHolder.installProcess(nil)
                 defer {
-                    StripeAPI.defaultPublishableKey = savedKey.1
+                    StripeClientHolder.installProcess(savedProcess)
                     client.publishableKey = savedKey.0
+                    client.stripeAccount = savedKey.1
+                    StripeAPI.defaultPublishableKey = savedKey.2
                 }
                 return radarResult()
             }
@@ -503,10 +505,10 @@ enum BridgeRunners {
     /// and reports the installed client after the call.
     private static func radarWithClient(_ client: NSDictionary) throws -> BridgeObservation {
         let shared = STPAPIClient.shared
-        let saved = (shared.publishableKey, shared.stripeAccount, shared.appInfo)
+        let savedProcess = StripeClientHolder.process
+        let saved = (shared.publishableKey, shared.stripeAccount, shared.appInfo, StripeAPI.defaultPublishableKey)
         let appInfo = STPAppInfo(name: "bridge-contracts", partnerId: nil, version: nil, url: nil)
-        shared.publishableKey = "pk_test_bridge_process"
-        shared.stripeAccount = "acct_bridge_process"
+        StripeClientHolder.installProcess(.init(publishableKey: "pk_test_bridge_process", stripeAccountId: "acct_bridge_process"))
         shared.appInfo = appInfo
         recordedRadarClient = nil
         let original = class_getInstanceMethod(
@@ -523,7 +525,9 @@ enum BridgeRunners {
         method_exchangeImplementations(original, replacement)
         defer {
             method_exchangeImplementations(original, replacement)
-            (shared.publishableKey, shared.stripeAccount, shared.appInfo) = saved
+            StripeClientHolder.installProcess(savedProcess)
+            (shared.publishableKey, shared.stripeAccount, shared.appInfo) = (saved.0, saved.1, saved.2)
+            StripeAPI.defaultPublishableKey = saved.3
             recordedRadarClient = nil
         }
 
@@ -551,9 +555,9 @@ enum BridgeRunners {
     private static func radarWithClientWithoutInit(_ client: NSDictionary) throws -> BridgeObservation {
         try withFailingStripeAPI {
             let shared = STPAPIClient.shared
-            let savedKey = (shared.publishableKey, StripeAPI.defaultPublishableKey)
-            shared.publishableKey = nil
-            StripeAPI.defaultPublishableKey = nil
+            let savedProcess = StripeClientHolder.process
+            let savedKey = (shared.publishableKey, shared.stripeAccount, StripeAPI.defaultPublishableKey)
+            StripeClientHolder.installProcess(nil)
             recordedRadarClient = nil
             let original = class_getInstanceMethod(
                 STPAPIClient.self,
@@ -569,8 +573,10 @@ enum BridgeRunners {
             method_exchangeImplementations(original, replacement)
             defer {
                 method_exchangeImplementations(original, replacement)
-                StripeAPI.defaultPublishableKey = savedKey.1
+                StripeClientHolder.installProcess(savedProcess)
                 shared.publishableKey = savedKey.0
+                shared.stripeAccount = savedKey.1
+                StripeAPI.defaultPublishableKey = savedKey.2
                 recordedRadarClient = nil
             }
 
@@ -659,11 +665,13 @@ enum BridgeRunners {
         let client = STPAPIClient.shared
         let settings = STPPaymentHandler.shared().threeDSCustomizationSettings
         let params = try require(fixture.dictionary("params"), "params")
+        let savedProcess = StripeClientHolder.process
         let saved = (client.publishableKey, client.stripeAccount, client.appInfo, StripeAPI.defaultPublishableKey)
         let savedRoot = (settings.authenticationTimeout, StripeAPI.advancedFraudSignalsEnabled)
         StripeAPI.advancedFraudSignalsEnabled = !((params["advancedFraudSignalsEnabled"] as? Bool) ?? false)
         settings.authenticationTimeout = 9
         defer {
+            StripeClientHolder.installProcess(savedProcess)
             client.publishableKey = saved.0
             client.stripeAccount = saved.1
             client.appInfo = saved.2

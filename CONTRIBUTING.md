@@ -371,7 +371,7 @@ React Native versions before 0.80 still require the event-emitter compatibility 
 | `yarn example start` | Start Metro bundler |
 | `yarn example ios` | Run example app on iOS simulator |
 | `yarn example android` | Run example app on Android emulator |
-| `yarn run-example-ios` | Build and run iOS example (iPhone 16 Pro Max) |
+| `yarn run-example-ios` | Build and run iOS example (iPhone 18 Pro Max) |
 | `yarn run-example-android` | Build and run Android example |
 | `yarn format:android:check` | Check Kotlin formatting |
 | `yarn format:android:write` | Fix Kotlin formatting |

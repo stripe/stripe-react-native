@@ -149,7 +149,7 @@ test('a ready package with every step passing is PASS', () => {
 });
 
 test('GATE_SKIP_BUILD skips the nx build preamble and local runs keep it', () => {
-  const readyPack = { ready: true, packOrExpo: true };
+  const readyPack = { ready: true, packOrExpo: true, outputPresent: true };
   assert.equal(shouldBuildPackages({}, readyPack), true);
   assert.equal(shouldBuildPackages({ GATE_SKIP_BUILD: '1' }, readyPack), false);
   assert.equal(
@@ -162,6 +162,22 @@ test('GATE_SKIP_BUILD skips the nx build preamble and local runs keep it', () =>
   );
   assert.equal(
     shouldBuildPackages({}, { ready: true, packOrExpo: false }),
+    false
+  );
+});
+
+test('a skipped build still runs when lib/module is missing', () => {
+  const missing = { ready: true, packOrExpo: true, outputPresent: false };
+  assert.equal(shouldBuildPackages({ GATE_SKIP_BUILD: '1' }, missing), true);
+  assert.equal(
+    shouldBuildPackages({ NX_TASK_TARGET_PROJECT: 'pkg:gate' }, missing),
+    true
+  );
+  assert.equal(
+    shouldBuildPackages(
+      { GATE_SKIP_BUILD: '1' },
+      { ready: true, packOrExpo: false, outputPresent: false }
+    ),
     false
   );
 });

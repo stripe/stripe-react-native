@@ -1,5 +1,6 @@
 @testable import stripe_react_native
 @_spi(ExperimentalAllowsRemovalOfLastSavedPaymentMethodAPI) @_spi(ReactNativeSDK) @_spi(CardFundingFilteringPrivatePreview) import StripePaymentSheet
+import StripeReactNativeCore
 import XCTest
 
 class PaymentSheetUtilsTests: XCTestCase {
@@ -779,8 +780,7 @@ class PaymentSheetCallClientTests: XCTestCase {
     override func setUp() {
         super.setUp()
         saved = ProcessAPIClientState()
-        STPAPIClient.shared.publishableKey = processKey
-        STPAPIClient.shared.stripeAccount = nil
+        StripeClientHolder.installProcess(.init(publishableKey: processKey, stripeAccountId: nil))
         RecordingAPI.stub(STPAPIClient.shared, host: "shared.test")
         RecordingAPI.stub(CallAPIClients.client(for: callArgs), host: "call.test")
         RecordingAPI.stub(CallAPIClients.client(for: processArgs), host: "process.test")

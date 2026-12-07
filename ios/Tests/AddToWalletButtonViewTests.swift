@@ -1,6 +1,8 @@
 import Foundation
 import Stripe
 @testable import stripe_react_native
+import StripeCore
+import StripeReactNativeCore
 import XCTest
 
 @MainActor
@@ -9,13 +11,12 @@ final class AddToWalletButtonViewTests: XCTestCase {
     private let callKey = "pk_test_atw_call"
 
     private func withProcessClientInstalled(_ body: () -> Void) {
-        let savedKey = STPAPIClient.shared.publishableKey
-        let savedAccount = STPAPIClient.shared.stripeAccount
-        STPAPIClient.shared.publishableKey = processKey
-        STPAPIClient.shared.stripeAccount = nil
+        let savedProcess = StripeClientHolder.process
+        let savedDefaultPublishableKey = StripeAPI.defaultPublishableKey
+        StripeClientHolder.installProcess(.init(publishableKey: processKey, stripeAccountId: nil))
         defer {
-            STPAPIClient.shared.publishableKey = savedKey
-            STPAPIClient.shared.stripeAccount = savedAccount
+            StripeClientHolder.installProcess(savedProcess)
+            StripeAPI.defaultPublishableKey = savedDefaultPublishableKey
         }
         body()
     }

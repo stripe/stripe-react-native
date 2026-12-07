@@ -8,14 +8,19 @@ import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
 import com.google.common.truth.Truth.assertThat
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.customersheet.CustomerSheetManager
 import com.reactnativestripesdk.utils.readableArrayOf
+import com.stripe.android.Stripe
 import com.stripe.android.model.PaymentMethod
+import com.stripe.android.model.PaymentMethodCreateParams
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -173,6 +178,112 @@ class StripeSdkModulePromiseTest {
       assertThat(detachDeferred.isCompleted).isTrue()
       assertThat(detachDeferred.getCompletionExceptionOrNull()).isNotNull()
       detachPromise.ensureAllEventsConsumed()
+    }
+  }
+
+  @Test
+  fun createToken_typeCardWithNothingInstalled_resolvesFailed() = runTest {
+    val savedStripe = StripeClientHolder.stripe
+    val savedKey = StripeClientHolder.publishableKey
+    val savedAccount = StripeClientHolder.stripeAccountId
+    StripeClientHolder.stripe = null
+    try {
+      runWithModule { module ->
+        module.cardFieldView =
+          mock(CardFieldView::class.java).also {
+            `when`(it.cardParams).thenReturn(
+              PaymentMethodCreateParams.Card
+                .Builder()
+                .setNumber("4242424242424242")
+                .setExpiryMonth(12)
+                .setExpiryYear(2030)
+                .setCvc("123")
+                .build(),
+            )
+          }
+        val promise = FakePromise()
+        module.createToken(JavaOnlyMap.of("type", "Card"), null, promise)
+        val result = promise.resolveCalls.awaitItem().value as ReadableMap
+        assertThat(result.getMap("error")?.getString("code")).isEqualTo("Failed")
+        assertThat(result.getMap("error")?.getString("message"))
+          .isEqualTo("Stripe has not been initialized")
+        promise.ensureAllEventsConsumed()
+      }
+    } finally {
+      StripeClientHolder.stripe = savedStripe
+      StripeClientHolder.publishableKey = savedKey
+      StripeClientHolder.stripeAccountId = savedAccount
+    }
+  }
+
+  @Test
+  fun createToken_callClientEqualToInstalled_usesInstalledStripeAndAccount() {
+    val savedStripe = StripeClientHolder.stripe
+    val savedKey = StripeClientHolder.publishableKey
+    val savedAccount = StripeClientHolder.stripeAccountId
+    StripeClientHolder.stripe = mock(Stripe::class.java)
+    StripeClientHolder.publishableKey = "pk_test_installed_token"
+    StripeClientHolder.stripeAccountId = "acct_installed_token"
+    try {
+      val installed = StripeClientHolder.installed()
+      val installedStripe = checkNotNull(installed.stripe)
+      runBlocking {
+        runWithModule { module ->
+          val promise = FakePromise()
+          module.createToken(
+            JavaOnlyMap.of("type", "Pii", "personalId", "000000000"),
+            JavaOnlyMap.of(
+              "publishableKey",
+              installed.publishableKey,
+              "stripeAccountId",
+              installed.stripeAccountId,
+            ),
+            promise,
+          )
+          promise.resolveCalls.awaitItem()
+          val invocation = mockingDetails(installedStripe).invocations.single()
+          assertThat(invocation.method.name).isEqualTo("createPiiTokenSynchronous")
+          assertThat(invocation.arguments.last()).isEqualTo(installed.stripeAccountId)
+          promise.ensureAllEventsConsumed()
+        }
+      }
+    } finally {
+      StripeClientHolder.stripe = savedStripe
+      StripeClientHolder.publishableKey = savedKey
+      StripeClientHolder.stripeAccountId = savedAccount
+    }
+  }
+
+  @Test
+  fun createPlatformPayPaymentMethod_callClientWithNothingInstalled_resolvesMissingInitWithoutLaunching() = runTest {
+    val savedStripe = StripeClientHolder.stripe
+    val savedKey = StripeClientHolder.publishableKey
+    val savedAccount = StripeClientHolder.stripeAccountId
+    StripeClientHolder.stripe = null
+    try {
+      runWithModule { module ->
+        val promise = FakePromise()
+        module.createPlatformPayPaymentMethod(
+          JavaOnlyMap.of("googlePay", JavaOnlyMap()),
+          false,
+          JavaOnlyMap.of("publishableKey", "pk_test_call_platform_pay"),
+          promise,
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        val result = promise.resolveCalls.awaitItem().value as ReadableMap
+        assertThat(result.getMap("error")?.getString("code")).isEqualTo("Failed")
+        assertThat(result.getMap("error")?.getString("message"))
+          .isEqualTo(
+            "Stripe has not been initialized. Mount a StripeClientProvider or " +
+              "call installStripeClient before this call.",
+          )
+        assertThat(ReflectionHelpers.getField<GooglePayRequestLauncher?>(module, "platformPayLauncher")).isNull()
+        promise.ensureAllEventsConsumed()
+      }
+    } finally {
+      StripeClientHolder.stripe = savedStripe
+      StripeClientHolder.publishableKey = savedKey
+      StripeClientHolder.stripeAccountId = savedAccount
     }
   }
 

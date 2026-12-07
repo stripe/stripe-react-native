@@ -1,6 +1,7 @@
 import React
 @testable import stripe_react_native
 @_spi(STP) import StripeCore
+import StripeReactNativeCore
 import XCTest
 
 #if canImport(StripeCryptoOnramp)
@@ -18,8 +19,7 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
     override func setUp() {
         super.setUp()
         saved = ProcessAPIClientState()
-        STPAPIClient.shared.publishableKey = processKey
-        STPAPIClient.shared.stripeAccount = nil
+        StripeClientHolder.installProcess(.init(publishableKey: processKey, stripeAccountId: nil))
     }
 
     override func tearDown() {
@@ -41,11 +41,12 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
         XCTAssertFalse(coordinator.authenticateUserWithTokenCalled)
     }
 
-    func test_authenticateUserWithToken_withADifferentStoredOnrampClient_resolvesClientMismatch() {
+    @MainActor
+    func test_authenticateUserWithToken_withADifferentStoredOnrampClient_resolvesClientMismatch() async {
         let coordinator = TrackingOnrampCoordinator()
         let sdk = configuredSdk(coordinator: coordinator, storedClient: nonProcessClient)
 
-        let error = resolveAuthenticate(sdk)
+        let error = await resolveAuthenticateAsync(sdk).error
 
         XCTAssertEqual(error?["code"] as? String, "Failed")
         XCTAssertEqual(error?["stripeErrorCode"] as? String, "client_mismatch")
@@ -53,6 +54,7 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
         XCTAssertFalse(coordinator.authenticateUserWithTokenCalled)
     }
 
+    @MainActor
     func test_authenticateUserWithToken_withTheProcessStoredClient_callsCoordinator() async {
         let coordinator = TrackingOnrampCoordinator()
         let sdk = configuredSdk(
@@ -66,6 +68,7 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
         XCTAssertTrue(coordinator.authenticateUserWithTokenCalled)
     }
 
+    @MainActor
     func test_authenticateUserWithToken_withNoStoredOnrampClient_callsCoordinator() async {
         let coordinator = TrackingOnrampCoordinator()
         let sdk = configuredSdk(coordinator: coordinator, storedClient: nil)
@@ -112,6 +115,69 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
         XCTAssertFalse(later.authenticateUserWithTokenCalled)
     }
 
+    @MainActor
+    func test_authenticateUserWithToken_checksTheStoredClientOnTheMainThread() async {
+        let sdk = configuredSdk(coordinator: TrackingOnrampCoordinator(), storedClient: nonProcessClient)
+        let checked = expectation(description: "authenticateUserWithToken")
+        final class Recorded: @unchecked Sendable {
+            var isMainThread = false
+            var result: NSDictionary?
+        }
+        let recorded = Recorded()
+
+        DispatchQueue.global().async {
+            sdk.authenticateUserWithToken(
+                "latcs_test_onramp_auth",
+                resolver: { value in
+                    recorded.isMainThread = Thread.isMainThread
+                    recorded.result = value as? NSDictionary
+                    checked.fulfill()
+                },
+                rejecter: { _, _, _ in }
+            )
+        }
+
+        await fulfillment(of: [checked], timeout: 1)
+
+        let error = recorded.result?["error"] as? NSDictionary
+        XCTAssertEqual(error?["stripeErrorCode"] as? String, "client_mismatch")
+        XCTAssertTrue(recorded.isMainThread)
+    }
+
+    func test_registerWalletAddress_withNoCoordinatorAndInvalidNetwork_resolvesNotConfigured() {
+        let error = resolveOnramp(
+            description: "registerWalletAddress",
+            call: { sdk, resolve, reject in
+                sdk.registerWalletAddress(
+                    address: "0xabc",
+                    network: "not-a-network",
+                    resolver: resolve,
+                    rejecter: reject
+                )
+            }
+        )
+
+        XCTAssertEqual(error?["code"] as? String, "Failed")
+        XCTAssertEqual(error?["message"] as? String, "Onramp is not configured.")
+    }
+
+    func test_getWalletOwnershipChallenge_withNoCoordinatorAndInvalidNetwork_resolvesNotConfigured() {
+        let error = resolveOnramp(
+            description: "getWalletOwnershipChallenge",
+            call: { sdk, resolve, reject in
+                sdk.getWalletOwnershipChallenge(
+                    walletAddress: "0xabc",
+                    network: "not-a-network",
+                    resolver: resolve,
+                    rejecter: reject
+                )
+            }
+        )
+
+        XCTAssertEqual(error?["code"] as? String, "Failed")
+        XCTAssertEqual(error?["message"] as? String, "Onramp is not configured.")
+    }
+
     private func invokeConfigureOnramp(_ sdk: StripeSdkImpl, client: NSDictionary?) {
         let configured = expectation(description: "configureOnramp")
         sdk.configureOnramp(
@@ -123,6 +189,7 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
         wait(for: [configured], timeout: 1)
     }
 
+    @MainActor
     private func configuredSdk(
         coordinator: TrackingOnrampCoordinator,
         storedClient: NSDictionary?
@@ -131,6 +198,24 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
         sdk.cryptoOnrampCoordinator = coordinator
         sdk.storedOnrampClient = storedClient
         return sdk
+    }
+
+    private func resolveOnramp(
+        description: String,
+        call: (StripeSdkImpl, @escaping RCTPromiseResolveBlock, @escaping RCTPromiseRejectBlock) -> Void
+    ) -> NSDictionary? {
+        var resolved: NSDictionary?
+        let expectation = expectation(description: description)
+        call(
+            StripeSdkImpl(),
+            { value in
+                resolved = value as? NSDictionary
+                expectation.fulfill()
+            },
+            { _, _, _ in }
+        )
+        wait(for: [expectation], timeout: 1)
+        return resolved?["error"] as? NSDictionary
     }
 
     private func resolveAuthenticate(_ sdk: StripeSdkImpl) -> NSDictionary? {

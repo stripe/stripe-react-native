@@ -2,6 +2,7 @@ import Foundation
 import PassKit
 import Stripe
 @testable import stripe_react_native
+import StripeReactNativeCore
 import XCTest
 
 @MainActor
@@ -13,8 +14,7 @@ final class ConfirmPlatformPayDeferredTests: XCTestCase {
     override func setUp() {
         super.setUp()
         savedMerchantIdentifier = StripeSdkImpl().merchantIdentifier
-        STPAPIClient.shared.publishableKey = processKey
-        STPAPIClient.shared.stripeAccount = nil
+        StripeClientHolder.installProcess(.init(publishableKey: processKey, stripeAccountId: nil))
         RecordingAPI.reset()
         RecordingAPI.stub(STPAPIClient.shared, host: "shared-deferred.test")
     }

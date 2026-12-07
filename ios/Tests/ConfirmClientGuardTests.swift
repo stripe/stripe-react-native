@@ -2,6 +2,7 @@ import React
 @testable import stripe_react_native
 @_spi(STP) import StripeCore
 @_spi(STP) import StripePayments
+import StripeReactNativeCore
 import XCTest
 
 final class ConfirmClientGuardTests: XCTestCase {
@@ -12,8 +13,7 @@ final class ConfirmClientGuardTests: XCTestCase {
     override func setUp() {
         super.setUp()
         saved = ProcessAPIClientState()
-        STPAPIClient.shared.publishableKey = processKey
-        STPAPIClient.shared.stripeAccount = nil
+        StripeClientHolder.installProcess(.init(publishableKey: processKey, stripeAccountId: nil))
         RecordingAPI.stub(STPAPIClient.shared, host: "shared.test")
     }
 

@@ -54,8 +54,22 @@ android {
     targetCompatibility JavaVersion.VERSION_1_8
   }
 
+  buildTypes {
+    debug {
+      enableUnitTestCoverage = true
+    }
+  }
+
   sourceSets.main {
     java.srcDirs = ["src/main/java"]
+    kotlin.srcDirs = ["src/main/java"]
+  }
+
+  testOptions {
+    unitTests.all { Test test ->
+      test.jacoco.includeNoLocationClasses = true
+      test.jacoco.excludes = ['jdk.internal.*']
+    }
   }
 }
 
@@ -67,4 +81,7 @@ repositories {
 dependencies {
   implementation "com.facebook.react:react-native:+"
   implementation "com.stripe:payments-core:${stripeVersion}"
+
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "com.google.truth:truth:1.4.5"
 }

@@ -4,6 +4,7 @@ import Stripe
 @testable import stripe_react_native
 @_spi(STP) @_spi(ReactNativeSDK) import StripeCore
 @_spi(STP) import StripePayments
+import StripeReactNativeCore
 import XCTest
 
 final class CallAPIClientsTests: XCTestCase {
@@ -14,8 +15,7 @@ final class CallAPIClientsTests: XCTestCase {
     override func setUp() {
         super.setUp()
         saved = ProcessAPIClientState()
-        STPAPIClient.shared.publishableKey = processKey
-        STPAPIClient.shared.stripeAccount = nil
+        StripeClientHolder.installProcess(.init(publishableKey: processKey, stripeAccountId: nil))
         STPAPIClient.shared.appInfo = STPAppInfo(name: "callapi-tests", partnerId: nil, version: "9.9.9", url: nil)
         RecordingAPI.stub(STPAPIClient.shared, host: "shared.test")
     }
@@ -38,18 +38,17 @@ final class CallAPIClientsTests: XCTestCase {
         XCTAssertEqual(equal.publishableKey, processKey)
         XCTAssertNil(equal.stripeAccount)
 
-        STPAPIClient.shared.publishableKey = callKey
-        STPAPIClient.shared.stripeAccount = "acct_callapi_later"
+        StripeClientHolder.installProcess(.init(publishableKey: callKey, stripeAccountId: "acct_callapi_later"))
 
         XCTAssertEqual(equal.publishableKey, processKey)
         XCTAssertNil(equal.stripeAccount)
     }
 
     func test_client_isSharedWhenNoClientIsInstalled() {
-        STPAPIClient.shared.publishableKey = nil
+        StripeClientHolder.installProcess(nil)
         XCTAssertTrue(CallAPIClients.client(for: ["publishableKey": callKey]) === STPAPIClient.shared)
-        STPAPIClient.shared.publishableKey = ""
-        XCTAssertTrue(CallAPIClients.client(for: ["publishableKey": callKey]) === STPAPIClient.shared)
+        StripeClientHolder.installProcess(.init(publishableKey: "", stripeAccountId: nil))
+        XCTAssertFalse(CallAPIClients.client(for: ["publishableKey": callKey]) === STPAPIClient.shared)
     }
 
     func test_client_forADifferentClient_carriesTheCallKeyAccountAndSharedAppInfo() {
@@ -292,21 +291,21 @@ final class CallAPIClientsTests: XCTestCase {
     }
 }
 
-/// `STPAPIClient.shared` state the tests change, restored in tearDown.
+/// Process client and `STPAPIClient.shared` state the tests change, restored in tearDown.
 struct ProcessAPIClientState {
-    private let publishableKey = STPAPIClient.shared.publishableKey
-    private let stripeAccount = STPAPIClient.shared.stripeAccount
+    private let process = StripeClientHolder.process
+    private let defaultPublishableKey = StripeAPI.defaultPublishableKey
     private let appInfo = STPAPIClient.shared.appInfo
     private let apiURL = STPAPIClient.shared.apiURL
     private let urlSession = STPAPIClient.shared.urlSession
 
     func restore() {
+        StripeClientHolder.installProcess(process)
         let shared = STPAPIClient.shared
-        shared.publishableKey = publishableKey
-        shared.stripeAccount = stripeAccount
         shared.appInfo = appInfo
         shared.apiURL = apiURL
         shared.urlSession = urlSession
+        StripeAPI.defaultPublishableKey = defaultPublishableKey
     }
 }
 

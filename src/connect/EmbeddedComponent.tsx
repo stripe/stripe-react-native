@@ -24,6 +24,11 @@ import type {
   WebViewOpenWindowEvent,
 } from 'react-native-webview/lib/WebViewTypes';
 import type { EventSubscription } from 'react-native';
+import {
+  installedClientUrlScheme,
+  resolveClientArgs,
+  useStripeClient,
+} from '@stripe/react-native-core';
 import pjson from '../../package.json';
 import NativeStripeSdk from '../specs/NativeStripeSdkModule';
 import { addListener } from '../events';
@@ -414,6 +419,13 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     useConnectComponents();
   const { fonts, publishableKey, fetchClientSecret, overrides } =
     connectInstance.initParams as StripeConnectInitParamsInternal;
+  const stripeClient = useStripeClient();
+  const urlScheme =
+    stripeClient != null
+      ? resolveClientArgs(stripeClient).urlScheme
+      : Platform.OS === 'ios'
+        ? installedClientUrlScheme()
+        : undefined;
 
   const {
     component,
@@ -826,7 +838,10 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
           NativeStripeSdk.collectBankAccountToken(
             clientSecret,
             { connectedAccountId: connectedAccountId ?? undefined },
-            null
+            {
+              publishableKey,
+              ...(urlScheme ? { urlScheme } : {}),
+            }
           );
 
         resultPromise
@@ -1000,6 +1015,8 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       componentAnalytics,
       fetchClientSecret,
       handleUnexpectedError,
+      publishableKey,
+      urlScheme,
       inline,
       onContentHeightChange,
       onLoadError,

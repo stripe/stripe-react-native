@@ -32,7 +32,6 @@ import com.reactnativestripesdk.utils.createMissingInitError
 import com.reactnativestripesdk.utils.createResult
 import com.reactnativestripesdk.utils.getValOr
 import com.reactnativestripesdk.utils.mapToPaymentSheetAddress
-import com.stripe.android.PaymentConfiguration
 import com.stripe.android.crypto.onramp.ExperimentalCryptoOnramp
 import com.stripe.android.crypto.onramp.OnrampCoordinator
 import com.stripe.android.crypto.onramp.exception.SDKVersion
@@ -277,12 +276,14 @@ class OnrampSdkModule(
   // stripe-android may write PaymentConfiguration before configure finishes (success or failure).
   // With the pre-configure invariant above, that write should match the process client; this
   // restore only catches an install that ran during configure. Runs for both results.
+  // Key and account come from one snapshot. A newer install has already written
+  // PaymentConfiguration, and this restore does not replace that write.
   private fun restoreInstalledClientAfterConfigure(): ProcessClientGuard.ClientMismatch? {
     val changed =
       ProcessClientGuard.mismatch(reactApplicationContext, "Onramp", null, CHANGED_CLIENT_RESTORED) ?: return null
-    val installedKey = StripeClientHolder.publishableKey
-    if (!changed.notInitialized && installedKey != null) {
-      PaymentConfiguration.init(reactApplicationContext, installedKey, StripeClientHolder.stripeAccountId)
+    val installed = StripeClientHolder.installed()
+    if (!changed.notInitialized && installed.publishableKey != null) {
+      StripeClientHolder.restorePaymentConfiguration(reactApplicationContext, installed)
     }
     return changed
   }

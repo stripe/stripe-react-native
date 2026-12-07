@@ -1,6 +1,7 @@
 @testable import stripe_react_native
 @_spi(STP) import StripeCore
 import StripePayments
+import StripeReactNativeCore
 import XCTest
 
 final class FinancialConnectionsClientTests: XCTestCase {
@@ -11,8 +12,7 @@ final class FinancialConnectionsClientTests: XCTestCase {
     override func setUp() {
         super.setUp()
         saved = ProcessAPIClientState()
-        STPAPIClient.shared.publishableKey = processKey
-        STPAPIClient.shared.stripeAccount = "acct_fc_process"
+        StripeClientHolder.installProcess(.init(publishableKey: processKey, stripeAccountId: "acct_fc_process"))
         STPAPIClient.shared.appInfo = STPAppInfo(name: "fc-tests", partnerId: nil, version: "1.2.3", url: nil)
     }
 
@@ -58,7 +58,7 @@ final class FinancialConnectionsClientTests: XCTestCase {
     func test_apiClient_isSharedForAConnectedAccountWhenNoClientIsInstalled() {
         let savedDefaultKey = StripeAPI.defaultPublishableKey
         defer { StripeAPI.defaultPublishableKey = savedDefaultKey }
-        STPAPIClient.shared.publishableKey = nil
+        StripeClientHolder.installProcess(nil)
         StripeAPI.defaultPublishableKey = nil
 
         XCTAssertTrue(

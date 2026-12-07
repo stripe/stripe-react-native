@@ -1,6 +1,7 @@
 import React
 @testable import stripe_react_native
 @_spi(STP) import StripePayments
+import StripeReactNativeCore
 import XCTest
 
 final class CollectBankAccountClientGuardTests: XCTestCase {
@@ -10,8 +11,7 @@ final class CollectBankAccountClientGuardTests: XCTestCase {
     override func setUp() {
         super.setUp()
         saved = ProcessAPIClientState()
-        STPAPIClient.shared.publishableKey = processKey
-        STPAPIClient.shared.stripeAccount = nil
+        StripeClientHolder.installProcess(.init(publishableKey: processKey, stripeAccountId: nil))
     }
 
     override func tearDown() {

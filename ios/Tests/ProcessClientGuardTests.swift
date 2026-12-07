@@ -1,3 +1,5 @@
+@testable import stripe_react_native
+import StripeCore
 import StripePayments
 import StripeReactNativeCore
 import XCTest
@@ -5,18 +7,18 @@ import XCTest
 final class ProcessClientGuardTests: XCTestCase {
     private let key = "pk_test_process1234"
     private let otherKey = "pk_test_call9876"
-    private var savedKey: String?
-    private var savedAccount: String?
+    private var savedProcess: StripeClientHolder.Process?
+    private var savedDefaultPublishableKey: String?
 
     override func setUp() {
         super.setUp()
-        savedKey = STPAPIClient.shared.publishableKey
-        savedAccount = STPAPIClient.shared.stripeAccount
+        savedProcess = StripeClientHolder.process
+        savedDefaultPublishableKey = StripeAPI.defaultPublishableKey
     }
 
     override func tearDown() {
-        STPAPIClient.shared.publishableKey = savedKey
-        STPAPIClient.shared.stripeAccount = savedAccount
+        StripeClientHolder.installProcess(savedProcess)
+        StripeAPI.defaultPublishableKey = savedDefaultPublishableKey
         super.tearDown()
     }
 
@@ -169,9 +171,64 @@ final class ProcessClientGuardTests: XCTestCase {
         )
     }
 
+    func test_guard_readsOneProcessSnapshot_notTheTwoSharedFields() {
+        StripeClientHolder.installProcess(.init(publishableKey: "pk_test_snapshot", stripeAccountId: "acct_snapshot"))
+        STPAPIClient.shared.stripeAccount = "acct_torn"
+        XCTAssertNil(ProcessClientGuard.callClientOrNull([
+            "publishableKey": "pk_test_snapshot",
+            "stripeAccountId": "acct_snapshot",
+        ] as NSDictionary))
+        XCTAssertNil(ProcessClientGuard.mismatch(
+            surface: "confirmPayment",
+            call: .init(publishableKey: "pk_test_snapshot", stripeAccountId: "acct_snapshot")
+        ))
+    }
+
+    func test_installProcess_writesSharedAndSnapshotTogether() {
+        let snapshot = StripeClientHolder.Process(publishableKey: "pk_test_snapshot", stripeAccountId: "acct_snapshot")
+        StripeClientHolder.installProcess(snapshot)
+        XCTAssertEqual(StripeClientHolder.process, snapshot)
+        XCTAssertEqual(STPAPIClient.shared.publishableKey, snapshot.publishableKey)
+        XCTAssertEqual(STPAPIClient.shared.stripeAccount, snapshot.stripeAccountId)
+        XCTAssertEqual(StripeAPI.defaultPublishableKey, snapshot.publishableKey)
+
+        StripeClientHolder.installProcess(nil)
+        XCTAssertNil(StripeClientHolder.process)
+        XCTAssertNil(STPAPIClient.shared.publishableKey)
+        XCTAssertNil(STPAPIClient.shared.stripeAccount)
+        XCTAssertNil(StripeAPI.defaultPublishableKey)
+    }
+
+    func test_installProcess_writesUrlSchemeAndMerchantIdentifier_andNilClearsBoth() {
+        let savedScheme = StripeClientHolder.urlScheme
+        let savedMerchant = StripeClientHolder.merchantIdentifier
+        defer {
+            StripeClientHolder.setUrlScheme(savedScheme)
+            StripeClientHolder.setMerchantIdentifier(savedMerchant)
+        }
+        let sdk = StripeSdkImpl()
+
+        StripeClientHolder.installProcess(
+            .init(publishableKey: key, stripeAccountId: nil),
+            urlScheme: "myapp",
+            merchantIdentifier: "merchant.x"
+        )
+        XCTAssertEqual(sdk.urlScheme(for: nil), "myapp")
+        XCTAssertEqual(sdk.merchantIdentifier(for: nil), "merchant.x")
+        XCTAssertEqual(STPAPIClient.shared.publishableKey, key)
+
+        StripeClientHolder.installProcess(nil, urlScheme: "myapp", merchantIdentifier: "merchant.x")
+        XCTAssertNil(sdk.urlScheme(for: nil))
+        XCTAssertNil(sdk.merchantIdentifier(for: nil))
+        XCTAssertNil(StripeClientHolder.process)
+    }
+
     private func install(_ publishableKey: String?, _ stripeAccountId: String?) {
-        STPAPIClient.shared.publishableKey = publishableKey
-        STPAPIClient.shared.stripeAccount = stripeAccountId
+        guard let publishableKey else {
+            StripeClientHolder.installProcess(nil)
+            return
+        }
+        StripeClientHolder.installProcess(.init(publishableKey: publishableKey, stripeAccountId: stripeAccountId))
     }
 
     private func args(_ publishableKey: String, _ stripeAccountId: String?) -> NSDictionary {

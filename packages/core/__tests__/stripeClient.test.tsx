@@ -564,6 +564,32 @@ describe('createStripeClient', () => {
     ).toEqual(['pk_partial_a', 'pk_partial_b', 'pk_partial_a']);
   });
 
+  it('records the core client when Android Onramp initialise rejects, and retries only Onramp', async () => {
+    Platform.OS = 'android';
+    (TurboModuleRegistry.get as jest.Mock).mockReturnValue({
+      initialise: onrampInitialise,
+    });
+    const first = createStripeClient({ publishableKey: 'pk_onramp_retry_a' });
+    const second = createStripeClient({ publishableKey: 'pk_onramp_retry_b' });
+
+    await installStripeClient(first);
+    onrampInitialise.mockRejectedValueOnce(new Error('onramp down'));
+    await expect(installStripeClient(second)).rejects.toBeInstanceOf(
+      FailedError
+    );
+    expect(compareClientToProcessClient(second)).toBe('match');
+
+    await installStripeClient(second);
+    expect(initialise).toHaveBeenCalledTimes(2);
+    expect(
+      initialise.mock.calls.map((call) => call[0]?.publishableKey)
+    ).toEqual(['pk_onramp_retry_a', 'pk_onramp_retry_b']);
+    expect(onrampInitialise).toHaveBeenCalledTimes(3);
+    expect(onrampInitialise).toHaveBeenLastCalledWith(
+      expect.objectContaining({ publishableKey: 'pk_onramp_retry_b' })
+    );
+  });
+
   it('retries native initialise after a failure and skips it after success', async () => {
     initialise.mockRejectedValueOnce(new Error('native down'));
     const client = createStripeClient({ publishableKey: 'pk_retry' });
@@ -1291,6 +1317,36 @@ describe('StripeClientProvider root configuration', () => {
     ).toEqual(['pk_root_A', 'pk_root_B', 'pk_root_A']);
   });
 
+  it('a root unmount replaces an earlier installStripeClient call', async () => {
+    const clientA = createStripeClient({ publishableKey: 'pk_A' });
+    const clientB = createStripeClient({ publishableKey: 'pk_B' });
+    const clientX = createStripeClient({ publishableKey: 'pk_X' });
+    function Tree({ showB }: { showB: boolean }) {
+      return (
+        <>
+          <StripeClientProvider client={clientA}>
+            <Text>A</Text>
+          </StripeClientProvider>
+          {showB ? (
+            <StripeClientProvider client={clientB}>
+              <Text>B</Text>
+            </StripeClientProvider>
+          ) : null}
+        </>
+      );
+    }
+    const view = render(<Tree showB={false} />);
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+    view.rerender(<Tree showB />);
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(2));
+    await installStripeClient(clientX);
+    view.rerender(<Tree showB={false} />);
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(4));
+    expect(
+      initialise.mock.calls.map((call) => call[0]?.publishableKey)
+    ).toEqual(['pk_A', 'pk_B', 'pk_X', 'pk_A']);
+  });
+
   it("does not install another root's client when a root provider changes client", async () => {
     const clientA = createStripeClient({ publishableKey: 'pk_sibling_A' });
     const clientB = createStripeClient({ publishableKey: 'pk_sibling_B' });
@@ -1481,7 +1537,7 @@ describe('useLegacyClientGuard', () => {
   const mismatchShape = {
     code: 'Failed',
     stripeErrorCode: 'client_mismatch',
-    message: expect.stringContaining('nested StripeClientProvider'),
+    message: expect.stringContaining('not the process client'),
   };
 
   it('returns client_mismatch under a nested provider whose key differs from the process client', async () => {
@@ -1525,6 +1581,181 @@ describe('useLegacyClientGuard', () => {
     });
     await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
     expect(result.current.check()).toBeNull();
+  });
+
+  it('returns client_mismatch under a sibling root that is not the process client', async () => {
+    const clientA = createStripeClient({
+      publishableKey: 'pk_legacy_sibling_A',
+    });
+    const clientB = createStripeClient({
+      publishableKey: 'pk_legacy_sibling_B',
+    });
+    const guards: {
+      a: ReturnType<typeof useLegacyClientGuard> | null;
+      b: ReturnType<typeof useLegacyClientGuard> | null;
+    } = { a: null, b: null };
+    function ProbeA() {
+      guards.a = useLegacyClientGuard();
+      return null;
+    }
+    function ProbeB() {
+      guards.b = useLegacyClientGuard();
+      return null;
+    }
+    function Tree({ showB }: { showB: boolean }) {
+      return (
+        <>
+          <StripeClientProvider client={clientA}>
+            <ProbeA />
+          </StripeClientProvider>
+          {showB ? (
+            <StripeClientProvider client={clientB}>
+              <ProbeB />
+            </StripeClientProvider>
+          ) : null}
+        </>
+      );
+    }
+    const view = render(<Tree showB={false} />);
+    await waitFor(() => {
+      expect(initialise).toHaveBeenCalledTimes(1);
+      expect(guards.a).not.toBeNull();
+    });
+    view.rerender(<Tree showB />);
+    await waitFor(() => {
+      expect(initialise).toHaveBeenCalledTimes(2);
+      expect(guards.b).not.toBeNull();
+    });
+    expect(guards.a?.check()).toEqual(mismatchShape);
+    expect(guards.b?.check()).toBeNull();
+  });
+
+  it('returns client_mismatch under root A while a switch to root B is in flight', async () => {
+    const clientA = createStripeClient({
+      publishableKey: 'pk_legacy_switch_A',
+    });
+    const clientB = createStripeClient({
+      publishableKey: 'pk_legacy_switch_B',
+    });
+    let resolveB!: () => void;
+    const deferredB = new Promise<void>((resolve) => {
+      resolveB = resolve;
+    });
+    const guards: {
+      a: ReturnType<typeof useLegacyClientGuard> | null;
+      b: ReturnType<typeof useLegacyClientGuard> | null;
+    } = { a: null, b: null };
+    function ProbeA() {
+      guards.a = useLegacyClientGuard();
+      return null;
+    }
+    function ProbeB() {
+      guards.b = useLegacyClientGuard();
+      return null;
+    }
+    function Tree({ showB }: { showB: boolean }) {
+      return (
+        <>
+          <StripeClientProvider client={clientA}>
+            <ProbeA />
+          </StripeClientProvider>
+          {showB ? (
+            <StripeClientProvider client={clientB}>
+              <ProbeB />
+            </StripeClientProvider>
+          ) : null}
+        </>
+      );
+    }
+    const view = render(<Tree showB={false} />);
+    await waitFor(() => {
+      expect(initialise).toHaveBeenCalledTimes(1);
+      expect(guards.a).not.toBeNull();
+    });
+
+    initialise.mockImplementationOnce(() => deferredB);
+    view.rerender(<Tree showB />);
+    await waitFor(() => expect(initialise).toHaveBeenCalledTimes(2));
+    expect(guards.a?.check()).toEqual(mismatchShape);
+
+    resolveB();
+    await waitFor(() => {
+      expect(guards.b).not.toBeNull();
+    });
+    expect(guards.b?.check()).toBeNull();
+  });
+
+  it('returns client_mismatch under root B when core initialise rejects during a switch from A', async () => {
+    const clientA = createStripeClient({
+      publishableKey: 'pk_legacy_reject_A',
+    });
+    const clientB = createStripeClient({
+      publishableKey: 'pk_legacy_reject_B',
+    });
+    const guards: {
+      a: ReturnType<typeof useLegacyClientGuard> | null;
+      b: ReturnType<typeof useLegacyClientGuard> | null;
+    } = { a: null, b: null };
+    function ProbeA() {
+      guards.a = useLegacyClientGuard();
+      return null;
+    }
+    function ProbeB() {
+      guards.b = useLegacyClientGuard();
+      return null;
+    }
+    function Tree({ showB }: { showB: boolean }) {
+      return (
+        <>
+          <StripeClientProvider client={clientA}>
+            <ProbeA />
+          </StripeClientProvider>
+          {showB ? (
+            <StripeClientProvider client={clientB}>
+              <ProbeB />
+            </StripeClientProvider>
+          ) : null}
+        </>
+      );
+    }
+    const view = render(<Tree showB={false} />);
+    await waitFor(() => {
+      expect(initialise).toHaveBeenCalledTimes(1);
+      expect(guards.a).not.toBeNull();
+    });
+
+    initialise.mockRejectedValueOnce(new Error('native down'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    view.rerender(<Tree showB />);
+    await waitFor(() => {
+      expect(initialise).toHaveBeenCalledTimes(2);
+      expect(guards.b).not.toBeNull();
+    });
+    expect(guards.b?.check()).toEqual(mismatchShape);
+    expect(compareClientToProcessClient(clientA)).toBe('match');
+  });
+
+  it('returns null under a root provider when no client is installed', async () => {
+    initialise.mockRejectedValueOnce(new Error('native down'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const client = createStripeClient({
+      publishableKey: 'pk_legacy_not_installed',
+    });
+    const guard: {
+      current: ReturnType<typeof useLegacyClientGuard> | null;
+    } = { current: null };
+    function Probe() {
+      guard.current = useLegacyClientGuard();
+      return <Text>child</Text>;
+    }
+    const view = render(
+      <StripeClientProvider client={client}>
+        <Probe />
+      </StripeClientProvider>
+    );
+    await waitFor(() => expect(view.getByText('child')).toBeTruthy());
+    expect(guard.current?.check()).toBeNull();
+    expect(compareClientToProcessClient(client)).toBe('not_initialized');
   });
 });
 

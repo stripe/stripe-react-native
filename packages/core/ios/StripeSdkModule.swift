@@ -53,11 +53,11 @@ public class StripeSdkModule: NSObject {
         let urlScheme = params["urlScheme"] as? String
         let merchantIdentifier = params["merchantIdentifier"] as? String
 
-        StripeClientHolder.urlScheme = urlScheme
-        StripeClientHolder.merchantIdentifier = merchantIdentifier
-        STPAPIClient.shared.publishableKey = publishableKey
-        StripeAPI.defaultPublishableKey = publishableKey
-        STPAPIClient.shared.stripeAccount = stripeAccountId
+        StripeClientHolder.installProcess(
+            .init(publishableKey: publishableKey, stripeAccountId: stripeAccountId),
+            urlScheme: urlScheme,
+            merchantIdentifier: merchantIdentifier
+        )
 
         if STPAPIClient.shared.publishableKeyIsUserKey {
             STPAPIClient.shared.userKeyLiveMode = UserDefaults.standard.object(forKey: "stripe_userKeyLiveMode") as? Bool ?? true
@@ -134,8 +134,8 @@ public class StripeSdkModule: NSObject {
 
     private static func radarAPIClient(_ client: NSDictionary?) -> STPAPIClient {
         let shared = STPAPIClient.shared
-        guard !(shared.publishableKey ?? "").isEmpty,
-              let call = ProcessClientGuard.callClientOrNull(client)
+        guard let process = StripeClientHolder.process,
+              let call = ProcessClientGuard.callClientOrNull(client, against: process)
         else {
             return shared
         }

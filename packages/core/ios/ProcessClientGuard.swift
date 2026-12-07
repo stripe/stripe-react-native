@@ -1,5 +1,4 @@
 import Foundation
-import StripePayments
 
 public enum ProcessClientGuard {
     public struct CallClient: Equatable {
@@ -43,6 +42,10 @@ public enum ProcessClientGuard {
     private static let keyPrefixes = ["pk_test_", "pk_live_"]
 
     public static func callClientOrNull(_ args: NSDictionary?) -> CallClient? {
+        callClientOrNull(args, against: StripeClientHolder.process)
+    }
+
+    public static func callClientOrNull(_ args: NSDictionary?, against process: StripeClientHolder.Process?) -> CallClient? {
         guard let publishableKey = args?["publishableKey"] as? String else {
             return nil
         }
@@ -51,7 +54,7 @@ public enum ProcessClientGuard {
         let urlScheme = (args?["urlScheme"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         if sameClient(
             publishableKey, stripeAccountId,
-            STPAPIClient.shared.publishableKey, STPAPIClient.shared.stripeAccount
+            process?.publishableKey, process?.stripeAccountId
         ) {
             return nil
         }
@@ -64,10 +67,19 @@ public enum ProcessClientGuard {
     }
 
     public static func mismatch(surface: String, call: CallClient?) -> ClientMismatch? {
-        guard let installedKey = STPAPIClient.shared.publishableKey, !installedKey.isEmpty else {
+        mismatch(surface: surface, call: call, against: StripeClientHolder.process)
+    }
+
+    public static func mismatch(
+        surface: String,
+        call: CallClient?,
+        against process: StripeClientHolder.Process?
+    ) -> ClientMismatch? {
+        guard let process, !process.publishableKey.isEmpty else {
             return ClientMismatch(notInitialized: true, message: notInitializedMessage)
         }
-        let installedAccount = STPAPIClient.shared.stripeAccount
+        let installedKey = process.publishableKey
+        let installedAccount = process.stripeAccountId
         let effective = call ?? CallClient(publishableKey: installedKey, stripeAccountId: installedAccount)
         if sameClient(effective.publishableKey, effective.stripeAccountId, installedKey, installedAccount) {
             return nil

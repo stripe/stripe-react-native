@@ -412,7 +412,9 @@ extension BridgeRunners {
             let coordinator = RecordingOnrampCoordinator()
             withPublishableKey {
                 let sdk = StripeSdkImpl()
-                sdk.cryptoOnrampCoordinator = coordinator
+                MainActor.assumeIsolated {
+                    sdk.cryptoOnrampCoordinator = coordinator
+                }
                 let registered = Resolution()
                 sdk.registerLinkUser(info: info, resolver: registered.resolve, rejecter: registered.reject)
                 _ = registered.wait()
@@ -470,7 +472,9 @@ extension BridgeRunners {
             withPublishableKey {
                 let sdk = StripeSdkImpl()
                 sdk.merchantIdentifier = "merchant.com.stripe.bridge"
-                sdk.cryptoOnrampCoordinator = coordinator
+                MainActor.assumeIsolated {
+                    sdk.cryptoOnrampCoordinator = coordinator
+                }
                 let collected = Resolution()
                 sdk.collectPaymentMethod(
                     paymentMethod: paymentMethod,

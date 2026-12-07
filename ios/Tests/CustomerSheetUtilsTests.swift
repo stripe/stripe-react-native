@@ -6,6 +6,7 @@
 import React
 @testable import stripe_react_native
 @testable @_spi(ReactNativeSDK) import StripePaymentSheet
+import StripeReactNativeCore
 import XCTest
 
 class CustomerSheetUtilsTests: XCTestCase {
@@ -224,8 +225,7 @@ class CustomerSheetCallClientTests: XCTestCase {
     override func setUp() {
         super.setUp()
         saved = ProcessAPIClientState()
-        STPAPIClient.shared.publishableKey = processKey
-        STPAPIClient.shared.stripeAccount = nil
+        StripeClientHolder.installProcess(.init(publishableKey: processKey, stripeAccountId: nil))
     }
 
     override func tearDown() {

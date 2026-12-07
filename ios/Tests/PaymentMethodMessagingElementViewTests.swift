@@ -1,6 +1,8 @@
 @testable import stripe_react_native
+import StripeCore
 import StripePayments
 @_spi(PaymentMethodMessagingElementPreview) @_spi(ReactNativeSDK) import StripePaymentSheet
+import StripeReactNativeCore
 import XCTest
 
 final class PaymentMethodMessagingElementViewTests: XCTestCase {
@@ -107,13 +109,12 @@ final class PaymentMethodMessagingElementViewTests: XCTestCase {
 
     @MainActor
     func test_differingClientWithValidConfigurationCreatesWithCallApiClient() {
-        let savedKey = STPAPIClient.shared.publishableKey
-        let savedAccount = STPAPIClient.shared.stripeAccount
-        STPAPIClient.shared.publishableKey = "pk_test_pmme_process"
-        STPAPIClient.shared.stripeAccount = nil
+        let savedProcess = StripeClientHolder.process
+        let savedDefaultPublishableKey = StripeAPI.defaultPublishableKey
+        StripeClientHolder.installProcess(.init(publishableKey: "pk_test_pmme_process", stripeAccountId: nil))
         defer {
-            STPAPIClient.shared.publishableKey = savedKey
-            STPAPIClient.shared.stripeAccount = savedAccount
+            StripeClientHolder.installProcess(savedProcess)
+            StripeAPI.defaultPublishableKey = savedDefaultPublishableKey
         }
 
         let view = PaymentMethodMessagingElementContainerView(frame: .zero)

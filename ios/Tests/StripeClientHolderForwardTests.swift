@@ -7,13 +7,13 @@ final class StripeClientHolderForwardTests: XCTestCase {
         let savedMerchant = StripeClientHolder.merchantIdentifier
         let savedScheme = StripeClientHolder.urlScheme
         defer {
-            StripeClientHolder.merchantIdentifier = savedMerchant
-            StripeClientHolder.urlScheme = savedScheme
+            StripeClientHolder.setMerchantIdentifier(savedMerchant)
+            StripeClientHolder.setUrlScheme(savedScheme)
         }
 
         let sdk = StripeSdkImpl()
-        StripeClientHolder.merchantIdentifier = "merchant.com.stripe.holder-read"
-        StripeClientHolder.urlScheme = "holder-read-scheme"
+        StripeClientHolder.setMerchantIdentifier("merchant.com.stripe.holder-read")
+        StripeClientHolder.setUrlScheme("holder-read-scheme")
 
         XCTAssertEqual(sdk.merchantIdentifier, "merchant.com.stripe.holder-read")
         XCTAssertEqual(sdk.urlScheme, "holder-read-scheme")

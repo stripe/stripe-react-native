@@ -12,6 +12,7 @@ import com.facebook.react.bridge.ReadableMap
 import com.reactnativestripe.core.ProcessClientGuard
 import com.reactnativestripe.core.StripeClientHolder
 import com.stripe.android.PaymentConfiguration
+import com.stripe.android.Stripe
 import com.stripe.android.crypto.onramp.ExperimentalCryptoOnramp
 import com.stripe.android.crypto.onramp.OnrampCoordinator
 import com.stripe.android.crypto.onramp.model.OnrampAttachKycInfoResult
@@ -223,6 +224,27 @@ class OnrampSdkModuleTest {
         )
         assertEquals(KEY, PaymentConfiguration.getInstance(RuntimeEnvironment.getApplication()).publishableKey)
       } finally {
+        module.invalidate()
+      }
+    }
+
+  @Test
+  fun configureOnramp_leavesPaymentConfigurationOnTheClientInstalledAfterRestore() =
+    withInstalledClient(KEY) {
+      val context = RuntimeEnvironment.getApplication()
+      val savedStripe = StripeClientHolder.stripe
+      val (module, _) =
+        initialisedModule(KEY, null) {
+          PaymentConfiguration.init(context, OTHER_KEY, "acct_newer")
+        }
+      try {
+        configure(module, null)
+        StripeClientHolder.install(context, mock(Stripe::class.java), OTHER_KEY, "acct_newer")
+        val configuration = PaymentConfiguration.getInstance(context)
+        assertEquals(OTHER_KEY, configuration.publishableKey)
+        assertEquals("acct_newer", configuration.stripeAccountId)
+      } finally {
+        StripeClientHolder.stripe = savedStripe
         module.invalidate()
       }
     }

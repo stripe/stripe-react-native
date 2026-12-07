@@ -6,9 +6,9 @@ import {
 
 /**
  * @internal
- * Short-circuits legacy hook call sites under a nested provider whose client
- * differs from the process client. Imperative `functions.ts` exports must not
- * use this helper.
+ * Short-circuits legacy hook call sites under a provider whose client is not
+ * the process client. Imperative `functions.ts` exports must not use this
+ * helper.
  */
 export function useLegacyHookClientGuard() {
   const { check } = useLegacyClientGuard();

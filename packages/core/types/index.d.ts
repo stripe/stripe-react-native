@@ -2,6 +2,7 @@ export {
   configureStripe,
   createStripeClient,
   installStripeClient,
+  installedClientUrlScheme,
   resolveClientArgs,
   StripeClientProvider,
   useLegacyClientGuard,

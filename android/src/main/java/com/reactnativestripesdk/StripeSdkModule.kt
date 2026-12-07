@@ -132,6 +132,19 @@ class StripeSdkModule(
   private fun stripeAccountIdFor(callClient: ProcessClientGuard.CallClient?): String? =
     if (callClient != null) callClient.stripeAccountId else stripeAccountId
 
+  // [installed] is the single read from createToken, shared with the call-client compare.
+  private fun tokenStripeAndAccount(
+    callClient: ProcessClientGuard.CallClient?,
+    installed: StripeClientHolder.Installed,
+  ): Pair<Stripe, String?>? {
+    val processStripe = installed.stripe ?: return null
+    return if (callClient != null) {
+      CallStripeInstances.stripe(reactApplicationContext, callClient) to callClient.stripeAccountId
+    } else {
+      processStripe to installed.stripeAccountId
+    }
+  }
+
   private var boundClientGeneration = -1
 
   private var createPlatformPayPaymentMethodPromise: Promise? = null
@@ -399,18 +412,19 @@ class StripeSdkModule(
       return
     }
 
-    val callClient = ProcessClientGuard.callClientOrNull(client)
+    val installed = StripeClientHolder.installed()
+    val callClient = ProcessClientGuard.callClientOrNull(client, installed)
     when (type) {
       "BankAccount" -> {
-        createTokenFromBankAccount(params, callClient, promise)
+        createTokenFromBankAccount(params, callClient, installed, promise)
       }
 
       "Card" -> {
-        createTokenFromCard(params, callClient, promise)
+        createTokenFromCard(params, callClient, installed, promise)
       }
 
       "Pii" -> {
-        createTokenFromPii(params, callClient, promise)
+        createTokenFromPii(params, callClient, installed, promise)
       }
 
       else -> {
@@ -427,13 +441,23 @@ class StripeSdkModule(
   private fun createTokenFromPii(
     params: ReadableMap,
     callClient: ProcessClientGuard.CallClient?,
+    installed: StripeClientHolder.Installed,
     promise: Promise,
   ) {
-    getValOr(params, "personalId", null)?.let {
+    getValOr(params, "personalId", null)?.let { personalId ->
+      val (tokenStripe, tokenAccount) =
+        tokenStripeAndAccount(callClient, installed) ?: run {
+          promise.resolve(
+            createError(
+              CreateTokenErrorType.Failed.toString(),
+              "Stripe has not been initialized",
+            ),
+          )
+          return
+        }
       CoroutineScope(Dispatchers.IO).launch {
         runCatching {
-          val token =
-            stripeFor(callClient).createPiiTokenSynchronous(it, null, stripeAccountIdFor(callClient))
+          val token = tokenStripe.createPiiTokenSynchronous(personalId, null, tokenAccount)
           promise.resolve(createResult("token", mapFromToken(token)))
         }.onFailure {
           promise.resolve(createError(CreateTokenErrorType.Failed.toString(), it.message))
@@ -452,6 +476,7 @@ class StripeSdkModule(
   private fun createTokenFromBankAccount(
     params: ReadableMap,
     callClient: ProcessClientGuard.CallClient?,
+    installed: StripeClientHolder.Installed,
     promise: Promise,
   ) {
     val accountHolderName = getValOr(params, "accountHolderName", null)
@@ -470,13 +495,23 @@ class StripeSdkModule(
         routingNumber = routingNumber,
         accountHolderType = mapToBankAccountType(accountHolderType),
       )
+    val (tokenStripe, tokenAccount) =
+      tokenStripeAndAccount(callClient, installed) ?: run {
+        promise.resolve(
+          createError(
+            CreateTokenErrorType.Failed.toString(),
+            "Stripe has not been initialized",
+          ),
+        )
+        return
+      }
     CoroutineScope(Dispatchers.IO).launch {
       runCatching {
         val token =
-          stripeFor(callClient).createBankAccountTokenSynchronous(
+          tokenStripe.createBankAccountTokenSynchronous(
             bankAccountParams,
             null,
-            stripeAccountIdFor(callClient),
+            tokenAccount,
           )
         promise.resolve(createResult("token", mapFromToken(token)))
       }.onFailure {
@@ -488,6 +523,7 @@ class StripeSdkModule(
   private fun createTokenFromCard(
     params: ReadableMap,
     callClient: ProcessClientGuard.CallClient?,
+    installed: StripeClientHolder.Installed,
     promise: Promise,
   ) {
     val cardParamsMap =
@@ -515,12 +551,22 @@ class StripeSdkModule(
         currency = getValOr(params, "currency", null),
       )
 
+    val (tokenStripe, tokenAccount) =
+      tokenStripeAndAccount(callClient, installed) ?: run {
+        promise.resolve(
+          createError(
+            CreateTokenErrorType.Failed.toString(),
+            "Stripe has not been initialized",
+          ),
+        )
+        return
+      }
     CoroutineScope(Dispatchers.IO).launch {
       try {
         val token =
-          stripeFor(callClient).createCardTokenSynchronous(
+          tokenStripe.createCardTokenSynchronous(
             cardParams = cardParams,
-            stripeAccountId = stripeAccountIdFor(callClient),
+            stripeAccountId = tokenAccount,
           )
         promise.resolve(createResult("token", mapFromToken(token)))
       } catch (e: Exception) {
@@ -698,10 +744,19 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
+    val installed = StripeClientHolder.installed()
+    val installedStripe =
+      installed.stripe ?: run {
+        promise.resolve(createMissingInitError())
+        return
+      }
+    val intentStripe =
+      ProcessClientGuard.callClientOrNull(client, installed)?.let {
+        CallStripeInstances.stripe(reactApplicationContext, it)
+      } ?: installedStripe
     CoroutineScope(Dispatchers.IO).launch {
       try {
-        val paymentIntent =
-          stripeFor(ProcessClientGuard.callClientOrNull(client)).retrievePaymentIntentSynchronous(clientSecret)
+        val paymentIntent = intentStripe.retrievePaymentIntentSynchronous(clientSecret)
         promise.resolve(createResult("paymentIntent", mapFromPaymentIntentResult(paymentIntent)))
       } catch (e: Exception) {
         promise.resolve(createError(RetrievePaymentIntentErrorType.Unknown.toString(), e))
@@ -716,10 +771,19 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
+    val installed = StripeClientHolder.installed()
+    val installedStripe =
+      installed.stripe ?: run {
+        promise.resolve(createMissingInitError())
+        return
+      }
+    val intentStripe =
+      ProcessClientGuard.callClientOrNull(client, installed)?.let {
+        CallStripeInstances.stripe(reactApplicationContext, it)
+      } ?: installedStripe
     CoroutineScope(Dispatchers.IO).launch {
       try {
-        val setupIntent =
-          stripeFor(ProcessClientGuard.callClientOrNull(client)).retrieveSetupIntentSynchronous(clientSecret)
+        val setupIntent = intentStripe.retrieveSetupIntentSynchronous(clientSecret)
         promise.resolve(createResult("setupIntent", mapFromSetupIntentResult(setupIntent)))
       } catch (e: Exception) {
         promise.resolve(createError(RetrieveSetupIntentErrorType.Unknown.toString(), e))
@@ -884,10 +948,12 @@ class StripeSdkModule(
         } else if (launcherResult != null) {
           when (launcherResult) {
             GooglePayLauncher.Result.Completed -> {
+              val installed = StripeClientHolder.installed()
+              val installedStripe = installed.stripe ?: error("Stripe has not been initialized")
               if (isPaymentIntent) {
-                stripe.retrievePaymentIntent(
+                installedStripe.retrievePaymentIntent(
                   clientSecret,
-                  stripeAccountId,
+                  installed.stripeAccountId,
                   expand = listOf("payment_method"),
                   object : ApiResultCallback<PaymentIntent> {
                     override fun onError(e: Exception) {
@@ -905,9 +971,9 @@ class StripeSdkModule(
                   },
                 )
               } else {
-                stripe.retrieveSetupIntent(
+                installedStripe.retrieveSetupIntent(
                   clientSecret,
-                  stripeAccountId,
+                  installed.stripeAccountId,
                   expand = listOf("payment_method"),
                   object : ApiResultCallback<SetupIntent> {
                     override fun onError(e: Exception) {
@@ -971,21 +1037,33 @@ class StripeSdkModule(
         promise.resolve(createError("Failed", "A Google Pay request is already in progress."))
         return@runOnUiThread
       }
+      val installed = StripeClientHolder.installed()
+      val installedStripe =
+        installed.stripe ?: run {
+          promise.resolve(createMissingInitError())
+          return@runOnUiThread
+        }
       val activity = getCurrentActivityOrResolveWithError(promise) ?: return@runOnUiThread
+      val callClient = ProcessClientGuard.callClientOrNull(client, installed)
+      val paymentStripe =
+        callClient?.let { CallStripeInstances.stripe(reactApplicationContext, it) } ?: installedStripe
       createPlatformPayPaymentMethodPromise = promise
-      val callClient = ProcessClientGuard.callClientOrNull(client)
       try {
         platformPayLauncher = GooglePayRequestLauncher(reactApplicationContext) { result ->
           platformPayLauncher?.destroy()
           platformPayLauncher = null
           createPlatformPayPaymentMethodPromise = null
           GooglePayRequestHelper.handleGooglePaymentMethodResult(
-            result, stripeFor(callClient), usesDeprecatedTokenFlow, promise,
+            result, paymentStripe, usesDeprecatedTokenFlow, promise,
           )
         }
         val jsonFactory =
-          callClient?.let { GooglePayJsonFactory(GooglePayConfig(it.publishableKey, it.stripeAccountId)) }
-            ?: GooglePayJsonFactory(reactApplicationContext)
+          GooglePayJsonFactory(
+            GooglePayConfig(
+              callClient?.publishableKey ?: installed.publishableKey!!,
+              if (callClient != null) callClient.stripeAccountId else installed.stripeAccountId,
+            ),
+          )
         val request = GooglePayRequestHelper.createPaymentRequest(activity, jsonFactory, googlePayParams)
         platformPayLauncher?.launch(activity, request)
       } catch (error: Exception) {
