@@ -74,6 +74,7 @@ type EmbeddedViewCommands = {
 type ViewProps = {
   configuration: Record<string, unknown>;
   intentConfiguration: Record<string, unknown>;
+  client: ReturnType<typeof resolveClientArgs> | null;
 };
 
 type ConfirmPayload = {
@@ -203,8 +204,7 @@ function nativeIntent(intent: IntentConfiguration): Record<string, unknown> {
 }
 
 function nativeConfiguration(
-  options: CreateEmbeddedPaymentElementOptions,
-  client: StripeClient
+  options: CreateEmbeddedPaymentElementOptions
 ): Record<string, unknown> {
   const {
     formSheetAction,
@@ -217,7 +217,6 @@ function nativeConfiguration(
   delete params.intent;
   delete params.onPaymentOptionChange;
   delete params.checkout;
-  params.client = resolveClientArgs(client);
   if (formSheetAction) {
     params.formSheetAction = { type: formSheetAction.type };
   }
@@ -379,7 +378,7 @@ export async function createEmbeddedPaymentElement(
     const result = await callNative((native) =>
       native.createEmbeddedPaymentElement(
         nativeIntent(current.intent),
-        nativeConfiguration(current, client),
+        nativeConfiguration(current),
         resolveClientArgs(client)
       )
     );
@@ -471,8 +470,9 @@ export async function createEmbeddedPaymentElement(
       }
       current = next;
       viewProps.set(controller, {
-        configuration: nativeConfiguration(current, client),
+        configuration: nativeConfiguration(current),
         intentConfiguration: nativeIntent(current.intent),
+        client: resolveClientArgs(client),
       });
       clearListeners();
       subscriptions = bindListeners(sdk, current, (option) => {
@@ -527,8 +527,9 @@ export async function createEmbeddedPaymentElement(
     destroy,
   };
   viewProps.set(controller, {
-    configuration: nativeConfiguration(current, client),
+    configuration: nativeConfiguration(current),
     intentConfiguration: nativeIntent(current.intent),
+    client: resolveClientArgs(client),
   });
   return controller;
 }

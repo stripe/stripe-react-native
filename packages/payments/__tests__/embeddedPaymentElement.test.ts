@@ -126,6 +126,7 @@ describe('createEmbeddedPaymentElement', () => {
     expect(configuration).not.toHaveProperty('checkout');
     expect(configuration).not.toHaveProperty('intent');
     expect(configuration).not.toHaveProperty('onPaymentOptionChange');
+    expect(configuration).not.toHaveProperty('client');
     expect(element.status).toBe('ready');
     DeviceEventEmitter.emit('embeddedPaymentElementDidUpdatePaymentOption', {
       paymentOption: {

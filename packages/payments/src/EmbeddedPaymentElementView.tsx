@@ -7,6 +7,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import type { resolveClientArgs } from '@stripe/react-native-core';
 import {
   attachEmbeddedPaymentElementView,
   embeddedEmitter,
@@ -20,6 +21,7 @@ import type {
 const NativeEmbeddedPaymentElement = requireNativeComponent<{
   configuration: Record<string, unknown>;
   intentConfiguration: Record<string, unknown>;
+  client?: ReturnType<typeof resolveClientArgs> | null;
   style?: StyleProp<ViewStyle>;
 }>('EmbeddedPaymentElementView');
 
@@ -94,6 +96,7 @@ export function EmbeddedPaymentElementView({
       style={composedStyle}
       configuration={props.configuration}
       intentConfiguration={props.intentConfiguration}
+      client={props.client}
     />
   );
 }

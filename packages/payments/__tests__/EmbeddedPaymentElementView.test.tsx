@@ -9,6 +9,7 @@ import { act, render, renderHook } from '@testing-library/react-native';
 import {
   createStripeClient,
   installStripeClient,
+  resolveClientArgs,
   useStripeClient,
 } from '@stripe/react-native-core';
 import {
@@ -115,6 +116,22 @@ describe('EmbeddedPaymentElementView', () => {
       <EmbeddedPaymentElementView element={hook.result.current} />
     );
     expect(view.toJSON()).toBeNull();
+    view.unmount();
+  });
+
+  it('sends the create-call client on the native view', async () => {
+    const provider = createStripeClient({ publishableKey: 'pk_provider' });
+    const createClient = createStripeClient({
+      publishableKey: 'pk_create',
+      stripeAccountId: 'acct_create',
+    });
+    (useStripeClient as jest.Mock).mockReturnValue(provider);
+    const controller = await createEmbeddedPaymentElement(createClient, ready);
+    const view = render(<EmbeddedPaymentElementView element={controller} />);
+    const node = view.UNSAFE_getByType('EmbeddedPaymentElementView' as never);
+    expect(node.props.client).toEqual(resolveClientArgs(createClient));
+    expect(node.props.client).not.toEqual(resolveClientArgs(provider));
+    expect(node.props.configuration).not.toHaveProperty('client');
     view.unmount();
   });
 
