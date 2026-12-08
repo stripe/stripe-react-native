@@ -61,6 +61,7 @@ import SetupFuturePaymentScreen from './screens/SetupFuturePaymentScreen';
 import TwintPaymentScreen from './screens/TwintPaymentsScreen';
 import TwintSetupFuturePaymentScreen from './screens/TwintSetupFuturePaymentScreen';
 import WebhookPaymentScreen from './screens/WebhookPaymentScreen';
+import type { OnrampConfig } from './api/onrampBackend';
 import CryptoOnrampFlow from './screens/Onramp/CryptoOnrampFlow';
 import RegisterCryptoUserScreen from './screens/Onramp/RegisterCryptoUserScreen';
 import PaymentMethodMessagingElementScreen from './screens/PaymentMethodMessagingElementScreen';
@@ -126,7 +127,7 @@ export type RootStackParamList = {
   ConnectAccountOnboardingScreen: undefined;
   ConnectPaymentsListScreen: undefined;
   ConnectPayoutsListScreen: undefined;
-  CryptoOnrampFlow: undefined;
+  CryptoOnrampFlow: OnrampConfig;
   RegisterCryptoUserScreen: undefined;
   PaymentMethodMessagingElementScreen: undefined;
   LinkControllerScreen: undefined;
