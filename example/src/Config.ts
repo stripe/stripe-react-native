@@ -1,6 +1,7 @@
-// Demo backend - no configuration needed
+// Demo backend - no configuration needed. src/api/backend.ts has the requests
+// the example makes to it.
 export const API_URL =
-  'https://rigorous-heartbreaking-cephalopod.stripedemos.com';
+  'https://stripe-mobile-example-ci-backends.vercelapp.stripe.dev';
 
 export const FINANCIAL_CONNECTIONS_API_URL =
   'https://ios-financial-connections-playground.stripedemos.com';
@@ -9,9 +10,10 @@ export const FINANCIAL_CONNECTIONS_API_URL =
 🛠️ To test pre-collected consent in CollectBankAccountScreen:
 
 The financial_connections_pre_collected_consent preview isn't enabled on the
-demo backend's default merchant. Fill in the account-specific test keys
-below (do not commit real values) to have the demo backend use them via its
-`custom_keys` merchant path instead.
+Financial Connections backend's (FINANCIAL_CONNECTIONS_API_URL) default
+merchant. Fill in the account-specific test keys below (do not commit real
+values) to have that backend use them via its `custom_keys` merchant path
+instead.
 */
 export const FINANCIAL_CONNECTIONS_CUSTOM_PK = '';
 export const FINANCIAL_CONNECTIONS_CUSTOM_SK = '';
@@ -24,9 +26,13 @@ export const SAMSUNG_PAY_SERVICE_ID = 'a38b24ecbba94a3c8bfbfe';
 /*
 🛠️ To use Custom Backend:
 
-Remote/Codesandbox:
-1. Fork this codesandbox: https://codesandbox.io/p/devbox/rigorous-heartbreaking-cephalopod-m358cz
-2. Deploy your fork or get the preview URL
-3. Update CUSTOM_BACKEND_URL above with your URL
-4. Update API_URL above to: CUSTOM_BACKEND_URL
+The demo backend is a small Python app with no dependencies. Stripe employees
+can find its source in ci/test-backends of the oss-android-sdk repository; its
+README lists the routes and says how to run it locally.
+
+1. Run or deploy your own copy, or a server of your own that answers the
+   /playground and /connect requests in src/api/backend.ts
+2. Update API_URL above to its URL, without a trailing slash (for a local
+   server, http://localhost:4567 on the iOS simulator or http://10.0.2.2:4567
+   on the Android emulator)
 */

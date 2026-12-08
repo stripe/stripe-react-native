@@ -61,7 +61,7 @@ cd example/ios && pod install --repo-update
 
 ### 2. Run the example app
 
-The example app uses a remote demo backend at `rigorous-heartbreaking-cephalopod.stripedemos.com`, so **no local server setup is required**. If you need to modify the backend (e.g. add a new endpoint), update the sandbox app at [sandbox-apps/rigorous-heartbreaking-cephalopod](https://codesandbox.io/p/devbox/rigorous-heartbreaking-cephalopod-m358cz) and deploy to stripedemos.com.
+The example app uses a remote demo backend at `stripe-mobile-example-ci-backends.vercelapp.stripe.dev`, so **no local server setup is required**. `example/src/api/backend.ts` has the requests the app makes to it. If you need to modify the backend (e.g. add a new route), Stripe employees can find its source in `ci/test-backends` of the `oss-android-sdk` repository; its README says how to run it locally, and `example/src/Config.ts` how to point the app at your copy.
 
 **iOS:**
 ```sh

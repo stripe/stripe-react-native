@@ -1,17 +1,11 @@
 import { Alert } from 'react-native';
-import { API_URL } from './Config';
+import { fetchMerchantPublishableKey } from './api/backend';
 
 export async function fetchPublishableKey(
   paymentMethod?: string
 ): Promise<string | null> {
   try {
-    const response = await fetch(
-      `${API_URL}/stripe-key?paymentMethod=${paymentMethod}`
-    );
-
-    const { publishableKey } = await response.json();
-
-    return publishableKey;
+    return await fetchMerchantPublishableKey(paymentMethod);
   } catch {
     console.warn('Unable to fetch publishable key. Is your server running?');
     Alert.alert(
@@ -32,14 +26,4 @@ export function getClientSecretParams(
           remainingParams.customerSessionClientSecret,
       }
     : { customerEphemeralKeySecret: remainingParams.ephemeralKey };
-}
-
-export async function fetchClientSecret(): Promise<string> {
-  const response = await fetch(`${API_URL}/account_session`, {
-    method: 'POST',
-  });
-  const json = await response.json();
-  const { clientSecret } = json;
-
-  return clientSecret;
 }

@@ -13,6 +13,7 @@ import {
 } from '@stripe/stripe-react-native';
 import PaymentScreen from '../components/PaymentScreen';
 import { API_URL } from '../Config';
+import { createPaymentIntent } from '../api/backend';
 import { Alert, StyleSheet, View, Image } from 'react-native';
 // @ts-ignore
 import AddToGooglePayPNG from '../assets/Add-to-Google-Pay-Button-dark-no-shadow.png';
@@ -39,6 +40,9 @@ export default function GooglePayScreen() {
     setIsGooglePaySupported(await isPlatformPaySupported());
   };
 
+  // The demo backend has no merchant with Stripe Issuing, so the two Issuing
+  // requests below fail and the Add to Wallet button stays hidden. To try push
+  // provisioning, point them at your own server (see the Issuing docs).
   const checkIfCardInWallet = async () => {
     const response = await fetch(`${API_URL}/issuing-card-details`, {
       method: 'POST',
@@ -76,18 +80,10 @@ export default function GooglePayScreen() {
   };
 
   const fetchPaymentIntentClientSecret = async () => {
-    const response = await fetch(`${API_URL}/create-payment-intent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        currency: 'usd',
-        items: ['id-1'],
-        force3dSecure: true,
-      }),
+    const result = await createPaymentIntent({
+      currency: 'usd',
+      items: ['id-1'],
     });
-    const result = await response.json();
     if (!result.clientSecret) {
       Alert.alert('Error fetching client secret.', result.error);
     }

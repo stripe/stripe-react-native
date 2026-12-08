@@ -18,8 +18,8 @@ import { setFinancialConnectionsForceNativeFlow } from '@stripe/stripe-react-nat
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { fetchPublishableKey } from '../helpers';
+import { createFinancialConnectionsSession } from '../api/backend';
 import {
-  API_URL,
   FINANCIAL_CONNECTIONS_API_URL,
   FINANCIAL_CONNECTIONS_CUSTOM_PK,
   FINANCIAL_CONNECTIONS_CUSTOM_SK,
@@ -27,8 +27,9 @@ import {
 import type { FinancialConnectionsEvent } from '@stripe/stripe-react-native/src/types/FinancialConnections';
 
 // The financial_connections_pre_collected_consent preview isn't enabled on
-// the demo backend's default merchant, so route pre-collected consent
-// requests through custom_keys when a demo account is configured locally.
+// the Financial Connections backend's default merchant, so route
+// pre-collected consent requests through custom_keys when a demo account is
+// configured locally.
 const DEMO_CONFIGURATION = FINANCIAL_CONNECTIONS_CUSTOM_SK
   ? {
       merchant: 'custom_keys',
@@ -127,13 +128,8 @@ export default function CollectBankAccountScreen() {
   }, []);
 
   const fetchClientSecret = async () => {
-    const response = await fetch(`${API_URL}/financial-connections-sheet`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    });
-    const { clientSecret: secret, error } = await response.json();
+    const { clientSecret: secret, error } =
+      await createFinancialConnectionsSession();
     if (error) {
       Alert.alert('Error fetching client secret: ', error);
     } else {

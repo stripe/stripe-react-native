@@ -12,7 +12,7 @@ import {
 } from '@stripe/stripe-react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
+import * as backend from '../api/backend';
 
 export default function PaymentSheetDeferredIntentScreen() {
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
@@ -20,17 +20,9 @@ export default function PaymentSheetDeferredIntentScreen() {
   const [loading, setLoading] = useState(false);
 
   const fetchPaymentSheetParams = async () => {
-    const response = await fetch(`${API_URL}/payment-sheet`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        customer_key_type: 'customer_session',
-      }),
-    });
+    const params = await backend.fetchPaymentSheetParams('customer_session');
 
-    const { customerSessionClientSecret, customer } = await response.json();
+    const { customerSessionClientSecret, customer } = params;
     return {
       customerSessionClientSecret,
       customer,
@@ -113,27 +105,17 @@ export default function PaymentSheetDeferredIntentScreen() {
             ) => void
           ) => {
             console.log('confirmationToken', confirmationToken.id);
-            const response = await fetch(
-              `${API_URL}/payment-intent-for-payment-sheet`,
-              {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                  customerId: customer,
-                }),
-              }
-            );
             const { clientSecret, error: responseError } =
-              await response.json();
+              await backend.createPaymentIntentForPaymentSheet({
+                customerId: customer,
+              });
 
             if (responseError) {
               intentCreationCallback({
                 error: {
                   code: 'Failed',
-                  message: responseError.raw.message,
-                  localizedMessage: responseError.raw.message,
+                  message: responseError,
+                  localizedMessage: responseError,
                 },
               });
             } else {

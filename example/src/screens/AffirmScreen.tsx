@@ -7,7 +7,7 @@ import {
 } from '@stripe/stripe-react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
+import { createPaymentIntent } from '../api/backend';
 import { colors } from '../colors';
 
 export default function AffirmScreen() {
@@ -15,19 +15,12 @@ export default function AffirmScreen() {
   const { confirmPayment, loading } = useConfirmPayment();
 
   const fetchPaymentIntentClientSecret = async () => {
-    const response = await fetch(`${API_URL}/create-payment-intent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email,
-        currency: 'usd',
-        items: ['id-5'],
-        payment_method_types: ['affirm'],
-      }),
+    const { clientSecret, error } = await createPaymentIntent({
+      email,
+      currency: 'usd',
+      items: ['id-5'],
+      payment_method_types: ['affirm'],
     });
-    const { clientSecret, error } = await response.json();
 
     return { clientSecret, error };
   };
