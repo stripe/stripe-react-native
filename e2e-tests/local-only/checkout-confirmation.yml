@@ -1,3 +1,8 @@
+# Not run in CI (local-only): the Checkout example screens still use the us_tax
+# test merchant on the old playground backend, and "Status: ready" never
+# appears. Failing on master since the playground key leak.
+# To re-enable when MOBILESDK-5249 is done, move this file back to e2e-tests/ and
+# change the helper paths from ../helpers/ back to helpers/.
 appId: ${APP_ID}
 ---
 - launchApp:
@@ -19,14 +24,14 @@ appId: ${APP_ID}
 - tapOn: 'Default Shipping Address'
 - tapOn: 'US test address'
 - runFlow:
-    file: helpers/checkout-disable-apple-pay.yml
+    file: ../helpers/checkout-disable-apple-pay.yml
 - tapOn:
     id: 'checkout-create-session'
 - extendedWaitUntil:
     visible: 'Status: ready'
     timeout: 150000
 - runFlow:
-    file: helpers/checkout-shipping.yml
+    file: ../helpers/checkout-shipping.yml
 # Android's native presenter ignores confirm without a selected payment option.
 - runFlow:
     when:
@@ -43,7 +48,7 @@ appId: ${APP_ID}
           timeout: 30000
       - tapOn: 'OK'
 - runFlow:
-    file: helpers/checkout-card.yml
+    file: ../helpers/checkout-card.yml
     env:
       CARD_NUMBER: '4242424242424242'
 - tapOn:
@@ -62,9 +67,9 @@ appId: ${APP_ID}
     visible: 'Status: ready'
     timeout: 150000
 - runFlow:
-    file: helpers/checkout-shipping.yml
+    file: ../helpers/checkout-shipping.yml
 - runFlow:
-    file: helpers/checkout-card.yml
+    file: ../helpers/checkout-card.yml
     env:
       CARD_NUMBER: '4000000000000002'
 - tapOn:
@@ -97,9 +102,9 @@ appId: ${APP_ID}
     visible: 'Status: ready'
     timeout: 150000
 - runFlow:
-    file: helpers/checkout-shipping.yml
+    file: ../helpers/checkout-shipping.yml
 - runFlow:
-    file: helpers/checkout-card.yml
+    file: ../helpers/checkout-card.yml
     env:
       CARD_NUMBER: '4000000000003220'
 - tapOn:
