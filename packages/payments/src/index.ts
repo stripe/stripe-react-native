@@ -2,6 +2,22 @@ import * as PaymentIntent from './types/paymentIntent';
 import * as PaymentMethod from './types/paymentMethod';
 import * as PlatformPay from './types/platformPay';
 import * as SetupIntent from './types/setupIntent';
+import {
+  default as NativeCardField,
+  Commands as NativeCardFieldCommands,
+  type FocusChangeEvent as NativeCardFieldFocusChangeEvent,
+} from './specs/NativeCardField';
+import {
+  default as NativeCardForm,
+  Commands as NativeCardFormCommands,
+  type FocusChangeEvent as NativeCardFormFocusChangeEvent,
+} from './specs/NativeCardForm';
+import {
+  default as NativeEmbeddedPaymentElement,
+  Commands as NativeEmbeddedPaymentElementCommands,
+  type NativeProps as NativeEmbeddedPaymentElementProps,
+} from './specs/NativeEmbeddedPaymentElement';
+import type NativeStripePaymentsModuleType from './specs/NativeStripePaymentsModule';
 
 export {
   confirmPayment,
@@ -139,20 +155,55 @@ export type { AuBECSDebitFormComponent, CardFormView } from './types/cardEntry';
 
 export { PaymentIntent, PaymentMethod, PlatformPay, SetupIntent };
 
+export type { CheckoutCreateOptions } from './specs/NativeStripePaymentsModule';
+
+// The spec calls TurboModuleRegistry.getEnforcing at module scope. A direct
+// re-export would run that for every import of this entry, before tests can
+// install their registry spy. Resolve the module on first property access.
+function loadNativeStripePaymentsModule(): typeof NativeStripePaymentsModuleType {
+  const loaded = require('./specs/NativeStripePaymentsModule') as {
+    default: typeof NativeStripePaymentsModuleType;
+  };
+  return loaded.default;
+}
+
+export const NativeStripePaymentsModule: typeof NativeStripePaymentsModuleType =
+  new Proxy({} as typeof NativeStripePaymentsModuleType, {
+    get(_target, property, _receiver) {
+      const actual = loadNativeStripePaymentsModule();
+      return Reflect.get(actual, property, actual);
+    },
+    set(_target, property, value, _receiver) {
+      const actual = loadNativeStripePaymentsModule();
+      return Reflect.set(actual, property, value, actual);
+    },
+    has(_target, property) {
+      return Reflect.has(loadNativeStripePaymentsModule(), property);
+    },
+    ownKeys() {
+      return Reflect.ownKeys(loadNativeStripePaymentsModule());
+    },
+    getOwnPropertyDescriptor(_target, property) {
+      const descriptor = Reflect.getOwnPropertyDescriptor(
+        loadNativeStripePaymentsModule(),
+        property
+      );
+      if (descriptor && !descriptor.configurable) {
+        return { ...descriptor, configurable: true };
+      }
+      return descriptor;
+    },
+  });
 export {
-  default as NativeStripePaymentsModule,
-  type CheckoutCreateOptions,
-} from './specs/NativeStripePaymentsModule';
+  NativeCardField,
+  NativeCardFieldCommands,
+  type NativeCardFieldFocusChangeEvent,
+};
 export {
-  default as NativeCardField,
-  Commands as NativeCardFieldCommands,
-  type FocusChangeEvent as NativeCardFieldFocusChangeEvent,
-} from './specs/NativeCardField';
-export {
-  default as NativeCardForm,
-  Commands as NativeCardFormCommands,
-  type FocusChangeEvent as NativeCardFormFocusChangeEvent,
-} from './specs/NativeCardForm';
+  NativeCardForm,
+  NativeCardFormCommands,
+  type NativeCardFormFocusChangeEvent,
+};
 export { default as NativeAuBECSDebitForm } from './specs/NativeAuBECSDebitForm';
 export { default as NativeAddressSheet } from './specs/NativeAddressSheet';
 export { default as NativeApplePayButton } from './specs/NativeApplePayButton';
@@ -163,7 +214,7 @@ export { default as NativeCheckoutPaymentElement } from './specs/NativeCheckoutP
 export { default as NativeCheckoutCurrencySelectorElement } from './specs/NativeCheckoutCurrencySelectorElement';
 export { default as NativeCheckoutExpressCheckoutElement } from './specs/NativeCheckoutExpressCheckoutElement';
 export {
-  default as NativeEmbeddedPaymentElement,
-  Commands as NativeEmbeddedPaymentElementCommands,
-  type NativeProps as NativeEmbeddedPaymentElementProps,
-} from './specs/NativeEmbeddedPaymentElement';
+  NativeEmbeddedPaymentElement,
+  NativeEmbeddedPaymentElementCommands,
+  type NativeEmbeddedPaymentElementProps,
+};

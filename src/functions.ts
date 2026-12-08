@@ -1,6 +1,5 @@
 import { createError } from './helpers';
 import { MissingRoutingNumber } from './types/Errors';
-import NativeStripeSdk from './specs/NativeStripeSdkModule';
 import { NativeStripePaymentsModule as NativePayments } from '@stripe/react-native-payments';
 import type {
   PlatformPayError,
@@ -40,6 +39,15 @@ import type { CollectFinancialConnectionsAccountsParams } from './types/Financia
 import type { CollectBankAccountTokenParams } from './types/PaymentMethod';
 import { addListener } from './events';
 import { unsupportedModule } from './specs/webUnsupported';
+
+type UnextractedModule = typeof import('./specs/NativeStripeSdkModule').default;
+
+function nativeUnextracted(): UnextractedModule {
+  const loaded = require('./specs/NativeStripeSdkModule') as {
+    default: UnextractedModule;
+  };
+  return loaded.default;
+}
 
 export const createPaymentMethod = async (
   params: PaymentMethod.CreateParams,
@@ -308,12 +316,13 @@ export const verifyMicrodepositsForPayment = async (
   params: VerifyMicrodepositsParams
 ): Promise<VerifyMicrodepositsForPaymentResult> => {
   try {
-    const { paymentIntent, error } = (await NativeStripeSdk.verifyMicrodeposits(
-      true,
-      clientSecret,
-      params,
-      null
-    )) as VerifyMicrodepositsForPaymentResult;
+    const { paymentIntent, error } =
+      (await nativeUnextracted().verifyMicrodeposits(
+        true,
+        clientSecret,
+        params,
+        null
+      )) as VerifyMicrodepositsForPaymentResult;
 
     if (error) {
       return {
@@ -335,12 +344,13 @@ export const verifyMicrodepositsForSetup = async (
   params: VerifyMicrodepositsParams
 ): Promise<VerifyMicrodepositsForSetupResult> => {
   try {
-    const { setupIntent, error } = (await NativeStripeSdk.verifyMicrodeposits(
-      false,
-      clientSecret,
-      params,
-      null
-    )) as VerifyMicrodepositsForSetupResult;
+    const { setupIntent, error } =
+      (await nativeUnextracted().verifyMicrodeposits(
+        false,
+        clientSecret,
+        params,
+        null
+      )) as VerifyMicrodepositsForSetupResult;
 
     if (error) {
       return {
@@ -533,12 +543,13 @@ export const collectBankAccountForPayment = async (
   }
 
   try {
-    const { paymentIntent, error } = (await NativeStripeSdk.collectBankAccount(
-      true,
-      clientSecret,
-      params,
-      null
-    )) as CollectBankAccountForPaymentResult;
+    const { paymentIntent, error } =
+      (await nativeUnextracted().collectBankAccount(
+        true,
+        clientSecret,
+        params,
+        null
+      )) as CollectBankAccountForPaymentResult;
 
     financialConnectionsEventListener?.remove();
 
@@ -572,12 +583,13 @@ export const collectBankAccountForSetup = async (
   }
 
   try {
-    const { setupIntent, error } = (await NativeStripeSdk.collectBankAccount(
-      false,
-      clientSecret,
-      params,
-      null
-    )) as CollectBankAccountForSetupResult;
+    const { setupIntent, error } =
+      (await nativeUnextracted().collectBankAccount(
+        false,
+        clientSecret,
+        params,
+        null
+      )) as CollectBankAccountForSetupResult;
 
     financialConnectionsEventListener?.remove();
 
@@ -619,7 +631,11 @@ export const collectBankAccountToken = async (
 
   try {
     const { session, token, error } =
-      await NativeStripeSdk.collectBankAccountToken(clientSecret, params, null);
+      await nativeUnextracted().collectBankAccountToken(
+        clientSecret,
+        params,
+        null
+      );
 
     financialConnectionsEventListener?.remove();
 
@@ -662,7 +678,7 @@ export const collectFinancialConnectionsAccounts = async (
 
   try {
     const { session, error } =
-      await NativeStripeSdk.collectFinancialConnectionsAccounts(
+      await nativeUnextracted().collectFinancialConnectionsAccounts(
         clientSecret,
         params,
         null
@@ -697,7 +713,7 @@ export const canAddCardToWallet = async (
 ): Promise<CanAddCardToWalletResult> => {
   try {
     const { canAddCard, details, error } =
-      await NativeStripeSdk.canAddCardToWallet(params);
+      await nativeUnextracted().canAddCardToWallet(params);
 
     if (error) {
       return {
@@ -721,7 +737,7 @@ export const isCardInWallet = async (params: {
 }): Promise<IsCardInWalletResult> => {
   try {
     const { isInWallet, token, error } =
-      await NativeStripeSdk.isCardInWallet(params);
+      await nativeUnextracted().isCardInWallet(params);
 
     if (error) {
       return {
@@ -739,7 +755,23 @@ export const isCardInWallet = async (params: {
   }
 };
 
-export const Constants = NativeStripeSdk.getConstants();
+type UnextractedConstants = ReturnType<UnextractedModule['getConstants']>;
+
+let cachedConstants: UnextractedConstants | undefined;
+
+function unextractedConstants(): UnextractedConstants {
+  cachedConstants ??= nativeUnextracted().getConstants();
+  return cachedConstants;
+}
+
+export const Constants: UnextractedConstants = {
+  get API_VERSIONS() {
+    return unextractedConstants().API_VERSIONS;
+  },
+  get SYSTEM_INFO() {
+    return unextractedConstants().SYSTEM_INFO;
+  },
+};
 
 /**
  * Check if the relevant native wallet (Apple Pay on iOS, Google Pay on Android) is supported.
@@ -996,7 +1028,7 @@ export const setFinancialConnectionsForceNativeFlow = async (
 ): Promise<void> => {
   if (Platform.OS !== 'ios') return;
   try {
-    await NativeStripeSdk.setFinancialConnectionsForceNativeFlow(enabled);
+    await nativeUnextracted().setFinancialConnectionsForceNativeFlow(enabled);
   } catch {
     // no-op
   }

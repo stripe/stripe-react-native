@@ -1008,8 +1008,9 @@ it('reports a native call whose argument count differs from the spec', () => {
 });
 
 /**
- * Native calls written in root `src/` (outside tests and specs), with their
- * argument count, so call sites that no fixture adapter drives are checked too.
+ * Native calls written in root `src/` and `packages/payments/src` (outside
+ * tests and specs), with their argument count, so call sites that no fixture
+ * adapter drives are checked too. Payment calls live in the payments package.
  */
 function sourceNativeCalls(): {
   site: string;
@@ -1017,69 +1018,103 @@ function sourceNativeCalls(): {
   name: string;
   args: number;
 }[] {
-  const srcDir = path.join(__dirname, '../..');
-  const files = (fs.readdirSync(srcDir, { recursive: true }) as string[])
-    .filter((file) => /\.tsx?$/.test(file))
-    .filter((file) => !/(^|\/)(__tests__|specs)\//.test(file));
+  const roots: Array<{
+    dir: string;
+    sitePrefix: string;
+    extraReceivers?: Record<string, keyof typeof specArities>;
+  }> = [
+    { dir: path.join(__dirname, '../..'), sitePrefix: 'src' },
+    {
+      dir: path.join(__dirname, '../../../packages/payments/src'),
+      sitePrefix: 'packages/payments/src',
+      extraReceivers: {
+        nativeSdk: 'StripePayments',
+        sdk: 'StripePayments',
+      },
+    },
+  ];
   const calls: ReturnType<typeof sourceNativeCalls> = [];
-  for (const file of files) {
-    const source = ts.createSourceFile(
-      file,
-      fs.readFileSync(path.join(srcDir, file), 'utf8'),
-      ts.ScriptTarget.Latest,
-      true
-    );
-    const receivers: Record<string, keyof typeof specArities> = {
-      NativeOnrampSdk: 'OnrampSdk',
-      requireOnrampModule: 'OnrampSdk',
-    };
-    source.forEachChild((node) => {
-      if (!ts.isImportDeclaration(node) || !node.importClause?.name) return;
-      if (!ts.isStringLiteral(node.moduleSpecifier)) return;
-      const from = node.moduleSpecifier.text;
-      const local = node.importClause.name.text;
-      if (from.includes('NativeStripePaymentsModule')) {
-        receivers[local] = 'StripePayments';
-      } else if (
-        from.endsWith('NativeStripeSdkModule') ||
-        local === 'NativeStripeSdk' ||
-        local === 'NativeStripeSdkModule'
-      ) {
-        receivers[local] = 'StripeSdk';
-      } else if (from.endsWith('NativeOnrampSdkModule')) {
-        receivers[local] = 'OnrampSdk';
-      }
-    });
-    const visit = (node: ts.Node) => {
-      if (
-        ts.isCallExpression(node) &&
-        ts.isPropertyAccessExpression(node.expression)
-      ) {
-        const target = node.expression.expression;
-        const receiver = ts.isCallExpression(target)
-          ? target.expression.getText(source)
-          : target.getText(source);
-        const moduleName = receivers[receiver];
-        const name = node.expression.name.text;
-        if (moduleName && name in specArities[moduleName]) {
-          const { line } = source.getLineAndCharacterOfPosition(
-            node.getStart(source)
-          );
-          calls.push({
-            site: `src/${file}:${line + 1}`,
-            moduleName,
-            name,
-            args: node.arguments.some(ts.isSpreadElement)
-              ? -1
-              : node.arguments.length,
-          });
-        }
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(source);
+  for (const root of roots) {
+    const files = (fs.readdirSync(root.dir, { recursive: true }) as string[])
+      .filter((file) => /\.tsx?$/.test(file))
+      .filter((file) => !/(^|\/)(__tests__|specs)\//.test(file));
+    for (const file of files) {
+      collectSourceNativeCalls(
+        calls,
+        root.dir,
+        root.sitePrefix,
+        file,
+        root.extraReceivers
+      );
+    }
   }
   return calls;
+}
+
+function collectSourceNativeCalls(
+  calls: ReturnType<typeof sourceNativeCalls>,
+  srcDir: string,
+  sitePrefix: string,
+  file: string,
+  extraReceivers?: Record<string, keyof typeof specArities>
+): void {
+  const source = ts.createSourceFile(
+    file,
+    fs.readFileSync(path.join(srcDir, file), 'utf8'),
+    ts.ScriptTarget.Latest,
+    true
+  );
+  const receivers: Record<string, keyof typeof specArities> = {
+    NativeOnrampSdk: 'OnrampSdk',
+    requireOnrampModule: 'OnrampSdk',
+    nativeUnextracted: 'StripeSdk',
+    ...extraReceivers,
+  };
+  source.forEachChild((node) => {
+    if (!ts.isImportDeclaration(node) || !node.importClause?.name) return;
+    if (!ts.isStringLiteral(node.moduleSpecifier)) return;
+    const from = node.moduleSpecifier.text;
+    const local = node.importClause.name.text;
+    if (from.includes('NativeStripePaymentsModule')) {
+      receivers[local] = 'StripePayments';
+    } else if (
+      from.endsWith('NativeStripeSdkModule') ||
+      local === 'NativeStripeSdk' ||
+      local === 'NativeStripeSdkModule'
+    ) {
+      receivers[local] = 'StripeSdk';
+    } else if (from.endsWith('NativeOnrampSdkModule')) {
+      receivers[local] = 'OnrampSdk';
+    }
+  });
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression)
+    ) {
+      const target = node.expression.expression;
+      const receiver = ts.isCallExpression(target)
+        ? target.expression.getText(source)
+        : target.getText(source);
+      const moduleName = receivers[receiver];
+      const name = node.expression.name.text;
+      if (moduleName && name in specArities[moduleName]) {
+        const { line } = source.getLineAndCharacterOfPosition(
+          node.getStart(source)
+        );
+        calls.push({
+          site: `${sitePrefix}/${file}:${line + 1}`,
+          moduleName,
+          name,
+          args: node.arguments.some(ts.isSpreadElement)
+            ? -1
+            : node.arguments.length,
+        });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
 }
 
 it('passes every spec argument at each native call site in src', () => {

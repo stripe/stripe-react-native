@@ -32,9 +32,20 @@ type CompatEventEmitter = {
   ): EventSubscription;
 };
 
+// NativePayments is resolved on first use. Give NativeEventEmitter its own
+// listener hooks so constructing it does not read the TurboModule.
+const paymentsNativeModule = {
+  addListener(eventType: string): void {
+    NativePayments.addListener?.(eventType);
+  },
+  removeListeners(count: number): void {
+    NativePayments.removeListeners?.(count);
+  },
+};
+
 const paymentsEventEmitter: CompatEventEmitter =
   Platform.OS === 'ios'
-    ? new NativeEventEmitter(NativePayments as any)
+    ? new NativeEventEmitter(paymentsNativeModule)
     : DeviceEventEmitter;
 
 const unextractedEventEmitter: CompatEventEmitter =

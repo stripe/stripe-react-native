@@ -31,7 +31,6 @@ import {
   useStripeClient,
 } from '@stripe/react-native-core';
 import pjson from '../../package.json';
-import NativeStripeSdk from '../specs/NativeStripeSdkModule';
 import { addListener } from '../events';
 import { useConnectComponents } from './ConnectComponentsProvider';
 import type {
@@ -57,6 +56,16 @@ import {
   parseSheetChanged,
   scriptsRevision,
 } from './inline';
+
+type UnextractedModule =
+  typeof import('../specs/NativeStripeSdkModule').default;
+
+function nativeUnextracted(): UnextractedModule {
+  const loaded = require('../specs/NativeStripeSdkModule') as {
+    default: UnextractedModule;
+  };
+  return loaded.default;
+}
 
 // react-native-webview 14 declares WebView<P = undefined>, which collapses
 // Component props to never when used as typeof WebView. Type the dynamic
@@ -317,7 +326,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
 
       try {
         const pendingUrls =
-          await NativeStripeSdk.pollAndClearPendingStripeConnectUrls();
+          await nativeUnextracted().pollAndClearPendingStripeConnectUrls();
 
         if (pendingUrls && pendingUrls.length > 0) {
           pendingUrls.forEach((url: string) => {
@@ -352,9 +361,11 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
                 promiseData.callback(id, url, promiseData.documentId);
 
                 // Reset the Android flag
-                NativeStripeSdk.authWebViewDeepLinkHandled(id).catch(() => {
-                  // Intentionally silent - flag reset is not critical
-                });
+                nativeUnextracted()
+                  .authWebViewDeepLinkHandled(id)
+                  .catch(() => {
+                    // Intentionally silent - flag reset is not critical
+                  });
               }
             }
           });
@@ -541,7 +552,8 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       const protocol = schemeMatch ? `${schemeMatch[1]!.toLowerCase()}:` : '';
 
       if (isCsvExportUrl(url)) {
-        NativeStripeSdk.downloadAndShareFile(url, null)
+        nativeUnextracted()
+          .downloadAndShareFile(url, null)
           .then((result) => {
             if (!result.success) {
               console.warn('CSV export share failed:', result.error);
@@ -839,7 +851,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
               : undefined;
 
         const resultPromise: Promise<FinancialConnections.TokenResult> =
-          NativeStripeSdk.collectBankAccountToken(
+          nativeUnextracted().collectBankAccountToken(
             clientSecret,
             { connectedAccountId: connectedAccountId ?? undefined },
             {
@@ -963,7 +975,8 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
 
         // On Android, we need to wait for the deep link callback
         // On iOS, the promise resolves with the redirect URL
-        NativeStripeSdk.openAuthenticatedWebView(id, url)
+        nativeUnextracted()
+          .openAuthenticatedWebView(id, url)
           .then((result) => {
             if (Platform.OS === 'ios') {
               // iOS returns the redirect URL directly
