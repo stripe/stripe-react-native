@@ -13,25 +13,28 @@ let mockInitialConfigureResult: Record<string, unknown> | null = null;
 const coreSdkModulePath =
   '@stripe/react-native-core/src/specs/NativeStripeCoreSdkModule';
 
-jest.mock('../../specs/NativePaymentMethodMessagingElement', () => {
-  const MockReact = require('react');
-  const { View } = require('react-native');
+jest.mock(
+  '@stripe/react-native-payments/src/specs/NativePaymentMethodMessagingElement',
+  () => {
+    const MockReact = require('react');
+    const { View } = require('react-native');
 
-  return function MockPaymentMethodMessagingElement(
-    props: Record<string, unknown>
-  ) {
-    if (mockInitialConfigureResult != null) {
-      const result = mockInitialConfigureResult;
-      mockInitialConfigureResult = null;
-      const onConfigureResult = props.onConfigureResult as
-        | ((mockPayload: unknown) => void)
-        | undefined;
-      onConfigureResult?.({ nativeEvent: { result } });
-    }
+    return function MockPaymentMethodMessagingElement(
+      props: Record<string, unknown>
+    ) {
+      if (mockInitialConfigureResult != null) {
+        const result = mockInitialConfigureResult;
+        mockInitialConfigureResult = null;
+        const onConfigureResult = props.onConfigureResult as
+          | ((mockPayload: unknown) => void)
+          | undefined;
+        onConfigureResult?.({ nativeEvent: { result } });
+      }
 
-    return MockReact.createElement(View, props);
-  };
-});
+      return MockReact.createElement(View, props);
+    };
+  }
+);
 
 jest.mock(
   '@stripe/react-native-core/src/specs/NativeStripeCoreSdkModule',

@@ -46,7 +46,8 @@ import org.robolectric.util.ReflectionHelpers
 @RunWith(RobolectricTestRunner::class)
 class CallStripeInstancesTest {
   private val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-  private lateinit var module: StripeSdkModule
+  private lateinit var module: StripePaymentsModule
+  private lateinit var bank: StripeSdkModule
   private lateinit var processStripe: Stripe
   private var savedStripe: Stripe? = null
   private var savedKey: String? = null
@@ -65,12 +66,14 @@ class CallStripeInstancesTest {
     savedConfiguration = savedPaymentConfiguration(context)
     processStripe = mock(Stripe::class.java, withSettings().defaultAnswer { failCallback(it.arguments) })
     StripeClientHolder.install(context, processStripe, PROCESS_KEY, PROCESS_ACCOUNT)
-    module = StripeSdkModule(context)
+    module = StripePaymentsModule(context)
+    bank = StripeSdkModule(context)
   }
 
   @After
   fun restoreHolder() {
     module.invalidate()
+    bank.invalidate()
     setHolderFields(savedStripe, savedKey, savedAccount)
     ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
     ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
@@ -202,16 +205,16 @@ class CallStripeInstancesTest {
         "retrievePaymentIntentSynchronous" to { c, p -> module.retrievePaymentIntent("pi_call_secret", c, p) },
         "retrieveSetupIntentSynchronous" to { c, p -> module.retrieveSetupIntent("seti_call_secret", c, p) },
         "verifyPaymentIntentWithMicrodeposits" to { c, p ->
-          module.verifyMicrodeposits(true, "pi_secret", amounts(), c, p)
+          bank.verifyMicrodeposits(true, "pi_secret", amounts(), c, p)
         },
         "verifyPaymentIntentWithMicrodeposits" to { c, p ->
-          module.verifyMicrodeposits(true, "pi_secret", descriptorCode(), c, p)
+          bank.verifyMicrodeposits(true, "pi_secret", descriptorCode(), c, p)
         },
         "verifySetupIntentWithMicrodeposits" to { c, p ->
-          module.verifyMicrodeposits(false, "seti_secret", amounts(), c, p)
+          bank.verifyMicrodeposits(false, "seti_secret", amounts(), c, p)
         },
         "verifySetupIntentWithMicrodeposits" to { c, p ->
-          module.verifyMicrodeposits(false, "seti_secret", descriptorCode(), c, p)
+          bank.verifyMicrodeposits(false, "seti_secret", descriptorCode(), c, p)
         },
       )
 

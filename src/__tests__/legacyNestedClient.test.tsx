@@ -21,6 +21,7 @@ import { useOnramp } from '../hooks/useOnramp';
 import { useCheckoutElements } from '../hooks/useCheckoutElements';
 import { confirmPayment } from '../functions';
 import { CustomerSheet } from '../components/CustomerSheet';
+import { NativeStripePaymentsModule as NativePayments } from '@stripe/react-native-payments';
 import NativeStripeSdk from '../specs/NativeStripeSdkModule';
 import NativeOnrampSdk from '../specs/NativeOnrampSdkModule';
 import { Onramp, PlatformPay } from '../types';
@@ -74,6 +75,62 @@ jest.mock('../specs/NativeOnrampSdkModule', () => ({
     getConstants: () => ({}),
   },
 }));
+
+jest.mock(
+  '@stripe/react-native-payments/src/specs/NativeStripePaymentsModule',
+  () => ({
+    __esModule: true,
+    default: {
+      confirmPayment: jest.fn(async () => ({
+        paymentIntent: { id: 'pi_native' },
+      })),
+      createPaymentMethod: jest.fn(async () => ({
+        paymentMethod: { id: 'pm_native' },
+      })),
+      createToken: jest.fn(async () => ({ token: { id: 'tok_native' } })),
+      retrievePaymentIntent: jest.fn(async () => ({
+        paymentIntent: { id: 'pi_native' },
+      })),
+      retrieveSetupIntent: jest.fn(async () => ({
+        setupIntent: { id: 'seti_native' },
+      })),
+      handleNextAction: jest.fn(async () => ({
+        paymentIntent: { id: 'pi_native' },
+      })),
+      handleNextActionForSetup: jest.fn(async () => ({
+        setupIntent: { id: 'seti_native' },
+      })),
+      confirmSetupIntent: jest.fn(async () => ({
+        setupIntent: { id: 'seti_native' },
+      })),
+      createTokenForCVCUpdate: jest.fn(async () => ({ tokenId: 'tok_cvc' })),
+      initPaymentSheet: jest.fn(async () => ({})),
+      presentPaymentSheet: jest.fn(async () => ({})),
+      confirmPaymentSheetPayment: jest.fn(async () => ({})),
+      confirmPlatformPay: jest.fn(async () => ({
+        paymentIntent: { id: 'pi_native' },
+      })),
+      createPlatformPayPaymentMethod: jest.fn(async () => ({
+        paymentMethod: { id: 'pm_pp' },
+      })),
+      updatePlatformPaySheet: jest.fn(async () => undefined),
+      resetPaymentSheetCustomer: jest.fn(async () => null),
+      openApplePaySetup: jest.fn(async () => undefined),
+      initLinkController: jest.fn(async () => ({})),
+      presentLinkController: jest.fn(async () => ({})),
+      confirmLinkControllerSetupIntent: jest.fn(async () => ({})),
+      initCustomerSheet: jest.fn(async () => ({})),
+      presentCustomerSheet: jest.fn(async () => ({})),
+      createCheckout: jest.fn(
+        async (_options: unknown, controllerId: string) => ({
+          controllerId,
+          session: {},
+        })
+      ),
+      destroyCheckout: jest.fn(async () => undefined),
+    },
+  })
+);
 
 jest.mock('../specs/NativeStripeSdkModule', () => ({
   __esModule: true,
@@ -153,25 +210,22 @@ jest.mock('../specs/NativeStripeSdkModule', () => ({
 
 const initialise = jest.fn(async () => undefined);
 
-const mockConfirmPayment = NativeStripeSdk.confirmPayment as jest.Mock;
-const mockCreatePaymentMethod =
-  NativeStripeSdk.createPaymentMethod as jest.Mock;
-const mockCreateToken = NativeStripeSdk.createToken as jest.Mock;
+const mockConfirmPayment = NativePayments.confirmPayment as jest.Mock;
+const mockCreatePaymentMethod = NativePayments.createPaymentMethod as jest.Mock;
+const mockCreateToken = NativePayments.createToken as jest.Mock;
 const mockRetrievePaymentIntent =
-  NativeStripeSdk.retrievePaymentIntent as jest.Mock;
-const mockRetrieveSetupIntent =
-  NativeStripeSdk.retrieveSetupIntent as jest.Mock;
-const mockHandleNextAction = NativeStripeSdk.handleNextAction as jest.Mock;
+  NativePayments.retrievePaymentIntent as jest.Mock;
+const mockRetrieveSetupIntent = NativePayments.retrieveSetupIntent as jest.Mock;
+const mockHandleNextAction = NativePayments.handleNextAction as jest.Mock;
 const mockHandleNextActionForSetup =
-  NativeStripeSdk.handleNextActionForSetup as jest.Mock;
-const mockConfirmSetupIntent = NativeStripeSdk.confirmSetupIntent as jest.Mock;
+  NativePayments.handleNextActionForSetup as jest.Mock;
+const mockConfirmSetupIntent = NativePayments.confirmSetupIntent as jest.Mock;
 const mockCreateTokenForCVCUpdate =
-  NativeStripeSdk.createTokenForCVCUpdate as jest.Mock;
-const mockInitPaymentSheet = NativeStripeSdk.initPaymentSheet as jest.Mock;
-const mockPresentPaymentSheet =
-  NativeStripeSdk.presentPaymentSheet as jest.Mock;
+  NativePayments.createTokenForCVCUpdate as jest.Mock;
+const mockInitPaymentSheet = NativePayments.initPaymentSheet as jest.Mock;
+const mockPresentPaymentSheet = NativePayments.presentPaymentSheet as jest.Mock;
 const mockConfirmPaymentSheetPayment =
-  NativeStripeSdk.confirmPaymentSheetPayment as jest.Mock;
+  NativePayments.confirmPaymentSheetPayment as jest.Mock;
 const mockVerifyMicrodeposits =
   NativeStripeSdk.verifyMicrodeposits as jest.Mock;
 const mockCollectBankAccount = NativeStripeSdk.collectBankAccount as jest.Mock;
@@ -180,21 +234,21 @@ const mockCollectBankAccountToken =
 const mockCollectFinancialConnectionsAccounts =
   NativeStripeSdk.collectFinancialConnectionsAccounts as jest.Mock;
 const mockCanAddCardToWallet = NativeStripeSdk.canAddCardToWallet as jest.Mock;
-const mockConfirmPlatformPay = NativeStripeSdk.confirmPlatformPay as jest.Mock;
+const mockConfirmPlatformPay = NativePayments.confirmPlatformPay as jest.Mock;
 const mockCreatePlatformPayPaymentMethod =
-  NativeStripeSdk.createPlatformPayPaymentMethod as jest.Mock;
+  NativePayments.createPlatformPayPaymentMethod as jest.Mock;
 const mockUpdatePlatformPaySheet =
-  NativeStripeSdk.updatePlatformPaySheet as jest.Mock;
+  NativePayments.updatePlatformPaySheet as jest.Mock;
 const mockResetPaymentSheetCustomer =
-  NativeStripeSdk.resetPaymentSheetCustomer as jest.Mock;
-const mockOpenApplePaySetup = NativeStripeSdk.openApplePaySetup as jest.Mock;
-const mockInitLinkController = NativeStripeSdk.initLinkController as jest.Mock;
+  NativePayments.resetPaymentSheetCustomer as jest.Mock;
+const mockOpenApplePaySetup = NativePayments.openApplePaySetup as jest.Mock;
+const mockInitLinkController = NativePayments.initLinkController as jest.Mock;
 const mockPresentLinkController =
-  NativeStripeSdk.presentLinkController as jest.Mock;
+  NativePayments.presentLinkController as jest.Mock;
 const mockConfirmLinkControllerSetupIntent =
-  NativeStripeSdk.confirmLinkControllerSetupIntent as jest.Mock;
-const mockInitCustomerSheet = NativeStripeSdk.initCustomerSheet as jest.Mock;
-const mockCreateCheckout = NativeStripeSdk.createCheckout as jest.Mock;
+  NativePayments.confirmLinkControllerSetupIntent as jest.Mock;
+const mockInitCustomerSheet = NativePayments.initCustomerSheet as jest.Mock;
+const mockCreateCheckout = NativePayments.createCheckout as jest.Mock;
 
 const onrampSdk = NativeOnrampSdk!;
 const mockIsSamsungPaySupported = onrampSdk.isSamsungPaySupported as jest.Mock;

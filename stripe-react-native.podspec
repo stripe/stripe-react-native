@@ -49,6 +49,11 @@ Pod::Spec.new do |s|
     'CLANG_CXX_LANGUAGE_STANDARD' => 'c++20',
     'SWIFT_COMPILATION_MODE' => 'wholemodule',
     'FRAMEWORK_SEARCH_PATHS' => '$(inherited) $(SYMROOT)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/PackageFrameworks',
+    # Root Swift imports the payments module. That module's Swift interface
+    # references the payment products the payments pod links. The root target
+    # does not link those products, so point the compiler at the module maps
+    # Swift Package Manager writes for them.
+    'OTHER_SWIFT_FLAGS' => '$(inherited) -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/Stripe3DS2.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripeApplePay.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripeCore.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripeFinancialConnections.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripeFinancialConnectionsLite.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripeIssuing.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripePaymentSheet.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripePayments.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripePaymentsUI.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripeUICore.modulemap',
   }
 
   s.default_subspecs = 'Core', 'NewArch'
@@ -72,16 +77,13 @@ Pod::Spec.new do |s|
     core.private_header_files = [ 'ios/StripeSdk.h', 'ios/StripeSwiftInterop.h', 'ios/StripeSdkEventEmitterCompat.h' ]
     core.dependency 'React-Core'
     core.dependency 'stripe-react-native-core'
+    core.dependency 'stripe-react-native-payments'
     unless stripe_spm_enabled?
       # Legacy CocoaPods fallback, retained for possible ad hoc releases.
       # Keep in sync with StripeSPM::CORE_PRODUCTS in stripe_spm.rb — these are
       # two spellings of the same dependency set.
-      core.dependency 'Stripe', stripe_version
-      core.dependency 'StripePaymentSheet', stripe_version
-      core.dependency 'StripePayments', stripe_version
-      core.dependency 'StripePaymentsUI', stripe_version
-      core.dependency 'StripeApplePay', stripe_version
       core.dependency 'StripeFinancialConnections', stripe_version
+      core.dependency 'StripeIssuing', stripe_version
     end
   end
 

@@ -88,7 +88,8 @@
   "repository": "https://github.com/stripe/stripe-react-native",
   "license": "MIT",
   "dependencies": {
-    "@stripe/react-native-core": "0.0.0"
+    "@stripe/react-native-core": "0.0.0",
+    "@stripe/react-native-payments": "0.0.0"
   },
   "bugs": {
     "url": "https://github.com/stripe/stripe-react-native/issues"
@@ -271,19 +272,8 @@
     },
     "ios": {
       "componentProvider": {
-        "ApplePayButton": "ApplePayButtonComponentView",
         "AddToWalletButton": "AddToWalletButtonComponentView",
-        "AddressSheetView": "AddressSheetViewComponentView",
-        "AuBECSDebitForm": "AuBECSDebitFormComponentView",
-        "CardField": "CardFieldComponentView",
-        "CardForm": "CardFormComponentView",
-        "EmbeddedPaymentElementView": "EmbeddedPaymentElementViewComponentView",
-        "PaymentMethodMessagingElementView": "PaymentMethodMessagingElementViewComponentView",
-        "CheckoutPaymentElementView": "CheckoutPaymentElementViewComponentView",
-        "CheckoutCurrencySelectorElementView": "CheckoutCurrencySelectorElementViewComponentView",
-        "CheckoutExpressCheckoutElementView": "CheckoutExpressCheckoutElementViewComponentView",
         "NavigationBar": "NavigationBarComponentView",
-        "StripeContainer": "StripeContainerComponentView",
         "StripeConnectInlineHost": "ConnectInlineHostComponentView"
       }
     },

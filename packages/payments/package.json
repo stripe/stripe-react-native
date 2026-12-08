@@ -16,7 +16,18 @@
     "android",
     "ios",
     "!android/build",
+    "!android/src/androidTest*",
+    "!android/src/androidTest*/**",
+    "!android/src/test*",
+    "!android/src/test*/**",
+    "!android/src/sharedTest*",
+    "!android/src/sharedTest*/**",
     "!ios/build",
+    "!ios/Tests",
+    "!ios/**/Tests",
+    "!ios/**/Test",
+    "!ios/__tests__",
+    "!ios/**/__tests__",
     "plugin",
     "app.plugin.js",
     "stripe-react-native-payments.podspec",
@@ -47,10 +58,25 @@
   },
   "codegenConfig": {
     "name": "rnstripepayments",
-    "type": "modules",
+    "type": "all",
     "jsSrcsDir": "src/specs",
     "android": {
       "javaPackageName": "com.reactnativestripe.payments"
+    },
+    "ios": {
+      "componentProvider": {
+        "ApplePayButton": "ApplePayButtonComponentView",
+        "AddressSheetView": "AddressSheetViewComponentView",
+        "AuBECSDebitForm": "AuBECSDebitFormComponentView",
+        "CardField": "CardFieldComponentView",
+        "CardForm": "CardFormComponentView",
+        "EmbeddedPaymentElementView": "EmbeddedPaymentElementViewComponentView",
+        "PaymentMethodMessagingElementView": "PaymentMethodMessagingElementViewComponentView",
+        "CheckoutPaymentElementView": "CheckoutPaymentElementViewComponentView",
+        "CheckoutCurrencySelectorElementView": "CheckoutCurrencySelectorElementViewComponentView",
+        "CheckoutExpressCheckoutElementView": "CheckoutExpressCheckoutElementViewComponentView",
+        "StripeContainer": "StripeContainerComponentView"
+      }
     }
   },
   "jest": {

@@ -11,10 +11,11 @@ import {
   StyleProp,
   ViewStyle,
 } from 'react-native';
-import NativeCardForm, {
-  Commands,
-  type FocusChangeEvent,
-} from '../specs/NativeCardForm';
+import {
+  NativeCardForm,
+  NativeCardFormCommands as Commands,
+  type NativeCardFormFocusChangeEvent as FocusChangeEvent,
+} from '@stripe/react-native-payments';
 import {
   currentlyFocusedInput,
   focusInput,

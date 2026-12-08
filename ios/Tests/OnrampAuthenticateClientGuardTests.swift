@@ -2,6 +2,7 @@ import React
 @testable import stripe_react_native
 @_spi(STP) import StripeCore
 import StripeReactNativeCore
+@testable import StripeReactNativePayments
 import XCTest
 
 #if canImport(StripeCryptoOnramp)

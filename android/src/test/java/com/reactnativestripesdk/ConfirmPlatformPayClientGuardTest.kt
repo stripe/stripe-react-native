@@ -23,14 +23,14 @@ import org.robolectric.util.ReflectionHelpers
 @RunWith(RobolectricTestRunner::class)
 class ConfirmPlatformPayClientGuardTest {
   private val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-  private lateinit var module: StripeSdkModule
+  private lateinit var module: StripePaymentsModule
   private var savedStripe: Stripe? = null
 
   @Before
   fun setUp() {
     savedStripe = StripeClientHolder.stripe
     setHolderFields(stripe = mock(Stripe::class.java))
-    module = StripeSdkModule(context)
+    module = StripePaymentsModule(context)
   }
 
   @After

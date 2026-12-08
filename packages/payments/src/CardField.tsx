@@ -8,7 +8,7 @@ import React, {
 import { AccessibilityProps, NativeSyntheticEvent } from 'react-native';
 // @ts-expect-error TextInputState has no type definition
 import TextInputState from 'react-native/Libraries/Components/TextInput/TextInputState';
-import NativeCardField, { Commands } from './native/NativeCardField';
+import NativeCardField, { Commands } from './specs/NativeCardField';
 import type { CardFieldInput } from './types/cardEntry';
 
 const FULL_CARD_WARNING =

@@ -7,7 +7,7 @@
 
 import Foundation
 import PassKit
-import Stripe
+import StripeIssuing
 
 internal class PushProvisioningUtils {
     class func canAddCardToWallet(

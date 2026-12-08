@@ -6,8 +6,8 @@ import {
   type TouchableOpacityProps,
 } from 'react-native';
 import { FailedError } from '@stripe/react-native-core';
-import NativeApplePayButton from './native/NativeApplePayButton';
-import NativeGooglePayButton from './native/NativeGooglePayButton';
+import NativeApplePayButton from './specs/NativeApplePayButton';
+import NativeGooglePayButton from './specs/NativeGooglePayButton';
 import type {
   PlatformPayButtonAppearance,
   PlatformPayButtonType,

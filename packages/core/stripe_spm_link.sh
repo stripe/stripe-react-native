@@ -1,11 +1,11 @@
 #!/bin/bash
-# Umbrella link filter. See StripeSPM.use_single_stripe_payments_image!.
+# Link filter. See StripeSPM.use_single_stripe_payments_image!.
 #
-# Xcode invokes this as LD / LDPLUSPLUS. When the link already includes the
-# dynamic StripePayments package product, the static StripePayments, StripeCore,
-# and Stripe3DS2 objects are the same object files the product was built from.
-# Drop them and re-export the product so this binary does not define a second
-# STPAPIClient.shared. Any other link is forwarded unchanged.
+# Xcode invokes this as LD / LDPLUSPLUS. StripePayments.o, StripeCore.o, and
+# Stripe3DS2.o are the dynamic StripePayments product. Drop them from a link
+# file list so this binary does not define a second STPAPIClient.shared.
+# When StripePayments_-*_PackageProduct is already an argument, re-export it.
+# A file list that contains none of those objects is forwarded unchanged.
 
 set -e
 
@@ -31,7 +31,19 @@ for arg in "$@"; do
   fi
 done
 
+has_duplicate_objects=0
 if [[ "$has_product" -eq 0 ]]; then
+  prev=""
+  for arg in "$@"; do
+    if [[ "$prev" == "-filelist" ]] && grep -q -E '/Stripe(Payments|Core|3DS2)\.o$' "$arg"; then
+      has_duplicate_objects=1
+      break
+    fi
+    prev="$arg"
+  done
+fi
+
+if [[ "$has_product" -eq 0 && "$has_duplicate_objects" -eq 0 ]]; then
   exec "$real" "$@"
 fi
 

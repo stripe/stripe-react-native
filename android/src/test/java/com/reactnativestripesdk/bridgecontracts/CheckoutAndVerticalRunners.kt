@@ -14,6 +14,7 @@ import com.reactnativestripesdk.EventEmitterCompat
 import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.LinkControllerManager
 import com.reactnativestripesdk.OnrampSdkModule
+import com.reactnativestripesdk.StripePaymentsModule
 import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.checkout.CheckoutConfigurationMapper
 import com.reactnativestripesdk.checkout.NativeCheckoutControllerInstance
@@ -91,12 +92,12 @@ internal object CheckoutAndVerticalRunners {
         }
       },
       "StripeSdk.canAddCardToWallet" to { fixture ->
-        BridgeRunners.moduleResult { module, promise ->
+        BridgeRunners.unextractedResult { module, promise ->
           module.canAddCardToWallet(requireNotNull(fixture.map("params")), promise)
         }
       },
       "StripeSdk.isCardInWallet" to { fixture ->
-        BridgeRunners.moduleResult { module, promise ->
+        BridgeRunners.unextractedResult { module, promise ->
           module.isCardInWallet(requireNotNull(fixture.map("params")), promise)
         }
       },
@@ -164,7 +165,7 @@ internal object CheckoutAndVerticalRunners {
    * configured controller needs the network, so the manager builds a LinkController double whose
    * presenter completes every flow with a card; the result is what the module resolves with.
    */
-  private fun linkedModuleResult(call: (StripeSdkModule, FakePromise) -> Unit): Linked {
+  private fun linkedModuleResult(call: (StripePaymentsModule, FakePromise) -> Unit): Linked {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
     val host = Robolectric.buildActivity(ComponentActivity::class.java).setup()
     context.onHostResume(host.get())
@@ -208,7 +209,7 @@ internal object CheckoutAndVerticalRunners {
     setPrivateField(manager, "linkController", controller)
     manager.configure(JavaOnlyMap.of("merchantDisplayName", "Bridge Contracts, Inc."), FakePromise())
     shadowOf(Looper.getMainLooper()).idle()
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     setPrivateField(module, "linkControllerManager", manager)
     val promise = FakePromise()
     try {
@@ -275,7 +276,7 @@ internal object CheckoutAndVerticalRunners {
         JavaOnlyMap(),
         context,
       )
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     module.checkoutControllers[controllerId] = instance
     val promise = FakePromise()
     try {
@@ -420,18 +421,14 @@ internal object CheckoutAndVerticalRunners {
 
   private fun financialConnections(
     fixture: BridgeFixture,
-    call: (com.reactnativestripesdk.StripeSdkModule, FakePromise) -> Unit,
+    call: (StripeSdkModule, FakePromise) -> Unit,
   ): BridgeObservation {
     val params = requireNotNull(fixture.map("params"))
     val consent = mapToPreCollectedConsent(params)
     if (consent.isSuccess) {
       return BridgeObservation(roots = mapOf("preCollectedConsent" to consent.getOrNull()))
     }
-    return BridgeRunners.moduleResult { module, promise, context ->
-      com.reactnativestripe.core.StripeSdkModule(context).initialise(
-        BridgeRunners.initialiseParams(),
-        FakePromise(),
-      )
+    return BridgeRunners.unextractedResult { module, promise ->
       call(module, promise)
     }
   }

@@ -8,45 +8,51 @@ import {
 import { useEmbeddedPaymentElement } from '../EmbeddedPaymentElement';
 import type { EmbeddedPaymentElementConfiguration } from '../EmbeddedPaymentElement';
 import type { IntentConfiguration } from '../PaymentSheet';
-import NativeStripeSdkModule from '../../specs/NativeStripeSdkModule';
+import { NativeStripePaymentsModule as NativeStripeSdkModule } from '@stripe/react-native-payments';
 
 jest.mock('../../events', () => ({
   addListener: () => ({ remove: jest.fn() }),
 }));
 
-jest.mock('../../specs/NativeStripeSdkModule', () => ({
-  __esModule: true,
-  default: {
-    createEmbeddedPaymentElement: jest.fn(async () => null),
-    confirmEmbeddedPaymentElement: jest.fn(async () => ({
-      status: 'canceled',
-    })),
-    clearEmbeddedPaymentOption: jest.fn(),
-    updateEmbeddedPaymentElement: jest.fn(async () => null),
-    customPaymentMethodResultCallback: jest.fn(),
-    intentCreationCallback: jest.fn(),
-    confirmationTokenCreationCallback: jest.fn(),
-  },
-}));
-
-jest.mock('../../specs/NativeEmbeddedPaymentElement', () => {
-  const MockReact = require('react');
-  const { View } = require('react-native');
-
-  return {
+jest.mock(
+  '@stripe/react-native-payments/src/specs/NativeStripePaymentsModule',
+  () => ({
     __esModule: true,
-    default: function MockEmbeddedPaymentElement(
-      props: Record<string, unknown>
-    ) {
-      return MockReact.createElement(View, props);
+    default: {
+      createEmbeddedPaymentElement: jest.fn(async () => null),
+      confirmEmbeddedPaymentElement: jest.fn(async () => ({
+        status: 'canceled',
+      })),
+      clearEmbeddedPaymentOption: jest.fn(),
+      updateEmbeddedPaymentElement: jest.fn(async () => null),
+      customPaymentMethodResultCallback: jest.fn(),
+      intentCreationCallback: jest.fn(),
+      confirmationTokenCreationCallback: jest.fn(),
     },
-    Commands: {
-      confirm: jest.fn(),
-      clearPaymentOption: jest.fn(),
-      update: jest.fn(),
-    },
-  };
-});
+  })
+);
+
+jest.mock(
+  '@stripe/react-native-payments/src/specs/NativeEmbeddedPaymentElement',
+  () => {
+    const MockReact = require('react');
+    const { View } = require('react-native');
+
+    return {
+      __esModule: true,
+      default: function MockEmbeddedPaymentElement(
+        props: Record<string, unknown>
+      ) {
+        return MockReact.createElement(View, props);
+      },
+      Commands: {
+        confirm: jest.fn(),
+        clearPaymentOption: jest.fn(),
+        update: jest.fn(),
+      },
+    };
+  }
+);
 
 jest.mock(
   '@stripe/react-native-core/src/specs/NativeStripeCoreSdkModule',

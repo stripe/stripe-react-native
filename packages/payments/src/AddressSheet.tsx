@@ -1,14 +1,11 @@
 import React from 'react';
 import {
-  requireNativeComponent,
-  type NativeSyntheticEvent,
-} from 'react-native';
-import {
   StripeError,
   resolveClientArgs,
   stripeErrorFromNative,
   type StripeClient,
 } from '@stripe/react-native-core';
+import NativeAddressSheetView from './specs/NativeAddressSheet';
 import type { AddressDetails } from './types/common';
 import type { CollectAddressResult } from './types/addressSheet';
 
@@ -36,26 +33,6 @@ export type AddressSheetProps = {
   onSubmit: (result: CollectAddressResult) => void;
   onError: (error: StripeError) => void;
 };
-
-const NativeAddressSheetView = requireNativeComponent<{
-  visible: boolean;
-  presentationStyle?: AddressSheetProps['presentationStyle'];
-  animationStyle?: AddressSheetProps['animationStyle'];
-  appearance?: AddressSheetProps['appearance'];
-  defaultValues?: AddressDetails;
-  additionalFields?: AddressSheetProps['additionalFields'];
-  allowedCountries?: string[];
-  autocompleteCountries?: string[];
-  primaryButtonTitle?: string;
-  sheetTitle?: string;
-  client?: ReturnType<typeof resolveClientArgs> | null;
-  onSubmitAction?: (
-    event: NativeSyntheticEvent<{ result: CollectAddressResult }>
-  ) => void;
-  onErrorAction?: (
-    event: NativeSyntheticEvent<{ error: Record<string, unknown> }>
-  ) => void;
-}>('AddressSheetView');
 
 export function AddressSheet({
   visible,

@@ -138,3 +138,32 @@ export { CardBrand, CardFieldInput } from './types/cardEntry';
 export type { AuBECSDebitFormComponent, CardFormView } from './types/cardEntry';
 
 export { PaymentIntent, PaymentMethod, PlatformPay, SetupIntent };
+
+export {
+  default as NativeStripePaymentsModule,
+  type CheckoutCreateOptions,
+} from './specs/NativeStripePaymentsModule';
+export {
+  default as NativeCardField,
+  Commands as NativeCardFieldCommands,
+  type FocusChangeEvent as NativeCardFieldFocusChangeEvent,
+} from './specs/NativeCardField';
+export {
+  default as NativeCardForm,
+  Commands as NativeCardFormCommands,
+  type FocusChangeEvent as NativeCardFormFocusChangeEvent,
+} from './specs/NativeCardForm';
+export { default as NativeAuBECSDebitForm } from './specs/NativeAuBECSDebitForm';
+export { default as NativeAddressSheet } from './specs/NativeAddressSheet';
+export { default as NativeApplePayButton } from './specs/NativeApplePayButton';
+export { default as NativeGooglePayButton } from './specs/NativeGooglePayButton';
+export { default as NativeStripeContainer } from './specs/NativeStripeContainer';
+export { default as NativePaymentMethodMessagingElement } from './specs/NativePaymentMethodMessagingElement';
+export { default as NativeCheckoutPaymentElement } from './specs/NativeCheckoutPaymentElement';
+export { default as NativeCheckoutCurrencySelectorElement } from './specs/NativeCheckoutCurrencySelectorElement';
+export { default as NativeCheckoutExpressCheckoutElement } from './specs/NativeCheckoutExpressCheckoutElement';
+export {
+  default as NativeEmbeddedPaymentElement,
+  Commands as NativeEmbeddedPaymentElementCommands,
+  type NativeProps as NativeEmbeddedPaymentElementProps,
+} from './specs/NativeEmbeddedPaymentElement';

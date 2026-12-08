@@ -7,8 +7,9 @@
 
 import Foundation
 import React
-import Stripe
 import StripeFinancialConnections
+import StripePayments
+import StripeReactNativePayments
 
 class FinancialConnections {
 

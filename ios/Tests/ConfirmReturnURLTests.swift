@@ -1,4 +1,5 @@
 @testable import stripe_react_native
+@testable import StripeReactNativePayments
 import XCTest
 
 final class ConfirmReturnURLTests: XCTestCase {

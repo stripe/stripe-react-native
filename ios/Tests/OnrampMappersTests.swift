@@ -1,5 +1,6 @@
 @testable import stripe_react_native
 @_spi(CryptoOnrampAlpha) import StripePaymentSheet
+@testable import StripeReactNativePayments
 import UIKit
 import XCTest
 

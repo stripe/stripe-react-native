@@ -1,7 +1,7 @@
 import React from 'react';
 import { useLegacyClientGuard } from '@stripe/react-native-core';
 import { EventSubscription } from 'react-native';
-import NativeStripeSdk from '../specs/NativeStripeSdkModule';
+import { NativeStripePaymentsModule as NativeStripeSdk } from '@stripe/react-native-payments';
 import type {
   CustomerSheetInitParams,
   CustomerSheetPresentParams,

@@ -16,7 +16,6 @@ import type {
 import type { PaymentMethod } from '.';
 import type * as ConfirmationToken from './ConfirmationToken';
 import * as PaymentSheetTypes from './PaymentSheet';
-import NativeStripeSdkModule from '../specs/NativeStripeSdkModule';
 import type { NativeCallClient } from '../specs/utils';
 import {
   ReactElement,
@@ -29,10 +28,12 @@ import {
 
 import React from 'react';
 import { addListener } from '../events';
-import NativeEmbeddedPaymentElement, {
-  Commands,
-  NativeProps,
-} from '../specs/NativeEmbeddedPaymentElement';
+import {
+  NativeEmbeddedPaymentElement,
+  NativeEmbeddedPaymentElementCommands as Commands,
+  NativeStripePaymentsModule as NativeStripeSdkModule,
+  type NativeEmbeddedPaymentElementProps as NativeProps,
+} from '@stripe/react-native-payments';
 
 // -----------------------------------------------------------------------------
 // Types

@@ -60,3 +60,10 @@ export type {
   StripeConnectUpdateParams,
 } from './connect/connectTypes';
 export * from './connect/Components';
+
+export type {
+  ImageSource,
+  NativeCallClient,
+  UnsafeMixed,
+  UnsafeObject,
+} from './specs/utils';

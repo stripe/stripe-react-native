@@ -8,7 +8,7 @@ import com.google.common.truth.Truth.assertThat
 import com.reactnativestripe.core.ProcessClientGuard.CallClient
 import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.FakePromise
-import com.reactnativestripesdk.StripeSdkModule
+import com.reactnativestripesdk.StripePaymentsModule
 import com.reactnativestripesdk.bridgecontracts.ModuleReactContext
 import com.reactnativestripesdk.setHolderFields
 import com.reactnativestripesdk.utils.readableArrayOf
@@ -273,7 +273,7 @@ class CustomerSheetClientGuardTest {
   /** A sheet created with the installed client, as `initCustomerSheet` passes it, and stored on [module]. */
   private suspend fun createdSheet(
     context: ModuleReactContext,
-    module: StripeSdkModule,
+    module: StripePaymentsModule,
     arguments: ReadableMap,
     overrides: ReadableMap,
   ): CustomerSheetManager {
@@ -313,11 +313,11 @@ class CustomerSheetClientGuardTest {
       }
     }
 
-  private suspend fun <T> withModule(run: suspend (ModuleReactContext, StripeSdkModule) -> T): T {
+  private suspend fun <T> withModule(run: suspend (ModuleReactContext, StripePaymentsModule) -> T): T {
     val context = ModuleReactContext()
     val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
     context.onHostResume(host.get())
-    val module = StripeSdkModule(context).also { context.module = it }
+    val module = StripePaymentsModule(context).also { context.module = it }
     try {
       return run(context, module)
     } finally {

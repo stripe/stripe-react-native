@@ -14,7 +14,9 @@
     "paths": {
       "react-native/Libraries/Types/CodegenTypes": [
         "./node_modules/react-native/Libraries/Types/CodegenTypesNamespace.d.ts"
-      ]
+      ],
+      "@stripe/stripe-react-native": ["./src/index.tsx"],
+      "@stripe/react-native-payments": ["./packages/payments/src/index.ts"]
     },
     "noImplicitReturns": true,
     "noImplicitUseStrict": false,

@@ -1,5 +1,5 @@
 import { addListener } from '../events';
-import NativeStripeSdk from '../specs/NativeStripeSdkModule';
+import { NativeStripePaymentsModule as NativeStripeSdk } from '@stripe/react-native-payments';
 import { createCheckoutBridgeId } from './CheckoutControllerEventEmitter';
 
 /** Runs the merchant callback when native is ready to update this session. */

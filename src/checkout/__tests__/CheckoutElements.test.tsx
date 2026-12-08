@@ -3,7 +3,7 @@ import {
   checkoutSessionWithExpressWallet as sessionWithWallet,
 } from '../__fixtures__/session';
 import { addListener } from '../../events';
-import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
+import { NativeStripePaymentsModule as NativeStripeSdk } from '@stripe/react-native-payments';
 import type { CheckoutElements } from '../../types/CheckoutElements';
 import {
   createCheckoutElements,
@@ -11,21 +11,24 @@ import {
 } from '../createCheckoutElements';
 
 jest.mock('../../events', () => ({ addListener: jest.fn() }));
-jest.mock('../../specs/NativeStripeSdkModule', () => ({
-  __esModule: true,
-  default: {
-    createCheckout: jest.fn(),
-    destroyCheckout: jest.fn(),
-    updateCheckoutEmail: jest.fn(),
-    updateCheckoutShippingAddress: jest.fn(),
-    applyCheckoutPromotionCode: jest.fn(),
-    removeCheckoutPromotionCode: jest.fn(),
-    clearCheckoutPaymentOption: jest.fn(),
-    clearCheckoutLocalCustomerData: jest.fn(),
-    presentCheckoutPaymentElement: jest.fn(),
-    confirmCheckout: jest.fn(),
-  },
-}));
+jest.mock(
+  '@stripe/react-native-payments/src/specs/NativeStripePaymentsModule',
+  () => ({
+    __esModule: true,
+    default: {
+      createCheckout: jest.fn(),
+      destroyCheckout: jest.fn(),
+      updateCheckoutEmail: jest.fn(),
+      updateCheckoutShippingAddress: jest.fn(),
+      applyCheckoutPromotionCode: jest.fn(),
+      removeCheckoutPromotionCode: jest.fn(),
+      clearCheckoutPaymentOption: jest.fn(),
+      clearCheckoutLocalCustomerData: jest.fn(),
+      presentCheckoutPaymentElement: jest.fn(),
+      confirmCheckout: jest.fn(),
+    },
+  })
+);
 
 afterEach(() => jest.restoreAllMocks());
 

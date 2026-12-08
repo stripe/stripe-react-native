@@ -1414,7 +1414,7 @@ class PaymentElementConfigTest {
   fun embeddedConfiguration_CreateCall_DoesNotSetALaterViewClient() {
     withInstalledKey("pk_test_installed") {
       val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-      val module = StripeSdkModule(context)
+      val module = StripePaymentsModule(context)
       val manager = EmbeddedPaymentElementViewManager()
       val view = EmbeddedPaymentElementView(context)
       module.createEmbeddedPaymentElement(

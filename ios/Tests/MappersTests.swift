@@ -1,8 +1,10 @@
 import PassKit
-import Stripe
 @testable import stripe_react_native
 @_spi(ReactNativeSDK) import StripeCore
+import StripeFinancialConnections
+import StripePayments
 import StripePaymentSheet
+@testable import StripeReactNativePayments
 import XCTest
 
 class MappersTests: XCTestCase {

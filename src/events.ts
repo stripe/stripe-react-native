@@ -14,6 +14,7 @@ import {
   Platform,
 } from 'react-native';
 import NativeStripeSdkModule from './specs/NativeStripeSdkModule';
+import { NativeStripePaymentsModule as NativePayments } from '@stripe/react-native-payments';
 import NativeOnrampSdkModule from './specs/NativeOnrampSdkModule';
 import { PaymentMethod } from './types';
 import { UnsafeObject } from './specs/utils';
@@ -31,7 +32,12 @@ type CompatEventEmitter = {
   ): EventSubscription;
 };
 
-const compatEventEmitter: CompatEventEmitter =
+const paymentsEventEmitter: CompatEventEmitter =
+  Platform.OS === 'ios'
+    ? new NativeEventEmitter(NativePayments as any)
+    : DeviceEventEmitter;
+
+const unextractedEventEmitter: CompatEventEmitter =
   Platform.OS === 'ios'
     ? new NativeEventEmitter(NativeStripeSdkModule as any)
     : DeviceEventEmitter;
@@ -115,10 +121,11 @@ export function addListener<EventT extends keyof Events>(
   event: EventT,
   handler: Parameters<Events[EventT]>[0]
 ): EventSubscription {
-  return compatEventEmitter.addListener(
-    event,
-    handler as (...args: any[]) => void
-  );
+  const emitter =
+    event === 'onFinancialConnectionsEvent'
+      ? unextractedEventEmitter
+      : paymentsEventEmitter;
+  return emitter.addListener(event, handler as (...args: any[]) => void);
 }
 
 const compatOnrampEventEmitter: CompatEventEmitter | null =

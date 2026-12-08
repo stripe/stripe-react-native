@@ -16,6 +16,7 @@ import com.reactnativestripesdk.OnrampSdkModule
 import com.reactnativestripesdk.PaymentMethodCreateParamsException
 import com.reactnativestripesdk.PaymentMethodCreateParamsFactory
 import com.reactnativestripesdk.PaymentSheetManager
+import com.reactnativestripesdk.StripePaymentsModule
 import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.buildIntentConfiguration
 import com.reactnativestripesdk.buildPaymentSheetConfiguration
@@ -92,7 +93,7 @@ internal object BridgeRunners {
         }
       },
       "StripeSdk.verifyMicrodeposits" to { fixture ->
-        moduleResult { module, promise ->
+        unextractedResult { module, promise ->
           module.verifyMicrodeposits(
             fixture.boolean("isPaymentIntent"),
             requireNotNull(fixture.string("clientSecret")),
@@ -103,7 +104,7 @@ internal object BridgeRunners {
         }
       },
       "StripeSdk.collectBankAccount" to { fixture ->
-        moduleResult { module, promise ->
+        unextractedResult { module, promise ->
           module.collectBankAccount(
             fixture.boolean("isPaymentIntent"),
             requireNotNull(fixture.string("clientSecret")),
@@ -210,7 +211,7 @@ internal object BridgeRunners {
   private fun createEmbeddedPaymentElement(fixture: BridgeFixture): BridgeObservation {
     val manager = EmbeddedPaymentElementViewManager()
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     val configuration = requireNotNull(fixture.map("configuration"))
     val savedKey = StripeClientHolder.publishableKey
     setHolderFields(publishableKey = PUBLISHABLE_KEY)
@@ -257,10 +258,24 @@ internal object BridgeRunners {
     )
   }
 
-  /** Calls a StripeSdkModule method that settles before any network call. */
-  fun moduleResult(call: (StripeSdkModule, FakePromise) -> Unit): BridgeObservation {
+  /** Calls a StripeSdkModule method that stays on the unextracted tree. */
+  fun unextractedResult(call: (StripeSdkModule, FakePromise) -> Unit): BridgeObservation {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
     val module = StripeSdkModule(context)
+    val promise = FakePromise()
+    try {
+      call(module, promise)
+      shadowOf(Looper.getMainLooper()).idle()
+      return BridgeObservation(roots = mapOf("result" to settledValue(promise)))
+    } finally {
+      module.invalidate()
+    }
+  }
+
+  /** Calls a StripePaymentsModule method that settles before any network call. */
+  fun moduleResult(call: (StripePaymentsModule, FakePromise) -> Unit): BridgeObservation {
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val module = StripePaymentsModule(context)
     val promise = FakePromise()
     try {
       call(module, promise)
@@ -276,10 +291,10 @@ internal object BridgeRunners {
    * module so callers can initialise the core module without reading a protected context.
    */
   fun moduleResult(
-    call: (StripeSdkModule, FakePromise, ReactApplicationContext) -> Unit,
+    call: (StripePaymentsModule, FakePromise, ReactApplicationContext) -> Unit,
   ): BridgeObservation {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     val promise = FakePromise()
     try {
       call(module, promise, context)
@@ -331,10 +346,10 @@ internal object BridgeRunners {
    */
   private fun confirmedParams(
     field: String,
-    call: (StripeSdkModule, FakePromise) -> Unit,
+    call: (StripePaymentsModule, FakePromise) -> Unit,
   ): BridgeObservation {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     val promise = FakePromise()
     try {
       com.reactnativestripe.core.StripeSdkModule(context).initialise(
@@ -411,7 +426,7 @@ internal object BridgeRunners {
   /** Seeds the opposite fraud-signals flag and a 9 minute 3DS timeout, which initialise must keep. */
   private fun initialise(fixture: BridgeFixture): BridgeObservation {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     val promise = FakePromise()
     val params = requireNotNull(fixture.map("params"))
     val fraudSignalsBefore = Stripe.advancedFraudSignalsEnabled

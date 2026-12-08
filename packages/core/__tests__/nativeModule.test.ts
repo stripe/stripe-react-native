@@ -122,10 +122,10 @@ describe('core native module', () => {
     expect(podspec).not.toContain("'StripeCore'");
     expect(podspec).toContain("s.dependency 'StripePayments', stripe_version");
     for (const forbidden of [
-      'StripePaymentSheet',
-      'StripeFinancialConnections',
-      'StripeApplePay',
-      'StripeCryptoOnramp',
+      "s.dependency 'StripePaymentSheet'",
+      "s.dependency 'StripeFinancialConnections'",
+      "s.dependency 'StripeApplePay'",
+      "s.dependency 'StripeCryptoOnramp'",
     ]) {
       expect(podspec).not.toContain(forbidden);
     }
@@ -332,14 +332,14 @@ describe('payments TurboModule', () => {
       getEnforcing = jest
         .spyOn(TurboModuleRegistry, 'getEnforcing')
         .mockImplementation((name) => {
-          if (name !== 'StripePayments') {
+          if (name !== 'StripeUnextracted') {
             throw new Error(`unexpected module ${name}`);
           }
           return paymentsModule;
         });
       spec = require('../../../src/specs/NativeStripeSdkModule').default;
     });
-    expect(getEnforcing!.mock.calls).toEqual([['StripePayments']]);
+    expect(getEnforcing!.mock.calls).toEqual([['StripeUnextracted']]);
     expect(spec!).toBe(paymentsModule);
     // @ts-expect-error initialise lives on the StripeSdk core module
     expect(spec!.initialise).toBeUndefined();
@@ -349,13 +349,11 @@ describe('payments TurboModule', () => {
 
   it('links the payments package to the core module', () => {
     const legacyModule = readRepo('ios/StripeSdk.mm');
-    expect(legacyModule).toContain(`@implementation StripeLegacySdkModule
-
-+ (NSString *)moduleName
+    expect(legacyModule).toContain(`+ (NSString *)moduleName
 {
-  return @"StripePayments";
+  return @"StripeUnextracted";
 }`);
-    expect(legacyModule).toContain('StripeLegacySdkModuleClaimStripePayments');
+    expect(legacyModule).not.toContain('RCT_EXPORT_MODULE(StripePayments)');
     expect(readRepo('android/build.gradle')).toContain(
       'implementation project(":stripe_react-native-core")'
     );

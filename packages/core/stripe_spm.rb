@@ -52,12 +52,16 @@
 #        `Identity` package trait it needs when the Onramp subspec is
 #        installed (`spm_dependency` silently ignores subspec declarations;
 #        see `link_onramp_product`). That link stays on the umbrella.
-#      - points the umbrella's linker at stripe_spm_link.sh so the umbrella
-#        re-exports core's dynamic StripePayments product instead of also
-#        absorbing StripePayments.o, StripeCore.o, and Stripe3DS2.o (see
-#        `use_single_stripe_payments_image!`). Those three objects are the
-#        dynamic product. Linking them into both binaries gives the process
-#        two STPAPIClient.shared singletons.
+#      - points stripe_spm_link.sh at each pod target whose link line
+#        contains the dynamic StripePayments product, and at the payments
+#        pod when StripePaymentSheet, StripePaymentsUI, and StripeApplePay
+#        compile StripePayments.o, StripeCore.o, and Stripe3DS2.o into that
+#        binary (see `use_single_stripe_payments_image!`). Those three
+#        objects are the dynamic product. Linking them into a second binary
+#        gives the process two STPAPIClient.shared singletons. React Native
+#        attaches StripePayments to stripe-react-native-core. The umbrella
+#        declares only StripeFinancialConnections and StripeIssuing, so its
+#        link line does not include the product.
 #
 #    `run_podfile_post_integrate_hooks` (the user-project stage):
 #      - maintains a build phase on the app target that embeds SPM-built
@@ -157,15 +161,14 @@ module StripeSPM
   # install.
   MINIMUM_COCOAPODS_VERSION = '1.10'.freeze
 
-  # The Swift package products the Core subspec needs. This list must be kept in sync
-  # with the CocoaPods fallback dependencies in stripe-react-native.podspec.
+  # StripeFinancialConnections and StripeIssuing stay on the umbrella until
+  # their packages exist. Keep this list in sync with the CocoaPods fallback
+  # dependencies in stripe-react-native.podspec. StripePayments stays on
+  # stripe-react-native-core. StripePaymentsUI, StripePaymentSheet, and
+  # StripeApplePay are declared by stripe-react-native-payments.
   CORE_PRODUCTS = %w[
-    Stripe
-    StripePaymentSheet
-    StripePayments
-    StripePaymentsUI
-    StripeApplePay
     StripeFinancialConnections
+    StripeIssuing
   ].freeze
 
   # The extra product required by the opt-in Onramp subspec. Deliberately not
@@ -419,10 +422,10 @@ module StripeSPM
 
       verify_dynamic_linkage!(core_target)
       package = find_package_reference!(installer)
+      use_single_stripe_payments_image!(installer)
       return if umbrella_target.nil?
 
       link_onramp_product(installer, umbrella_target, package)
-      use_single_stripe_payments_image!(installer)
     end
 
     # User-project stage. Called by the post_integrate hook at the bottom of
@@ -654,23 +657,35 @@ module StripeSPM
       native_target.package_product_dependencies << product
     end
 
-    # Core links StripePayments as a dynamic package product (StripePayments.o,
-    # StripeCore.o, and Stripe3DS2.o). The umbrella's other products are static,
-    # and Xcode also copies those three objects into the umbrella binary. The
-    # SDK writes STPAPIClient.shared in the dynamic product. Tests and umbrella
-    # code read the copy defined in the umbrella. stripe_spm_link.sh drops the
-    # three objects from the umbrella link when that product is already on the
-    # link line, and re-exports the product so clients of the umbrella bind the
-    # same singleton. CORE_PRODUCTS stays as it is. The script no-ops when the
-    # dynamic product is absent, so a static-only link is unchanged.
+    # React Native's spm.rb attaches each product to the pod target whose name
+    # is the spec name. StripePayments therefore lands on stripe-react-native-core,
+    # and that target's link line is the one that contains
+    # StripePayments_-*_PackageProduct. stripe_spm_link.sh re-exports that token
+    # when it is already an argument. It also drops StripePayments.o, StripeCore.o,
+    # and Stripe3DS2.o from a link file list when the token is absent, so the
+    # payments binary does not keep a second image. A file list with none of
+    # those objects is forwarded unchanged. The umbrella declares
+    # StripeFinancialConnections and StripeIssuing only and is not pointed at
+    # the wrapper.
+    #
+    # StripePaymentSheet, StripePaymentsUI, and StripeApplePay are static and
+    # depend on StripePayments, StripeCore, and Stripe3DS2. Linking them compiles
+    # those same objects into the payments binary, so that target gets the
+    # wrapper too.
     def use_single_stripe_payments_image!(installer)
-      native = installer.pods_project.targets.find { |target| target.name == POD_NAME }
-      return if native.nil? || !native.respond_to?(:build_configurations)
-
       script = File.expand_path('stripe_spm_link.sh', __dir__)
-      native.build_configurations.each do |config|
-        config.build_settings['LD'] = script
-        config.build_settings['LDPLUSPLUS'] = script
+      watched = %w[StripePayments StripePaymentSheet StripePaymentsUI StripeApplePay]
+      installer.pods_project.targets.each do |native|
+        next unless native.respond_to?(:package_product_dependencies)
+        next unless native.respond_to?(:build_configurations)
+
+        product_names = native.package_product_dependencies.map(&:product_name)
+        next if (product_names & watched).empty?
+
+        native.build_configurations.each do |config|
+          config.build_settings['LD'] = script
+          config.build_settings['LDPLUSPLUS'] = script
+        end
       end
     end
 

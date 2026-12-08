@@ -22,14 +22,14 @@ import org.robolectric.util.ReflectionHelpers
 @RunWith(RobolectricTestRunner::class)
 class ConfirmReturnUrlTest {
   private val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-  private lateinit var module: StripeSdkModule
+  private lateinit var module: StripePaymentsModule
   private var savedStripe: Stripe? = null
 
   @Before
   fun setUp() {
     savedStripe = StripeClientHolder.stripe
     StripeClientHolder.install(context, mock(Stripe::class.java), "pk_test_return_url", null)
-    module = StripeSdkModule(context)
+    module = StripePaymentsModule(context)
   }
 
   @After

@@ -14,7 +14,7 @@ import org.robolectric.RuntimeEnvironment
 @RunWith(RobolectricTestRunner::class)
 class ConfirmPlatformPayDeferredStubTest {
   private val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-  private val module = StripeSdkModule(context)
+  private val module = StripePaymentsModule(context)
 
   @After
   fun tearDown() {

@@ -3,6 +3,7 @@ import Foundation
 import StripeCore
 import StripePayments
 import StripeReactNativeCore
+@testable import StripeReactNativePayments
 import XCTest
 
 /// `StripeCoreSdk` and `StripeOnrampSdk` own the process client through

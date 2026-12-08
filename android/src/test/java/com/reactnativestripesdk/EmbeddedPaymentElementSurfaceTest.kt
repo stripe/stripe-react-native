@@ -235,15 +235,15 @@ class EmbeddedPaymentElementSurfaceTest {
     val tokenPayloads = mutableListOf<ReadableMap>()
     val customPayloads = mutableListOf<ReadableMap>()
     val sidePromises = mutableListOf<FakePromise>()
-    val holder = arrayOfNulls<StripeSdkModule>(1)
+    val holder = arrayOfNulls<StripePaymentsModule>(1)
     val bridge =
       object : BridgeReactContext(app) {
         override fun hasActiveReactInstance(): Boolean = true
 
         override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? {
-          if (nativeModuleInterface != StripeSdkModule::class.java) return null
+          if (nativeModuleInterface != StripePaymentsModule::class.java) return null
           val current =
-            holder[0] ?: StripeSdkModule(this).also {
+            holder[0] ?: StripePaymentsModule(this).also {
               it.initialize()
               holder[0] = it
             }
@@ -315,7 +315,7 @@ class EmbeddedPaymentElementSurfaceTest {
         }
       }
     val module =
-      holder[0] ?: StripeSdkModule(bridge).also {
+      holder[0] ?: StripePaymentsModule(bridge).also {
         it.initialize()
         holder[0] = it
       }
@@ -336,7 +336,7 @@ class EmbeddedPaymentElementSurfaceTest {
 
   private class SurfaceHarness(
     val bridge: BridgeReactContext,
-    val module: StripeSdkModule,
+    val module: StripePaymentsModule,
     val view: EmbeddedPaymentElementView,
     val rowPayloads: MutableList<ReadableMap>,
     val confirmPayloads: MutableList<ReadableMap>,

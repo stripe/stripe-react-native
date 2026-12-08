@@ -6,9 +6,10 @@ import type {
 } from '../types/CheckoutElements';
 import type { StripeError } from '../types/Errors';
 import { runServerUpdate } from './runServerUpdate';
-import NativeStripeSdk, {
+import {
+  NativeStripePaymentsModule as NativeStripeSdk,
   type CheckoutCreateOptions,
-} from '../specs/NativeStripeSdkModule';
+} from '@stripe/react-native-payments';
 import {
   addCheckoutControllerListener,
   addCheckoutControllerSelectionListener,

@@ -46,9 +46,6 @@ end
 
 ENV['RCT_USE_RN_DEP'] = '1'
 ENV['RCT_USE_PREBUILT_RNCORE'] = ENV.fetch('RCT_USE_PREBUILT_RNCORE', '1')
-# stripe-react-native also registers StripePayments. This example links both
-# pods, so the payments pod must not register that name a second time.
-ENV['STRIPE_LEGACY_PAYMENTS_MODULE'] = '1'
 options = {
   :bridgeless_enabled => true,
   :fabric_enabled => true,
@@ -94,7 +91,6 @@ options = {
         apply_xcode27_incomplete_umbrella_fixes(config)
       end
     end
-
 
     stripe_ios_unit_coverage!(installer, File.expand_path('../..', __dir__))
 
@@ -188,19 +184,24 @@ post_integrate do |_installer|
   project = Xcodeproj::Project.open(project_path)
   test_target = project.targets.find { |target| target.name == 'ReactTestAppTests' }
 
-  # The SDK's native unit tests live in the repo (ios/Tests), not in the
-  # generated test app; add them to the ReactTestAppTests target by reference
-  # so `xcodebuild test -scheme ReactTestApp` runs them.
-  tests_group = project.main_group.find_subpath('StripeReactNativeTests', true)
-  tests_group.path = '../../../../ios/Tests'
-  tests_group.source_tree = 'SOURCE_ROOT'
+  # Native unit tests live in the repo, not in the generated test app. Payment
+  # tests moved with the payments sources. Add both directories by reference so
+  # `xcodebuild test -scheme ReactTestApp` runs them.
+  [
+    ['StripeReactNativeTests', '../../../../ios/Tests', "#{ws_dir.parent}/ios/Tests"],
+    ['StripeReactNativePaymentsTests', '../../../../packages/payments/ios/Tests', "#{ws_dir.parent}/packages/payments/ios/Tests"],
+  ].each do |group_name, group_path, absolute_dir|
+    tests_group = project.main_group.find_subpath(group_name, true)
+    tests_group.path = group_path
+    tests_group.source_tree = 'SOURCE_ROOT'
 
-  Dir.glob("#{ws_dir.parent}/ios/Tests/*.{m,mm,swift}").sort.each do |path|
-    name = File.basename(path)
-    file_ref = tests_group.files.find { |file| file.path == name } || tests_group.new_file(name)
-    next if test_target.source_build_phase.files_references.include?(file_ref)
+    Dir.glob("#{absolute_dir}/*.{m,mm,swift}").sort.each do |path|
+      name = File.basename(path)
+      file_ref = tests_group.files.find { |file| file.path == name } || tests_group.new_file(name)
+      next if test_target.source_build_phase.files_references.include?(file_ref)
 
-    test_target.add_file_references([file_ref])
+      test_target.add_file_references([file_ref])
+    end
   end
 
   # Loads the podspec with Ruby on the Mac host. ReactTestAppTests runs in the
@@ -247,18 +248,25 @@ post_integrate do |_installer|
       # at each generated module map explicitly. (This is also why these
       # flags live here and not in the shipped podspec: app code doesn't
       # import Stripe modules, so regular apps don't need them.)
-      %w[
-        Stripe Stripe3DS2 StripeApplePay StripeCameraCore StripeCore
-        StripeCryptoOnramp StripeFinancialConnections StripeIdentity
-        StripeIssuing StripePaymentSheet StripePayments StripePaymentsUI
-        StripeUICore
-      ].each do |module_name|
+      stripe_modules = %w[
+        Stripe3DS2 StripeApplePay StripeCameraCore StripeCore
+        StripeCryptoOnramp StripeFinancialConnections StripeFinancialConnectionsLite
+        StripeIdentity StripeIssuing StripePaymentSheet StripePayments
+        StripePaymentsUI StripeUICore
+      ]
+      stripe_modules.each do |module_name|
         map_flag = "-fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/#{module_name}.modulemap"
         next if flags.include?(map_flag)
 
         flags << '-Xcc'
         flags << map_flag
       end
+      package_frameworks = '$(SYMROOT)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/PackageFrameworks'
+      search_paths = Array(config.build_settings['FRAMEWORK_SEARCH_PATHS'] || ['$(inherited)'])
+      search_paths = search_paths.flat_map { |entry| entry.to_s.split(' ') }
+      search_paths.unshift('$(inherited)') unless search_paths.include?('$(inherited)')
+      search_paths << package_frameworks unless search_paths.include?(package_frameworks)
+      config.build_settings['FRAMEWORK_SEARCH_PATHS'] = search_paths
     end
     config.build_settings['OTHER_SWIFT_FLAGS'] = flags
   end

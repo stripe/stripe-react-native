@@ -13,7 +13,7 @@ import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.GooglePayLauncherManager
 import com.reactnativestripesdk.GooglePayRequestHelper
 import com.reactnativestripesdk.ReactNativeCustomerAdapter
-import com.reactnativestripesdk.StripeSdkModule
+import com.reactnativestripesdk.StripePaymentsModule
 import com.reactnativestripesdk.customersheet.CustomerSheetManager
 import com.reactnativestripesdk.customersheet.buildCustomerSheetConfiguration
 import com.reactnativestripesdk.setHolderFields
@@ -35,7 +35,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.util.ReflectionHelpers
 import java.util.concurrent.TimeUnit
 
-/** ReactNativeCustomerAdapter looks StripeSdkModule up from its context, which needs a CatalystInstance. */
+/** ReactNativeCustomerAdapter looks StripePaymentsModule up from its context, which needs a CatalystInstance. */
 internal class ModuleReactContext : BridgeReactContext(RuntimeEnvironment.getApplication()) {
   var module: NativeModule? = null
 
@@ -196,7 +196,7 @@ internal object CustomerSheetAndPlatformPayRunners {
     val manager = CustomerSheetManager(context, JavaOnlyMap(), JavaOnlyMap(), FakePromise(), null)
     val sheet = mock(CustomerSheet::class.java)
     manager.javaClass.getDeclaredField("customerSheet").apply { isAccessible = true }.set(manager, sheet)
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     module.javaClass.getDeclaredField("customerSheetManager").apply { isAccessible = true }.set(module, manager)
     ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
     ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
@@ -234,9 +234,9 @@ internal object CustomerSheetAndPlatformPayRunners {
       else -> value
     }
 
-  private fun <T> withModule(run: (StripeSdkModule, BridgeReactContext) -> T): T {
+  private fun <T> withModule(run: (StripePaymentsModule, BridgeReactContext) -> T): T {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     try {
       return run(module, context)
     } finally {
@@ -255,7 +255,7 @@ internal object CustomerSheetAndPlatformPayRunners {
     val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
     val promise = FakePromise()
     context.onHostResume(host.get())
-    val module = StripeSdkModule(context).also { context.module = it }
+    val module = StripePaymentsModule(context).also { context.module = it }
     val manager =
       CustomerSheetManager(
         context,
@@ -289,23 +289,23 @@ internal object CustomerSheetAndPlatformPayRunners {
   /**
    * Initializes CustomerSheet with an ephemeral key and every adapter override, with the
    * runners' process client installed. [deliver] must enqueue the deferred on
-   * [StripeSdkModule.customerAdapterResults] before invoking the callback: the module polls
+   * [StripePaymentsModule.customerAdapterResults] before invoking the callback: the module polls
    * that queue, then completes the deferred with the payment method from the fixture.
    */
   private fun adapterCallback(
-    deliver: (StripeSdkModule, ReactNativeCustomerAdapter, FakePromise) -> CompletableDeferred<*>,
+    deliver: (StripePaymentsModule, ReactNativeCustomerAdapter, FakePromise) -> CompletableDeferred<*>,
   ): BridgeObservation =
     withInstalledClient(BridgeRunners.PUBLISHABLE_KEY) {
       adapterCallbackWithInstalledClient(deliver)
     }
 
   private fun adapterCallbackWithInstalledClient(
-    deliver: (StripeSdkModule, ReactNativeCustomerAdapter, FakePromise) -> CompletableDeferred<*>,
+    deliver: (StripePaymentsModule, ReactNativeCustomerAdapter, FakePromise) -> CompletableDeferred<*>,
   ): BridgeObservation {
     val context = ModuleReactContext()
     val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
     context.onHostResume(host.get())
-    val module = StripeSdkModule(context).also { context.module = it }
+    val module = StripePaymentsModule(context).also { context.module = it }
     val overrides = JavaOnlyMap()
     for (name in ADAPTER_OVERRIDES) overrides.putBoolean(name, true)
     val manager =
@@ -326,8 +326,8 @@ internal object CustomerSheetAndPlatformPayRunners {
     try {
       manager.create()
       idle()
-      // StripeSdkModule.initCustomerSheet stores the manager here after its own init check.
-      StripeSdkModule::class.java.getDeclaredField("customerSheetManager").apply {
+      // StripePaymentsModule.initCustomerSheet stores the manager here after its own init check.
+      StripePaymentsModule::class.java.getDeclaredField("customerSheetManager").apply {
         isAccessible = true
         set(module, manager)
       }

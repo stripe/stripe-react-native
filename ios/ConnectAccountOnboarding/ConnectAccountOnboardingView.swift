@@ -5,6 +5,7 @@
 
 import Foundation
 import React
+import StripeReactNativePayments
 import UIKit
 
 @objc(ConnectAccountOnboardingView)

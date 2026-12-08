@@ -225,7 +225,7 @@ class ReactNativeCustomerSessionProviderTest {
       override fun <T : JavaScriptModule> getJSModule(jsInterface: Class<T>): T =
         requireNotNull(jsInterface.cast(emitter))
     }
-    val module: StripeSdkModule = StripeSdkModule(context)
+    val module: StripePaymentsModule = StripePaymentsModule(context)
     val ids = mutableListOf<String>()
     var onEmit: (String) -> Unit = {}
     private val emitter = object : DeviceEventManagerModule.RCTDeviceEventEmitter {

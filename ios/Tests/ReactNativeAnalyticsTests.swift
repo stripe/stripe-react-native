@@ -1,5 +1,6 @@
 @testable import stripe_react_native
 @_spi(ReactNativeSDK) import StripeCore
+@testable import StripeReactNativePayments
 import XCTest
 
 class ReactNativeAnalyticsTests: XCTestCase {

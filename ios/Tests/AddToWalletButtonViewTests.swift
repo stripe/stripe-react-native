@@ -1,8 +1,9 @@
 import Foundation
-import Stripe
 @testable import stripe_react_native
 import StripeCore
+import StripeIssuing
 import StripeReactNativeCore
+@testable import StripeReactNativePayments
 import XCTest
 
 @MainActor

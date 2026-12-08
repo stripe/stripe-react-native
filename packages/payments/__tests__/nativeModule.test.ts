@@ -57,53 +57,9 @@ const paymentsPackage = JSON.parse(
     type: string;
     jsSrcsDir: string;
     android: { javaPackageName: string };
+    ios?: { componentProvider: Record<string, string> };
   };
 };
-
-function loadPodspec(env: Record<string, string | undefined>): string {
-  const script = `
-    require 'json'
-    def install_modules_dependencies(spec); end
-    class Recorder
-      def initialize
-        @attrs = {}
-      end
-      def method_missing(name, *args)
-        if name.to_s.end_with?('=')
-          @attrs[name.to_s.delete_suffix('=')] = args.first
-        end
-        self
-      end
-      def attrs
-        @attrs
-      end
-    end
-    module Pod
-      class Spec
-        def self.new
-          spec = Recorder.new
-          yield spec
-          xcconfig = spec.attrs['pod_target_xcconfig'] || {}
-          puts xcconfig['GCC_PREPROCESSOR_DEFINITIONS']
-        end
-      end
-    end
-    load 'packages/payments/stripe-react-native-payments.podspec'
-  `;
-  const childEnv = { ...process.env };
-  for (const [key, value] of Object.entries(env)) {
-    if (value === undefined) {
-      delete childEnv[key];
-    } else {
-      childEnv[key] = value;
-    }
-  }
-  return execFileSync('ruby', ['-e', script], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-    env: childEnv,
-  });
-}
 
 describe('payments native module', () => {
   it('publishes the podspec, Android library, Expo plugin, and codegen spec', () => {
@@ -120,11 +76,30 @@ describe('payments native module', () => {
     );
     expect(paymentsPackage.peerDependencies['react-native']).toBe('>=0.82.0');
     expect(paymentsPackage.peerDependencies.expo).toBeUndefined();
-    expect(paymentsPackage.codegenConfig).toEqual({
-      name: 'rnstripepayments',
-      type: 'modules',
-      jsSrcsDir: 'src/specs',
-      android: { javaPackageName: 'com.reactnativestripe.payments' },
+    expect(paymentsPackage.codegenConfig.type).toBe('all');
+    expect(paymentsPackage.codegenConfig.jsSrcsDir).toBe('src/specs');
+    expect(paymentsPackage.codegenConfig.ios?.componentProvider).toEqual({
+      ApplePayButton: 'ApplePayButtonComponentView',
+      AddressSheetView: 'AddressSheetViewComponentView',
+      AuBECSDebitForm: 'AuBECSDebitFormComponentView',
+      CardField: 'CardFieldComponentView',
+      CardForm: 'CardFormComponentView',
+      EmbeddedPaymentElementView: 'EmbeddedPaymentElementViewComponentView',
+      PaymentMethodMessagingElementView:
+        'PaymentMethodMessagingElementViewComponentView',
+      CheckoutPaymentElementView: 'CheckoutPaymentElementViewComponentView',
+      CheckoutCurrencySelectorElementView:
+        'CheckoutCurrencySelectorElementViewComponentView',
+      CheckoutExpressCheckoutElementView:
+        'CheckoutExpressCheckoutElementViewComponentView',
+      StripeContainer: 'StripeContainerComponentView',
+    });
+    const rootComponents = JSON.parse(readRepo('package.json')).codegenConfig
+      .ios.componentProvider;
+    expect(rootComponents).toEqual({
+      AddToWalletButton: 'AddToWalletButtonComponentView',
+      NavigationBar: 'NavigationBarComponentView',
+      StripeConnectInlineHost: 'ConnectInlineHostComponentView',
     });
     expect(
       fs.existsSync(
@@ -188,8 +163,64 @@ describe('payments native module', () => {
     expect(podspec).toContain("'ios/StripePaymentsModule.mm'");
     expect(podspec).toContain('StripeReactNativePayments');
     expect(podspec).not.toContain("'StripeCore'");
-    expect(podspec).not.toContain('StripePaymentSheet');
+    expect(podspec).toContain(
+      "products: ['StripePaymentsUI', 'StripePaymentSheet', 'StripeApplePay']"
+    );
+    expect(podspec).toContain(
+      "s.dependency 'StripePaymentsUI', stripe_version"
+    );
+    expect(podspec).toContain(
+      "s.dependency 'StripePaymentSheet', stripe_version"
+    );
+    expect(podspec).toContain("s.dependency 'StripeApplePay', stripe_version");
+    expect(podspec).toContain("s.dependency 'stripe-react-native-core'");
+    expect(podspec).toContain(
+      '$(SYMROOT)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/PackageFrameworks'
+    );
+    expect(podspec).not.toContain('StripeFinancialConnections');
+    expect(podspec).not.toContain("'StripePayments'");
     expect(podspec).not.toContain('kotlinOptions');
+    const rootPodspec = readRepo('stripe-react-native.podspec');
+    expect(rootPodspec).toContain(
+      "core.dependency 'stripe-react-native-payments'"
+    );
+    expect(rootPodspec).toContain(
+      "core.dependency 'StripeFinancialConnections', stripe_version"
+    );
+    expect(rootPodspec).toContain(
+      "core.dependency 'StripeIssuing', stripe_version"
+    );
+    expect(rootPodspec).not.toContain("core.dependency 'StripePaymentSheet'");
+    expect(rootPodspec).not.toContain("core.dependency 'StripePayments'");
+    expect(rootPodspec).not.toContain(
+      "core.dependency 'Stripe', stripe_version"
+    );
+    const spm = readRepo('packages/core/stripe_spm.rb');
+    expect(spm).toContain(`CORE_PRODUCTS = %w[
+    StripeFinancialConnections
+    StripeIssuing
+  ]`);
+    expect(spm).not.toContain('UNEXTRACTED_PRODUCTS');
+    expect(spm).not.toContain('def stripe_spm_activate_hooks!');
+    expect(spm).not.toContain('def stripe_spm_declare!');
+    expect(spm).not.toContain('*_PackageProduct) continue');
+    expect(spm).not.toContain("name '*_PackageProduct.framework'");
+    const corePodspec = readRepo(
+      'packages/core/stripe-react-native-core.podspec'
+    );
+    expect(corePodspec).not.toContain('stripe_spm_activate_hooks!');
+    expect(corePodspec).not.toContain('stripe_spm_declare!');
+    expect(rootPodspec).toContain(
+      'stripe_spm_activate!(s, version: stripe_version)'
+    );
+    expect(rootPodspec).not.toContain('stripe_spm_declare!');
+    expect(rootPodspec).not.toContain('stripe_spm_activate_hooks!');
+    expect(readRepo('package.json')).toContain(
+      '"@stripe/react-native-payments": "0.0.0"'
+    );
+    expect(readRepo('package.json')).toContain(
+      '"@stripe/react-native-core": "0.0.0"'
+    );
 
     let podspecError = '';
     try {
@@ -224,50 +255,72 @@ describe('payments native module', () => {
     );
   });
 
-  it('registers StripePayments on its own and skips registration beside the legacy module', () => {
-    const standalone = loadPodspec({
-      RCT_NEW_ARCH_ENABLED: '1',
-      STRIPE_LEGACY_PAYMENTS_MODULE: undefined,
-    });
-    expect(standalone.trim()).toBe('$(inherited)');
-
-    const besideLegacy = loadPodspec({
-      RCT_NEW_ARCH_ENABLED: '1',
-      STRIPE_LEGACY_PAYMENTS_MODULE: '1',
-    });
-    expect(besideLegacy.trim()).toBe(
-      '$(inherited) STRIPE_LEGACY_PAYMENTS_MODULE=1'
-    );
-
+  it('registers StripePayments on the payments module', () => {
     const moduleSource = readRepo(
       'packages/payments/ios/StripePaymentsModule.mm'
     );
-    expect(moduleSource).toContain('#if !STRIPE_LEGACY_PAYMENTS_MODULE');
+    expect(moduleSource).not.toContain('STRIPE_LEGACY_PAYMENTS_MODULE');
     expect(moduleSource).toContain(`+ (NSString *)moduleName
 {
   return @"StripePayments";
 }`);
-    expect(moduleSource).toContain(`+ (void)load
-{`);
-    expect(moduleSource)
-      .toContain(`if (NSClassFromString(@"StripeLegacySdkModule") != Nil) {
-    return;
-  }
-  RCTRegisterModule(self);`);
+    expect(moduleSource).toContain('RCTRegisterModule(self);');
     const legacyModule = readRepo('ios/StripeSdk.mm');
-    expect(legacyModule).toContain(`@implementation StripeLegacySdkModule
-
-+ (NSString *)moduleName
+    expect(legacyModule).toContain(`+ (NSString *)moduleName
 {
-  return @"StripePayments";
+  return @"StripeUnextracted";
 }`);
-    expect(legacyModule).toContain('StripeLegacySdkModuleClaimStripePayments');
+    expect(legacyModule).not.toContain('RCT_EXPORT_MODULE(StripePayments)');
+    const paymentMethods = [
+      'confirmPayment',
+      'confirmSetupIntent',
+      'createPaymentMethod',
+      'initPaymentSheet',
+      'presentPaymentSheet',
+      'createToken',
+      'handleNextAction',
+      'initCustomerSheet',
+      'createEmbeddedPaymentElement',
+      'createCheckout',
+      'initLinkController',
+      'confirmPlatformPay',
+      'handleURLCallback',
+      'retrievePaymentIntent',
+      'confirmPaymentSheetPayment',
+      'handleNextActionForSetup',
+      'presentCustomerSheet',
+      'confirmCheckout',
+    ];
+    for (const method of paymentMethods) {
+      expect(moduleSource).toContain(`RCT_EXPORT_METHOD(${method}`);
+      expect(legacyModule).not.toContain(`RCT_EXPORT_METHOD(${method}`);
+    }
+    for (const method of [
+      'collectBankAccount',
+      'canAddCardToWallet',
+      'isCardInWallet',
+      'openAuthenticatedWebView',
+      'downloadAndShareFile',
+    ]) {
+      expect(legacyModule).toContain(`RCT_EXPORT_METHOD(${method}`);
+      expect(moduleSource).not.toContain(`RCT_EXPORT_METHOD(${method}`);
+    }
+    expect(readRepo('packages/payments/src/paymentSheet.ts')).toContain(
+      "getEnforcing('StripePayments')"
+    );
+    expect(readRepo('packages/payments/src/paymentSheet.ts')).not.toContain(
+      'StripeUnextracted'
+    );
+    expect(legacyModule).not.toContain(
+      'StripeLegacySdkModuleClaimStripePayments'
+    );
     expect(readRepo('packages/core/ios/StripeCoreSdk.mm')).toContain(
       'RCT_EXPORT_MODULE(StripeSdk)'
     );
-    expect(readRepo('example/ios/Podfile')).toContain(
-      "ENV['STRIPE_LEGACY_PAYMENTS_MODULE'] = '1'"
+    expect(readRepo('example/ios/Podfile')).not.toContain(
+      'STRIPE_LEGACY_PAYMENTS_MODULE'
     );
+    expect(readRepo('example/ios/Podfile')).not.toContain('dynamic_lookup');
     expect(readRepo('example/ios/Podfile')).toContain(
       "pod 'stripe-react-native-payments', path: '../../packages/payments'"
     );
@@ -278,39 +331,134 @@ describe('payments native module', () => {
     expect(gradle).toContain('def libraryMinSdk = 24');
     expect(gradle).toContain('minSdkVersion configuredMinSdk');
     expect(gradle).toContain(
-      'buildConfigField "boolean", "LEGACY_ROOT_ALSO_INSTALLED", legacyRootAlsoInstalled.toString()'
+      'api "com.stripe:stripe-android:${stripeVersion}"'
     );
+    expect(gradle).not.toContain(
+      'implementation "com.stripe:stripe-android:${stripeVersion}"'
+    );
+    expect(gradle).toContain(
+      'api "com.stripe:payment-method-messaging:${stripeVersion}"'
+    );
+    expect(gradle).not.toContain(
+      'implementation "com.stripe:payment-method-messaging:${stripeVersion}"'
+    );
+    expect(gradle).toContain("it.path == ':stripe_react-native-core'");
+    expect(gradle).not.toContain('financial-connections');
+    expect(gradle).not.toContain('LEGACY_ROOT_ALSO_INSTALLED');
     expect(gradle).not.toContain('jvmTarget');
     expect(gradle).not.toContain('kotlinOptions');
 
     const kotlinSources = [
-      'packages/payments/android/src/main/java/com/reactnativestripe/payments/StripePaymentsModule.kt',
+      'packages/payments/android/src/main/java/com/reactnativestripesdk/StripePaymentsModule.kt',
       'packages/payments/android/src/main/java/com/reactnativestripe/payments/StripePaymentsPackage.kt',
     ];
-    for (const source of kotlinSources) {
-      const contents = readRepo(source);
-      expect(contents).not.toContain('ViewTreeLifecycleOwner');
-      expect(contents).not.toContain('paymentsheet');
+    const moduleSourceKt = readRepo(kotlinSources[0]);
+    const paymentViews = [
+      'CardFieldViewManager',
+      'CardFormViewManager',
+      'AuBECSDebitFormViewManager',
+      'AddressSheetViewManager',
+      'EmbeddedPaymentElementViewManager',
+      'PaymentMethodMessagingElementViewManager',
+      'CheckoutPaymentElementViewManager',
+      'CheckoutCurrencySelectorElementViewManager',
+      'CheckoutExpressCheckoutElementViewManager',
+      'StripeContainerManager',
+      'GooglePayButtonManager',
+    ];
+    const paymentsPackageSource = readRepo(kotlinSources[1]);
+    const legacyPackage = readRepo(
+      'android/src/main/java/com/reactnativestripesdk/StripeSdkPackage.kt'
+    );
+    for (const view of paymentViews) {
+      expect(paymentsPackageSource).toContain(`${view}(`);
+      expect(legacyPackage).not.toContain(`${view}(`);
     }
-    expect(gradle).toContain(
-      "def legacyProject = rootProject.subprojects.find { it.path == ':stripe_stripe-react-native' }"
+    expect(legacyPackage).toContain('NavigationBarManager()');
+    expect(legacyPackage).toContain('AddToWalletButtonManager()');
+    expect(legacyPackage).toContain('ConnectInlineHostManager()');
+    expect(paymentsPackageSource).not.toContain('NavigationBarManager');
+    for (const method of [
+      'confirmPayment',
+      'initPaymentSheet',
+      'createPaymentMethod',
+      'createCheckout',
+      'initCustomerSheet',
+      'createEmbeddedPaymentElement',
+      'confirmPlatformPay',
+      'handleURLCallback',
+      'retrievePaymentIntent',
+      'confirmPaymentSheetPayment',
+      'handleNextActionForSetup',
+      'presentCustomerSheet',
+      'confirmCheckout',
+    ]) {
+      expect(moduleSourceKt).toContain(`fun ${method}(`);
+      expect(
+        readRepo(
+          'android/src/main/java/com/reactnativestripesdk/StripeSdkModule.kt'
+        )
+      ).not.toContain(`fun ${method}(`);
+    }
+    const legacyModuleKt = readRepo(
+      'android/src/main/java/com/reactnativestripesdk/StripeSdkModule.kt'
     );
-    expect(gradle).toContain('legacyProject != null');
-    expect(gradle).toContain(
-      'rootProject.hasProperty("StripeLegacyPaymentsModule")'
-    );
+    for (const method of [
+      'collectBankAccount',
+      'canAddCardToWallet',
+      'isCardInWallet',
+      'openAuthenticatedWebView',
+      'downloadAndShareFile',
+    ]) {
+      expect(legacyModuleKt).toContain(`fun ${method}(`);
+      expect(moduleSourceKt).not.toContain(`fun ${method}(`);
+    }
+    expect(gradle).not.toContain('StripeLegacyPaymentsModule');
     expect(readRepo('example/android/settings.gradle')).toContain(
       "project(paymentsProjectPath).projectDir = new File(settingsDir, '../../packages/payments/android')"
     );
     expect(readRepo('example/package.json')).toContain(
       '"@stripe/react-native-payments": "link:../packages/payments"'
     );
-    expect(readRepo('android/build.gradle')).toContain(
-      `def paymentsProject = rootProject.subprojects.find { it.path == ':stripe_react-native-payments' }
-  if (paymentsProject != null) {
-    implementation paymentsProject
-  }`
+    const rootGradle = readRepo('android/build.gradle');
+    const rootCode = rootGradle
+      .split('\n')
+      .map((line) => line.replace(/\/\/.*$/, ''))
+      .join('\n');
+    expect(rootCode).toContain(
+      'implementation project(":stripe_react-native-payments")'
     );
+    expect(rootCode).not.toContain('if (paymentsProject != null)');
+    expect(rootCode).not.toMatch(
+      /\.find\b[\s\S]{0,240}:stripe_react-native-payments|:stripe_react-native-payments[\s\S]{0,240}\.find\b/
+    );
+  });
+
+  it('keeps financial-connections on the root Android module without redeclaring stripe-android or payment-method-messaging', () => {
+    const rootGradle = readRepo('android/build.gradle');
+    const declares = (configuration: string, artifact: string) =>
+      rootGradle.split('\n').some((line) => {
+        const code = line.replace(/\/\/.*$/, '').trim();
+        return (
+          (code.startsWith(`${configuration} `) ||
+            code.startsWith(`${configuration}(`)) &&
+          code.includes(`com.stripe:${artifact}`)
+        );
+      });
+
+    expect(declares('implementation', 'stripe-android')).toBe(false);
+    expect(declares('api', 'stripe-android')).toBe(false);
+    expect(declares('implementation', 'payment-method-messaging')).toBe(false);
+    expect(declares('api', 'payment-method-messaging')).toBe(false);
+    expect(
+      rootGradle
+        .split('\n')
+        .some(
+          (line) =>
+            line.replace(/\/\/.*$/, '').trim() ===
+            'implementation("com.stripe:financial-connections:$stripeVersion")'
+        )
+    ).toBe(true);
   });
 
   it('rejects a disabled new architecture when the payments library is configured', () => {

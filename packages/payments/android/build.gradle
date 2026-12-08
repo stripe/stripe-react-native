@@ -10,6 +10,7 @@ buildscript {
 
   dependencies {
     classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion"
+    classpath "org.jetbrains.kotlin:compose-compiler-gradle-plugin:$kotlinVersion"
   }
 }
 
@@ -31,17 +32,11 @@ if (configuredMinSdk < libraryMinSdk) {
   throw new GradleException("stripe-react-native-payments requires Android minSdk ${libraryMinSdk} or higher (configured ${configuredMinSdk}). Raise minSdkVersion in your app.")
 }
 
-// The legacy stripe-react-native library also registers StripePayments. Skip a
-// second registration when that project is in this build. StripeLegacyPaymentsModule
-// remains an explicit override for a build that does not use this project path.
-def legacyProject = rootProject.subprojects.find { it.path == ':stripe_stripe-react-native' }
-def legacyRootAlsoInstalled =
-  legacyProject != null ||
-    (rootProject.hasProperty("StripeLegacyPaymentsModule") &&
-      rootProject.property("StripeLegacyPaymentsModule").toString() == "true")
+def stripeVersion = rootProject.findProperty("StripeSdk_stripeVersion") ?: "24.0.0"
 
 apply plugin: "com.android.library"
 apply plugin: "kotlin-android"
+apply plugin: "org.jetbrains.kotlin.plugin.compose"
 apply plugin: "com.facebook.react"
 
 android {
@@ -53,12 +48,14 @@ android {
 
   buildFeatures {
     buildConfig true
+    compose true
+    viewBinding true
   }
 
   defaultConfig {
     minSdkVersion configuredMinSdk
     targetSdkVersion 36
-    buildConfigField "boolean", "LEGACY_ROOT_ALSO_INSTALLED", legacyRootAlsoInstalled.toString()
+    buildConfigField "String", "STRIPE_ANDROID_SDK_VERSION", "\"${stripeVersion}\""
   }
 
   compileOptions {
@@ -76,6 +73,23 @@ repositories {
   google()
 }
 
+def coreProject = rootProject.subprojects.find { it.path == ':stripe_react-native-core' }
+
 dependencies {
   implementation "com.facebook.react:react-native:+"
+  if (coreProject != null) {
+    implementation coreProject
+  }
+  api "com.stripe:stripe-android:${stripeVersion}"
+  implementation "com.stripe:stripe-ui-core:${stripeVersion}"
+  api "com.stripe:payment-method-messaging:${stripeVersion}"
+  implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.3.1"
+  implementation "com.google.android.material:material:1.3.0"
+  implementation "androidx.appcompat:appcompat:1.4.1"
+  implementation "androidx.legacy:legacy-support-v4:1.0.0"
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.6.0"
+  implementation "androidx.browser:browser:1.8.0"
+  implementation "androidx.compose.ui:ui:1.7.8"
+  implementation "androidx.compose.foundation:foundation-layout:1.7.8"
+  compileOnly "com.google.android.gms:play-services-wallet:20.0.0"
 }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { AccessibilityProps } from 'react-native';
-import NativeAuBECSDebitForm from './native/NativeAuBECSDebitForm';
+import NativeAuBECSDebitForm from './specs/NativeAuBECSDebitForm';
 import type { AuBECSDebitFormComponent } from './types/cardEntry';
 
 export type AuBECSDebitFormProps = AuBECSDebitFormComponent.Props &

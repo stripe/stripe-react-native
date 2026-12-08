@@ -13,7 +13,7 @@ def stripe_ios_unit_coverage!(installer, repo_root)
   FileUtils.mkdir_p(coverage_dir)
   roots = {}
   [
-    File.join(repo_root, 'ios/StripeSdkEmitter.swift'),
+    File.join(repo_root, 'packages/payments/ios/StripeSdkEmitter.swift'),
     File.join(repo_root, 'packages/core/ios/StripeClientHolder.swift'),
   ].each do |src|
     text = File.read(src)

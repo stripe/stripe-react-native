@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as ReactNative from 'react-native';
 import {
   Platform,
-  requireNativeComponent,
   StyleSheet,
+  type HostComponent,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -14,17 +14,21 @@ import {
   embeddedEmitter,
   embeddedPaymentElementViewProps,
 } from './embeddedPaymentElement';
+import NativeEmbeddedPaymentElementSpec from './specs/NativeEmbeddedPaymentElement';
 import type {
   EmbeddedPaymentElementController,
   UseEmbeddedPaymentElementResult,
 } from './types/embeddedPaymentElement';
 
-const NativeEmbeddedPaymentElement = requireNativeComponent<{
-  configuration: Record<string, unknown>;
-  intentConfiguration: Record<string, unknown>;
-  client?: ReturnType<typeof resolveClientArgs> | null;
-  style?: StyleProp<ViewStyle>;
-}>('EmbeddedPaymentElementView');
+// The spec registers EmbeddedPaymentElementView. This view passes the native
+// dictionary, which is wider than the public configuration type.
+const NativeEmbeddedPaymentElement =
+  NativeEmbeddedPaymentElementSpec as unknown as HostComponent<{
+    configuration: Record<string, unknown>;
+    intentConfiguration: Record<string, unknown>;
+    client?: ReturnType<typeof resolveClientArgs> | null;
+    style?: StyleProp<ViewStyle>;
+  }>;
 
 function dispatchEmbeddedCommand(
   ref: object | null,

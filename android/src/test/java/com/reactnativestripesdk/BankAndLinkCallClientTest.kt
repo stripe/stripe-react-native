@@ -23,6 +23,7 @@ import org.robolectric.util.ReflectionHelpers
 class BankAndLinkCallClientTest {
   private val context = BridgeReactContext(RuntimeEnvironment.getApplication())
   private lateinit var module: StripeSdkModule
+  private lateinit var payments: StripePaymentsModule
   private var savedStripe: Stripe? = null
   private var savedKey: String? = null
   private var savedAccount: String? = null
@@ -40,11 +41,13 @@ class BankAndLinkCallClientTest {
     savedConfiguration = savedPaymentConfiguration(context)
     StripeClientHolder.install(context, mock(Stripe::class.java), PROCESS_KEY, PROCESS_ACCOUNT)
     module = StripeSdkModule(context)
+    payments = StripePaymentsModule(context)
   }
 
   @After
   fun restoreHolder() {
     module.invalidate()
+    payments.invalidate()
     setHolderFields(savedStripe, savedKey, savedAccount)
     ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
     ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
@@ -102,8 +105,8 @@ class BankAndLinkCallClientTest {
   @Test
   fun initLinkControllerUsesTheCallClientOnlyWhenItDiffers() {
     fun linkClient(client: ReadableMap?): Pair<String, String?> {
-      module.initLinkController(readableMapOf(), client, FakePromise())
-      val manager = ReflectionHelpers.getField<LinkControllerManager>(module, "linkControllerManager")
+      payments.initLinkController(readableMapOf(), client, FakePromise())
+      val manager = ReflectionHelpers.getField<LinkControllerManager>(payments, "linkControllerManager")
       return ReflectionHelpers.getField<String>(manager, "publishableKey") to
         ReflectionHelpers.getField<String?>(manager, "stripeAccountId")
     }

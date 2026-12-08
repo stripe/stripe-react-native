@@ -8,6 +8,7 @@
 #if canImport(StripeCryptoOnramp)
 import Foundation
 @_spi(CryptoOnrampAlpha) import StripeCryptoOnramp
+import StripeReactNativePayments
 
 enum OnrampErrors {
 

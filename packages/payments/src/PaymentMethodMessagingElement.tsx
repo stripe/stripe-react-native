@@ -6,8 +6,8 @@ import React, {
 } from 'react';
 import {
   LayoutAnimation,
-  requireNativeComponent,
   StyleSheet,
+  type HostComponent,
   type NativeSyntheticEvent,
   type StyleProp,
   type ViewProps,
@@ -20,25 +20,31 @@ import {
   type PaymentMethodMessagingController,
   type PaymentMethodMessagingElementAppearance,
 } from './paymentMethodMessaging';
+import NativePaymentMethodMessagingElementSpec from './specs/NativePaymentMethodMessagingElement';
 import type { UsePaymentMethodMessagingResult } from './usePaymentMethodMessaging';
 
-const NativePaymentMethodMessagingElement = requireNativeComponent<{
-  appearance?: PaymentMethodMessagingElementAppearance;
-  client?: ReturnType<typeof resolveClientArgs> | null;
-  configuration: Record<string, unknown>;
-  onConfigureResult?: (
-    event: NativeSyntheticEvent<{
-      result?: {
-        status?: string;
-        message?: string;
-        code?: string;
-        stripeErrorCode?: string;
-      };
-    }>
-  ) => void;
-  onHeightChanged?: (event: NativeSyntheticEvent<{ height?: number }>) => void;
-  style?: StyleProp<ViewStyle>;
-}>('PaymentMethodMessagingElementView');
+// The spec registers PaymentMethodMessagingElementView. This view passes the
+// native dictionary built from the payments-package options.
+const NativePaymentMethodMessagingElement =
+  NativePaymentMethodMessagingElementSpec as unknown as HostComponent<{
+    appearance?: PaymentMethodMessagingElementAppearance;
+    client?: ReturnType<typeof resolveClientArgs> | null;
+    configuration: Record<string, unknown>;
+    onConfigureResult?: (
+      event: NativeSyntheticEvent<{
+        result?: {
+          status?: string;
+          message?: string;
+          code?: string;
+          stripeErrorCode?: string;
+        };
+      }>
+    ) => void;
+    onHeightChanged?: (
+      event: NativeSyntheticEvent<{ height?: number }>
+    ) => void;
+    style?: StyleProp<ViewStyle>;
+  }>;
 
 function nativeConfiguration(
   options: CreatePaymentMethodMessagingOptions

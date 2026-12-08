@@ -524,7 +524,7 @@ class EmbeddedPaymentElementViewManagerTest {
     val confirmCompletions = mutableListOf<CompletionEvent>()
     val bridgeContext =
       object : BridgeReactContext(app) {
-        private val stripeSdkModule by lazy { StripeSdkModule(this).also { it.initialize() } }
+        private val stripeSdkModule by lazy { StripePaymentsModule(this).also { it.initialize() } }
 
         override fun hasActiveReactInstance(): Boolean = true
 

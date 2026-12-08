@@ -9,15 +9,12 @@ import {
   AccessibilityProps,
   NativeSyntheticEvent,
   Platform,
-  requireNativeComponent,
 } from 'react-native';
 // @ts-expect-error TextInputState has no type definition
 import TextInputState from 'react-native/Libraries/Components/TextInput/TextInputState';
 import { dispatchCardViewCommand } from './cardViewCommand';
+import NativeCardForm from './specs/NativeCardForm';
 import type { CardFormView } from './types/cardEntry';
-
-const NativeCardForm =
-  requireNativeComponent<Record<string, unknown>>('CardForm');
 
 const FULL_CARD_WARNING =
   "[@stripe/react-native-payments] You've enabled `dangerouslyGetFullCardDetails`, so full card details are returned. Do this only when you meet the PCI requirements. Do not log or store full card details. https://stripe.com/docs/security/guide#validating-pci-compliance";
@@ -25,7 +22,7 @@ const FULL_CARD_WARNING =
 export type CardFormProps = CardFormView.Props & AccessibilityProps;
 
 export const CardForm = forwardRef<CardFormView.Methods, CardFormProps>(
-  function CardForm(
+  function CardFormComponent(
     {
       onFormComplete,
       cardStyle,

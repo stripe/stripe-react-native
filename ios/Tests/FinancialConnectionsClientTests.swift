@@ -2,6 +2,7 @@
 @_spi(STP) import StripeCore
 import StripePayments
 import StripeReactNativeCore
+@testable import StripeReactNativePayments
 import XCTest
 
 final class FinancialConnectionsClientTests: XCTestCase {

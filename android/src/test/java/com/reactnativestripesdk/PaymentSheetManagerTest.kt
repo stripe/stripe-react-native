@@ -128,7 +128,7 @@ class PaymentSheetManagerTest {
     }
     StripeClientHolder.install(context, stripe, "pk_test_installed", null)
     context.onHostResume(host.get())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     val params = readableMapOf("merchantDisplayName" to "Example, Inc.", "paymentIntentClientSecret" to "pi_1_secret_2")
     fun sheetApiConfiguration(client: ReadableMap?): ApiConfiguration.State? {
       module.initPaymentSheet(params, client, FakePromise())
@@ -171,7 +171,7 @@ class PaymentSheetManagerTest {
     installProcessClient(context)
     PaymentConfiguration.init(context, "pk_test_installed")
     context.onHostResume(host.get())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     fun init(controllerId: String, key: String, secret: String) {
       module.initPaymentSheet(
         readableMapOf(
@@ -253,7 +253,7 @@ class PaymentSheetManagerTest {
     installProcessClient(context)
     PaymentConfiguration.init(context, "pk_test_installed")
     context.onHostResume(host.get())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     fun init(params: ReadableMap, client: ReadableMap, promise: Promise) {
       module.initPaymentSheet(params, client, promise)
       shadowOf(Looper.getMainLooper()).idle()
@@ -344,7 +344,7 @@ class PaymentSheetManagerTest {
     installProcessClient(context)
     PaymentConfiguration.init(context, "pk_test_installed")
     context.onHostResume(host.get())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     val built = mutableListOf<PaymentSheet.FlowController>()
     val held = mutableListOf<PaymentSheet.FlowController.ConfigCallback>()
     var holdConfigure = false
@@ -424,7 +424,7 @@ class PaymentSheetManagerTest {
     installProcessClient(context)
     PaymentConfiguration.init(context, "pk_test_installed")
     context.onHostResume(host.get())
-    val module = StripeSdkModule(context).also { context.module = it }
+    val module = StripePaymentsModule(context).also { context.module = it }
     val built = mutableListOf<PaymentSheet.FlowController>()
     val held = mutableListOf<PaymentSheet.FlowController.ConfigCallback>()
     var holdConfigure = false
@@ -512,7 +512,7 @@ class PaymentSheetManagerTest {
     installProcessClient(context)
     PaymentConfiguration.init(context, "pk_test_installed")
     context.onHostResume(host.get())
-    val module = StripeSdkModule(context).also { context.module = it }
+    val module = StripePaymentsModule(context).also { context.module = it }
     val built = mutableListOf<PaymentSheet.FlowController>()
     val slot = ActivityConfigureSlot()
     var holdConfigure = false
@@ -587,7 +587,7 @@ class PaymentSheetManagerTest {
     installProcessClient(context)
     PaymentConfiguration.init(context, "pk_test_installed")
     context.onHostResume(host.get())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     val built = mutableListOf<PaymentSheet.FlowController>()
     val slot = ActivityConfigureSlot()
     val first = RecordingPromise()
@@ -661,7 +661,7 @@ class PaymentSheetManagerTest {
     installProcessClient(context)
     PaymentConfiguration.init(context, "pk_test_installed")
     context.onHostResume(host.get())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     val built = mutableListOf<PaymentSheet.FlowController>()
     val held = mutableListOf<PaymentSheet.FlowController.ConfigCallback>()
     var holdConfigure = false
@@ -754,7 +754,7 @@ class PaymentSheetManagerTest {
     installProcessClient(context)
     PaymentConfiguration.init(context, "pk_test_installed")
     context.onHostResume(host.get())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     val built = mutableListOf<PaymentSheet.FlowController>()
     val slot = ActivityConfigureSlot()
     try {
@@ -844,7 +844,7 @@ class PaymentSheetManagerTest {
     installProcessClient(context)
     PaymentConfiguration.init(context, "pk_test_installed")
     context.onHostResume(host.get())
-    val module = StripeSdkModule(context).also { context.module = it }
+    val module = StripePaymentsModule(context).also { context.module = it }
     val intentCallbacks = mutableListOf<CreateIntentCallback>()
     val tokenCallbacks = mutableListOf<CreateIntentWithConfirmationTokenCallback>()
     try {
@@ -943,7 +943,7 @@ class PaymentSheetManagerTest {
     installProcessClient(context)
     PaymentConfiguration.init(context, "pk_test_installed")
     context.onHostResume(host.get())
-    val module = StripeSdkModule(context).also { context.module = it }
+    val module = StripePaymentsModule(context).also { context.module = it }
     val built = mutableListOf<PaymentSheet.FlowController>()
     val intentCallbacks = mutableListOf<CreateIntentCallback>()
     try {
@@ -1038,7 +1038,7 @@ class PaymentSheetManagerTest {
     installProcessClient(context)
     PaymentConfiguration.init(context, "pk_test_installed")
     context.onHostResume(host.get())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     val built = mutableListOf<PaymentSheet.FlowController>()
     val held = mutableListOf<PaymentSheet.FlowController.ConfigCallback>()
     var holdConfigure = false
@@ -1141,7 +1141,7 @@ class PaymentSheetManagerTest {
     installProcessClient(context)
     PaymentConfiguration.init(context, "pk_test_installed")
     context.onHostResume(host.get())
-    val module = StripeSdkModule(context).also { context.module = it }
+    val module = StripePaymentsModule(context).also { context.module = it }
     val built = mutableListOf<PaymentSheet.FlowController>()
     val slot = ActivityConfigureSlot()
     var holdConfigure = false
@@ -1221,7 +1221,7 @@ class PaymentSheetManagerTest {
     installProcessClient(context)
     PaymentConfiguration.init(context, "pk_test_installed")
     context.onHostResume(host.get())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     val built = mutableListOf<PaymentSheet.FlowController>()
     val slot = ActivityConfigureSlot()
     var holdConfigure = false
@@ -1474,10 +1474,10 @@ class PaymentSheetManagerTest {
         ),
     )
 
-  private fun intentWaiters(module: StripeSdkModule): ArrayDeque<StripeSdkModule.ConfirmWaiter> =
+  private fun intentWaiters(module: StripePaymentsModule): ArrayDeque<StripePaymentsModule.ConfirmWaiter> =
     ReflectionHelpers.getField(module, "intentWaiters")
 
-  private fun tokenWaiters(module: StripeSdkModule): ArrayDeque<StripeSdkModule.ConfirmWaiter> =
+  private fun tokenWaiters(module: StripePaymentsModule): ArrayDeque<StripePaymentsModule.ConfirmWaiter> =
     ReflectionHelpers.getField(module, "confirmationTokenWaiters")
 
   private fun captureLifecycleEventListener(

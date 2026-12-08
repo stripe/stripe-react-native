@@ -8,15 +8,17 @@ import {
   Platform,
   NativeSyntheticEvent,
 } from 'react-native';
-import NativeStripeSdk from '../specs/NativeStripeSdkModule';
+import {
+  NativeApplePayButton,
+  NativeGooglePayButton,
+  NativeStripePaymentsModule as NativeStripeSdk,
+} from '@stripe/react-native-payments';
 import {
   ButtonType,
   ButtonStyle,
   ShippingMethod,
   ShippingContact,
 } from '../types/PlatformPay';
-import NativeApplePayButton from '../specs/NativeApplePayButton';
-import NativeGooglePayButton from '../specs/NativeGooglePayButton';
 
 /**
  *  PlatformPayButton Component Props

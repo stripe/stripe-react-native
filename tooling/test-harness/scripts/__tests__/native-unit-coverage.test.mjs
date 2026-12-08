@@ -710,7 +710,10 @@ test('example Podfile routes Debug Stripe pods through the coverage helper', () 
   const fixture = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), 'ios-cov-podfile-'))
   );
-  const emitter = path.join(fixture, 'ios/StripeSdkEmitter.swift');
+  const emitter = path.join(
+    fixture,
+    'packages/payments/ios/StripeSdkEmitter.swift'
+  );
   const holder = path.join(
     fixture,
     'packages/core/ios/StripeClientHolder.swift'

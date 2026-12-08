@@ -32,8 +32,9 @@ if (settings.findProject(coreProjectPath) == null) {
 
 // The example depends on @stripe/react-native-payments so codegen emits the
 // payments header. Autolinking still only includes the legacy package, so
-// point this project at the workspace package. The payments library sees
-// :stripe_stripe-react-native in this build and skips a second StripePayments.
+// point this project at the workspace package. StripePayments is registered
+// by this library. Unextracted Financial Connections, Issuing, and Connect
+// methods stay on the legacy library as StripeUnextracted.
 def paymentsProjectPath = ':stripe_react-native-payments'
 if (settings.findProject(paymentsProjectPath) == null) {
     include paymentsProjectPath

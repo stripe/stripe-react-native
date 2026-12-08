@@ -1,5 +1,5 @@
-import Stripe
 @testable import stripe_react_native
+import StripePayments
 import StripeReactNativeCore
 import XCTest
 

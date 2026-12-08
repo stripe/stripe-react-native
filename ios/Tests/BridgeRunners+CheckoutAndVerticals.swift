@@ -5,6 +5,7 @@ import StripeFinancialConnections
 @_spi(STP) import StripePayments
 @_spi(LinkControllerPreview) @_spi(CryptoOnrampAlpha) import StripePaymentSheet
 import StripeReactNativeCore
+@testable import StripeReactNativePayments
 import UIKit
 
 extension BridgeRunners {
