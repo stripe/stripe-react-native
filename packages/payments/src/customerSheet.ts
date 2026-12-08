@@ -24,6 +24,7 @@ import type { Result as PaymentMethodResult } from './types/paymentMethod';
 import type { PaymentOptionDisplayData } from './types/paymentSheet';
 
 const DESTROYED = 'This Customer Sheet has been destroyed.';
+const MISSING_CLIENT = 'createCustomerSheet requires a StripeClient.';
 
 type NativeSdk = {
   initCustomerSheet(
@@ -48,6 +49,10 @@ type NativeSdk = {
   ): Promise<void>;
   customerAdapterSetupIntentClientSecretForCustomerAttachCallback(
     clientSecret: string
+  ): Promise<void>;
+  customerAdapterCallbackFailed(
+    callback: string,
+    message: string
   ): Promise<void>;
   clientSecretProviderSetupIntentClientSecretCallback(
     setupIntentClientSecret: string
@@ -174,9 +179,46 @@ function presentParams(
   return params;
 }
 
+function errorText(caught: unknown): string {
+  return caught instanceof Error ? caught.message : String(caught);
+}
+
+function settleAdapter<T>(
+  read: () => Promise<T>,
+  succeed: (value: T) => Promise<void>,
+  fail: (message: string) => Promise<void>,
+  isDestroyed: () => boolean
+): void {
+  void (async () => {
+    let value: T;
+    try {
+      value = await read();
+    } catch (caught) {
+      if (isDestroyed()) {
+        return;
+      }
+      try {
+        await fail(errorText(caught));
+      } catch {
+        return;
+      }
+      return;
+    }
+    if (isDestroyed()) {
+      return;
+    }
+    try {
+      await succeed(value);
+    } catch {
+      return;
+    }
+  })();
+}
+
 function bindListeners(
   sdk: NativeSdk,
-  options: CreateCustomerSheetOptions
+  options: CreateCustomerSheetOptions,
+  isDestroyed: () => boolean
 ): EmitterSubscription[] {
   const emitter = sheetEmitter();
   const subscriptions: EmitterSubscription[] = [];
@@ -186,10 +228,14 @@ function bindListeners(
     const fetchPaymentMethods = adapter.fetchPaymentMethods;
     subscriptions.push(
       emitter.addListener(ADAPTER_EVENTS.fetchPaymentMethods, () => {
-        void (async () => {
-          const paymentMethods = await fetchPaymentMethods();
-          await sdk.customerAdapterFetchPaymentMethodsCallback(paymentMethods);
-        })();
+        settleAdapter(
+          () => fetchPaymentMethods(),
+          (paymentMethods) =>
+            sdk.customerAdapterFetchPaymentMethodsCallback(paymentMethods),
+          (message) =>
+            sdk.customerAdapterCallbackFailed('fetchPaymentMethods', message),
+          isDestroyed
+        );
       })
     );
   }
@@ -197,12 +243,14 @@ function bindListeners(
     const attachPaymentMethod = adapter.attachPaymentMethod;
     subscriptions.push(
       emitter.addListener(ADAPTER_EVENTS.attachPaymentMethod, (payload) => {
-        void (async () => {
-          const paymentMethod = await attachPaymentMethod(
-            String(payload.paymentMethodId)
-          );
-          await sdk.customerAdapterAttachPaymentMethodCallback(paymentMethod);
-        })();
+        settleAdapter(
+          () => attachPaymentMethod(String(payload.paymentMethodId)),
+          (paymentMethod) =>
+            sdk.customerAdapterAttachPaymentMethodCallback(paymentMethod),
+          (message) =>
+            sdk.customerAdapterCallbackFailed('attachPaymentMethod', message),
+          isDestroyed
+        );
       })
     );
   }
@@ -210,12 +258,14 @@ function bindListeners(
     const detachPaymentMethod = adapter.detachPaymentMethod;
     subscriptions.push(
       emitter.addListener(ADAPTER_EVENTS.detachPaymentMethod, (payload) => {
-        void (async () => {
-          const paymentMethod = await detachPaymentMethod(
-            String(payload.paymentMethodId)
-          );
-          await sdk.customerAdapterDetachPaymentMethodCallback(paymentMethod);
-        })();
+        settleAdapter(
+          () => detachPaymentMethod(String(payload.paymentMethodId)),
+          (paymentMethod) =>
+            sdk.customerAdapterDetachPaymentMethodCallback(paymentMethod),
+          (message) =>
+            sdk.customerAdapterCallbackFailed('detachPaymentMethod', message),
+          isDestroyed
+        );
       })
     );
   }
@@ -225,14 +275,22 @@ function bindListeners(
       emitter.addListener(
         ADAPTER_EVENTS.setSelectedPaymentOption,
         (payload) => {
-          void (async () => {
-            const paymentOption =
-              payload.paymentOption == null
-                ? null
-                : String(payload.paymentOption);
-            await setSelectedPaymentOption(paymentOption);
-            await sdk.customerAdapterSetSelectedPaymentOptionCallback();
-          })();
+          settleAdapter(
+            async () => {
+              const paymentOption =
+                payload.paymentOption == null
+                  ? null
+                  : String(payload.paymentOption);
+              await setSelectedPaymentOption(paymentOption);
+            },
+            () => sdk.customerAdapterSetSelectedPaymentOptionCallback(),
+            (message) =>
+              sdk.customerAdapterCallbackFailed(
+                'setSelectedPaymentOption',
+                message
+              ),
+            isDestroyed
+          );
         }
       )
     );
@@ -241,12 +299,19 @@ function bindListeners(
     const fetchSelectedPaymentOption = adapter.fetchSelectedPaymentOption;
     subscriptions.push(
       emitter.addListener(ADAPTER_EVENTS.fetchSelectedPaymentOption, () => {
-        void (async () => {
-          const paymentOption = await fetchSelectedPaymentOption();
-          await sdk.customerAdapterFetchSelectedPaymentOptionCallback(
-            paymentOption
-          );
-        })();
+        settleAdapter(
+          () => fetchSelectedPaymentOption(),
+          (paymentOption) =>
+            sdk.customerAdapterFetchSelectedPaymentOptionCallback(
+              paymentOption
+            ),
+          (message) =>
+            sdk.customerAdapterCallbackFailed(
+              'fetchSelectedPaymentOption',
+              message
+            ),
+          isDestroyed
+        );
       })
     );
   }
@@ -257,13 +322,19 @@ function bindListeners(
       emitter.addListener(
         ADAPTER_EVENTS.setupIntentClientSecretForCustomerAttach,
         () => {
-          void (async () => {
-            const clientSecret =
-              await setupIntentClientSecretForCustomerAttach();
-            await sdk.customerAdapterSetupIntentClientSecretForCustomerAttachCallback(
-              clientSecret
-            );
-          })();
+          settleAdapter(
+            () => setupIntentClientSecretForCustomerAttach(),
+            (clientSecret) =>
+              sdk.customerAdapterSetupIntentClientSecretForCustomerAttachCallback(
+                clientSecret
+              ),
+            (message) =>
+              sdk.customerAdapterCallbackFailed(
+                'setupIntentClientSecretForCustomerAttach',
+                message
+              ),
+            isDestroyed
+          );
         }
       )
     );
@@ -278,13 +349,19 @@ function bindListeners(
       emitter.addListener(
         'onCustomerSessionProviderSetupIntentClientSecret',
         () => {
-          void (async () => {
-            const clientSecret =
-              await provider.provideSetupIntentClientSecret();
-            await sdk.clientSecretProviderSetupIntentClientSecretCallback(
-              clientSecret
-            );
-          })();
+          settleAdapter(
+            () => provider.provideSetupIntentClientSecret(),
+            (clientSecret) =>
+              sdk.clientSecretProviderSetupIntentClientSecretCallback(
+                clientSecret
+              ),
+            (message) =>
+              sdk.customerAdapterCallbackFailed(
+                'setupIntentClientSecret',
+                message
+              ),
+            isDestroyed
+          );
         }
       )
     );
@@ -293,6 +370,9 @@ function bindListeners(
         'onCustomerSessionProviderCustomerSessionClientSecret',
         (payload) => {
           void (async () => {
+            if (isDestroyed()) {
+              return;
+            }
             const requestId = String(payload.requestId);
             let response: {
               requestId: string;
@@ -303,12 +383,18 @@ function bindListeners(
             try {
               const secret =
                 await provider.provideCustomerSessionClientSecret();
+              if (isDestroyed()) {
+                return;
+              }
               response = {
                 requestId,
                 customerId: secret.customerId,
                 clientSecret: secret.clientSecret,
               };
             } catch (caught) {
+              if (isDestroyed()) {
+                return;
+              }
               response = {
                 requestId,
                 error:
@@ -334,11 +420,21 @@ async function callNative<T>(call: (sdk: NativeSdk) => Promise<T>): Promise<T> {
   }
 }
 
+let live: CustomerSheetController | null = null;
+
 function createController(
   options: CreateCustomerSheetOptions
 ): CustomerSheetController {
+  if (live) {
+    void live.destroy();
+  }
   let status: CustomerSheetLifecycle = 'ready';
-  let subscriptions = bindListeners(nativeSdk(), options);
+  const destroyed = { current: false };
+  let subscriptions = bindListeners(
+    nativeSdk(),
+    options,
+    () => destroyed.current
+  );
 
   function clearListeners(): void {
     subscriptions.forEach((subscription) => subscription.remove());
@@ -351,7 +447,7 @@ function createController(
     }
   }
 
-  return {
+  const controller: CustomerSheetController = {
     get status() {
       return status;
     },
@@ -380,16 +476,25 @@ function createController(
       if (status === 'destroyed') {
         return;
       }
+      destroyed.current = true;
       status = 'destroyed';
       clearListeners();
+      if (live === controller) {
+        live = null;
+      }
     },
   };
+  live = controller;
+  return controller;
 }
 
 export async function createCustomerSheet(
   client: StripeClient,
   options: CreateCustomerSheetOptions
 ): Promise<CustomerSheetController> {
+  if ((client as StripeClient | null) == null) {
+    throw new FailedError(MISSING_CLIENT);
+  }
   const result = await callNative((sdk) =>
     sdk.initCustomerSheet(
       nativeInitParams(options),

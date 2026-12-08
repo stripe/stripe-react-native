@@ -200,6 +200,7 @@ describe('usePlatformPay', () => {
           testEnv: false,
           merchantCountryCode: 'US',
           currencyCode: 'USD',
+          amount: 1099,
         },
       },
       false,
@@ -284,6 +285,7 @@ describe('usePlatformPay', () => {
           testEnv: true,
           merchantCountryCode: 'US',
           currencyCode: 'USD',
+          amount: 1099,
         },
       },
       false,
@@ -306,6 +308,67 @@ describe('usePlatformPay', () => {
     expect(
       native.createPlatformPayPaymentMethod.mock.invocationCallOrder[0]
     ).toBeLessThan(native.confirmPayment.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it('updates and dismisses while the sheet is presenting', async () => {
+    const stripe = client('pk_presenting_update');
+    const { result } = renderHook(() =>
+      usePlatformPay({ client: stripe, getConfiguration: async () => ready })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    let release: (value: unknown) => void = () => undefined;
+    const started = new Promise<void>((resolve) => {
+      native.createPlatformPayPaymentMethod.mockImplementation(
+        () =>
+          new Promise((done) => {
+            release = done;
+            resolve();
+          })
+      );
+    });
+    let pending: Promise<unknown> = Promise.resolve();
+    act(() => {
+      pending = result.current.present();
+    });
+    await act(async () => {
+      await started;
+    });
+    expect(result.current.status).toBe('presenting');
+
+    await act(async () => {
+      await expect(result.current.update({})).resolves.toBeUndefined();
+      await expect(result.current.dismiss()).resolves.toBeUndefined();
+    });
+    expect(native.updatePlatformPaySheet).not.toHaveBeenCalled();
+    expect(native.dismissPlatformPay).not.toHaveBeenCalled();
+    expect(result.current.status).toBe('presenting');
+
+    Platform.OS = 'ios';
+    const cartItem = {
+      paymentType: PlatformPay.PaymentType.Immediate,
+      label: 'Example',
+      amount: '1.00',
+    };
+    await act(async () => {
+      await result.current.update({
+        cartItems: [cartItem] as PlatformPay.CartSummaryItem[],
+      });
+      await result.current.dismiss();
+    });
+    expect(native.updatePlatformPaySheet).toHaveBeenCalledWith(
+      [cartItem],
+      [],
+      []
+    );
+    expect(native.dismissPlatformPay).toHaveBeenCalledWith();
+
+    await act(async () => {
+      release({ paymentMethod: { id: 'pm_wallet' } });
+      await pending;
+    });
+    expect(result.current.status).toBe('ready');
   });
 
   it('records a present failure and rejects present before the sheet is ready', async () => {

@@ -42,6 +42,7 @@ const native = {
   clientSecretProviderCustomerSessionClientSecretCallback: jest.fn(
     async () => undefined
   ),
+  customerAdapterCallbackFailed: jest.fn(async () => undefined),
   addListener: jest.fn(),
   removeListeners: jest.fn(),
 };
@@ -113,6 +114,7 @@ beforeEach(() => {
   native.clientSecretProviderCustomerSessionClientSecretCallback.mockResolvedValue(
     undefined
   );
+  native.customerAdapterCallbackFailed.mockResolvedValue(undefined);
   jest.spyOn(TurboModuleRegistry, 'getEnforcing').mockImplementation(((
     name: string
   ) => {
@@ -388,10 +390,11 @@ describe('createCustomerSheet', () => {
     ).not.toHaveBeenCalled();
   });
 
-  it('scopes adapter listeners to the controller instance', async () => {
+  it('answers adapter events for the current controller only', async () => {
     const firstFetch = jest.fn(async () => [{ id: 'pm_first' }]);
     const secondFetch = jest.fn(async () => [{ id: 'pm_second' }]);
     const setSelectedPaymentOption = jest.fn(async () => undefined);
+    const firstSecret = jest.fn(async () => 'seti_adapter');
     const first = await createCustomerSheet(client(), {
       ...legacy,
       customerAdapter: {
@@ -402,25 +405,11 @@ describe('createCustomerSheet', () => {
         detachPaymentMethod: async () => ({ id: 'pm_detached' }),
         setSelectedPaymentOption,
         fetchSelectedPaymentOption: async () => 'apple_pay',
-        setupIntentClientSecretForCustomerAttach: async () => 'seti_adapter',
+        setupIntentClientSecretForCustomerAttach: firstSecret,
       },
-    });
-    const second = await createCustomerSheet(client(), {
-      ...legacy,
-      customerAdapter: { fetchPaymentMethods: secondFetch },
     });
 
     DeviceEventEmitter.emit('onCustomerAdapterFetchPaymentMethodsCallback');
-    await flush();
-    expect(firstFetch).toHaveBeenCalledTimes(1);
-    expect(secondFetch).toHaveBeenCalledTimes(1);
-    expect(
-      native.customerAdapterFetchPaymentMethodsCallback
-    ).toHaveBeenCalledWith([{ id: 'pm_first' }]);
-    expect(
-      native.customerAdapterFetchPaymentMethodsCallback
-    ).toHaveBeenCalledWith([{ id: 'pm_second' }]);
-
     DeviceEventEmitter.emit('onCustomerAdapterAttachPaymentMethodCallback', {
       paymentMethodId: 'pm_attach',
     });
@@ -442,6 +431,10 @@ describe('createCustomerSheet', () => {
       'onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback'
     );
     await flush();
+    expect(firstFetch).toHaveBeenCalledTimes(1);
+    expect(
+      native.customerAdapterFetchPaymentMethodsCallback
+    ).toHaveBeenCalledWith([{ id: 'pm_first' }]);
     expect(
       native.customerAdapterAttachPaymentMethodCallback
     ).toHaveBeenCalledWith({ id: 'pm_attach' });
@@ -456,27 +449,307 @@ describe('createCustomerSheet', () => {
     expect(
       native.customerAdapterFetchSelectedPaymentOptionCallback
     ).toHaveBeenCalledWith('apple_pay');
+    expect(firstSecret).toHaveBeenCalledTimes(1);
     expect(
       native.customerAdapterSetupIntentClientSecretForCustomerAttachCallback
     ).toHaveBeenCalledWith('seti_adapter');
+
+    const second = await createCustomerSheet(client(), {
+      ...legacy,
+      customerAdapter: { fetchPaymentMethods: secondFetch },
+    });
+    native.customerAdapterFetchPaymentMethodsCallback.mockClear();
+    native.customerAdapterAttachPaymentMethodCallback.mockClear();
+    native.customerAdapterSetupIntentClientSecretForCustomerAttachCallback.mockClear();
+    native.presentCustomerSheet.mockClear();
+    native.retrieveCustomerSheetPaymentOptionSelection.mockClear();
+
+    DeviceEventEmitter.emit('onCustomerAdapterFetchPaymentMethodsCallback');
+    DeviceEventEmitter.emit('onCustomerAdapterAttachPaymentMethodCallback', {
+      paymentMethodId: 'pm_attach',
+    });
+    DeviceEventEmitter.emit(
+      'onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback'
+    );
+    await flush();
+    expect(firstFetch).toHaveBeenCalledTimes(1);
+    expect(firstSecret).toHaveBeenCalledTimes(1);
+    expect(secondFetch).toHaveBeenCalledTimes(1);
+    expect(
+      native.customerAdapterFetchPaymentMethodsCallback
+    ).toHaveBeenCalledTimes(1);
+    expect(
+      native.customerAdapterFetchPaymentMethodsCallback
+    ).toHaveBeenCalledWith([{ id: 'pm_second' }]);
     expect(
       native.customerAdapterAttachPaymentMethodCallback
-    ).toHaveBeenCalledTimes(1);
+    ).not.toHaveBeenCalled();
+    expect(
+      native.customerAdapterSetupIntentClientSecretForCustomerAttachCallback
+    ).not.toHaveBeenCalled();
+
+    await expect(first.present()).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'This Customer Sheet has been destroyed.',
+    });
+    await expect(first.retrievePaymentOptionSelection()).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'This Customer Sheet has been destroyed.',
+    });
+    expect(native.presentCustomerSheet).not.toHaveBeenCalled();
+    expect(
+      native.retrieveCustomerSheetPaymentOptionSelection
+    ).not.toHaveBeenCalled();
+
+    native.presentCustomerSheet.mockResolvedValueOnce({ paymentOption });
+    await expect(second.present()).resolves.toEqual({
+      status: 'selected',
+      paymentOption,
+    });
+    expect(native.presentCustomerSheet).toHaveBeenCalledTimes(1);
 
     await second.destroy();
     DeviceEventEmitter.emit('onCustomerAdapterFetchPaymentMethodsCallback');
     await flush();
-    expect(firstFetch).toHaveBeenCalledTimes(2);
     expect(secondFetch).toHaveBeenCalledTimes(1);
+    expect(firstFetch).toHaveBeenCalledTimes(1);
+  });
 
-    await first.destroy();
-    native.customerAdapterFetchPaymentMethodsCallback.mockClear();
-    DeviceEventEmitter.emit('onCustomerAdapterFetchPaymentMethodsCallback');
+  it('does not supply a superseded SetupIntent secret', async () => {
+    const firstSecret = jest.fn(async () => 'seti_customer_a');
+    const first = await createCustomerSheet(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      intentConfiguration: { paymentMethodTypes: ['card'] },
+      clientSecretProvider: {
+        provideSetupIntentClientSecret: firstSecret,
+        provideCustomerSessionClientSecret: async () => ({
+          customerId: 'cus_a',
+          clientSecret: 'cuss_a',
+        }),
+      },
+    });
+    const secondSecret = jest.fn(async () => 'seti_customer_b');
+    const second = await createCustomerSheet(client(), {
+      merchantDisplayName: 'Next Ltd.',
+      intentConfiguration: { paymentMethodTypes: ['card'] },
+      clientSecretProvider: {
+        provideSetupIntentClientSecret: secondSecret,
+        provideCustomerSessionClientSecret: async () => ({
+          customerId: 'cus_b',
+          clientSecret: 'cuss_b',
+        }),
+      },
+    });
+    DeviceEventEmitter.emit('onCustomerSessionProviderSetupIntentClientSecret');
     await flush();
-    expect(firstFetch).toHaveBeenCalledTimes(2);
+    expect(firstSecret).not.toHaveBeenCalled();
+    expect(secondSecret).toHaveBeenCalledTimes(1);
+    expect(
+      native.clientSecretProviderSetupIntentClientSecretCallback
+    ).toHaveBeenCalledTimes(1);
+    expect(
+      native.clientSecretProviderSetupIntentClientSecretCallback
+    ).toHaveBeenCalledWith('seti_customer_b');
+    await expect(first.present()).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'This Customer Sheet has been destroyed.',
+    });
+    expect(native.presentCustomerSheet).not.toHaveBeenCalled();
+    native.presentCustomerSheet.mockResolvedValueOnce({ paymentOption });
+    await expect(second.present()).resolves.toEqual({
+      status: 'selected',
+      paymentOption,
+    });
+  });
+
+  it('reports an adapter rejection to native as a failure', async () => {
+    const sheet = await createCustomerSheet(client(), {
+      ...legacy,
+      customerAdapter: {
+        fetchPaymentMethods: async () => {
+          throw new Error('fetch failed');
+        },
+        attachPaymentMethod: async () => {
+          throw 'attach failed';
+        },
+        detachPaymentMethod: async () => {
+          throw new Error('detach failed');
+        },
+        setSelectedPaymentOption: async () => {
+          throw new Error('select failed');
+        },
+        fetchSelectedPaymentOption: async () => {
+          throw new Error('selected failed');
+        },
+        setupIntentClientSecretForCustomerAttach: async () => {
+          throw new Error('secret failed');
+        },
+      },
+    });
+    DeviceEventEmitter.emit('onCustomerAdapterFetchPaymentMethodsCallback');
+    DeviceEventEmitter.emit('onCustomerAdapterAttachPaymentMethodCallback', {
+      paymentMethodId: 'pm_attach',
+    });
+    DeviceEventEmitter.emit('onCustomerAdapterDetachPaymentMethodCallback', {
+      paymentMethodId: 'pm_detach',
+    });
+    DeviceEventEmitter.emit(
+      'onCustomerAdapterSetSelectedPaymentOptionCallback',
+      { paymentOption: 'apple_pay' }
+    );
+    DeviceEventEmitter.emit(
+      'onCustomerAdapterFetchSelectedPaymentOptionCallback'
+    );
+    DeviceEventEmitter.emit(
+      'onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback'
+    );
+    await flush();
     expect(
       native.customerAdapterFetchPaymentMethodsCallback
     ).not.toHaveBeenCalled();
+    expect(native.customerAdapterCallbackFailed).toHaveBeenCalledWith(
+      'fetchPaymentMethods',
+      'fetch failed'
+    );
+    expect(native.customerAdapterCallbackFailed).toHaveBeenCalledWith(
+      'attachPaymentMethod',
+      'attach failed'
+    );
+    expect(native.customerAdapterCallbackFailed).toHaveBeenCalledWith(
+      'detachPaymentMethod',
+      'detach failed'
+    );
+    expect(native.customerAdapterCallbackFailed).toHaveBeenCalledWith(
+      'setSelectedPaymentOption',
+      'select failed'
+    );
+    expect(native.customerAdapterCallbackFailed).toHaveBeenCalledWith(
+      'fetchSelectedPaymentOption',
+      'selected failed'
+    );
+    expect(native.customerAdapterCallbackFailed).toHaveBeenCalledWith(
+      'setupIntentClientSecretForCustomerAttach',
+      'secret failed'
+    );
+    await sheet.destroy();
+
+    const session = await createCustomerSheet(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      intentConfiguration: { paymentMethodTypes: ['card'] },
+      clientSecretProvider: {
+        provideSetupIntentClientSecret: async () => {
+          throw new Error('setup failed');
+        },
+        provideCustomerSessionClientSecret: async () => ({
+          customerId: 'cus_123',
+          clientSecret: 'cuss_secret',
+        }),
+      },
+    });
+    DeviceEventEmitter.emit('onCustomerSessionProviderSetupIntentClientSecret');
+    await flush();
+    expect(
+      native.clientSecretProviderSetupIntentClientSecretCallback
+    ).not.toHaveBeenCalled();
+    expect(native.customerAdapterCallbackFailed).toHaveBeenCalledWith(
+      'setupIntentClientSecret',
+      'setup failed'
+    );
+    await session.destroy();
+  });
+
+  it('does not answer a fetch that resolves after the sheet is destroyed', async () => {
+    let releaseFetch: (
+      methods:
+        | Array<Record<string, unknown>>
+        | PromiseLike<Array<Record<string, unknown>>>
+    ) => void = () => undefined;
+    let rejectSecret: (error: Error) => void = () => undefined;
+    const sheet = await createCustomerSheet(client(), {
+      ...legacy,
+      customerAdapter: {
+        fetchPaymentMethods: () =>
+          new Promise<Array<Record<string, unknown>>>((resolve) => {
+            releaseFetch = resolve;
+          }),
+      },
+    });
+    DeviceEventEmitter.emit('onCustomerAdapterFetchPaymentMethodsCallback');
+    await sheet.destroy();
+    releaseFetch([{ id: 'pm_late' }]);
+    await flush();
+    expect(
+      native.customerAdapterFetchPaymentMethodsCallback
+    ).not.toHaveBeenCalled();
+    expect(native.customerAdapterCallbackFailed).not.toHaveBeenCalled();
+
+    const session = await createCustomerSheet(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      intentConfiguration: { paymentMethodTypes: ['card'] },
+      clientSecretProvider: {
+        provideSetupIntentClientSecret: async () => 'seti_secret',
+        provideCustomerSessionClientSecret: () =>
+          new Promise((_resolve, reject) => {
+            rejectSecret = reject;
+          }),
+      },
+    });
+    DeviceEventEmitter.emit(
+      'onCustomerSessionProviderCustomerSessionClientSecret',
+      { requestId: 'req-late' }
+    );
+    await session.destroy();
+    rejectSecret(new Error('late'));
+    await flush();
+    expect(
+      native.clientSecretProviderCustomerSessionClientSecretCallback
+    ).not.toHaveBeenCalled();
+  });
+
+  it('throws a StripeError for a null client and keeps the previous sheet', async () => {
+    const sheet = await createCustomerSheet(client(), legacy);
+    await expect(
+      createCustomerSheet(null as unknown as StripeClient, legacy)
+    ).rejects.toBeInstanceOf(FailedError);
+    await expect(
+      createCustomerSheet(null as unknown as StripeClient, legacy)
+    ).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'createCustomerSheet requires a StripeClient.',
+    });
+    expect(native.initCustomerSheet).toHaveBeenCalledTimes(1);
+    native.presentCustomerSheet.mockResolvedValueOnce({ paymentOption });
+    await expect(sheet.present()).resolves.toEqual({
+      status: 'selected',
+      paymentOption,
+    });
+  });
+
+  it('keeps the previous controller when the next init fails', async () => {
+    const fetchPaymentMethods = jest.fn(async () => [{ id: 'pm_live' }]);
+    const sheet = await createCustomerSheet(client(), {
+      ...legacy,
+      customerAdapter: { fetchPaymentMethods },
+    });
+    native.initCustomerSheet.mockResolvedValueOnce({
+      error: { code: 'Failed', message: 'You must provide `customerId`' },
+    });
+    await expect(createCustomerSheet(client(), legacy)).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'You must provide `customerId`',
+    });
+    DeviceEventEmitter.emit('onCustomerAdapterFetchPaymentMethodsCallback');
+    await flush();
+    expect(fetchPaymentMethods).toHaveBeenCalledTimes(1);
+    expect(
+      native.customerAdapterFetchPaymentMethodsCallback
+    ).toHaveBeenCalledWith([{ id: 'pm_live' }]);
+    native.presentCustomerSheet.mockResolvedValueOnce({ paymentOption });
+    await expect(sheet.present()).resolves.toEqual({
+      status: 'selected',
+      paymentOption,
+    });
+    await sheet.destroy();
   });
 
   it('delivers adapter events through the iOS emitter', async () => {

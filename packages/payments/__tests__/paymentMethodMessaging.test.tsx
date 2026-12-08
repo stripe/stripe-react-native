@@ -9,6 +9,7 @@ import {
 } from '@testing-library/react-native';
 import {
   FailedError,
+  StripeError,
   createStripeClient,
   installStripeClient,
   resolveClientArgs,
@@ -107,13 +108,16 @@ describe('createPaymentMethodMessaging', () => {
     });
     expect(install).not.toHaveBeenCalled();
     expect(controller.status).toBe('loading');
+    expect(controller.error).toBeInstanceOf(StripeError);
     expect(controller.error).toMatchObject({
       message: 'amount must be an integer',
-      code: 'InvalidConfiguration',
+      code: 'Failed',
     });
     await controller.update({ amount: 20.2, currency: 'usd' });
+    expect(controller.error).toBeInstanceOf(StripeError);
     expect(controller.error).toMatchObject({
       message: 'amount must be an integer',
+      code: 'Failed',
     });
     await controller.destroy();
   });
@@ -137,15 +141,32 @@ describe('createPaymentMethodMessaging', () => {
       code: 'InvalidConfiguration',
     });
     expect(controller.status).toBe('loading');
+    expect(controller.error).toBeInstanceOf(StripeError);
     expect(controller.error).toMatchObject({
       message: 'currency is required',
-      code: 'InvalidConfiguration',
+      code: 'Failed',
     });
     binding?.applyNativeResult({ status: 'failed' });
+    expect(controller.error).toBeInstanceOf(StripeError);
     expect(controller.error?.message).toBe(
       'Failed to configure payment method messaging element'
     );
-    expect((controller.error as { code?: string }).code).toBeUndefined();
+    expect(controller.error?.code).toBe('Failed');
+    expect(controller.error?.stripeErrorCode).toBeUndefined();
+    binding?.applyNativeResult({
+      status: 'failed',
+      message: 'blank code',
+      code: 'Failed',
+      stripeErrorCode: '',
+    });
+    expect(controller.error).toBeInstanceOf(StripeError);
+    expect(controller.error).toMatchObject({
+      message: 'blank code',
+      code: 'Failed',
+    });
+    expect(
+      (controller.error as { stripeErrorCode?: string }).stripeErrorCode
+    ).toBeUndefined();
     binding?.applyNativeResult({ status: 'loading' });
     expect(controller.status).toBe('loading');
     expect(controller.error).toBeNull();
@@ -202,6 +223,24 @@ describe('createPaymentMethodMessaging', () => {
     };
     expect(paymentMethodMessaging.messagingBinding(fake)).toBeNull();
   });
+
+  it('throws a StripeError for a null client', async () => {
+    let caught: unknown;
+    try {
+      await createPaymentMethodMessaging(
+        null as unknown as StripeClient,
+        ready
+      );
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(StripeError);
+    expect(caught).not.toBeInstanceOf(TypeError);
+    expect(caught).toMatchObject({
+      code: 'Failed',
+      message: 'A StripeClient is required.',
+    });
+  });
 });
 
 describe('PaymentMethodMessagingElement with a created controller', () => {
@@ -228,13 +267,16 @@ describe('PaymentMethodMessagingElement with a created controller', () => {
     const view = render(<PaymentMethodMessagingElement element={controller} />);
     emit(view, {
       status: 'failed',
-      code: 'client_mismatch',
+      code: 'Failed',
+      stripeErrorCode: 'client_mismatch',
       message: 'PaymentMethodMessagingElement client mismatch',
     });
     expect(controller.status).toBe('loading');
+    expect(controller.error).toBeInstanceOf(StripeError);
     expect(controller.error).toMatchObject({
       message: 'PaymentMethodMessagingElement client mismatch',
-      code: 'client_mismatch',
+      code: 'Failed',
+      stripeErrorCode: 'client_mismatch',
     });
   });
 
@@ -254,13 +296,19 @@ describe('PaymentMethodMessagingElement with a created controller', () => {
     );
     emit(view, {
       status: 'failed',
-      code: 'client_mismatch',
+      code: 'Failed',
+      stripeErrorCode: 'client_mismatch',
       message: 'PaymentMethodMessagingElement client mismatch',
     });
     await waitFor(() => expect(result.current.status).toBe('error'));
-    expect(result.current.error).toMatchObject({ code: 'client_mismatch' });
+    expect(result.current.error).toBeInstanceOf(StripeError);
+    expect(result.current.error).toMatchObject({
+      stripeErrorCode: 'client_mismatch',
+    });
+    expect(result.current.controller?.error).toBeInstanceOf(StripeError);
     expect(result.current.controller?.error).toMatchObject({
-      code: 'client_mismatch',
+      code: 'Failed',
+      stripeErrorCode: 'client_mismatch',
     });
   });
 
@@ -661,9 +709,10 @@ describe('usePaymentMethodMessaging', () => {
     }));
     const view = render(<Host getConfiguration={getConfiguration} />);
     await waitFor(() => expect(latest.current?.status).toBe('error'));
+    expect(latest.current?.error).toBeInstanceOf(StripeError);
     expect(latest.current?.error).toMatchObject({
       message: 'amount must be an integer',
-      code: 'InvalidConfiguration',
+      code: 'Failed',
     });
     expect(node(view).props.configuration).toEqual({
       amount: 10.5,

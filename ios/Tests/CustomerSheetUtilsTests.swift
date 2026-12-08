@@ -311,6 +311,7 @@ class CustomerSheetCallClientTests: XCTestCase {
             resolver: resolve,
             rejecter: reject
         )
+        sdk.fetchSelectedPaymentOptionCallback = { fetched.append($0) }
         sdk.customerAdapterFetchSelectedPaymentOptionCallback(
             paymentOption: nil,
             resolver: resolve,

@@ -17,6 +17,7 @@ import {
   createEmbeddedPaymentElement,
   useEmbeddedPaymentElement,
 } from '../src';
+import { embeddedPaymentElementViewProps } from '../src/embeddedPaymentElement';
 import type {
   CreateEmbeddedPaymentElementOptions,
   EmbeddedPaymentElementController,
@@ -145,9 +146,13 @@ describe('EmbeddedPaymentElementView', () => {
     expect(node.props.intentConfiguration).toEqual(
       expect.objectContaining({ confirmHandler: true })
     );
+    const surfaceId =
+      embeddedPaymentElementViewProps(controller)?.configuration
+        .confirmSurfaceId;
     await act(async () => {
       DeviceEventEmitter.emit('embeddedPaymentElementDidUpdateHeight', {
         height: 48,
+        confirmSurfaceId: surfaceId,
       });
     });
     expect(
@@ -156,6 +161,7 @@ describe('EmbeddedPaymentElementView', () => {
     await act(async () => {
       DeviceEventEmitter.emit('embeddedPaymentElementDidUpdateHeight', {
         height: 0,
+        confirmSurfaceId: surfaceId,
       });
     });
     expect(
@@ -164,15 +170,59 @@ describe('EmbeddedPaymentElementView', () => {
     await act(async () => {
       DeviceEventEmitter.emit('embeddedPaymentElementDidUpdateHeight', {
         height: -1,
+        confirmSurfaceId: surfaceId,
       });
       DeviceEventEmitter.emit('embeddedPaymentElementDidUpdateHeight', {
         height: 'tall',
+        confirmSurfaceId: surfaceId,
       });
     });
     expect(
       view.UNSAFE_getByType('EmbeddedPaymentElementView' as never).props.style
     ).toEqual(expect.arrayContaining([{ height: 0 }]));
     view.unmount();
+  });
+
+  it('ignores a height event from another Android view', async () => {
+    const controllerA = await element();
+    const controllerB = await element();
+    const viewA = render(<EmbeddedPaymentElementView element={controllerA} />);
+    const viewB = render(<EmbeddedPaymentElementView element={controllerB} />);
+    const surfaceA =
+      embeddedPaymentElementViewProps(controllerA)?.configuration
+        .confirmSurfaceId;
+    const surfaceB =
+      embeddedPaymentElementViewProps(controllerB)?.configuration
+        .confirmSurfaceId;
+    await act(async () => {
+      DeviceEventEmitter.emit('embeddedPaymentElementDidUpdateHeight', {
+        height: 80,
+        confirmSurfaceId: surfaceB,
+      });
+      DeviceEventEmitter.emit('embeddedPaymentElementDidUpdateHeight', {
+        height: 12,
+      });
+    });
+    expect(
+      viewA.UNSAFE_getByType('EmbeddedPaymentElementView' as never).props.style
+    ).not.toEqual(expect.arrayContaining([{ height: 80 }]));
+    expect(
+      viewB.UNSAFE_getByType('EmbeddedPaymentElementView' as never).props.style
+    ).toEqual(expect.arrayContaining([{ height: 80 }]));
+    await act(async () => {
+      DeviceEventEmitter.emit('embeddedPaymentElementDidUpdateHeight', {
+        height: 36,
+        confirmSurfaceId: surfaceA,
+      });
+    });
+    expect(
+      viewA.UNSAFE_getByType('EmbeddedPaymentElementView' as never).props.style
+    ).toEqual(expect.arrayContaining([{ height: 36 }]));
+    expect(
+      viewB.UNSAFE_getByType('EmbeddedPaymentElementView' as never).props.style
+    ).toEqual(expect.arrayContaining([{ height: 80 }]));
+    viewA.unmount();
+    viewB.unmount();
   });
 
   it('ignores a zero height on iOS', async () => {
@@ -197,6 +247,9 @@ describe('EmbeddedPaymentElementView', () => {
     expect(dispatch).toHaveBeenCalledWith(expect.any(Number), 'confirm', []);
     DeviceEventEmitter.emit('embeddedPaymentElementFormSheetConfirmComplete', {
       status: 'completed',
+      confirmSurfaceId:
+        embeddedPaymentElementViewProps(controller)?.configuration
+          .confirmSurfaceId,
     });
     await expect(pending).resolves.toEqual({ status: 'completed' });
 
@@ -215,6 +268,9 @@ describe('EmbeddedPaymentElementView', () => {
     ]);
     DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
       status: 'succeeded',
+      confirmSurfaceId:
+        embeddedPaymentElementViewProps(controller)?.configuration
+          .confirmSurfaceId,
     });
     await expect(updating).resolves.toBe('succeeded');
 
@@ -243,6 +299,112 @@ describe('EmbeddedPaymentElementView', () => {
     await expect(controller.clear()).rejects.toMatchObject({
       message: 'Unable to find Android embedded payment element view!',
     });
+  });
+
+  it('dispatches each controller to its own Android view and client', async () => {
+    const handles = new WeakMap<object, number>();
+    let nextTag = 10;
+    jest.spyOn(ReactNative, 'findNodeHandle').mockImplementation((node) => {
+      if (node == null) {
+        return undefined;
+      }
+      const key = node as object;
+      const existing = handles.get(key);
+      if (existing != null) {
+        return existing;
+      }
+      const assigned = nextTag;
+      nextTag += 1;
+      handles.set(key, assigned);
+      return assigned;
+    });
+    const clientA = createStripeClient({ publishableKey: 'pk_view_a' });
+    const clientB = createStripeClient({
+      publishableKey: 'pk_view_b',
+      stripeAccountId: 'acct_b',
+    });
+    const controllerA = await createEmbeddedPaymentElement(clientA, ready);
+    const controllerB = await createEmbeddedPaymentElement(clientB, ready);
+    const viewA = render(<EmbeddedPaymentElementView element={controllerA} />);
+    const viewB = render(<EmbeddedPaymentElementView element={controllerB} />);
+    expect(
+      viewA.UNSAFE_getByType('EmbeddedPaymentElementView' as never).props.client
+    ).toEqual(resolveClientArgs(clientA));
+    expect(
+      viewB.UNSAFE_getByType('EmbeddedPaymentElementView' as never).props.client
+    ).toEqual(resolveClientArgs(clientB));
+
+    dispatch.mockClear();
+    const pendingA = controllerA.confirm();
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    const tagA = dispatch.mock.calls[0]?.[0];
+    expect(dispatch).toHaveBeenCalledWith(tagA, 'confirm', []);
+    DeviceEventEmitter.emit('embeddedPaymentElementFormSheetConfirmComplete', {
+      status: 'canceled',
+      confirmSurfaceId:
+        embeddedPaymentElementViewProps(controllerB)?.configuration
+          .confirmSurfaceId,
+    });
+    DeviceEventEmitter.emit('embeddedPaymentElementFormSheetConfirmComplete', {
+      status: 'completed',
+      confirmSurfaceId:
+        embeddedPaymentElementViewProps(controllerA)?.configuration
+          .confirmSurfaceId,
+    });
+    await expect(pendingA).resolves.toEqual({ status: 'completed' });
+
+    dispatch.mockClear();
+    const pendingB = controllerB.confirm();
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    const tagB = dispatch.mock.calls[0]?.[0];
+    expect(tagB).not.toBe(tagA);
+    expect(dispatch).toHaveBeenCalledWith(tagB, 'confirm', []);
+    DeviceEventEmitter.emit('embeddedPaymentElementFormSheetConfirmComplete', {
+      status: 'canceled',
+      confirmSurfaceId:
+        embeddedPaymentElementViewProps(controllerA)?.configuration
+          .confirmSurfaceId,
+    });
+    DeviceEventEmitter.emit('embeddedPaymentElementFormSheetConfirmComplete', {
+      status: 'completed',
+      confirmSurfaceId:
+        embeddedPaymentElementViewProps(controllerB)?.configuration
+          .confirmSurfaceId,
+    });
+    await expect(pendingB).resolves.toEqual({ status: 'completed' });
+
+    viewA.unmount();
+    await expect(controllerA.confirm()).rejects.toMatchObject({
+      message: 'Unable to find Android embedded payment element view!',
+    });
+    dispatch.mockClear();
+    const updatingB = controllerB.update({
+      mode: {
+        type: 'payment',
+        amount: 20,
+        currencyCode: 'USD',
+        captureMethod: 'Automatic',
+      },
+    });
+    expect(dispatch).toHaveBeenCalledWith(tagB, 'update', [
+      expect.stringContaining('"amount":20'),
+    ]);
+    DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
+      status: 'canceled',
+      confirmSurfaceId:
+        embeddedPaymentElementViewProps(controllerA)?.configuration
+          .confirmSurfaceId,
+    });
+    DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
+      status: 'succeeded',
+      confirmSurfaceId:
+        embeddedPaymentElementViewProps(controllerB)?.configuration
+          .confirmSurfaceId,
+    });
+    await expect(updatingB).resolves.toBe('succeeded');
+    await controllerB.clear();
+    expect(dispatch).toHaveBeenCalledWith(tagB, 'clearPaymentOption', []);
+    viewB.unmount();
   });
 
   it('renders nothing for an element that was not created here', () => {

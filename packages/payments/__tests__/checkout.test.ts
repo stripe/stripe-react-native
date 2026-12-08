@@ -195,7 +195,27 @@ describe('createCheckout', () => {
     await checkout.destroy();
   });
 
-  it('surfaces a client mismatch from Android create', async () => {
+  it('surfaces a client mismatch from an Android rejection', async () => {
+    const rejected = new Error(
+      'Checkout on Android can only use the installed Stripe client.'
+    );
+    Object.assign(rejected, {
+      code: 'Failed',
+      userInfo: {
+        stripeErrorCode: 'client_mismatch',
+        localizedMessage: 'Shown to the customer',
+      },
+    });
+    native.createCheckout.mockRejectedValueOnce(rejected);
+    await expect(createCheckout(client(), options)).rejects.toMatchObject({
+      code: 'Failed',
+      stripeErrorCode: 'client_mismatch',
+      localizedMessage: 'Shown to the customer',
+      message: 'Checkout on Android can only use the installed Stripe client.',
+    });
+  });
+
+  it('keeps stripeErrorCode when create resolves an error', async () => {
     native.createCheckout.mockResolvedValueOnce({
       error: {
         code: 'Failed',

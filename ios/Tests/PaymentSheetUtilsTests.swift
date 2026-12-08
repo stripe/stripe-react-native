@@ -524,6 +524,140 @@ class PaymentSheetUtilsTests: XCTestCase {
         XCTAssertEqual(result[1].id, "cpmt_valid2")
     }
 
+    // MARK: - Custom payment method result routing
+
+    @MainActor
+    func test_customPaymentMethodResultCompletesOnlyTheMatchingSurface() {
+        let sdk = StripeSdkImpl()
+        var surfaceA: PaymentSheetResult?
+        var surfaceB: PaymentSheetResult?
+        var replaced: PaymentSheetResult?
+        var untagged: PaymentSheetResult?
+        var untaggedHits = 0
+
+        func deliver(_ result: NSDictionary) -> Any? {
+            var resolved: Any?
+            sdk.customPaymentMethodResultCallback(
+                result: result,
+                resolver: { resolved = $0 },
+                rejecter: { _, _, _ in
+                    XCTFail("customPaymentMethodResultCallback should resolve")
+                }
+            )
+            return resolved
+        }
+
+        func errorMessage(_ value: Any?) -> String? {
+            ((value as? NSDictionary)?["error"] as? NSDictionary)?["message"] as? String
+        }
+
+        sdk.registerCustomPaymentMethodContinuation(confirmSurfaceId: "surface-a") { replaced = $0 }
+        sdk.registerCustomPaymentMethodContinuation(confirmSurfaceId: "surface-b") { surfaceB = $0 }
+        sdk.registerCustomPaymentMethodContinuation(confirmSurfaceId: "surface-a") { surfaceA = $0 }
+
+        if case .failed(let error) = replaced {
+            XCTAssertEqual(error.localizedDescription, "This Payment Sheet is no longer active.")
+        } else {
+            XCTFail("replacing a surface should resume its previous continuation")
+        }
+        XCTAssertNil(surfaceA)
+        XCTAssertNil(surfaceB)
+
+        let missingSurface = deliver(["status": "completed"])
+        XCTAssertEqual(errorMessage(missingSurface), "Internal error: no custom payment method callback")
+        XCTAssertNil(surfaceA)
+        XCTAssertNil(surfaceB)
+
+        let retired = deliver([
+            "status": "failed",
+            "error": "This Payment Sheet is no longer active.",
+            "confirmSurfaceId": "surface-retired",
+        ])
+        XCTAssertEqual(errorMessage(retired), "Internal error: no custom payment method callback")
+        XCTAssertNil(surfaceA)
+        XCTAssertNil(surfaceB)
+
+        XCTAssertTrue(deliver(["status": "completed", "confirmSurfaceId": "surface-a"]) is NSNull)
+        if case .completed = surfaceA {
+        } else {
+            XCTFail("surface-a should complete")
+        }
+        XCTAssertNil(surfaceB)
+
+        sdk.registerCustomPaymentMethodContinuation(confirmSurfaceId: nil) { untagged = $0 }
+        XCTAssertTrue(deliver(["status": "canceled"]) is NSNull)
+        if case .canceled = untagged {
+        } else {
+            XCTFail("the only untagged continuation should cancel")
+        }
+        XCTAssertNil(surfaceB)
+
+        sdk.registerCustomPaymentMethodContinuation(confirmSurfaceId: nil) { _ in untaggedHits += 1 }
+        sdk.registerCustomPaymentMethodContinuation(confirmSurfaceId: "") { _ in untaggedHits += 1 }
+        let ambiguous = deliver(["status": "completed"])
+        XCTAssertEqual(errorMessage(ambiguous), "Internal error: no custom payment method callback")
+        XCTAssertEqual(untaggedHits, 0)
+        XCTAssertNil(surfaceB)
+
+        XCTAssertTrue(deliver(["status": "canceled", "confirmSurfaceId": "surface-b"]) is NSNull)
+        if case .canceled = surfaceB {
+        } else {
+            XCTFail("surface-b should still be waiting")
+        }
+        XCTAssertEqual(untaggedHits, 0)
+    }
+
+    @MainActor
+    func test_supersedingPaymentSheetFailsThatSurfacesCustomPaymentContinuation() {
+        let sdk = StripeSdkImpl()
+        let apiClient = STPAPIClient(publishableKey: "pk_test_custom_payment")
+        let retired = sdk.commitPaymentSheetSession(
+            generation: 1,
+            apiClient: apiClient,
+            intentIdentity: "payment_intent:pi_old"
+        )
+        retired?.confirmSurfaceId = "surface-old"
+
+        var retiredResult: PaymentSheetResult?
+        var otherSurface: PaymentSheetResult?
+        sdk.registerCustomPaymentMethodContinuation(confirmSurfaceId: "surface-old") { retiredResult = $0 }
+        sdk.registerCustomPaymentMethodContinuation(confirmSurfaceId: "embedded-1") { otherSurface = $0 }
+
+        let current = sdk.commitPaymentSheetSession(
+            generation: 2,
+            apiClient: apiClient,
+            intentIdentity: "payment_intent:pi_new"
+        )
+        current?.confirmSurfaceId = "surface-new"
+
+        if case .failed(let error) = retiredResult {
+            XCTAssertEqual(error.localizedDescription, "This Payment Sheet is no longer active.")
+        } else {
+            XCTFail("superseding the sheet should fail its custom payment continuation")
+        }
+        XCTAssertNil(otherSurface)
+
+        var currentResult: PaymentSheetResult?
+        sdk.registerCustomPaymentMethodContinuation(confirmSurfaceId: "surface-new") { currentResult = $0 }
+
+        var resolved: Any?
+        sdk.customPaymentMethodResultCallback(
+            result: [
+                "status": "failed",
+                "error": "This Payment Sheet is no longer active.",
+                "confirmSurfaceId": "surface-old",
+            ],
+            resolver: { resolved = $0 },
+            rejecter: { _, _, _ in
+                XCTFail("customPaymentMethodResultCallback should resolve")
+            }
+        )
+        let message = ((resolved as? NSDictionary)?["error"] as? NSDictionary)?["message"] as? String
+        XCTAssertEqual(message, "Internal error: no custom payment method callback")
+        XCTAssertNil(currentResult)
+        XCTAssertNil(otherSurface)
+    }
+
     // MARK: - validateModeType Tests
 
     func test_validateModeType_validValues() {

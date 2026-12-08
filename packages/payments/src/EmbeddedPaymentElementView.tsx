@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import type { resolveClientArgs } from '@stripe/react-native-core';
 import {
+  acceptsEmbeddedSurfaceEvent,
   attachEmbeddedPaymentElementView,
   embeddedEmitter,
   embeddedPaymentElementViewProps,
@@ -60,20 +61,33 @@ export function EmbeddedPaymentElementView({
     [height, style]
   );
 
+  const bound = 'controller' in element ? element.controller : element;
+
   useEffect(() => {
-    return attachEmbeddedPaymentElementView({
+    if (bound == null) {
+      return undefined;
+    }
+    return attachEmbeddedPaymentElementView(bound, {
       confirm: () => dispatchEmbeddedCommand(nativeRef.current, 'confirm'),
       clear: () =>
         dispatchEmbeddedCommand(nativeRef.current, 'clearPaymentOption'),
       update: (intentJson) =>
         dispatchEmbeddedCommand(nativeRef.current, 'update', [intentJson]),
     });
-  }, []);
+  }, [bound]);
+
+  const surfaceId =
+    typeof props?.configuration.confirmSurfaceId === 'string'
+      ? props.configuration.confirmSurfaceId
+      : undefined;
 
   useEffect(() => {
     const subscription = embeddedEmitter().addListener(
       'embeddedPaymentElementDidUpdateHeight',
       (payload) => {
+        if (!acceptsEmbeddedSurfaceEvent(payload, surfaceId ?? '')) {
+          return;
+        }
         const next = payload.height;
         if (typeof next !== 'number') {
           return;
@@ -84,7 +98,7 @@ export function EmbeddedPaymentElementView({
       }
     );
     return () => subscription.remove();
-  }, []);
+  }, [surfaceId]);
 
   if (props == null) {
     return null;

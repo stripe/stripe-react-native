@@ -40,6 +40,10 @@ const GOOGLE_IN_PROGRESS = 'A Google Pay request is already in progress.';
 const DESTROYED = 'This Platform Pay has been destroyed.';
 const MISSING_CLIENT_SECRET = 'Missing client secret';
 const MISSING_PAYMENT_METHOD = 'Missing PaymentMethod';
+const MISSING_PLATFORM_PAY_CLIENT =
+  'createPlatformPay requires a StripeClient.';
+const MISSING_PAYMENT_METHOD_CLIENT =
+  'createPlatformPayPaymentMethod requires a StripeClient.';
 
 type NativeSdk = {
   isPlatformPaySupported(params: Record<string, unknown>): Promise<boolean>;
@@ -195,6 +199,26 @@ function walletParams(
   return params;
 }
 
+function withPaymentIntentAmount(
+  params: WalletParams,
+  intent: IntentConfiguration
+): WalletParams {
+  if (params.googlePay == null || intent.mode.type !== 'payment') {
+    return params;
+  }
+  const googlePay: Record<string, unknown> = {
+    ...params.googlePay,
+    amount: intent.mode.amount,
+  };
+  if (hasText(intent.mode.currencyCode)) {
+    googlePay.currencyCode = intent.mode.currencyCode;
+  }
+  return {
+    ...params,
+    googlePay,
+  };
+}
+
 function missingWallet(params: WalletParams): string | null {
   if (Platform.OS === 'ios' && params.applePay == null) {
     return MISSING_APPLE_PAY;
@@ -339,6 +363,9 @@ export async function createPlatformPayPaymentMethod(
   client: StripeClient,
   params: PaymentMethodParams
 ): Promise<PlatformPayPaymentMethod> {
+  if ((client as StripeClient | null) == null) {
+    throw new FailedError(MISSING_PAYMENT_METHOD_CLIENT);
+  }
   const result = await callNative((sdk) =>
     sdk.createPlatformPayPaymentMethod(
       params as Record<string, unknown>,
@@ -365,6 +392,9 @@ export async function createPlatformPay(
   client: StripeClient,
   options: CreatePlatformPayOptions
 ): Promise<PlatformPayController> {
+  if ((client as StripeClient | null) == null) {
+    throw new FailedError(MISSING_PLATFORM_PAY_CLIENT);
+  }
   assertPlatformPayOptions(options);
   let status: PlatformPayLifecycle = 'ready';
   let cartItems: CartSummaryItem[] = [];
@@ -387,9 +417,10 @@ export async function createPlatformPay(
   async function confirmDeferred(
     params: WalletParams
   ): Promise<PlatformPayResult> {
+    const wallet = withPaymentIntentAmount(params, options.intent);
     const created = await callNative((sdk) =>
       sdk.createPlatformPayPaymentMethod(
-        params,
+        wallet,
         false,
         resolveClientArgs(client)
       )

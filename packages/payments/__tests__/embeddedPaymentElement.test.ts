@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import {
   FailedError,
+  StripeError,
   createStripeClient,
   resolveClientArgs,
   type StripeClient,
@@ -53,6 +54,36 @@ function client(): StripeClient {
 async function settled(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
+}
+
+const confirmHandlerEvent = 'onConfirmHandlerCallback';
+const confirmationTokenEvent = 'onConfirmationTokenHandlerCallback';
+
+function embeddedSurfaceId(): string {
+  const calls = native.createEmbeddedPaymentElement.mock.calls;
+  const configuration = calls[calls.length - 1]?.[1] as {
+    confirmSurfaceId?: string;
+  };
+  if (typeof configuration?.confirmSurfaceId !== 'string') {
+    throw new Error('missing confirmSurfaceId');
+  }
+  return configuration.confirmSurfaceId;
+}
+
+function emitEmbeddedConfirm(payload: Record<string, unknown>): void {
+  DeviceEventEmitter.emit(confirmHandlerEvent, {
+    confirmSurfaceId: embeddedSurfaceId(),
+    confirmRequestId: 'req-embedded',
+    ...payload,
+  });
+}
+
+function emitEmbeddedConfirmationToken(payload: Record<string, unknown>): void {
+  DeviceEventEmitter.emit(confirmationTokenEvent, {
+    confirmSurfaceId: embeddedSurfaceId(),
+    confirmRequestId: 'req-embedded',
+    ...payload,
+  });
 }
 
 beforeEach(() => {
@@ -203,6 +234,28 @@ describe('createEmbeddedPaymentElement', () => {
     expect(native.createEmbeddedPaymentElement).not.toHaveBeenCalled();
   });
 
+  it('ignores a confirm event owned by a payment sheet', async () => {
+    const onConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_embedded_secret_value',
+    }));
+    await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      intent: {
+        ...ready.intent,
+        onConfirm,
+      },
+    });
+    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+      confirmSurfaceId: 'payment-sheet-1',
+      confirmRequestId: 'req-sheet',
+      paymentMethod: { id: 'pm_sheet' },
+      shouldSavePaymentMethod: false,
+    });
+    await settled();
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(native.intentCreationCallback).not.toHaveBeenCalled();
+  });
+
   it('throws a load failure and does not keep confirm handlers', async () => {
     const onConfirm = jest.fn(async () => ({
       clientSecret: 'pi_should_not_secret',
@@ -234,7 +287,7 @@ describe('createEmbeddedPaymentElement', () => {
     await expect(
       createEmbeddedPaymentElement(client(), ready)
     ).rejects.toMatchObject({ message: 'The operation failed' });
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    emitEmbeddedConfirm({
       paymentMethod: { id: 'pm_123' },
       shouldSavePaymentMethod: true,
     });
@@ -356,43 +409,47 @@ describe('createEmbeddedPaymentElement', () => {
         onConfirm,
       },
     });
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    emitEmbeddedConfirm({
       paymentMethod: { id: 'pm_123' },
       shouldSavePaymentMethod: true,
     });
     await settled();
     expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-embedded',
       clientSecret: 'pi_ok_secret_value',
     });
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    emitEmbeddedConfirm({
       paymentMethod: { id: 'pm_123' },
       shouldSavePaymentMethod: false,
     });
     await settled();
     expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-embedded',
       error: {
         code: 'Failed',
         message: 'Missing client secret',
         localizedMessage: 'Missing client secret',
       },
     });
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    emitEmbeddedConfirm({
       paymentMethod: { id: 'pm_123' },
       shouldSavePaymentMethod: false,
     });
     await settled();
     expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-embedded',
       error: {
         code: 'Failed',
         message: 'server down',
         localizedMessage: 'server down',
       },
     });
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    emitEmbeddedConfirm({
       paymentMethod: { id: 'pm_123' },
     });
     await settled();
     expect(native.intentCreationCallback).toHaveBeenLastCalledWith({
+      confirmRequestId: 'req-embedded',
       error: {
         code: 'Failed',
         message: 'The operation failed',
@@ -434,7 +491,7 @@ describe('createEmbeddedPaymentElement', () => {
       expect.any(Object),
       expect.any(Object)
     );
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    emitEmbeddedConfirm({
       paymentMethod: { id: 'pm_456' },
       shouldSavePaymentMethod: 0,
     });
@@ -445,6 +502,7 @@ describe('createEmbeddedPaymentElement', () => {
       expect.any(Function)
     );
     expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-embedded',
       clientSecret: 'pi_from_handler_secret_value',
     });
 
@@ -481,11 +539,12 @@ describe('createEmbeddedPaymentElement', () => {
       expect.any(Object),
       expect.any(Object)
     );
-    DeviceEventEmitter.emit('onConfirmationTokenHandlerCallback', {
+    emitEmbeddedConfirmationToken({
       confirmationToken: { id: 'ct_123' },
     });
     await settled();
     expect(native.confirmationTokenCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-embedded',
       error: {
         code: 'Failed',
         message: 'token failed',
@@ -522,7 +581,7 @@ describe('createEmbeddedPaymentElement', () => {
     const callsBeforeDestroy = onConfirm.mock.calls.length;
     await element.destroy();
     native.intentCreationCallback.mockClear();
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    emitEmbeddedConfirm({
       paymentMethod: { id: 'pm_123' },
       shouldSavePaymentMethod: true,
     });
@@ -576,11 +635,14 @@ describe('createEmbeddedPaymentElement', () => {
     );
     DeviceEventEmitter.emit('embeddedPaymentElementFormSheetConfirmComplete', {
       status: 'completed',
+      confirmSurfaceId: embeddedSurfaceId(),
     });
     DeviceEventEmitter.emit(
       'embeddedPaymentElementRowSelectionImmediateAction'
     );
+    const surface = embeddedSurfaceId();
     DeviceEventEmitter.emit('onCustomPaymentMethodConfirmHandlerCallback', {
+      confirmSurfaceId: surface,
       customPaymentMethod: { id: 'cpmt_1' },
       billingDetails: { name: 'Ada' },
     });
@@ -598,6 +660,7 @@ describe('createEmbeddedPaymentElement', () => {
     expect(setOrderTracking).toHaveBeenCalledWith(expect.any(Function));
     expect(native.customPaymentMethodResultCallback).toHaveBeenCalledWith({
       status: 'completed',
+      confirmSurfaceId: surface,
     });
     expect(native.configureOrderTracking).toHaveBeenCalledWith(
       'type',
@@ -615,8 +678,13 @@ describe('createEmbeddedPaymentElement', () => {
         confirmCustomPaymentMethodCallback: bareCustom,
       },
     });
+    const bareSurface = embeddedSurfaceId();
     DeviceEventEmitter.emit('onCustomPaymentMethodConfirmHandlerCallback', {});
+    DeviceEventEmitter.emit('onCustomPaymentMethodConfirmHandlerCallback', {
+      confirmSurfaceId: bareSurface,
+    });
     await settled();
+    expect(bareCustom).toHaveBeenCalledTimes(1);
     expect(bareCustom).toHaveBeenCalledWith({}, null, expect.any(Function));
 
     await createEmbeddedPaymentElement(client(), {
@@ -676,6 +744,9 @@ describe('createEmbeddedPaymentElement', () => {
         captureMethod: 'Automatic',
       },
       confirmHandler: true,
+      confirmSurfaceId:
+        embeddedPaymentElementViewProps(element)?.configuration
+          .confirmSurfaceId,
     });
     expect(
       embeddedPaymentElementViewProps(element)?.intentConfiguration
@@ -748,7 +819,7 @@ describe('createEmbeddedPaymentElement', () => {
         },
       })
     ).resolves.toBe('failed');
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    emitEmbeddedConfirm({
       paymentMethod: { id: 'pm_123' },
       shouldSavePaymentMethod: true,
     });
@@ -836,6 +907,52 @@ describe('createEmbeddedPaymentElement', () => {
     await expect(first).resolves.toBe('canceled');
   });
 
+  it('throws client_mismatch when a superseded update resolves a mismatch', async () => {
+    const element = await createEmbeddedPaymentElement(client(), ready);
+    let releaseBlocked: (value: unknown) => void = () => undefined;
+    let blockNext = true;
+    native.updateEmbeddedPaymentElement.mockImplementation(async () => {
+      if (blockNext) {
+        blockNext = false;
+        return new Promise((resolve) => {
+          releaseBlocked = resolve;
+        });
+      }
+      return { status: 'succeeded' };
+    });
+    const first = element.update({
+      mode: {
+        type: 'payment',
+        amount: 200,
+        currencyCode: 'USD',
+        captureMethod: 'Automatic',
+      },
+    });
+    await Promise.resolve();
+    const second = element.update({
+      mode: {
+        type: 'payment',
+        amount: 300,
+        currencyCode: 'USD',
+        captureMethod: 'Automatic',
+      },
+    });
+    await expect(second).resolves.toBe('succeeded');
+    releaseBlocked({
+      error: {
+        code: 'Failed',
+        stripeErrorCode: 'client_mismatch',
+        message: 'Embedded update used a different client.',
+      },
+    });
+    await expect(first).rejects.toMatchObject({
+      code: 'Failed',
+      stripeErrorCode: 'client_mismatch',
+      message: 'Embedded update used a different client.',
+    });
+    expect(element.status).toBe('ready');
+  });
+
   it('clears the selection and rejects use after destroy', async () => {
     const onPaymentOptionChange = jest.fn();
     const element = await createEmbeddedPaymentElement(client(), {
@@ -918,17 +1035,107 @@ describe('createEmbeddedPaymentElement', () => {
     await element.destroy();
   });
 
-  it('drops an android command listener when dispatch throws and keeps the newer view', async () => {
+  it('dispatches Android confirm, update, and clear to that controller view', async () => {
+    Platform.OS = 'android';
+    const clientA = createStripeClient({ publishableKey: 'pk_embedded_a' });
+    const clientB = createStripeClient({
+      publishableKey: 'pk_embedded_b',
+      stripeAccountId: 'acct_b',
+    });
+    const elementA = await createEmbeddedPaymentElement(clientA, ready);
+    const elementB = await createEmbeddedPaymentElement(clientB, ready);
+    expect(elementA.status).toBe('ready');
+    expect(elementB.status).toBe('ready');
+    expect(embeddedPaymentElementViewProps(elementA)?.client).toEqual(
+      resolveClientArgs(clientA)
+    );
+    expect(embeddedPaymentElementViewProps(elementB)?.client).toEqual(
+      resolveClientArgs(clientB)
+    );
+    const viewA = {
+      confirm: jest.fn(),
+      update: jest.fn(),
+      clear: jest.fn(),
+    };
+    const viewB = {
+      confirm: jest.fn(),
+      update: jest.fn(),
+      clear: jest.fn(),
+    };
+    const detachA = attachEmbeddedPaymentElementView(elementA, viewA);
+    attachEmbeddedPaymentElementView(elementB, viewB);
+
+    const confirming = elementA.confirm();
+    expect(viewA.confirm).toHaveBeenCalledTimes(1);
+    expect(viewB.confirm).not.toHaveBeenCalled();
+    DeviceEventEmitter.emit('embeddedPaymentElementFormSheetConfirmComplete', {
+      status: 'canceled',
+      confirmSurfaceId:
+        embeddedPaymentElementViewProps(elementB)?.configuration
+          .confirmSurfaceId,
+    });
+    DeviceEventEmitter.emit('embeddedPaymentElementFormSheetConfirmComplete', {
+      status: 'completed',
+      confirmSurfaceId:
+        embeddedPaymentElementViewProps(elementA)?.configuration
+          .confirmSurfaceId,
+    });
+    await expect(confirming).resolves.toEqual({ status: 'completed' });
+
+    const updating = elementA.update({
+      mode: {
+        type: 'payment',
+        amount: 20,
+        currencyCode: 'USD',
+        captureMethod: 'Automatic',
+      },
+    });
+    expect(viewA.update).toHaveBeenCalledWith(
+      expect.stringContaining('"amount":20')
+    );
+    expect(viewB.update).not.toHaveBeenCalled();
+    DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
+      status: 'canceled',
+      confirmSurfaceId:
+        embeddedPaymentElementViewProps(elementB)?.configuration
+          .confirmSurfaceId,
+    });
+    DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
+      status: 'succeeded',
+      confirmSurfaceId:
+        embeddedPaymentElementViewProps(elementA)?.configuration
+          .confirmSurfaceId,
+    });
+    await expect(updating).resolves.toBe('succeeded');
+    expect(embeddedPaymentElementViewProps(elementA)?.client).toEqual(
+      resolveClientArgs(clientA)
+    );
+
+    await elementB.clear();
+    expect(viewB.clear).toHaveBeenCalledTimes(1);
+    expect(viewA.clear).not.toHaveBeenCalled();
+
+    detachA();
+    await expect(elementA.confirm()).rejects.toMatchObject({
+      message: 'Unable to find Android embedded payment element view!',
+    });
+    await elementB.clear();
+    expect(viewB.clear).toHaveBeenCalledTimes(2);
+    expect(native.confirmEmbeddedPaymentElement).not.toHaveBeenCalled();
+    expect(native.clearEmbeddedPaymentOption).not.toHaveBeenCalled();
+  });
+
+  it('keeps the newer Android view when an older mount detaches', async () => {
     Platform.OS = 'android';
     const element = await createEmbeddedPaymentElement(client(), ready);
-    const stale = attachEmbeddedPaymentElementView({
+    const stale = attachEmbeddedPaymentElementView(element, {
       confirm: () => {
         throw new Error('stale confirm');
       },
       clear: () => undefined,
       update: () => undefined,
     });
-    const current = attachEmbeddedPaymentElementView({
+    const current = attachEmbeddedPaymentElementView(element, {
       confirm: () => {
         throw new Error('current confirm');
       },
@@ -953,20 +1160,575 @@ describe('createEmbeddedPaymentElement', () => {
     await expect(element.confirm()).rejects.toMatchObject({
       message: 'Unable to find Android embedded payment element view!',
     });
+    await expect(element.clear()).rejects.toMatchObject({
+      message: 'Unable to find Android embedded payment element view!',
+    });
+  });
+
+  it('ignores payment option, row selection, and custom payment method events from another Android view', async () => {
+    Platform.OS = 'android';
+    const onOptionA = jest.fn();
+    const onOptionB = jest.fn();
+    const onSelectA = jest.fn();
+    const onSelectB = jest.fn();
+    const customA = jest.fn();
+    const customB = jest.fn((_method, _billing, done) => {
+      done({ status: 'completed' });
+    });
+    const elementA = await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      onPaymentOptionChange: onOptionA,
+      rowSelectionBehavior: {
+        type: 'immediateAction',
+        onSelectPaymentOption: onSelectA,
+      },
+      customPaymentMethodConfiguration: {
+        customPaymentMethods: [{ id: 'cpmt_a' }],
+        confirmCustomPaymentMethodCallback: customA,
+      },
+    });
+    const elementB = await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      onPaymentOptionChange: onOptionB,
+      rowSelectionBehavior: {
+        type: 'immediateAction',
+        onSelectPaymentOption: onSelectB,
+      },
+      customPaymentMethodConfiguration: {
+        customPaymentMethods: [{ id: 'cpmt_b' }],
+        confirmCustomPaymentMethodCallback: customB,
+      },
+    });
+    expect(elementA.status).toBe('ready');
+    expect(elementB.status).toBe('ready');
+    const surfaceA =
+      embeddedPaymentElementViewProps(elementA)?.configuration.confirmSurfaceId;
+    const surfaceB =
+      embeddedPaymentElementViewProps(elementB)?.configuration.confirmSurfaceId;
+    expect(surfaceA).toEqual(expect.any(String));
+    expect(surfaceB).toEqual(expect.any(String));
+    expect(surfaceA).not.toBe(surfaceB);
+
+    DeviceEventEmitter.emit('embeddedPaymentElementDidUpdatePaymentOption', {
+      confirmSurfaceId: surfaceB,
+      paymentOption: { label: 'Bank', image: 'bank' },
+    });
+    DeviceEventEmitter.emit('embeddedPaymentElementDidUpdatePaymentOption', {
+      paymentOption: { label: 'Stolen', image: 'x' },
+    });
+    expect(elementA.paymentOption).toBeUndefined();
+    expect(onOptionA).not.toHaveBeenCalled();
+    expect(elementB.paymentOption).toEqual({ label: 'Bank', image: 'bank' });
+    expect(onOptionB).toHaveBeenCalledTimes(1);
+
+    DeviceEventEmitter.emit('embeddedPaymentElementDidUpdatePaymentOption', {
+      confirmSurfaceId: surfaceA,
+      paymentOption: { label: 'Card', image: 'card' },
+    });
+    expect(elementA.paymentOption).toEqual({ label: 'Card', image: 'card' });
+    expect(elementB.paymentOption).toEqual({ label: 'Bank', image: 'bank' });
+
+    DeviceEventEmitter.emit(
+      'embeddedPaymentElementRowSelectionImmediateAction',
+      { confirmSurfaceId: surfaceB }
+    );
+    DeviceEventEmitter.emit(
+      'embeddedPaymentElementRowSelectionImmediateAction'
+    );
+    expect(onSelectA).not.toHaveBeenCalled();
+    expect(onSelectB).toHaveBeenCalledTimes(1);
+
+    DeviceEventEmitter.emit('onCustomPaymentMethodConfirmHandlerCallback', {
+      confirmSurfaceId: surfaceB,
+      customPaymentMethod: { id: 'cpmt_b' },
+      billingDetails: { name: 'Bea' },
+    });
+    DeviceEventEmitter.emit('onCustomPaymentMethodConfirmHandlerCallback', {
+      customPaymentMethod: { id: 'cpmt_stolen' },
+    });
+    await settled();
+    expect(customA).not.toHaveBeenCalled();
+    expect(customB).toHaveBeenCalledWith(
+      { id: 'cpmt_b' },
+      { name: 'Bea' },
+      expect.any(Function)
+    );
+    expect(native.customPaymentMethodResultCallback).toHaveBeenCalledWith({
+      status: 'completed',
+      confirmSurfaceId: surfaceB,
+    });
+  });
+
+  it('keeps an Android element ready when another create fails', async () => {
+    Platform.OS = 'android';
+    const first = await createEmbeddedPaymentElement(client(), ready);
+    native.createEmbeddedPaymentElement.mockRejectedValueOnce(
+      new Error('second failed')
+    );
+    await expect(
+      createEmbeddedPaymentElement(client(), ready)
+    ).rejects.toMatchObject({ message: 'second failed' });
+    expect(first.status).toBe('ready');
+    const view = {
+      confirm: jest.fn(() => {
+        DeviceEventEmitter.emit(
+          'embeddedPaymentElementFormSheetConfirmComplete',
+          {
+            status: 'completed',
+            confirmSurfaceId:
+              embeddedPaymentElementViewProps(first)?.configuration
+                .confirmSurfaceId,
+          }
+        );
+      }),
+      update: jest.fn(),
+      clear: jest.fn(),
+    };
+    attachEmbeddedPaymentElementView(first, view);
+    await expect(first.confirm()).resolves.toEqual({ status: 'completed' });
+    expect(view.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not supersede a newer element when an older create finishes later', async () => {
+    const resolvers: Array<(value: null) => void> = [];
+    native.createEmbeddedPaymentElement.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve);
+        })
+    );
+    const olderConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_old_secret_aaa',
+    }));
+    const newerConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_new_secret_bbb',
+    }));
+    const olderPromise = createEmbeddedPaymentElement(client(), {
+      ...ready,
+      intent: { ...ready.intent, onConfirm: olderConfirm },
+    });
+    const newerPromise = createEmbeddedPaymentElement(client(), {
+      ...ready,
+      intent: { ...ready.intent, onConfirm: newerConfirm },
+    });
+    const finishOlder = resolvers[0];
+    const finishNewer = resolvers[1];
+    if (finishOlder == null || finishNewer == null) {
+      throw new Error('missing create');
+    }
+    finishNewer(null);
+    const newer = await newerPromise;
+    finishOlder(null);
+    await expect(olderPromise).rejects.toMatchObject({
+      message: 'This Embedded Payment Element is no longer active.',
+    });
+    expect(newer.status).toBe('ready');
+    DeviceEventEmitter.emit(confirmHandlerEvent, {
+      confirmSurfaceId:
+        embeddedPaymentElementViewProps(newer)?.configuration.confirmSurfaceId,
+      confirmRequestId: 'req-embedded',
+      paymentMethod: { id: 'pm_new' },
+      shouldSavePaymentMethod: false,
+    });
+    await settled();
+    expect(olderConfirm).not.toHaveBeenCalled();
+    expect(newerConfirm).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-embedded',
+      clientSecret: 'pi_new_secret_bbb',
+    });
+  });
+
+  it('does not let a failed newer create make an older element current', async () => {
+    const currentConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_current_secret_aaa',
+    }));
+    const current = await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      intent: { ...ready.intent, onConfirm: currentConfirm },
+    });
+    const currentSurface = embeddedSurfaceId();
+    let finishOlder: (value: null) => void = () => undefined;
+    native.createEmbeddedPaymentElement.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishOlder = resolve;
+        })
+    );
+    const olderConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_older_secret_bbb',
+    }));
+    const older = createEmbeddedPaymentElement(client(), {
+      ...ready,
+      intent: { ...ready.intent, onConfirm: olderConfirm },
+    });
+    native.createEmbeddedPaymentElement.mockRejectedValueOnce(
+      new Error('newer failed')
+    );
+    await expect(
+      createEmbeddedPaymentElement(client(), ready)
+    ).rejects.toMatchObject({ message: 'newer failed' });
+    finishOlder(null);
+    await expect(older).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'This Embedded Payment Element is no longer active.',
+    });
+    expect(current.status).toBe('ready');
+    await expect(current.confirm()).resolves.toEqual({ status: 'completed' });
+    expect(native.confirmEmbeddedPaymentElement).toHaveBeenCalledTimes(1);
+    expect(native.confirmEmbeddedPaymentElement).toHaveBeenCalledWith(
+      -1,
+      currentSurface
+    );
+    DeviceEventEmitter.emit(confirmHandlerEvent, {
+      confirmSurfaceId: currentSurface,
+      confirmRequestId: 'req-embedded',
+      paymentMethod: { id: 'pm_current' },
+      shouldSavePaymentMethod: false,
+    });
+    await settled();
+    expect(olderConfirm).not.toHaveBeenCalled();
+    expect(currentConfirm).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-embedded',
+      clientSecret: 'pi_current_secret_aaa',
+    });
+  });
+
+  it('fails closed when an iOS element is superseded', async () => {
+    const firstConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_first_secret_aaa',
+    }));
+    const secondConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_second_secret_bbb',
+    }));
+    const first = await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      intent: { ...ready.intent, onConfirm: firstConfirm },
+    });
+    const second = await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      intent: { ...ready.intent, onConfirm: secondConfirm },
+    });
+    expect(first.status).toBe('destroyed');
+    expect(second.status).toBe('ready');
+    await expect(first.confirm()).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'This Embedded Payment Element has been destroyed.',
+    });
+    await expect(first.update()).rejects.toMatchObject({
+      message: 'This Embedded Payment Element has been destroyed.',
+    });
+    await expect(first.clear()).rejects.toMatchObject({
+      message: 'This Embedded Payment Element has been destroyed.',
+    });
+    expect(native.confirmEmbeddedPaymentElement).not.toHaveBeenCalled();
+    expect(native.updateEmbeddedPaymentElement).not.toHaveBeenCalled();
+    expect(native.clearEmbeddedPaymentOption).not.toHaveBeenCalled();
+    await expect(second.confirm()).resolves.toEqual({ status: 'completed' });
+    expect(native.confirmEmbeddedPaymentElement).toHaveBeenCalledTimes(1);
+    expect(native.confirmEmbeddedPaymentElement).toHaveBeenCalledWith(
+      -1,
+      embeddedPaymentElementViewProps(second)?.configuration.confirmSurfaceId
+    );
+    emitEmbeddedConfirm({
+      paymentMethod: { id: 'pm_live' },
+      shouldSavePaymentMethod: true,
+    });
+    await settled();
+    expect(firstConfirm).not.toHaveBeenCalled();
+    expect(secondConfirm).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-embedded',
+      clientSecret: 'pi_second_secret_bbb',
+    });
+  });
+
+  it('keeps an iOS element ready when another create fails', async () => {
+    const firstConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_first_secret_aaa',
+    }));
+    const first = await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      intent: { ...ready.intent, onConfirm: firstConfirm },
+    });
+    const firstSurface = embeddedSurfaceId();
+    native.createEmbeddedPaymentElement.mockRejectedValueOnce(
+      new Error('second failed')
+    );
+    await expect(
+      createEmbeddedPaymentElement(client(), ready)
+    ).rejects.toMatchObject({ message: 'second failed' });
+    expect(first.status).toBe('ready');
+    await expect(first.confirm()).resolves.toEqual({ status: 'completed' });
+    expect(native.confirmEmbeddedPaymentElement).toHaveBeenCalledTimes(1);
+    DeviceEventEmitter.emit(confirmHandlerEvent, {
+      confirmSurfaceId: firstSurface,
+      confirmRequestId: 'req-embedded',
+      paymentMethod: { id: 'pm_old' },
+      shouldSavePaymentMethod: false,
+    });
+    await settled();
+    expect(firstConfirm).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-embedded',
+      clientSecret: 'pi_first_secret_aaa',
+    });
+  });
+
+  it('does not retire the live element when the next options are invalid', async () => {
+    const element = await createEmbeddedPaymentElement(client(), ready);
+    await expect(
+      createEmbeddedPaymentElement(client(), {
+        ...ready,
+        merchantDisplayName: '',
+      })
+    ).rejects.toMatchObject({
+      message: 'merchantDisplayName cannot be empty or null.',
+    });
+    expect(element.status).toBe('ready');
+    await expect(element.confirm()).resolves.toEqual({ status: 'completed' });
+    expect(native.confirmEmbeddedPaymentElement).toHaveBeenCalledTimes(1);
+  });
+
+  it('throws a StripeError for a null client and leaves the live element ready', async () => {
+    const element = await createEmbeddedPaymentElement(client(), ready);
+    let caught: unknown;
+    try {
+      await createEmbeddedPaymentElement(
+        null as unknown as StripeClient,
+        ready
+      );
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(StripeError);
+    expect(caught).not.toBeInstanceOf(TypeError);
+    expect(caught).toMatchObject({
+      code: 'Failed',
+      message: 'A StripeClient is required.',
+    });
+    expect(native.createEmbeddedPaymentElement).toHaveBeenCalledTimes(1);
+    expect(element.status).toBe('ready');
+    await expect(element.confirm()).resolves.toEqual({ status: 'completed' });
+  });
+
+  it('answers native when onConfirm or confirmHandler throws synchronously', async () => {
+    const onConfirm = jest.fn(() => {
+      throw new Error('sync confirm');
+    });
+    await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      intent: { ...ready.intent, onConfirm },
+    });
+    emitEmbeddedConfirm({
+      paymentMethod: { id: 'pm_sync' },
+      shouldSavePaymentMethod: false,
+    });
+    await settled();
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-embedded',
+      error: {
+        code: 'Failed',
+        message: 'sync confirm',
+        localizedMessage: 'sync confirm',
+      },
+    });
+
+    const confirmHandler = jest.fn(() => {
+      throw 'nope';
+    });
+    await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      intent: {
+        ...ready.intent,
+        onConfirm: undefined,
+        confirmHandler,
+      },
+    });
+    native.intentCreationCallback.mockClear();
+    emitEmbeddedConfirm({
+      paymentMethod: { id: 'pm_handler' },
+      shouldSavePaymentMethod: true,
+    });
+    await settled();
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(confirmHandler).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-embedded',
+      error: {
+        code: 'Failed',
+        message: 'The operation failed',
+        localizedMessage: 'The operation failed',
+      },
+    });
+  });
+
+  it('calls intentCreationCallback when a confirm handler resolves after destroy', async () => {
+    let resolveConfirm: (value: { clientSecret: string }) => void = () =>
+      undefined;
+    const onConfirm = jest.fn(
+      () =>
+        new Promise<{ clientSecret: string }>((resolve) => {
+          resolveConfirm = resolve;
+        })
+    );
+    const element = await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      intent: { ...ready.intent, onConfirm },
+    });
+    emitEmbeddedConfirm({
+      paymentMethod: { id: 'pm_late' },
+      shouldSavePaymentMethod: false,
+    });
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    await element.destroy();
+    resolveConfirm({ clientSecret: 'pi_late_secret_value' });
+    await settled();
+    expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-embedded',
+      error: {
+        code: 'Failed',
+        message: 'This Embedded Payment Element is no longer active.',
+        localizedMessage: 'This Embedded Payment Element is no longer active.',
+      },
+    });
+  });
+
+  it('calls intentCreationCallback when a confirm event arrives after destroy', async () => {
+    const onConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_should_not_send',
+    }));
+    const element = await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      intent: { ...ready.intent, onConfirm },
+    });
+    await element.destroy();
+    DeviceEventEmitter.emit(confirmHandlerEvent, {
+      confirmSurfaceId: 'embedded-other',
+      confirmRequestId: 'req-other',
+      paymentMethod: { id: 'pm_other' },
+      shouldSavePaymentMethod: false,
+    });
+    emitEmbeddedConfirm({
+      paymentMethod: { id: 'pm_after' },
+      shouldSavePaymentMethod: false,
+    });
+    await settled();
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-embedded',
+      error: {
+        code: 'Failed',
+        message: 'This Embedded Payment Element is no longer active.',
+        localizedMessage: 'This Embedded Payment Element is no longer active.',
+      },
+    });
+    expect(native.intentCreationCallback).toHaveBeenCalledWith(
+      expect.not.objectContaining({ clientSecret: expect.anything() })
+    );
+  });
+
+  it('answers native when a confirmation token handler throws synchronously', async () => {
+    const confirmationTokenConfirmHandler = jest.fn(() => {
+      throw new Error('sync token');
+    });
+    await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      intent: {
+        ...ready.intent,
+        onConfirm: undefined,
+        confirmationTokenConfirmHandler,
+      },
+    });
+    emitEmbeddedConfirmationToken({
+      confirmationToken: { id: 'ct_sync' },
+    });
+    await settled();
+    expect(confirmationTokenConfirmHandler).toHaveBeenCalledTimes(1);
+    expect(native.confirmationTokenCreationCallback).toHaveBeenCalledTimes(1);
+    expect(native.confirmationTokenCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-embedded',
+      error: {
+        code: 'Failed',
+        message: 'sync token',
+        localizedMessage: 'sync token',
+      },
+    });
+  });
+
+  it('preserves client_mismatch from an iOS embedded update', async () => {
+    const element = await createEmbeddedPaymentElement(client(), ready);
+    native.updateEmbeddedPaymentElement.mockResolvedValueOnce({
+      error: {
+        code: 'Failed',
+        stripeErrorCode: 'client_mismatch',
+        message: 'Embedded update used a different client.',
+      },
+    });
+    await expect(element.update()).rejects.toMatchObject({
+      code: 'Failed',
+      stripeErrorCode: 'client_mismatch',
+      message: 'Embedded update used a different client.',
+    });
+    native.updateEmbeddedPaymentElement.mockRejectedValueOnce({
+      code: 'Failed',
+      stripeErrorCode: 'client_mismatch',
+      message: 'Embedded update rejected a different client.',
+    });
     await expect(
       element.update({
         mode: {
           type: 'payment',
-          amount: 2,
+          amount: 4,
           currencyCode: 'USD',
           captureMethod: 'Automatic',
         },
       })
     ).rejects.toMatchObject({
-      message: 'Unable to find Android embedded payment element view!',
+      code: 'Failed',
+      stripeErrorCode: 'client_mismatch',
+      message: 'Embedded update rejected a different client.',
     });
-    await expect(element.clear()).rejects.toMatchObject({
-      message: 'Unable to find Android embedded payment element view!',
+    expect(element.status).toBe('ready');
+  });
+
+  it('preserves client_mismatch from an Android embedded update', async () => {
+    Platform.OS = 'android';
+    const element = await createEmbeddedPaymentElement(client(), ready);
+    attachEmbeddedPaymentElementView(element, {
+      confirm: () => undefined,
+      clear: () => undefined,
+      update: () => {
+        DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
+          confirmSurfaceId:
+            embeddedPaymentElementViewProps(element)?.configuration
+              .confirmSurfaceId,
+          error: {
+            code: 'Failed',
+            stripeErrorCode: 'client_mismatch',
+            message: 'Android embedded update used a different client.',
+          },
+        });
+      },
     });
+    await expect(
+      element.update({
+        mode: {
+          type: 'payment',
+          amount: 8,
+          currencyCode: 'USD',
+          captureMethod: 'Automatic',
+        },
+      })
+    ).rejects.toMatchObject({
+      code: 'Failed',
+      stripeErrorCode: 'client_mismatch',
+      message: 'Android embedded update used a different client.',
+    });
+    expect(native.updateEmbeddedPaymentElement).not.toHaveBeenCalled();
   });
 });

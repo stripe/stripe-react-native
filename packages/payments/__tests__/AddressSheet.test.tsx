@@ -71,7 +71,7 @@ describe('AddressSheet', () => {
     );
   });
 
-  it('sends the provider client when the prop is omitted', () => {
+  it('sends null when the client prop is omitted and does not use the provider client', () => {
     const provider = client('pk_provider_only');
     contextClient.mockReturnValue(provider);
     const view = render(
@@ -81,7 +81,7 @@ describe('AddressSheet', () => {
         onError={() => undefined}
       />
     );
-    expect(viewNode(view).props.client).toEqual(resolveClientArgs(provider));
+    expect(viewNode(view).props.client).toBeNull();
   });
 
   it('sends null and does not throw when no client is available', () => {

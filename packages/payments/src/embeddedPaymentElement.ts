@@ -33,9 +33,11 @@ const BOTH_CONFIRM_HANDLERS =
 const MISSING_INTENT =
   'Embedded Payment Element requires an intent configuration.';
 const DESTROYED = 'This Embedded Payment Element has been destroyed.';
+const EMBEDDED_INACTIVE = 'This Embedded Payment Element is no longer active.';
 const MISSING_ANDROID_VIEW =
   'Unable to find Android embedded payment element view!';
 const MISSING_CLIENT_SECRET = 'Missing client secret';
+const MISSING_CLIENT = 'A StripeClient is required.';
 const LOAD_FAILED = 'The operation failed';
 
 type NativeSdk = {
@@ -44,18 +46,24 @@ type NativeSdk = {
     configuration: Record<string, unknown>,
     client?: ReturnType<typeof resolveClientArgs> | null
   ): Promise<unknown>;
-  confirmEmbeddedPaymentElement(viewTag: number): Promise<unknown>;
+  confirmEmbeddedPaymentElement(
+    viewTag: number,
+    confirmSurfaceId: string
+  ): Promise<unknown>;
   updateEmbeddedPaymentElement(
     intentConfig: Record<string, unknown>
   ): Promise<unknown>;
   clearEmbeddedPaymentOption(viewTag: number): Promise<void>;
-  intentCreationCallback(result: IntentCreationCallbackParams): Promise<void>;
+  intentCreationCallback(
+    result: IntentCreationCallbackParams & { confirmRequestId: string }
+  ): Promise<void>;
   confirmationTokenCreationCallback(
-    result: IntentCreationCallbackParams
+    result: IntentCreationCallbackParams & { confirmRequestId: string }
   ): Promise<void>;
   customPaymentMethodResultCallback(result: {
     status: 'completed' | 'canceled' | 'failed';
     error?: string;
+    confirmSurfaceId?: string;
   }): Promise<void>;
   configureOrderTracking(
     orderTypeIdentifier: string,
@@ -82,10 +90,67 @@ type ConfirmPayload = {
   shouldSavePaymentMethod: boolean;
 };
 
+type EmbeddedSession = {
+  supersede: () => void;
+};
+
 let iosEmitter: InstanceType<typeof NativeEventEmitter> | null = null;
-let androidView: EmbeddedViewCommands | null = null;
+let liveIosEmbedded: EmbeddedSession | null = null;
+let embeddedSurfaceSequence = 0;
 let embeddedUpdatesInFlight = 0;
 const viewProps = new WeakMap<EmbeddedPaymentElementController, ViewProps>();
+const androidViews = new WeakMap<
+  EmbeddedPaymentElementController,
+  EmbeddedViewCommands
+>();
+
+function nextEmbeddedSurfaceId(): string {
+  embeddedSurfaceSequence += 1;
+  return `embedded-${embeddedSurfaceSequence}`;
+}
+
+// High-water mark. A failed or stale create leaves this value in place.
+let iosEmbeddedCreateSequence = 0;
+
+function reserveIosEmbeddedCreate(): number | null {
+  if (Platform.OS !== 'ios') {
+    return null;
+  }
+  iosEmbeddedCreateSequence += 1;
+  return iosEmbeddedCreateSequence;
+}
+
+function supersedeIosEmbedded(): void {
+  if (Platform.OS !== 'ios') {
+    return;
+  }
+  const previous = liveIosEmbedded;
+  liveIosEmbedded = null;
+  previous?.supersede();
+}
+
+function hasClientMismatch(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error != null &&
+    'stripeErrorCode' in error &&
+    (error as { stripeErrorCode?: unknown }).stripeErrorCode ===
+      'client_mismatch'
+  );
+}
+
+function clientArgs(
+  client: StripeClient
+): ReturnType<typeof resolveClientArgs> {
+  if (client == null) {
+    throw new FailedError(MISSING_CLIENT);
+  }
+  return resolveClientArgs(client);
+}
+
+function failureMessage(caught: unknown): string {
+  return caught instanceof Error ? caught.message : LOAD_FAILED;
+}
 
 export function embeddedEmitter(): {
   addListener(
@@ -105,12 +170,17 @@ export function embeddedEmitter(): {
 }
 
 export function attachEmbeddedPaymentElementView(
+  element: EmbeddedPaymentElementController | UseEmbeddedPaymentElementResult,
   commands: EmbeddedViewCommands
 ): () => void {
-  androidView = commands;
+  const controller = controllerFrom(element);
+  if (controller == null) {
+    return () => undefined;
+  }
+  androidViews.set(controller, commands);
   return () => {
-    if (androidView === commands) {
-      androidView = null;
+    if (androidViews.get(controller) === commands) {
+      androidViews.delete(controller);
     }
   };
 }
@@ -166,6 +236,21 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>;
 }
 
+function throwClientMismatch(value: unknown): void {
+  const record = asRecord(value);
+  if (record == null) {
+    return;
+  }
+  const nested = asRecord(record.error);
+  const code =
+    typeof nested?.stripeErrorCode === 'string'
+      ? nested.stripeErrorCode
+      : record.stripeErrorCode;
+  if (code === 'client_mismatch') {
+    throw stripeErrorFromNative(value);
+  }
+}
+
 function assertEmbeddedOptions(
   options: CreateEmbeddedPaymentElementOptions
 ): void {
@@ -204,7 +289,8 @@ function nativeIntent(intent: IntentConfiguration): Record<string, unknown> {
 }
 
 function nativeConfiguration(
-  options: CreateEmbeddedPaymentElementOptions
+  options: CreateEmbeddedPaymentElementOptions,
+  confirmSurfaceId: string
 ): Record<string, unknown> {
   const {
     formSheetAction,
@@ -233,7 +319,15 @@ function nativeConfiguration(
     delete customRest.confirmCustomPaymentMethodCallback;
     params.customPaymentMethodConfiguration = customRest;
   }
+  params.confirmSurfaceId = confirmSurfaceId;
   return params;
+}
+
+function taggedCallback(
+  result: IntentCreationCallbackParams,
+  confirmRequestId: string
+): IntentCreationCallbackParams & { confirmRequestId: string } {
+  return { ...result, confirmRequestId };
 }
 
 function failedCallback(message: string): IntentCreationCallbackParams {
@@ -248,18 +342,37 @@ function failedCallback(message: string): IntentCreationCallbackParams {
 
 async function deliverClientSecret(
   sdk: NativeSdk,
-  pending: Promise<{ clientSecret: string }>
+  pending: Promise<{ clientSecret: string }>,
+  isCurrent: () => boolean,
+  confirmRequestId: string
 ): Promise<void> {
   try {
     const result = await pending;
-    if (result?.clientSecret) {
-      await sdk.intentCreationCallback({ clientSecret: result.clientSecret });
+    if (!isCurrent()) {
+      await sdk.intentCreationCallback(
+        taggedCallback(failedCallback(EMBEDDED_INACTIVE), confirmRequestId)
+      );
       return;
     }
-    await sdk.intentCreationCallback(failedCallback(MISSING_CLIENT_SECRET));
+    if (result?.clientSecret) {
+      await sdk.intentCreationCallback(
+        taggedCallback({ clientSecret: result.clientSecret }, confirmRequestId)
+      );
+      return;
+    }
+    await sdk.intentCreationCallback(
+      taggedCallback(failedCallback(MISSING_CLIENT_SECRET), confirmRequestId)
+    );
   } catch (caught) {
-    const message = caught instanceof Error ? caught.message : LOAD_FAILED;
-    await sdk.intentCreationCallback(failedCallback(message));
+    if (!isCurrent()) {
+      await sdk.intentCreationCallback(
+        taggedCallback(failedCallback(EMBEDDED_INACTIVE), confirmRequestId)
+      );
+      return;
+    }
+    await sdk.intentCreationCallback(
+      taggedCallback(failedCallback(failureMessage(caught)), confirmRequestId)
+    );
   }
 }
 
@@ -331,17 +444,70 @@ async function callNative<T>(call: (sdk: NativeSdk) => Promise<T>): Promise<T> {
   }
 }
 
-function androidViewOrThrow(): EmbeddedViewCommands {
-  if (androidView == null) {
+function androidViewFor(
+  controller: EmbeddedPaymentElementController
+): EmbeddedViewCommands {
+  const view = androidViews.get(controller);
+  if (view == null) {
     throw new FailedError(MISSING_ANDROID_VIEW);
   }
-  return androidView;
+  return view;
 }
 
-function waitForCommand(event: string, run: () => void): Promise<unknown> {
+/**
+ * Confirm, update, and form-sheet events are already matched on
+ * `confirmSurfaceId`. Payment option, row selection, and height were not.
+ * A present id that belongs to another view is ignored. iOS still emits those
+ * three from the single live element without an id. Android emits them from
+ * every mounted view, so a missing id is ignored there.
+ * Custom payment method events are stamped and matched separately.
+ */
+export function acceptsEmbeddedSurfaceEvent(
+  payload: Record<string, unknown> | undefined,
+  confirmSurfaceId: string
+): boolean {
+  const id = payload?.confirmSurfaceId;
+  if (typeof id === 'string') {
+    return id === confirmSurfaceId;
+  }
+  return Platform.OS !== 'android';
+}
+
+function acceptsEmbeddedCustomPaymentEvent(
+  payload: Record<string, unknown> | undefined,
+  confirmSurfaceId: string
+): boolean {
+  return payload?.confirmSurfaceId === confirmSurfaceId;
+}
+
+function customPaymentResult(
+  result: {
+    status: 'completed' | 'canceled' | 'failed';
+    error?: string;
+  },
+  payload: Record<string, unknown>
+): {
+  status: 'completed' | 'canceled' | 'failed';
+  error?: string;
+  confirmSurfaceId?: string;
+} {
+  if (typeof payload.confirmSurfaceId !== 'string') {
+    return result;
+  }
+  return { ...result, confirmSurfaceId: payload.confirmSurfaceId };
+}
+
+function waitForCommand(
+  event: string,
+  confirmSurfaceId: string,
+  run: () => void
+): Promise<unknown> {
   let subscription!: EmitterSubscription;
   const pending = new Promise<unknown>((resolve) => {
     subscription = embeddedEmitter().addListener(event, (payload) => {
+      if (payload?.confirmSurfaceId !== confirmSurfaceId) {
+        return;
+      }
       subscription.remove();
       resolve(payload);
     });
@@ -360,26 +526,42 @@ export async function createEmbeddedPaymentElement(
   options: CreateEmbeddedPaymentElementOptions
 ): Promise<EmbeddedPaymentElementController> {
   assertEmbeddedOptions(options);
+  const nativeClient = clientArgs(client);
   warnMissingReturnURL(options);
+  const iosCreateGeneration = reserveIosEmbeddedCreate();
+  const confirmSurfaceId = nextEmbeddedSurfaceId();
   const sdk = nativeSdk();
   let status: EmbeddedPaymentElementLifecycle = 'ready';
   let current = options;
   let paymentOption: PaymentOptionDisplayData | undefined;
-  let subscriptions = bindListeners(sdk, current, (option) => {
-    paymentOption = option;
-  });
+  const acceptsCallbacks = { current: true };
+  let bound = bindListeners(
+    sdk,
+    current,
+    () => acceptsCallbacks.current,
+    confirmSurfaceId,
+    (option) => {
+      paymentOption = option;
+    }
+  );
   let updateGeneration = 0;
   let failure: Error | null = null;
   const stopLoadWatch = subscribeEmbeddedLoadFailure((error) => {
     failure = error;
   });
 
+  function dropBoundListeners(): void {
+    dropSubscriptions(bound.lifecycle);
+    dropSubscriptions(bound.confirms);
+    bound = { lifecycle: [], confirms: [] };
+  }
+
   try {
     const result = await callNative((native) =>
       native.createEmbeddedPaymentElement(
         nativeIntent(current.intent),
-        nativeConfiguration(current),
-        resolveClientArgs(client)
+        nativeConfiguration(current, confirmSurfaceId),
+        nativeClient
       )
     );
     if (failure) {
@@ -390,16 +572,33 @@ export async function createEmbeddedPaymentElement(
       throw stripeErrorFromNative(result);
     }
   } catch (error) {
-    subscriptions.forEach((subscription) => subscription.remove());
-    subscriptions = [];
+    acceptsCallbacks.current = false;
+    dropBoundListeners();
     throw error;
   } finally {
     stopLoadWatch();
   }
 
+  // Only the high-water create may retire the previous controller.
+  if (
+    iosCreateGeneration != null &&
+    iosCreateGeneration !== iosEmbeddedCreateSequence
+  ) {
+    acceptsCallbacks.current = false;
+    dropBoundListeners();
+    throw new FailedError(EMBEDDED_INACTIVE);
+  }
+
+  supersedeIosEmbedded();
+
   function clearListeners(): void {
-    subscriptions.forEach((subscription) => subscription.remove());
-    subscriptions = [];
+    dropSubscriptions(bound.lifecycle);
+    bound = { ...bound, lifecycle: [] };
+  }
+
+  function clearConfirmListeners(): void {
+    dropSubscriptions(bound.confirms);
+    bound = { ...bound, confirms: [] };
   }
 
   function requireLive(): void {
@@ -408,27 +607,51 @@ export async function createEmbeddedPaymentElement(
     }
   }
 
+  const session: EmbeddedSession = {
+    supersede: () => {
+      if (status === 'destroyed') {
+        return;
+      }
+      acceptsCallbacks.current = false;
+      status = 'destroyed';
+      clearListeners();
+      if (liveIosEmbedded === session) {
+        liveIosEmbedded = null;
+      }
+    },
+  };
+
   async function nativeConfirm(): Promise<unknown> {
     if (Platform.OS === 'android') {
-      const view = androidViewOrThrow();
+      const view = androidViewFor(controller);
       return waitForCommand(
         'embeddedPaymentElementFormSheetConfirmComplete',
+        confirmSurfaceId,
         () => view.confirm()
       );
     }
-    return callNative((native) => native.confirmEmbeddedPaymentElement(-1));
+    return callNative((native) =>
+      native.confirmEmbeddedPaymentElement(-1, confirmSurfaceId)
+    );
   }
 
   async function nativeUpdate(
     intent: Record<string, unknown>
   ): Promise<unknown> {
     if (Platform.OS === 'android') {
-      const view = androidViewOrThrow();
-      return waitForCommand('embeddedPaymentElementUpdateComplete', () =>
-        view.update(JSON.stringify(intent))
+      const view = androidViewFor(controller);
+      return waitForCommand(
+        'embeddedPaymentElementUpdateComplete',
+        confirmSurfaceId,
+        () => view.update(JSON.stringify(intent))
       );
     }
-    return callNative((native) => native.updateEmbeddedPaymentElement(intent));
+    return callNative((native) =>
+      native.updateEmbeddedPaymentElement({
+        ...intent,
+        confirmSurfaceId,
+      })
+    );
   }
 
   const confirm: EmbeddedPaymentElementController['confirm'] = async () => {
@@ -461,7 +684,8 @@ export async function createEmbeddedPaymentElement(
     embeddedUpdatesInFlight += 1;
     try {
       const raw = await nativeUpdate(nativeIntent(next.intent));
-      if (generation !== updateGeneration) {
+      throwClientMismatch(raw);
+      if (generation !== updateGeneration || status === 'destroyed') {
         return 'canceled';
       }
       const outcome = toUpdateResult(raw);
@@ -470,17 +694,27 @@ export async function createEmbeddedPaymentElement(
       }
       current = next;
       viewProps.set(controller, {
-        configuration: nativeConfiguration(current),
+        configuration: nativeConfiguration(current, confirmSurfaceId),
         intentConfiguration: nativeIntent(current.intent),
-        client: resolveClientArgs(client),
+        client: nativeClient,
       });
       clearListeners();
-      subscriptions = bindListeners(sdk, current, (option) => {
-        paymentOption = option;
-      });
+      clearConfirmListeners();
+      bound = bindListeners(
+        sdk,
+        current,
+        () => acceptsCallbacks.current,
+        confirmSurfaceId,
+        (option) => {
+          paymentOption = option;
+        }
+      );
       return 'succeeded';
     } catch (error) {
-      if (generation !== updateGeneration) {
+      if (hasClientMismatch(error)) {
+        throw error;
+      }
+      if (generation !== updateGeneration || status === 'destroyed') {
         return 'canceled';
       }
       if (
@@ -500,18 +734,14 @@ export async function createEmbeddedPaymentElement(
     paymentOption = undefined;
     current.onPaymentOptionChange?.(null);
     if (Platform.OS === 'android') {
-      androidViewOrThrow().clear();
+      androidViewFor(controller).clear();
       return;
     }
     await callNative((native) => native.clearEmbeddedPaymentOption(-1));
   };
 
   const destroy: EmbeddedPaymentElementController['destroy'] = async () => {
-    if (status === 'destroyed') {
-      return;
-    }
-    status = 'destroyed';
-    clearListeners();
+    session.supersede();
   };
 
   const controller: EmbeddedPaymentElementController = {
@@ -527,62 +757,180 @@ export async function createEmbeddedPaymentElement(
     destroy,
   };
   viewProps.set(controller, {
-    configuration: nativeConfiguration(current),
+    configuration: nativeConfiguration(current, confirmSurfaceId),
     intentConfiguration: nativeIntent(current.intent),
-    client: resolveClientArgs(client),
+    client: nativeClient,
   });
+  if (Platform.OS === 'ios') {
+    liveIosEmbedded = session;
+  }
   return controller;
+}
+
+type BoundEmbeddedListeners = {
+  lifecycle: EmitterSubscription[];
+  confirms: EmitterSubscription[];
+};
+
+function dropSubscriptions(subscriptions: EmitterSubscription[]): void {
+  subscriptions.forEach((subscription) => subscription.remove());
 }
 
 function bindListeners(
   sdk: NativeSdk,
   options: CreateEmbeddedPaymentElementOptions,
+  isCurrent: () => boolean,
+  confirmSurfaceId: string,
   onOption: (option: PaymentOptionDisplayData | undefined) => void
-): EmitterSubscription[] {
+): BoundEmbeddedListeners {
   const emitter = embeddedEmitter();
-  const subscriptions: EmitterSubscription[] = [];
+  const lifecycle: EmitterSubscription[] = [];
+  const confirms: EmitterSubscription[] = [];
+  const listen = (
+    event: string,
+    handler: (payload: Record<string, unknown>) => void,
+    bucket: EmitterSubscription[] = lifecycle
+  ): void => {
+    const answerWhenInactive = bucket === confirms;
+    bucket.push(
+      emitter.addListener(event, (payload) => {
+        if (!answerWhenInactive && !isCurrent()) {
+          return;
+        }
+        handler(payload);
+      })
+    );
+  };
+  const answerInactiveIntent = (confirmRequestId: string): void => {
+    void sdk.intentCreationCallback(
+      taggedCallback(failedCallback(EMBEDDED_INACTIVE), confirmRequestId)
+    );
+  };
+  const answerInactiveToken = (confirmRequestId: string): void => {
+    void sdk.confirmationTokenCreationCallback(
+      taggedCallback(failedCallback(EMBEDDED_INACTIVE), confirmRequestId)
+    );
+  };
   const intent = options.intent;
   if (intent.onConfirm) {
     const onConfirm = intent.onConfirm;
-    subscriptions.push(
-      emitter.addListener('onConfirmHandlerCallback', (payload) => {
+    listen(
+      'onConfirmHandlerCallback',
+      (payload) => {
+        if (payload.confirmSurfaceId !== confirmSurfaceId) {
+          return;
+        }
+        const confirmRequestId = payload.confirmRequestId;
+        if (typeof confirmRequestId !== 'string') {
+          return;
+        }
+        if (!isCurrent()) {
+          answerInactiveIntent(confirmRequestId);
+          return;
+        }
         const event = payload as unknown as ConfirmPayload;
-        void deliverClientSecret(
-          sdk,
-          onConfirm({
+        let pending: Promise<{ clientSecret: string }>;
+        try {
+          pending = onConfirm({
             type: 'paymentMethod',
             paymentMethod: event.paymentMethod,
             shouldSavePaymentMethod: Boolean(event.shouldSavePaymentMethod),
-          })
-        );
-      })
+          });
+        } catch (caught) {
+          void sdk.intentCreationCallback(
+            taggedCallback(
+              failedCallback(failureMessage(caught)),
+              confirmRequestId
+            )
+          );
+          return;
+        }
+        void deliverClientSecret(sdk, pending, isCurrent, confirmRequestId);
+      },
+      confirms
     );
   } else if (intent.confirmHandler) {
     const confirmHandler = intent.confirmHandler;
-    subscriptions.push(
-      emitter.addListener('onConfirmHandlerCallback', (payload) => {
+    listen(
+      'onConfirmHandlerCallback',
+      (payload) => {
+        if (payload.confirmSurfaceId !== confirmSurfaceId) {
+          return;
+        }
+        const confirmRequestId = payload.confirmRequestId;
+        if (typeof confirmRequestId !== 'string') {
+          return;
+        }
+        if (!isCurrent()) {
+          answerInactiveIntent(confirmRequestId);
+          return;
+        }
         const event = payload as unknown as ConfirmPayload;
-        confirmHandler(
-          event.paymentMethod,
-          Boolean(event.shouldSavePaymentMethod),
-          (result) => {
-            void sdk.intentCreationCallback(result);
-          }
-        );
-      })
+        try {
+          confirmHandler(
+            event.paymentMethod,
+            Boolean(event.shouldSavePaymentMethod),
+            (result) => {
+              if (!isCurrent()) {
+                answerInactiveIntent(confirmRequestId);
+                return;
+              }
+              void sdk.intentCreationCallback(
+                taggedCallback(result, confirmRequestId)
+              );
+            }
+          );
+        } catch (caught) {
+          void sdk.intentCreationCallback(
+            taggedCallback(
+              failedCallback(failureMessage(caught)),
+              confirmRequestId
+            )
+          );
+        }
+      },
+      confirms
     );
   } else if (intent.confirmationTokenConfirmHandler) {
     const confirmationTokenConfirmHandler =
       intent.confirmationTokenConfirmHandler;
-    subscriptions.push(
-      emitter.addListener('onConfirmationTokenHandlerCallback', (payload) => {
-        confirmationTokenConfirmHandler(
-          payload.confirmationToken as Record<string, unknown>,
-          (result) => {
-            void sdk.confirmationTokenCreationCallback(result);
-          }
-        );
-      })
+    listen(
+      'onConfirmationTokenHandlerCallback',
+      (payload) => {
+        if (payload.confirmSurfaceId !== confirmSurfaceId) {
+          return;
+        }
+        const confirmRequestId = payload.confirmRequestId;
+        if (typeof confirmRequestId !== 'string') {
+          return;
+        }
+        if (!isCurrent()) {
+          answerInactiveToken(confirmRequestId);
+          return;
+        }
+        try {
+          confirmationTokenConfirmHandler(
+            payload.confirmationToken as Record<string, unknown>,
+            (result) => {
+              if (!isCurrent()) {
+                answerInactiveToken(confirmRequestId);
+                return;
+              }
+              void sdk.confirmationTokenCreationCallback(
+                taggedCallback(result, confirmRequestId)
+              );
+            }
+          );
+        } catch (caught) {
+          void sdk.confirmationTokenCreationCallback(
+            taggedCallback(
+              failedCallback(failureMessage(caught)),
+              confirmRequestId
+            )
+          );
+        }
+      },
+      confirms
     );
   }
 
@@ -590,82 +938,105 @@ function bindListeners(
     options.customPaymentMethodConfiguration
       ?.confirmCustomPaymentMethodCallback;
   if (confirmCustom) {
-    subscriptions.push(
-      emitter.addListener(
-        'onCustomPaymentMethodConfirmHandlerCallback',
-        (payload) => {
-          confirmCustom(
-            (payload.customPaymentMethod ?? {}) as Record<string, unknown>,
-            (payload.billingDetails ?? null) as Record<string, unknown> | null,
-            (result) => {
-              void sdk.customPaymentMethodResultCallback(result);
-            }
-          );
+    listen(
+      'onCustomPaymentMethodConfirmHandlerCallback',
+      (payload) => {
+        if (!acceptsEmbeddedCustomPaymentEvent(payload, confirmSurfaceId)) {
+          return;
         }
-      )
+        if (!isCurrent()) {
+          void sdk.customPaymentMethodResultCallback(
+            customPaymentResult(
+              {
+                status: 'failed',
+                error: failedCallback(EMBEDDED_INACTIVE).error?.message,
+              },
+              payload
+            )
+          );
+          return;
+        }
+        confirmCustom(
+          (payload.customPaymentMethod ?? {}) as Record<string, unknown>,
+          (payload.billingDetails ?? null) as Record<string, unknown> | null,
+          (result) => {
+            if (!isCurrent()) {
+              void sdk.customPaymentMethodResultCallback(
+                customPaymentResult(
+                  {
+                    status: 'failed',
+                    error: failedCallback(EMBEDDED_INACTIVE).error?.message,
+                  },
+                  payload
+                )
+              );
+              return;
+            }
+            void sdk.customPaymentMethodResultCallback(
+              customPaymentResult(result, payload)
+            );
+          }
+        );
+      },
+      confirms
     );
   }
 
   const setOrderTracking = options.applePay?.setOrderTracking;
   if (setOrderTracking) {
-    subscriptions.push(
-      emitter.addListener('onOrderTrackingCallback', () => {
-        setOrderTracking(
-          (
+    listen('onOrderTrackingCallback', () => {
+      setOrderTracking(
+        (
+          orderTypeIdentifier,
+          orderIdentifier,
+          webServiceUrl,
+          authenticationToken
+        ) => {
+          if (!isCurrent()) {
+            return;
+          }
+          void sdk.configureOrderTracking(
             orderTypeIdentifier,
             orderIdentifier,
             webServiceUrl,
             authenticationToken
-          ) => {
-            void sdk.configureOrderTracking(
-              orderTypeIdentifier,
-              orderIdentifier,
-              webServiceUrl,
-              authenticationToken
-            );
-          }
-        );
-      })
-    );
+          );
+        }
+      );
+    });
   }
 
   if (options.formSheetAction?.type === 'confirm') {
     const onComplete = options.formSheetAction.onFormSheetConfirmComplete;
     if (onComplete) {
-      subscriptions.push(
-        emitter.addListener(
-          'embeddedPaymentElementFormSheetConfirmComplete',
-          (payload) => {
-            onComplete(toEmbeddedResult(payload));
-          }
-        )
-      );
+      listen('embeddedPaymentElementFormSheetConfirmComplete', (payload) => {
+        if (payload.confirmSurfaceId !== confirmSurfaceId) {
+          return;
+        }
+        onComplete(toEmbeddedResult(payload));
+      });
     }
   }
 
   if (options.rowSelectionBehavior?.type === 'immediateAction') {
     const onSelect = options.rowSelectionBehavior.onSelectPaymentOption;
     if (onSelect) {
-      subscriptions.push(
-        emitter.addListener(
-          'embeddedPaymentElementRowSelectionImmediateAction',
-          () => {
-            onSelect();
-          }
-        )
-      );
+      listen('embeddedPaymentElementRowSelectionImmediateAction', (payload) => {
+        if (!acceptsEmbeddedSurfaceEvent(payload, confirmSurfaceId)) {
+          return;
+        }
+        onSelect();
+      });
     }
   }
 
-  subscriptions.push(
-    emitter.addListener(
-      'embeddedPaymentElementDidUpdatePaymentOption',
-      (payload) => {
-        const option = readPaymentOption(payload.paymentOption);
-        onOption(option);
-        options.onPaymentOptionChange?.(option ?? null);
-      }
-    )
-  );
-  return subscriptions;
+  listen('embeddedPaymentElementDidUpdatePaymentOption', (payload) => {
+    if (!acceptsEmbeddedSurfaceEvent(payload, confirmSurfaceId)) {
+      return;
+    }
+    const option = readPaymentOption(payload.paymentOption);
+    onOption(option);
+    options.onPaymentOptionChange?.(option ?? null);
+  });
+  return { lifecycle, confirms };
 }

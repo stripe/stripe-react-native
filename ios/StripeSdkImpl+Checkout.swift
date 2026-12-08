@@ -51,6 +51,11 @@ extension StripeSdkImpl {
                             self?.checkoutControllers[controllerId]?.handleExpressCheckoutResult(result)
                         }
                     )
+                    guard installedProcessSnapshot() != nil else {
+                        let message = "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
+                        reject("Failed", message, checkoutRejectionError())
+                        return
+                    }
                     configuration.apiClient = CallAPIClients.client(for: client)
                     let checkout = try await CheckoutElementsController(configuration: configuration)
                     try Task.checkCancellation()

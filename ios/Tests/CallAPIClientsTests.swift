@@ -44,9 +44,14 @@ final class CallAPIClientsTests: XCTestCase {
         XCTAssertNil(equal.stripeAccount)
     }
 
-    func test_client_isSharedWhenNoClientIsInstalled() {
+    func test_client_isNotSharedWhenNoClientIsInstalled() {
         StripeClientHolder.installProcess(nil)
-        XCTAssertTrue(CallAPIClients.client(for: ["publishableKey": callKey]) === STPAPIClient.shared)
+        let call = CallAPIClients.client(for: ["publishableKey": callKey])
+        XCTAssertFalse(call === STPAPIClient.shared)
+        XCTAssertEqual(call.publishableKey, callKey)
+        let absent = CallAPIClients.client(for: nil)
+        XCTAssertFalse(absent === STPAPIClient.shared)
+        XCTAssertTrue(CallAPIClients.client(for: nil) === absent)
         StripeClientHolder.installProcess(.init(publishableKey: "", stripeAccountId: nil))
         XCTAssertFalse(CallAPIClients.client(for: ["publishableKey": callKey]) === STPAPIClient.shared)
     }
@@ -195,12 +200,12 @@ final class CallAPIClientsTests: XCTestCase {
                 "cartItems": [["paymentType": "Immediate", "label": "Call client", "amount": "1.00"]],
             ],
         ]
-        let call = callArgs("acct_callapi_applepay").mutableCopy() as! NSMutableDictionary
-        call["merchantIdentifier"] = "merchant.com.stripe.callapi"
+        let processClient: NSDictionary = ["publishableKey": processKey, "merchantIdentifier": "merchant.com.stripe.callapi"]
+        RecordingAPI.stub(CallAPIClients.client(for: processClient), host: "call-process-applepay.test")
         sdk.createPlatformPayPaymentMethod(
             params: params,
             usesDeprecatedTokenFlow: false,
-            client: call,
+            client: processClient,
             resolver: { _ in },
             rejecter: { _, _, _ in }
         )
@@ -210,10 +215,15 @@ final class CallAPIClientsTests: XCTestCase {
             sdk.createPlatformPayPaymentMethodResolver = { _ in done() }
             sdk.paymentAuthorizationViewController(controller, didAuthorizePayment: PKPayment(), handler: { _ in })
         })
-        XCTAssertEqual(sent.map(\.host), ["call-acct_callapi_applepay.test"])
+        XCTAssertEqual(sent.map(\.host), ["call-process-applepay.test"])
 
-        sdk.createPlatformPayPaymentMethod(params: params, usesDeprecatedTokenFlow: true, client: nil, resolver: { _ in }, rejecter: { _, _, _ in })
-        XCTAssertTrue(sdk.platformPayAPIClient === STPAPIClient.shared)
+        let clientBefore = sdk.platformPayAPIClient
+        var second: Any?
+        sdk.createPlatformPayPaymentMethod(params: params, usesDeprecatedTokenFlow: true, client: nil, resolver: { second = $0 }, rejecter: { _, _, _ in })
+        XCTAssertTrue(sdk.platformPayAPIClient === clientBefore)
+        XCTAssertFalse(clientBefore === STPAPIClient.shared)
+        let error = (second as? NSDictionary)?["error"] as? NSDictionary
+        XCTAssertEqual(error?["message"] as? String, "Apple Pay is already in progress")
     }
 
     func test_confirmPlatformPay_confirmsOnTheCallClientWheneverItPassesOne() throws {

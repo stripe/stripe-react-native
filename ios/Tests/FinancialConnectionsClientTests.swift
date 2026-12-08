@@ -55,15 +55,17 @@ final class FinancialConnectionsClientTests: XCTestCase {
         XCTAssertNil(withoutAccount.stripeAccount)
     }
 
-    func test_apiClient_isSharedForAConnectedAccountWhenNoClientIsInstalled() {
+    func test_apiClient_usesTheEmptyClientForAConnectedAccountWhenNothingIsInstalled() {
         let savedDefaultKey = StripeAPI.defaultPublishableKey
         defer { StripeAPI.defaultPublishableKey = savedDefaultKey }
         StripeClientHolder.installProcess(nil)
         StripeAPI.defaultPublishableKey = nil
 
-        XCTAssertTrue(
-            FinancialConnections.apiClient(client: nil, connectedAccountId: "acct_fc_connected") === STPAPIClient.shared
-        )
+        let apiClient = FinancialConnections.apiClient(client: nil, connectedAccountId: "acct_fc_connected")
+        XCTAssertFalse(apiClient === STPAPIClient.shared)
+        XCTAssertTrue(apiClient === CallAPIClients.client(for: nil))
+        XCTAssertTrue(apiClient.publishableKey?.isEmpty ?? true)
+        XCTAssertNil(apiClient.stripeAccount)
     }
 
     func test_apiClient_prefersTheConnectedAccountOverTheCallClientAccount() {

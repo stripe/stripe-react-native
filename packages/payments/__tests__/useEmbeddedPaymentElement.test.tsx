@@ -473,8 +473,16 @@ describe('useEmbeddedPaymentElement', () => {
       await reloaded;
     });
     expect(replaced.result.current.status).toBe('ready');
+    const createCalls = native.createEmbeddedPaymentElement.mock.calls;
+    const liveSurface = (
+      createCalls[createCalls.length - 1]?.[1] as {
+        confirmSurfaceId?: string;
+      }
+    ).confirmSurfaceId;
     await act(async () => {
       DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+        confirmSurfaceId: liveSurface,
+        confirmRequestId: 'req-embedded',
         paymentMethod: { id: 'pm_live' },
         shouldSavePaymentMethod: true,
       });
@@ -490,8 +498,83 @@ describe('useEmbeddedPaymentElement', () => {
     });
     expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
     expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-embedded',
       clientSecret: 'pi_live_secret',
     });
+  });
+
+  it('keeps the newer element when an older create finishes later', async () => {
+    const stripe = client('pk_race');
+    const resolvers: Array<(value: null) => void> = [];
+    native.createEmbeddedPaymentElement.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve);
+        })
+    );
+    const configs: Array<(value: CreateEmbeddedPaymentElementOptions) => void> =
+      [];
+    const olderConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_old_secret_aaa',
+    }));
+    const newerConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_new_secret_bbb',
+    }));
+    const { result } = renderHook(() =>
+      useEmbeddedPaymentElement({
+        client: stripe,
+        getConfiguration: () =>
+          new Promise((resolve) => {
+            configs.push(resolve);
+          }),
+      })
+    );
+    expect(configs).toHaveLength(1);
+    let reloaded: Promise<void> = Promise.resolve();
+    act(() => {
+      reloaded = result.current.reload();
+    });
+    expect(configs).toHaveLength(2);
+    const firstConfig = configs[0];
+    const secondConfig = configs[1];
+    if (firstConfig == null || secondConfig == null) {
+      throw new Error('missing configuration');
+    }
+    await act(async () => {
+      firstConfig({
+        ...ready,
+        intent: { ...ready.intent, onConfirm: olderConfirm },
+      });
+      secondConfig({
+        ...ready,
+        intent: { ...ready.intent, onConfirm: newerConfirm },
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const finishOlder = resolvers[0];
+    const finishNewer = resolvers[1];
+    if (finishOlder == null || finishNewer == null) {
+      throw new Error('missing create');
+    }
+    await act(async () => {
+      finishNewer(null);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    const newer = result.current.controller;
+    expect(newer?.status).toBe('ready');
+    await act(async () => {
+      finishOlder(null);
+      await reloaded;
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.controller).toBe(newer);
+    expect(newer?.status).toBe('ready');
+    expect(olderConfirm).not.toHaveBeenCalled();
+    expect(newerConfirm).not.toHaveBeenCalled();
   });
 
   it('ignores a load error that arrives after unmount', async () => {

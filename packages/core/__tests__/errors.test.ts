@@ -214,6 +214,7 @@ describe('stripeErrorFromNative', () => {
       expect.objectContaining({
         code: 'Failed',
         message: 'native down',
+        stripeErrorCode: undefined,
       })
     );
     expect(fields(stripeErrorFromNative(new Error('')))).toEqual(
@@ -260,6 +261,30 @@ describe('stripeErrorFromNative', () => {
     expect(web.message).toBe(
       '@stripe/react-native-core: createRadarSession is not supported on web. The Stripe React Native SDK supports iOS and Android only.'
     );
+  });
+
+  it('keeps stripeErrorCode from a rejected Error userInfo', () => {
+    const rejected = new Error(
+      'Checkout on Android can only use the installed Stripe client.'
+    );
+    Object.assign(rejected, {
+      code: 'Failed',
+      userInfo: {
+        stripeErrorCode: 'client_mismatch',
+        localizedMessage: 'Shown to the customer',
+      },
+    });
+    const error = stripeErrorFromNative(rejected);
+    expect(error).toBeInstanceOf(FailedError);
+    expect(fields(error)).toEqual({
+      name: 'FailedError',
+      code: 'Failed',
+      message: 'Checkout on Android can only use the installed Stripe client.',
+      localizedMessage: 'Shown to the customer',
+      declineCode: undefined,
+      stripeErrorCode: 'client_mismatch',
+      type: undefined,
+    });
   });
 
   it('maps a native client mismatch to Failed and keeps its stripeErrorCode', () => {

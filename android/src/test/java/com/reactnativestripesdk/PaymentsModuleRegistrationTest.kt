@@ -28,6 +28,22 @@ class PaymentsModuleRegistrationTest {
     assertThat(info.name).isEqualTo("StripePayments")
     assertThat(info.className).isEqualTo(StripePaymentsModule::class.java.name)
     assertThat(info.isTurboModule).isTrue()
+    assertThat(info.canOverrideExistingModule).isFalse()
+  }
+
+  @Test
+  fun theStubCannotReplaceTheRealStripePaymentsModule() {
+    val stub = paymentsModuleInfos(false).getValue("StripePayments")
+    val real =
+      StripeSdkPackage()
+        .getReactModuleInfoProvider()
+        .getReactModuleInfos()
+        .getValue(StripeSdkModule.NAME)
+
+    assertThat(stub.name).isEqualTo("StripePayments")
+    assertThat(real.name).isEqualTo(stub.name)
+    assertThat(stub.canOverrideExistingModule).isFalse()
+    assertThat(real.canOverrideExistingModule).isTrue()
   }
 
   @Test

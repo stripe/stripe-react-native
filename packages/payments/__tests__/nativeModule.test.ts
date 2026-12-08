@@ -224,10 +224,25 @@ describe('payments native module', () => {
       'packages/payments/ios/StripePaymentsModule.mm'
     );
     expect(moduleSource).toContain('#if !STRIPE_LEGACY_PAYMENTS_MODULE');
-    expect(moduleSource).toContain('RCT_EXPORT_MODULE(StripePayments)');
-    expect(readRepo('ios/StripeSdk.mm')).toContain(
-      'RCT_EXPORT_MODULE(StripePayments)'
-    );
+    expect(moduleSource).toContain(`+ (NSString *)moduleName
+{
+  return @"StripePayments";
+}`);
+    expect(moduleSource).toContain(`+ (void)load
+{`);
+    expect(moduleSource)
+      .toContain(`if (NSClassFromString(@"StripeLegacySdkModule") != Nil) {
+    return;
+  }
+  RCTRegisterModule(self);`);
+    const legacyModule = readRepo('ios/StripeSdk.mm');
+    expect(legacyModule).toContain(`@implementation StripeLegacySdkModule
+
++ (NSString *)moduleName
+{
+  return @"StripePayments";
+}`);
+    expect(legacyModule).toContain('StripeLegacySdkModuleClaimStripePayments');
     expect(readRepo('packages/core/ios/StripeCoreSdk.mm')).toContain(
       'RCT_EXPORT_MODULE(StripeSdk)'
     );

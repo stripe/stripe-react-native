@@ -33,8 +33,59 @@ const BOTH_CONFIRM_HANDLERS =
 const CLIENT_SECRET_UPDATE =
   'update is not supported when the sheet was created with a client secret.';
 const DESTROYED = 'This Payment Sheet has been destroyed.';
+const SHEET_INACTIVE = 'This Payment Sheet is no longer active.';
 const MISSING_CLIENT_SECRET = 'Missing client secret';
+const MISSING_CLIENT = 'A StripeClient is required.';
 const PAYMENT_INTENT_CLIENT_SECRET = /^pi_[^_]+_secret_[^_]+$/;
+
+type SheetSession = {
+  supersede: () => void;
+};
+
+let livePaymentSheet: SheetSession | null = null;
+let paymentSurfaceSequence = 0;
+let paymentControllerSequence = 0;
+// High-water mark. A failed or stale create leaves this value in place.
+let paymentSheetCreateSequence = 0;
+
+function nextPaymentSurfaceId(): string {
+  paymentSurfaceSequence += 1;
+  return `payment-sheet-${paymentSurfaceSequence}`;
+}
+
+function nextPaymentControllerId(): string {
+  paymentControllerSequence += 1;
+  return `payment-sheet-controller-${paymentControllerSequence}`;
+}
+
+function markPreviousSuperseded(): void {
+  const previous = livePaymentSheet;
+  livePaymentSheet = null;
+  previous?.supersede();
+}
+
+function hasClientMismatch(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error != null &&
+    'stripeErrorCode' in error &&
+    (error as { stripeErrorCode?: unknown }).stripeErrorCode ===
+      'client_mismatch'
+  );
+}
+
+function clientArgs(
+  client: StripeClient
+): ReturnType<typeof resolveClientArgs> {
+  if (client == null) {
+    throw new FailedError(MISSING_CLIENT);
+  }
+  return resolveClientArgs(client);
+}
+
+function failureMessage(caught: unknown): string {
+  return caught instanceof Error ? caught.message : 'The operation failed';
+}
 
 type NativeError = {
   code?: string;
@@ -56,16 +107,20 @@ type NativeSdk = {
     client?: ReturnType<typeof resolveClientArgs> | null
   ): Promise<NativeEnvelope>;
   presentPaymentSheet(
-    options: PresentPaymentSheetOptions
+    options: PresentPaymentSheetOptions & { confirmSurfaceId: string }
   ): Promise<NativeEnvelope>;
-  confirmPaymentSheetPayment(): Promise<NativeEnvelope>;
+  confirmPaymentSheetPayment(options: {
+    confirmSurfaceId: string;
+  }): Promise<NativeEnvelope>;
   resetPaymentSheetCustomer(): Promise<null>;
-  intentCreationCallback(result: IntentCreationCallbackParams): Promise<void>;
+  intentCreationCallback(
+    result: IntentCreationCallbackParams & { confirmRequestId: string }
+  ): Promise<void>;
   confirmationTokenCreationCallback(
-    result: IntentCreationCallbackParams
+    result: IntentCreationCallbackParams & { confirmRequestId: string }
   ): Promise<void>;
   customPaymentMethodResultCallback(
-    result: CustomPaymentMethodResult
+    result: CustomPaymentMethodResult & { confirmSurfaceId: string }
   ): Promise<void>;
   configureOrderTracking(
     orderTypeIdentifier: string,
@@ -131,11 +186,18 @@ function assertSheetOptions(options: CreatePaymentSheetOptions): void {
 
 function nativeParams(
   options: CreatePaymentSheetOptions,
-  customFlow: boolean
+  customFlow: boolean,
+  confirmSurfaceId: string,
+  controllerId: string
 ): Record<string, unknown> {
   const { intent, applePay, customPaymentMethodConfiguration, ...rest } =
     options;
-  const params: Record<string, unknown> = { ...rest, customFlow };
+  const params: Record<string, unknown> = {
+    ...rest,
+    customFlow,
+    confirmSurfaceId,
+    controllerId,
+  };
   delete params.checkout;
   if (intent) {
     const {
@@ -175,118 +237,271 @@ function failedCallback(message: string): IntentCreationCallbackParams {
   };
 }
 
+function taggedCallback(
+  result: IntentCreationCallbackParams,
+  confirmRequestId: string
+): IntentCreationCallbackParams & { confirmRequestId: string } {
+  return { ...result, confirmRequestId };
+}
+
 async function deliverClientSecret(
   sdk: NativeSdk,
-  pending: Promise<{ clientSecret: string }>
+  pending: Promise<{ clientSecret: string }>,
+  isCurrent: () => boolean,
+  confirmRequestId: string
 ): Promise<void> {
   try {
     const result = await pending;
-    if (result?.clientSecret) {
-      await sdk.intentCreationCallback({ clientSecret: result.clientSecret });
+    if (!isCurrent()) {
+      await sdk.intentCreationCallback(
+        taggedCallback(failedCallback(SHEET_INACTIVE), confirmRequestId)
+      );
       return;
     }
-    await sdk.intentCreationCallback(failedCallback(MISSING_CLIENT_SECRET));
+    if (result?.clientSecret) {
+      await sdk.intentCreationCallback(
+        taggedCallback({ clientSecret: result.clientSecret }, confirmRequestId)
+      );
+      return;
+    }
+    await sdk.intentCreationCallback(
+      taggedCallback(failedCallback(MISSING_CLIENT_SECRET), confirmRequestId)
+    );
   } catch (caught) {
-    const message =
-      caught instanceof Error ? caught.message : 'The operation failed';
-    await sdk.intentCreationCallback(failedCallback(message));
+    if (!isCurrent()) {
+      await sdk.intentCreationCallback(
+        taggedCallback(failedCallback(SHEET_INACTIVE), confirmRequestId)
+      );
+      return;
+    }
+    await sdk.intentCreationCallback(
+      taggedCallback(failedCallback(failureMessage(caught)), confirmRequestId)
+    );
   }
 }
 
+type SheetListeners = {
+  ephemeral: EmitterSubscription[];
+  retained: EmitterSubscription[];
+};
+
 function bindListeners(
   sdk: NativeSdk,
-  options: CreatePaymentSheetOptions
-): EmitterSubscription[] {
+  options: CreatePaymentSheetOptions,
+  isCurrent: () => boolean,
+  confirmSurfaceId: string
+): SheetListeners {
   const emitter = sheetEmitter();
-  const subscriptions: EmitterSubscription[] = [];
+  const ephemeral: EmitterSubscription[] = [];
+  const retained: EmitterSubscription[] = [];
+  const listen = (
+    event: string,
+    handler: (payload: Record<string, unknown>) => void
+  ): void => {
+    ephemeral.push(
+      emitter.addListener(event, (payload) => {
+        if (!isCurrent()) {
+          return;
+        }
+        handler(payload);
+      })
+    );
+  };
+  const retain = (
+    event: string,
+    handler: (payload: Record<string, unknown>) => void
+  ): void => {
+    retained.push(emitter.addListener(event, handler));
+  };
   const intent = options.intent;
   if (intent?.onConfirm) {
     const onConfirm = intent.onConfirm;
-    subscriptions.push(
-      emitter.addListener('onConfirmHandlerCallback', (payload) => {
-        const event = payload as unknown as ConfirmPayload;
-        void deliverClientSecret(
-          sdk,
-          onConfirm({
-            type: 'paymentMethod',
-            paymentMethod: event.paymentMethod,
-            shouldSavePaymentMethod: Boolean(event.shouldSavePaymentMethod),
-          })
+    retain('onConfirmHandlerCallback', (payload) => {
+      if (payload.confirmSurfaceId !== confirmSurfaceId) {
+        return;
+      }
+      const confirmRequestId = payload.confirmRequestId;
+      if (typeof confirmRequestId !== 'string') {
+        return;
+      }
+      if (!isCurrent()) {
+        void sdk.intentCreationCallback(
+          taggedCallback(failedCallback(SHEET_INACTIVE), confirmRequestId)
         );
-      })
-    );
+        return;
+      }
+      const event = payload as unknown as ConfirmPayload;
+      let pending: Promise<{ clientSecret: string }>;
+      try {
+        pending = onConfirm({
+          type: 'paymentMethod',
+          paymentMethod: event.paymentMethod,
+          shouldSavePaymentMethod: Boolean(event.shouldSavePaymentMethod),
+        });
+      } catch (caught) {
+        void sdk.intentCreationCallback(
+          taggedCallback(
+            failedCallback(failureMessage(caught)),
+            confirmRequestId
+          )
+        );
+        return;
+      }
+      void deliverClientSecret(sdk, pending, isCurrent, confirmRequestId);
+    });
   } else if (intent?.confirmHandler) {
     const confirmHandler = intent.confirmHandler;
-    subscriptions.push(
-      emitter.addListener('onConfirmHandlerCallback', (payload) => {
-        const event = payload as unknown as ConfirmPayload;
+    retain('onConfirmHandlerCallback', (payload) => {
+      if (payload.confirmSurfaceId !== confirmSurfaceId) {
+        return;
+      }
+      const confirmRequestId = payload.confirmRequestId;
+      if (typeof confirmRequestId !== 'string') {
+        return;
+      }
+      if (!isCurrent()) {
+        void sdk.intentCreationCallback(
+          taggedCallback(failedCallback(SHEET_INACTIVE), confirmRequestId)
+        );
+        return;
+      }
+      const event = payload as unknown as ConfirmPayload;
+      try {
         confirmHandler(
           event.paymentMethod,
           Boolean(event.shouldSavePaymentMethod),
           (result) => {
-            void sdk.intentCreationCallback(result);
+            if (!isCurrent()) {
+              void sdk.intentCreationCallback(
+                taggedCallback(failedCallback(SHEET_INACTIVE), confirmRequestId)
+              );
+              return;
+            }
+            void sdk.intentCreationCallback(
+              taggedCallback(result, confirmRequestId)
+            );
           }
         );
-      })
-    );
+      } catch (caught) {
+        void sdk.intentCreationCallback(
+          taggedCallback(
+            failedCallback(failureMessage(caught)),
+            confirmRequestId
+          )
+        );
+      }
+    });
   } else if (intent?.confirmationTokenConfirmHandler) {
     const confirmationTokenConfirmHandler =
       intent.confirmationTokenConfirmHandler;
-    subscriptions.push(
-      emitter.addListener('onConfirmationTokenHandlerCallback', (payload) => {
+    retain('onConfirmationTokenHandlerCallback', (payload) => {
+      if (payload.confirmSurfaceId !== confirmSurfaceId) {
+        return;
+      }
+      const confirmRequestId = payload.confirmRequestId;
+      if (typeof confirmRequestId !== 'string') {
+        return;
+      }
+      if (!isCurrent()) {
+        void sdk.confirmationTokenCreationCallback(
+          taggedCallback(failedCallback(SHEET_INACTIVE), confirmRequestId)
+        );
+        return;
+      }
+      try {
         confirmationTokenConfirmHandler(
           payload.confirmationToken as Record<string, unknown>,
           (result) => {
-            void sdk.confirmationTokenCreationCallback(result);
+            if (!isCurrent()) {
+              void sdk.confirmationTokenCreationCallback(
+                taggedCallback(failedCallback(SHEET_INACTIVE), confirmRequestId)
+              );
+              return;
+            }
+            void sdk.confirmationTokenCreationCallback(
+              taggedCallback(result, confirmRequestId)
+            );
           }
         );
-      })
-    );
+      } catch (caught) {
+        void sdk.confirmationTokenCreationCallback(
+          taggedCallback(
+            failedCallback(failureMessage(caught)),
+            confirmRequestId
+          )
+        );
+      }
+    });
   }
 
   const confirmCustom =
     options.customPaymentMethodConfiguration
       ?.confirmCustomPaymentMethodCallback;
   if (confirmCustom) {
-    subscriptions.push(
-      emitter.addListener(
-        'onCustomPaymentMethodConfirmHandlerCallback',
-        (payload) => {
-          confirmCustom(
-            (payload.customPaymentMethod ?? {}) as Record<string, unknown>,
-            (payload.billingDetails ?? null) as Record<string, unknown> | null,
-            (result) => {
-              void sdk.customPaymentMethodResultCallback(result);
-            }
-          );
+    retain('onCustomPaymentMethodConfirmHandlerCallback', (payload) => {
+      const eventSurface = payload.confirmSurfaceId;
+      if (
+        typeof eventSurface === 'string' &&
+        eventSurface !== confirmSurfaceId
+      ) {
+        return;
+      }
+      if (!isCurrent()) {
+        if (eventSurface !== confirmSurfaceId) {
+          return;
         }
-      )
-    );
+        void sdk.customPaymentMethodResultCallback({
+          status: 'failed',
+          error: failedCallback(SHEET_INACTIVE).error?.message,
+          confirmSurfaceId,
+        });
+        return;
+      }
+      confirmCustom(
+        (payload.customPaymentMethod ?? {}) as Record<string, unknown>,
+        (payload.billingDetails ?? null) as Record<string, unknown> | null,
+        (result) => {
+          if (!isCurrent()) {
+            void sdk.customPaymentMethodResultCallback({
+              status: 'failed',
+              error: failedCallback(SHEET_INACTIVE).error?.message,
+              confirmSurfaceId,
+            });
+            return;
+          }
+          void sdk.customPaymentMethodResultCallback({
+            ...result,
+            confirmSurfaceId,
+          });
+        }
+      );
+    });
   }
 
   const setOrderTracking = options.applePay?.setOrderTracking;
   if (setOrderTracking) {
-    subscriptions.push(
-      emitter.addListener('onOrderTrackingCallback', () => {
-        setOrderTracking(
-          (
+    listen('onOrderTrackingCallback', () => {
+      setOrderTracking(
+        (
+          orderTypeIdentifier,
+          orderIdentifier,
+          webServiceUrl,
+          authenticationToken
+        ) => {
+          if (!isCurrent()) {
+            return;
+          }
+          void sdk.configureOrderTracking(
             orderTypeIdentifier,
             orderIdentifier,
             webServiceUrl,
             authenticationToken
-          ) => {
-            void sdk.configureOrderTracking(
-              orderTypeIdentifier,
-              orderIdentifier,
-              webServiceUrl,
-              authenticationToken
-            );
-          }
-        );
-      })
-    );
+          );
+        }
+      );
+    });
   }
-  return subscriptions;
+  return { ephemeral, retained };
 }
 
 function warnMissingReturnURL(
@@ -308,7 +523,7 @@ async function callNative<T>(
   client: StripeClient
 ): Promise<T> {
   try {
-    return await call(nativeSdk(), resolveClientArgs(client));
+    return await call(nativeSdk(), clientArgs(client));
   } catch (error) {
     throw stripeErrorFromNative(error);
   }
@@ -332,13 +547,18 @@ async function initNative(
   client: StripeClient,
   options: CreatePaymentSheetOptions,
   customFlow: boolean,
-  apiName: string
+  apiName: string,
+  confirmSurfaceId: string,
+  controllerId: string
 ): Promise<PaymentOptionDisplayData | undefined> {
   assertSheetOptions(options);
   warnMissingReturnURL(apiName, options);
   const result = await callNative(
     (sdk, nativeClient) =>
-      sdk.initPaymentSheet(nativeParams(options, customFlow), nativeClient),
+      sdk.initPaymentSheet(
+        nativeParams(options, customFlow, confirmSurfaceId, controllerId),
+        nativeClient
+      ),
     client
   );
   if (result?.error) {
@@ -352,18 +572,51 @@ function createController(
   options: CreatePaymentSheetOptions,
   customFlow: boolean,
   apiName: string,
-  initialPaymentOption: PaymentOptionDisplayData | undefined
+  initialPaymentOption: PaymentOptionDisplayData | undefined,
+  confirmSurfaceId: string,
+  controllerId: string
 ): PaymentSheetController | FlowController {
   let status: PaymentSheetLifecycle = 'ready';
   let current = options;
   let paymentOption = initialPaymentOption;
-  let subscriptions = bindListeners(nativeSdk(), current);
+  let ephemeral: EmitterSubscription[] = [];
+  let retained: EmitterSubscription[] = [];
   let updateGeneration = 0;
 
-  function clearListeners(): void {
+  function removeSubscriptions(
+    subscriptions: EmitterSubscription[]
+  ): EmitterSubscription[] {
     subscriptions.forEach((subscription) => subscription.remove());
-    subscriptions = [];
+    return [];
   }
+
+  function clearListeners(): void {
+    ephemeral = removeSubscriptions(ephemeral);
+    retained = removeSubscriptions(retained);
+  }
+
+  function assignListeners(next: SheetListeners): void {
+    ephemeral = next.ephemeral;
+    retained = next.retained;
+  }
+
+  const session: SheetSession = {
+    supersede: () => {
+      if (status === 'destroyed') {
+        return;
+      }
+      status = 'destroyed';
+      ephemeral = removeSubscriptions(ephemeral);
+      if (livePaymentSheet === session) {
+        livePaymentSheet = null;
+      }
+    },
+  };
+  livePaymentSheet = session;
+  const isCurrent = (): boolean => livePaymentSheet === session;
+  assignListeners(
+    bindListeners(nativeSdk(), current, isCurrent, confirmSurfaceId)
+  );
 
   function requireLive(): void {
     if (status === 'destroyed') {
@@ -376,7 +629,11 @@ function createController(
     status = 'presenting';
     try {
       const result = await callNative(
-        (sdk) => sdk.presentPaymentSheet(presentOptions ?? {}),
+        (sdk) =>
+          sdk.presentPaymentSheet({
+            ...(presentOptions ?? {}),
+            confirmSurfaceId,
+          }),
         client
       );
       const mapped = toSheetResult(result);
@@ -408,38 +665,48 @@ function createController(
         },
       },
     };
+    let returned: PaymentOptionDisplayData | undefined;
     try {
-      await initNative(client, next, customFlow, apiName);
-    } catch {
-      if (generation !== updateGeneration) {
+      returned = await initNative(
+        client,
+        next,
+        customFlow,
+        apiName,
+        confirmSurfaceId,
+        controllerId
+      );
+    } catch (error) {
+      if (hasClientMismatch(error)) {
+        throw error;
+      }
+      if (generation !== updateGeneration || !isCurrent()) {
         return 'canceled';
       }
       return 'failed';
     }
-    if (generation !== updateGeneration) {
+    if (generation !== updateGeneration || !isCurrent()) {
       return 'canceled';
     }
+    paymentOption = returned;
     current = next;
     clearListeners();
-    subscriptions = bindListeners(nativeSdk(), current);
+    assignListeners(
+      bindListeners(nativeSdk(), current, isCurrent, confirmSurfaceId)
+    );
     return 'succeeded';
   };
 
   const confirm: FlowController['confirm'] = async () => {
     requireLive();
     const result = await callNative(
-      (sdk) => sdk.confirmPaymentSheetPayment(),
+      (sdk) => sdk.confirmPaymentSheetPayment({ confirmSurfaceId }),
       client
     );
     return toSheetResult(result);
   };
 
   const destroy: FlowController['destroy'] = async () => {
-    if (status === 'destroyed') {
-      return;
-    }
-    status = 'destroyed';
-    clearListeners();
+    session.supersede();
   };
 
   const sheet: PaymentSheetController = {
@@ -468,42 +735,78 @@ function createController(
   return flow;
 }
 
+async function createSheet(
+  client: StripeClient,
+  options: CreatePaymentSheetOptions,
+  customFlow: false,
+  apiName: string
+): Promise<PaymentSheetController>;
+async function createSheet(
+  client: StripeClient,
+  options: CreatePaymentSheetOptions,
+  customFlow: true,
+  apiName: string
+): Promise<FlowController>;
+async function createSheet(
+  client: StripeClient,
+  options: CreatePaymentSheetOptions,
+  customFlow: boolean,
+  apiName: string
+): Promise<PaymentSheetController | FlowController> {
+  assertSheetOptions(options);
+  clientArgs(client);
+  // Reserve a generation before init. The counter only increases, so a slower
+  // create cannot become current after a newer create fails or finishes.
+  const generation = ++paymentSheetCreateSequence;
+  const confirmSurfaceId = nextPaymentSurfaceId();
+  const controllerId = nextPaymentControllerId();
+  let paymentOption: PaymentOptionDisplayData | undefined;
+  try {
+    paymentOption = await initNative(
+      client,
+      options,
+      customFlow,
+      apiName,
+      confirmSurfaceId,
+      controllerId
+    );
+  } catch (error) {
+    if (hasClientMismatch(error)) {
+      throw error;
+    }
+    if (generation !== paymentSheetCreateSequence) {
+      throw new FailedError(SHEET_INACTIVE);
+    }
+    throw error;
+  }
+  // Only the high-water create may retire the previous controller.
+  if (generation !== paymentSheetCreateSequence) {
+    throw new FailedError(SHEET_INACTIVE);
+  }
+  markPreviousSuperseded();
+  return createController(
+    client,
+    options,
+    customFlow,
+    apiName,
+    paymentOption,
+    confirmSurfaceId,
+    controllerId
+  );
+}
+
 export async function createPaymentSheet(
   client: StripeClient,
   options: CreatePaymentSheetOptions
 ): Promise<PaymentSheetController> {
-  const paymentOption = await initNative(
-    client,
-    options,
-    false,
-    'createPaymentSheet'
-  );
-  return createController(
-    client,
-    options,
-    false,
-    'createPaymentSheet',
-    paymentOption
-  );
+  return createSheet(client, options, false, 'createPaymentSheet');
 }
 
 export async function createFlowController(
   client: StripeClient,
   options: CreatePaymentSheetOptions
 ): Promise<FlowController> {
-  const paymentOption = await initNative(
-    client,
-    options,
-    true,
-    'createFlowController'
-  );
-  return createController(
-    client,
-    options,
-    true,
-    'createFlowController',
-    paymentOption
-  ) as FlowController;
+  return createSheet(client, options, true, 'createFlowController');
 }
 
 export async function resetPaymentSheetCustomer(): Promise<void> {

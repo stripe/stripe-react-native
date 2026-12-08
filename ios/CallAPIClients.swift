@@ -14,14 +14,31 @@ enum CallAPIClients {
     private static let lock = NSLock()
     private static var clients: [Key: STPAPIClient] = [:]
 
-    /// The call's own client whenever it passes one, and `STPAPIClient.shared` when it passes none
-    /// or no client is installed.
+    /// The call's own client whenever it passes a publishable key, including when that key is not
+    /// installed. `STPAPIClient.shared` only when the call passes no key and a client is installed.
+    /// Nothing installed and no key returns an empty client, never `.shared`.
     static func client(for args: NSDictionary?) -> STPAPIClient {
-        guard isInstalled, let publishableKey = args?["publishableKey"] as? String else {
-            return .shared
+        if let publishableKey = args?["publishableKey"] as? String, !publishableKey.isEmpty {
+            let stripeAccountId = (args?["stripeAccountId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            return client(for: ProcessClientGuard.CallClient(publishableKey: publishableKey, stripeAccountId: stripeAccountId))
         }
-        let stripeAccountId = (args?["stripeAccountId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        return client(for: ProcessClientGuard.CallClient(publishableKey: publishableKey, stripeAccountId: stripeAccountId))
+        guard isInstalled else {
+            return uninstalledClient()
+        }
+        return .shared
+    }
+
+    private static var _uninstalledClient: STPAPIClient?
+
+    private static func uninstalledClient() -> STPAPIClient {
+        lock.withLock {
+            if let _uninstalledClient {
+                return _uninstalledClient
+            }
+            let client = STPAPIClient(publishableKey: "")
+            _uninstalledClient = client
+            return client
+        }
     }
 
     static func client(for call: ProcessClientGuard.CallClient) -> STPAPIClient {

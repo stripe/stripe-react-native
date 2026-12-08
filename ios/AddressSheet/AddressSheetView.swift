@@ -8,6 +8,7 @@
 import Foundation
 import React
 import StripePaymentSheet
+import StripeReactNativeCore
 
 @objc(AddressSheetView)
 public class AddressSheetView: UIView {
@@ -48,11 +49,17 @@ public class AddressSheetView: UIView {
         }
     }
 
+    func addressSheetHasUsableClient() -> Bool {
+        if let key = client?["publishableKey"] as? String, !key.isEmpty {
+            return true
+        }
+        let process = StripeClientHolder.process
+        return process?.publishableKey.isEmpty == false
+    }
+
     private func presentAddressSheet() {
-        if STPAPIClient.shared.publishableKey == nil {
-            onErrorAction!(
-                Errors.createError(ErrorType.Failed, "No publishable key set. Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.") as? [AnyHashable: Any]
-            )
+        guard addressSheetHasUsableClient() else {
+            onErrorAction!(Errors.MISSING_INIT_ERROR as? [AnyHashable: Any])
             return
         }
         let config: AddressViewController.Configuration

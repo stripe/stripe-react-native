@@ -68,6 +68,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     internal var paymentSheet: PaymentSheet?
     internal var paymentSheetFlowController: PaymentSheet.FlowController?
+    var paymentSheetGeneration: UInt = 0
+    /// Highest generation reserved for an init that has not committed yet.
+    var reservedPaymentSheetGeneration: UInt = 0
+    var paymentSheetSession: PaymentSheetSession?
     var paymentSheetIntentCreationCallback: ((Result<String, Error>) -> Void)?
     var paymentSheetConfirmationTokenIntentCreationCallback: ((Result<String, Error>) -> Void)?
 
@@ -106,6 +110,8 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     var platformPayUsesDeprecatedTokenFlow = false
     var platformPayAPIClient = STPAPIClient.shared
     var applePaymentMethodFlowCanBeCanceled = false
+    /// True after the shopper authorizes. A later nil presenter is not a failed present.
+    var platformPayCreateDidAuthorize = false
 
     var confirmPaymentClientSecret: String?
     var shippingMethodUpdateCompletion: ((PKPaymentRequestShippingMethodUpdate) -> Void)?
@@ -152,14 +158,28 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     var scheduleOnMain: (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
+    var customerAdapterEpoch = 0
     var fetchPaymentMethodsCallback: (([STPPaymentMethod]) -> Void)?
     var attachPaymentMethodCallback: (() -> Void)?
     var detachPaymentMethodCallback: (() -> Void)?
     var setSelectedPaymentOptionCallback: (() -> Void)?
     var fetchSelectedPaymentOptionCallback: ((CustomerPaymentOption?) -> Void)?
     var setupIntentClientSecretForCustomerAttachCallback: ((String) -> Void)?
+    var fetchPaymentMethodsFailure: ((Error) -> Void)?
+    var attachPaymentMethodFailure: ((Error) -> Void)?
+    var detachPaymentMethodFailure: ((Error) -> Void)?
+    var setSelectedPaymentOptionFailure: ((Error) -> Void)?
+    var fetchSelectedPaymentOptionFailure: ((Error) -> Void)?
+    var setupIntentClientSecretForCustomerAttachFailure: ((Error) -> Void)?
+    var clientSecretProviderSetupIntentClientSecretFailure: ((Error) -> Void)?
     var customPaymentMethodResultCallback: ((PaymentSheetResult) -> Void)?
     var clientSecretProviderSetupIntentClientSecretCallback: ((String) -> Void)?
+    struct PendingConfirmRequest {
+        let surfaceId: String
+        let callback: (Result<String, Error>) -> Void
+    }
+    var pendingIntentCreations: [String: PendingConfirmRequest] = [:]
+    var pendingConfirmationTokenCreations: [String: PendingConfirmRequest] = [:]
     @MainActor var customerSessionRequests: CustomerSessionRequestRegistry?
 
 #if canImport(StripeCryptoOnramp)
@@ -201,6 +221,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 #endif
 
     var embeddedInstance: EmbeddedPaymentElement?
+    var embeddedController: EmbeddedController?
     lazy var embeddedInstanceDelegate = StripeSdkEmbeddedPaymentElementDelegate(sdkImpl: self)
 
     var authenticationSession: ASWebAuthenticationSession?
@@ -294,39 +315,131 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolve(nil)
     }
 
+    func emitOwnedConfirmHandler(
+        surfaceId: String?,
+        payload: [String: Any],
+        callback: @escaping (Result<String, Error>) -> Void
+    ) {
+        let requestId = UUID().uuidString
+        pendingIntentCreations[requestId] = PendingConfirmRequest(surfaceId: surfaceId ?? "", callback: callback)
+        var body = payload
+        body["confirmRequestId"] = requestId
+        if let surfaceId, !surfaceId.isEmpty {
+            body["confirmSurfaceId"] = surfaceId
+        }
+        emitter?.emitOnConfirmHandlerCallback(body)
+    }
+
+    func emitOwnedConfirmationToken(
+        surfaceId: String?,
+        payload: [String: Any],
+        callback: @escaping (Result<String, Error>) -> Void
+    ) {
+        let requestId = UUID().uuidString
+        pendingConfirmationTokenCreations[requestId] = PendingConfirmRequest(surfaceId: surfaceId ?? "", callback: callback)
+        var body = payload
+        body["confirmRequestId"] = requestId
+        if let surfaceId, !surfaceId.isEmpty {
+            body["confirmSurfaceId"] = surfaceId
+        }
+        emitter?.emitOnConfirmationTokenHandlerCallback(body)
+    }
+
+    func failPendingConfirms(surfaceId: String?, message: String) {
+        let error = ConfirmationError(errorMessage: message)
+        func fail(_ pending: inout [String: PendingConfirmRequest]) {
+            let ids = pending.compactMap { entry -> String? in
+                if let surfaceId, entry.value.surfaceId != surfaceId {
+                    return nil
+                }
+                return entry.key
+            }
+            for id in ids {
+                pending.removeValue(forKey: id)?.callback(.failure(error))
+            }
+        }
+        fail(&pendingIntentCreations)
+        fail(&pendingConfirmationTokenCreations)
+        failCustomPaymentMethodContinuations(surfaceId: surfaceId, message: message)
+    }
+
+    private enum OwnedConfirmMatch {
+        case completed((Result<String, Error>) -> Void)
+        case unmatchedRequest
+        case notOwned
+    }
+
+    /// A request id completes only that waiter. An untagged callback completes the only pending waiter when its surface id is empty.
+    private func takeOwnedConfirm(
+        _ result: NSDictionary,
+        pending: inout [String: PendingConfirmRequest]
+    ) -> OwnedConfirmMatch {
+        let requestId = (result["confirmRequestId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        if let requestId {
+            guard let waiter = pending.removeValue(forKey: requestId) else { return .unmatchedRequest }
+            return .completed(waiter.callback)
+        }
+        guard pending.count == 1,
+              let only = pending.first,
+              only.value.surfaceId.isEmpty else { return .notOwned }
+        pending.removeValue(forKey: only.key)
+        return .completed(only.value.callback)
+    }
+
+    private func applyIntentResult(_ result: NSDictionary, to callback: (Result<String, Error>) -> Void) {
+        if let clientSecret = result["clientSecret"] as? String {
+            callback(.success(clientSecret))
+        } else {
+            let errorParams = result["error"] as? NSDictionary
+            let error = ConfirmationError(errorMessage: errorParams?["localizedMessage"] as? String ?? "An unknown error occurred.")
+            callback(.failure(error))
+        }
+    }
+
     @objc(intentCreationCallback:resolver:rejecter:)
     @MainActor public func intentCreationCallback(result: NSDictionary,
                                                   resolver resolve: @escaping RCTPromiseResolveBlock,
                                                   rejecter reject: @escaping RCTPromiseRejectBlock) {
-        guard let paymentSheetIntentCreationCallback = self.paymentSheetIntentCreationCallback else {
+        switch takeOwnedConfirm(result, pending: &pendingIntentCreations) {
+        case .completed(let callback):
+            applyIntentResult(result, to: callback)
+            resolve(nil)
+        case .unmatchedRequest:
             resolve(Errors.createError(ErrorType.Failed, "No intent creation callback was set"))
-            return
+        case .notOwned:
+            guard pendingIntentCreations.isEmpty,
+                  let paymentSheetIntentCreationCallback = self.paymentSheetIntentCreationCallback else {
+                resolve(Errors.createError(ErrorType.Failed, "No intent creation callback was set"))
+                return
+            }
+            self.paymentSheetIntentCreationCallback = nil
+            applyIntentResult(result, to: paymentSheetIntentCreationCallback)
+            resolve(nil)
         }
-        if let clientSecret = result["clientSecret"] as? String {
-            paymentSheetIntentCreationCallback(.success(clientSecret))
-        } else {
-            let errorParams = result["error"] as? NSDictionary
-            let error = ConfirmationError.init(errorMessage: errorParams?["localizedMessage"] as? String ?? "An unknown error occurred.")
-            paymentSheetIntentCreationCallback(.failure(error))
-        }
-        resolve(nil)
     }
 
     @objc(confirmationTokenCreationCallback:resolver:rejecter:)
     @MainActor public func confirmationTokenCreationCallback(result: NSDictionary,
                                                              resolver resolve: @escaping RCTPromiseResolveBlock,
                                                              rejecter reject: @escaping RCTPromiseRejectBlock) {
-        guard let paymentSheetConfirmationTokenIntentCreationCallback = self.paymentSheetConfirmationTokenIntentCreationCallback else {
+        switch takeOwnedConfirm(result, pending: &pendingConfirmationTokenCreations) {
+        case .completed(let callback):
+            applyIntentResult(result, to: callback)
+            resolve(nil)
+            return
+        case .unmatchedRequest:
+            resolve(Errors.createError(ErrorType.Failed, "No confirmation token intent creation callback was set"))
+            return
+        case .notOwned:
+            break
+        }
+        guard pendingConfirmationTokenCreations.isEmpty,
+              let paymentSheetConfirmationTokenIntentCreationCallback = self.paymentSheetConfirmationTokenIntentCreationCallback else {
             resolve(Errors.createError(ErrorType.Failed, "No confirmation token intent creation callback was set"))
             return
         }
-        if let clientSecret = result["clientSecret"] as? String {
-            paymentSheetConfirmationTokenIntentCreationCallback(.success(clientSecret))
-        } else {
-            let errorParams = result["error"] as? NSDictionary
-            let error = ConfirmationError.init(errorMessage: errorParams?["localizedMessage"] as? String ?? "An unknown error occurred.")
-            paymentSheetConfirmationTokenIntentCreationCallback(.failure(error))
-        }
+        self.paymentSheetConfirmationTokenIntentCreationCallback = nil
+        applyIntentResult(result, to: paymentSheetConfirmationTokenIntentCreationCallback)
         resolve(nil)
     }
 
@@ -334,6 +447,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     @MainActor public func customPaymentMethodResultCallback(result: NSDictionary,
                                                              resolver resolve: @escaping RCTPromiseResolveBlock,
                                                              rejecter reject: @escaping RCTPromiseRejectBlock) {
+        if deliverCustomPaymentMethodResult(result, resolve: resolve) {
+            return
+        }
         guard let customPaymentMethodResultCallback = self.customPaymentMethodResultCallback else {
             resolve(Errors.createError(ErrorType.Failed, "Internal error: no custom payment method callback"))
             return
@@ -358,16 +474,42 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolve(NSNull())
     }
 
-    @objc(confirmPaymentSheetPayment:rejecter:)
-    public func confirmPaymentSheetPayment(resolver resolve: @escaping RCTPromiseResolveBlock,
+    @objc(confirmPaymentSheetPayment:resolver:rejecter:)
+    public func confirmPaymentSheetPayment(options: NSDictionary?,
+                                           resolver resolve: @escaping RCTPromiseResolveBlock,
                                            rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let session = paymentSheetSession else {
+            resolve(Errors.createError(ErrorType.Failed, "No payment sheet has been initialized yet"))
+            return
+        }
+        if let surfaceError = paymentSheetSurfaceError(requestedSurfaceId: options?["confirmSurfaceId"] as? String) {
+            resolve(surfaceError)
+            return
+        }
+        confirmPaymentSheetPayment(session: session, resolver: resolve, rejecter: reject)
+    }
+
+    func confirmPaymentSheetPayment(session: PaymentSheetSession,
+                                    resolver resolve: @escaping RCTPromiseResolveBlock,
+                                    rejecter reject: @escaping RCTPromiseRejectBlock) {
+        if let inactive = paymentSheetInactiveError(for: session) {
+            resolve(inactive)
+            return
+        }
         DispatchQueue.main.async {
-            if self.paymentSheetFlowController != nil {
-                self.paymentSheetFlowController?.confirm(from: RCTKeyWindow()?.rootViewController ?? UIViewController()) { paymentResult in
+            guard session === self.paymentSheetSession, !session.superseded else {
+                resolve(Errors.createError(ErrorType.Failed, "This Payment Sheet is no longer active."))
+                return
+            }
+            if let flowController = session.flowController {
+                flowController.confirm(from: RCTKeyWindow()?.rootViewController ?? UIViewController()) { paymentResult in
                     switch paymentResult {
                     case .completed:
                         resolve([])
-                        self.paymentSheetFlowController = nil
+                        session.flowController = nil
+                        if session === self.paymentSheetSession {
+                            self.paymentSheetFlowController = nil
+                        }
                     case .canceled:
                         resolve(Errors.createError(ErrorType.Canceled, "The payment flow has been canceled"))
                     case .failed(let error):
@@ -391,6 +533,25 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     public func presentPaymentSheet(options: NSDictionary,
                                     resolver resolve: @escaping RCTPromiseResolveBlock,
                                     rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let session = paymentSheetSession else {
+            resolve(Errors.createError(ErrorType.Failed, "No payment sheet has been initialized yet. You must call `initPaymentSheet` before `presentPaymentSheet`."))
+            return
+        }
+        if let surfaceError = paymentSheetSurfaceError(requestedSurfaceId: options["confirmSurfaceId"] as? String) {
+            resolve(surfaceError)
+            return
+        }
+        presentPaymentSheet(session: session, options: options, resolver: resolve, rejecter: reject)
+    }
+
+    func presentPaymentSheet(session: PaymentSheetSession,
+                             options: NSDictionary,
+                             resolver resolve: @escaping RCTPromiseResolveBlock,
+                             rejecter reject: @escaping RCTPromiseRejectBlock) {
+        if let inactive = paymentSheetInactiveError(for: session) {
+            resolve(inactive)
+            return
+        }
         var paymentSheetViewController: UIViewController?
 
         if let timeout = options["timeout"] as? Double {
@@ -402,12 +563,16 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             }
         }
         DispatchQueue.main.async {
+            guard session === self.paymentSheetSession, !session.superseded else {
+                resolve(Errors.createError(ErrorType.Failed, "This Payment Sheet is no longer active."))
+                return
+            }
             paymentSheetViewController = RCTKeyWindow()?.rootViewController ?? UIViewController()
-            if let paymentSheetFlowController = self.paymentSheetFlowController {
+            if let paymentSheetFlowController = session.flowController {
                 paymentSheetFlowController.presentPaymentOptions(from: findViewControllerPresenter(from: paymentSheetViewController!)
                 ) { didCancel in
                     paymentSheetViewController = nil
-                    if let paymentOption = self.paymentSheetFlowController?.paymentOption {
+                    if let paymentOption = session.flowController?.paymentOption {
                         let option: NSDictionary = [
                             "label": paymentOption.label,
                             "image": paymentOption.image.pngData()?.base64EncodedString() ?? "",
@@ -417,14 +582,17 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                         resolve(Errors.createError(ErrorType.Canceled, "The payment option selection flow has been canceled"))
                     }
                 }
-            } else if let paymentSheet = self.paymentSheet {
+            } else if let paymentSheet = session.sheet {
                 paymentSheet.present(from: findViewControllerPresenter(from: paymentSheetViewController!)
                 ) { paymentResult in
                     paymentSheetViewController = nil
                     switch paymentResult {
                     case .completed:
                         resolve([])
-                        self.paymentSheet = nil
+                        session.sheet = nil
+                        if session === self.paymentSheetSession {
+                            self.paymentSheet = nil
+                        }
                     case .canceled:
                         resolve(Errors.createError(ErrorType.Canceled, "The payment has been canceled"))
                     case .failed(let error):
@@ -439,6 +607,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     @objc(createTokenForCVCUpdate:client:resolver:rejecter:)
     public func createTokenForCVCUpdate(cvc: String?, client: NSDictionary?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        if rejectIfNotInstalled(resolve) {
+            return
+        }
         guard let cvc = cvc else {
             resolve(Errors.createError(ErrorType.Failed, "You must provide CVC"))
             return
@@ -452,6 +623,40 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                 resolve(["tokenId": tokenId])
             }
         }
+    }
+
+    /// One snapshot of the installed client. Nil when nothing is installed.
+    func installedProcessSnapshot() -> StripeClientHolder.Process? {
+        let process = StripeClientHolder.process
+        guard let process, !process.publishableKey.isEmpty else { return nil }
+        return process
+    }
+
+    func rejectIfNotInstalled(_ resolve: RCTPromiseResolveBlock) -> Bool {
+        guard installedProcessSnapshot() != nil else {
+            resolve(Errors.MISSING_INIT_ERROR)
+            return true
+        }
+        return false
+    }
+
+    /// Fails before Apple Pay is shown when confirmPayment cannot take this client.
+    func rejectIfConfirmClientCannotRun(
+        _ client: NSDictionary?,
+        surface: String,
+        resolve: RCTPromiseResolveBlock
+    ) -> Bool {
+        let process = StripeClientHolder.process
+        guard let process, !process.publishableKey.isEmpty else {
+            resolve(Errors.MISSING_INIT_ERROR)
+            return true
+        }
+        guard let call = ProcessClientGuard.callClientOrNull(client, against: process),
+              let mismatch = ProcessClientGuard.mismatch(surface: surface, call: call, against: process) else {
+            return false
+        }
+        resolve(Errors.createClientMismatchError(mismatch))
+        return true
     }
 
     /// Remove when stripe-ios exposes <API> under _spi(ReactNativeSDK) in the pinned version.
@@ -543,18 +748,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                                        resolver resolve: @escaping RCTPromiseResolveBlock,
                                        rejecter reject: @escaping RCTPromiseRejectBlock)
     {
-        let couponUpdateHandlerIsNil: Bool = {
-            if #available(iOS 15.0, *), self.couponCodeUpdateCompletion == nil {
-                return true
-            }
-            return false
-        }()
-
-        if shippingMethodUpdateCompletion == nil && shippingContactUpdateCompletion == nil && couponUpdateHandlerIsNil {
-            resolve(Errors.createError(ErrorType.Failed, "You can use this method only after either onShippingContactSelected, onShippingMethodSelected, or onCouponCodeEntered callbacks are triggered"))
-            return
-        }
-
+        // A waiting shipping or coupon completion is how PassKit applies this update
+        // immediately. The payments sheet never registers those callbacks, so PassKit
+        // has already finished them. Store the cart, shipping methods, and errors for
+        // the presented sheet instead of rejecting.
         do {
             applePaySummaryItems = try ApplePayUtils.buildPaymentSummaryItems(items: summaryItems as? [[String: Any]])
         } catch {
@@ -622,12 +819,19 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             resolve(Errors.createError(ErrorType.Failed, "You must provide the `applePay` parameter."))
             return
         }
+        if createPlatformPayPaymentMethodResolver != nil || applePaymentAuthorizationController != nil {
+            resolve(Errors.createError(ErrorType.Failed, "Apple Pay is already in progress"))
+            return
+        }
         let (error, paymentRequest) = ApplePayUtils.createPaymentRequest(
             merchantIdentifier: merchantIdentifier(for: client),
             params: applePayPatams
         )
         guard let paymentRequest = paymentRequest else {
             resolve(error)
+            return
+        }
+        if rejectIfNotInstalled(resolve) {
             return
         }
 
@@ -638,19 +842,29 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         platformPayUsesDeprecatedTokenFlow = usesDeprecatedTokenFlow
         platformPayAPIClient = CallAPIClients.client(for: client)
         applePaymentMethodFlowCanBeCanceled = true
+        platformPayCreateDidAuthorize = false
         createPlatformPayPaymentMethodResolver = resolve
         self.applePaymentAuthorizationController = PKPaymentAuthorizationViewController(paymentRequest: paymentRequest)
         if let applePaymentAuthorizationController = self.applePaymentAuthorizationController {
             applePaymentAuthorizationController.delegate = self
-            DispatchQueue.main.async {
-                let vc = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
-                vc.present(
-                    applePaymentAuthorizationController,
-                    animated: true,
-                    completion: nil
-                )
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self,
+                      self.applePaymentAuthorizationController === applePaymentAuthorizationController else {
+                    return
+                }
+                let presenter = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
+                presenter.present(applePaymentAuthorizationController, animated: true) { [weak self] in
+                    self?.settleCreatePlatformPayPaymentMethodIfPresentationFailed(applePaymentAuthorizationController)
+                }
+                // A rejected present often skips this completion and the authorization delegate.
+                DispatchQueue.main.async { [weak self] in
+                    self?.settleCreatePlatformPayPaymentMethodIfPresentationFailed(applePaymentAuthorizationController)
+                }
             }
         } else {
+            createPlatformPayPaymentMethodResolver = nil
+            applePaymentMethodFlowCanBeCanceled = false
+            platformPayCreateDidAuthorize = false
             resolve(Errors.createError(ErrorType.Failed, "Invalid in-app payment request. Search the iOS logs for `NSUnderlyingError` to get more information."))
         }
     }
@@ -686,6 +900,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         // Prevent multiple simultaneous Apple Pay presentations
         if self.confirmApplePayResolver != nil {
             resolve(Errors.createError(ErrorType.Failed, "Apple Pay is already in progress"))
+            return
+        }
+        if rejectIfConfirmClientCannotRun(client, surface: "confirmPayment", resolve: resolve) {
             return
         }
 
@@ -786,6 +1003,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
+        if rejectIfNotInstalled(resolve) {
+            return
+        }
         let type = Mappers.mapToPaymentMethodType(type: params["paymentMethodType"] as? String)
         guard let paymentMethodType = type else {
             resolve(Errors.createError(ErrorType.Failed, "You must provide paymentMethodType"))
@@ -828,6 +1048,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
+        if rejectIfNotInstalled(resolve) {
+            return
+        }
         guard let type = params["type"] as? String else {
             resolve(Errors.createError(ErrorType.Failed, "type parameter is required"))
             return
@@ -1118,8 +1341,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
         if rejectNonProcessClient(client, surface: "confirmPayment", resolve: resolve) { return }
-        self.confirmPaymentResolver = resolve
-        self.confirmPaymentClientSecret = paymentIntentClientSecret
+        if confirmPaymentResolver != nil {
+            resolve(Errors.createError(ErrorType.Failed, "A confirmation is already in progress"))
+            return
+        }
 
         let paymentMethodData = params?["paymentMethodData"] as? NSDictionary
         let (missingPaymentMethodError, paymentMethodType) = getPaymentMethodType(params: params)
@@ -1138,10 +1363,12 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
         if error != nil {
             resolve(error)
-        } else {
-            STPPaymentHandler.shared().confirmPayment(paymentIntentParams, with: self) { status, paymentIntent, error in
-                self.onCompleteConfirmPayment(status: status, paymentIntent: paymentIntent, error: error)
-            }
+            return
+        }
+        self.confirmPaymentResolver = resolve
+        self.confirmPaymentClientSecret = paymentIntentClientSecret
+        STPPaymentHandler.shared().confirmPayment(paymentIntentParams, with: self) { status, paymentIntent, error in
+            self.onCompleteConfirmPayment(status: status, paymentIntent: paymentIntent, error: error)
         }
     }
 
@@ -1260,6 +1487,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
+        if rejectIfNotInstalled(resolve) {
+            return
+        }
         CallAPIClients.client(for: client).retrievePaymentIntent(withClientSecret: clientSecret) { (paymentIntent, error) in
             guard error == nil else {
                 if let lastPaymentError = paymentIntent?.lastPaymentError {
@@ -1285,6 +1515,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
+        if rejectIfNotInstalled(resolve) {
+            return
+        }
         CallAPIClients.client(for: client).retrieveSetupIntent(withClientSecret: clientSecret) { (setupIntent, error) in
             guard error == nil else {
                 if let lastSetupError = setupIntent?.lastSetupError {
@@ -1312,6 +1545,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
+        if rejectIfNotInstalled(resolve) {
+            return
+        }
         let amounts = params["amounts"] as? NSArray
         let descriptorCode = params["descriptorCode"] as? String
 
@@ -2546,14 +2782,21 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     }
 
     public func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-        confirmPaymentResolver?(Errors.createError(ErrorType.Canceled, "FPX Payment has been canceled"))
+        settleConfirmPayment(Errors.createError(ErrorType.Canceled, "FPX Payment has been canceled"))
+    }
+
+    func settleConfirmPayment(_ value: Any?) {
+        let resolve = confirmPaymentResolver
+        confirmPaymentResolver = nil
+        confirmPaymentClientSecret = nil
+        resolve?(value)
     }
 
     func onCompleteConfirmPayment(status: STPPaymentHandlerActionStatus, paymentIntent: STPPaymentIntent?, error: NSError?) {
-        self.confirmPaymentClientSecret = nil
+        let value: Any?
         switch status {
         case .failed:
-            confirmPaymentResolver?(Errors.createError(ErrorType.Failed, error))
+            value = Errors.createError(ErrorType.Failed, error)
         case .canceled:
             let statusCode: String
             if paymentIntent?.status == STPPaymentIntentStatus.requiresPaymentMethod {
@@ -2562,18 +2805,21 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                 statusCode = ErrorType.Canceled
             }
             if let lastPaymentError = paymentIntent?.lastPaymentError {
-                confirmPaymentResolver?(Errors.createError(statusCode, lastPaymentError))
+                value = Errors.createError(statusCode, lastPaymentError)
             } else {
-                confirmPaymentResolver?(Errors.createError(statusCode, "The payment has been canceled"))
+                value = Errors.createError(statusCode, "The payment has been canceled")
             }
         case .succeeded:
             if let paymentIntent = paymentIntent {
                 let intent = Mappers.mapFromPaymentIntent(paymentIntent: paymentIntent)
-                confirmPaymentResolver?(Mappers.createResult("paymentIntent", intent))
+                value = Mappers.createResult("paymentIntent", intent)
+            } else {
+                value = nil
             }
         @unknown default:
-            confirmPaymentResolver?(Errors.createError(ErrorType.Unknown, "Cannot complete the payment"))
+            value = Errors.createError(ErrorType.Unknown, "Cannot complete the payment")
         }
+        settleConfirmPayment(value)
     }
 
     struct ConfirmationError: Error, LocalizedError {

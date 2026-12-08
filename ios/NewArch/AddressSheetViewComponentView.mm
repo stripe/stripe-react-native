@@ -100,8 +100,10 @@ using namespace stripe::react;
 
 - (void)prepareForRecycle
 {
+  NSDictionary *client = _view.client;
   [super prepareForRecycle];
   [self prepareView];
+  _view.client = client;
 }
 
 @end

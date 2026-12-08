@@ -2,6 +2,7 @@ import { TurboModuleRegistry } from 'react-native';
 import {
   CanceledError,
   FailedError,
+  StripeError,
   StripeWebUnsupportedError,
   TimeoutError,
   createStripeClient,
@@ -239,9 +240,7 @@ describe('headless payment calls', () => {
       }
       entry.method.mockResolvedValue(entry.success);
       const stripe = client(`pk_omit_${entry.name}`);
-      await expect(entry.omit(stripe)).resolves.toBe(
-        entry.payload
-      );
+      await expect(entry.omit(stripe)).resolves.toBe(entry.payload);
       expect(entry.method).toHaveBeenCalledWith(...entry.omitArgs(stripe));
     }
   );
@@ -261,6 +260,22 @@ describe('headless payment calls', () => {
         stripeErrorCode: 'card_declined',
         type: 'card_error',
       });
+    }
+  );
+
+  it.each(cases)(
+    '$name throws a StripeError when the client is null',
+    async (entry) => {
+      const missing = null as unknown as StripeClient;
+      const error = await entry.run(missing).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(StripeError);
+      expect(error).not.toBeInstanceOf(TypeError);
+      expect(error).toMatchObject({
+        code: 'Failed',
+        message: 'A StripeClient is required.',
+      });
+      expect(entry.method).not.toHaveBeenCalled();
+      expect(TurboModuleRegistry.getEnforcing).not.toHaveBeenCalled();
     }
   );
 

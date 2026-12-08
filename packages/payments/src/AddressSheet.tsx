@@ -7,7 +7,6 @@ import {
   StripeError,
   resolveClientArgs,
   stripeErrorFromNative,
-  useStripeClient,
   type StripeClient,
 } from '@stripe/react-native-core';
 import type { AddressDetails } from './types/common';
@@ -73,9 +72,6 @@ export function AddressSheet({
   onSubmit,
   onError,
 }: AddressSheetProps) {
-  const contextClient = useStripeClient();
-  const resolved = client ?? contextClient ?? null;
-
   return (
     <NativeAddressSheetView
       visible={visible}
@@ -88,7 +84,7 @@ export function AddressSheet({
       autocompleteCountries={autocompleteCountries}
       primaryButtonTitle={primaryButtonTitle}
       sheetTitle={sheetTitle}
-      client={resolved == null ? null : resolveClientArgs(resolved)}
+      client={client == null ? null : resolveClientArgs(client)}
       onSubmitAction={(event) => {
         onSubmit(event.nativeEvent.result);
       }}

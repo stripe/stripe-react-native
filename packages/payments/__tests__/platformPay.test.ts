@@ -1,6 +1,7 @@
 import { Platform, TurboModuleRegistry } from 'react-native';
 import {
   CanceledError,
+  FailedError,
   createStripeClient,
   resolveClientArgs,
   type StripeClient,
@@ -237,7 +238,7 @@ describe('createPlatformPay', () => {
       status: 'completed',
     });
     expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
-      { applePay: apple, googlePay: google },
+      { applePay: apple, googlePay: { ...google, amount: 1099 } },
       false,
       resolveClientArgs(stripe)
     );
@@ -313,7 +314,7 @@ describe('createPlatformPay', () => {
     expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
       {
         applePay: { ...apple, merchantCountryCode: 'CA' },
-        googlePay: addedGoogle,
+        googlePay: { ...addedGoogle, amount: 1099, currencyCode: 'USD' },
       },
       false,
       resolveClientArgs(client())
@@ -369,7 +370,7 @@ describe('createPlatformPay', () => {
       status: 'completed',
     });
     expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
-      { applePay: apple, googlePay: google },
+      { applePay: apple, googlePay: { ...google, amount: 0 } },
       false,
       resolveClientArgs(client())
     );
@@ -419,6 +420,11 @@ describe('createPlatformPay', () => {
     );
     expect(native.confirmPayment).not.toHaveBeenCalled();
     expect(native.handleNextActionForSetup).not.toHaveBeenCalled();
+    expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
+      { applePay: apple, googlePay: google },
+      false,
+      resolveClientArgs(client())
+    );
   });
 
   it('handles the next action when a PaymentIntent requires action', async () => {
@@ -518,13 +524,19 @@ describe('createPlatformPay', () => {
     expect(native.handleNextAction).not.toHaveBeenCalled();
   });
 
-  it('maps client_mismatch from confirm and from the next action', async () => {
+  it('fails with client_mismatch before the wallet sheet confirms', async () => {
+    Platform.OS = 'ios';
     const mismatch = {
       code: 'Failed',
       message: 'client mismatch',
       stripeErrorCode: 'client_mismatch',
     };
-    native.confirmPayment.mockResolvedValueOnce({ error: mismatch });
+    native.createPlatformPayPaymentMethod.mockResolvedValueOnce({
+      error: mismatch,
+    });
+    const onConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_mismatch_secret',
+    }));
     const confirming = await createPlatformPay(
       client(),
       intentOptions({
@@ -534,35 +546,99 @@ describe('createPlatformPay', () => {
           currencyCode: 'USD',
           captureMethod: 'Automatic',
         },
-        onConfirm: async () => ({ clientSecret: 'pi_mismatch_secret' }),
+        onConfirm,
       })
     );
     await expect(confirming.present()).resolves.toEqual({
       status: 'failed',
-      error: expect.objectContaining({ stripeErrorCode: 'client_mismatch' }),
+      error: expect.objectContaining({
+        code: 'Failed',
+        stripeErrorCode: 'client_mismatch',
+      }),
     });
+    expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(native.confirmPayment).not.toHaveBeenCalled();
     expect(native.handleNextAction).not.toHaveBeenCalled();
+  });
 
-    native.confirmPayment.mockResolvedValueOnce({
-      paymentIntent: { status: 'RequiresAction' },
+  it('passes the PaymentIntent amount into Google Pay', async () => {
+    const stripe = client();
+    const platformPay = await createPlatformPay(stripe, {
+      intent: paymentIntent,
+      googlePay: { ...google, amount: 1 },
     });
-    native.handleNextAction.mockResolvedValueOnce({ error: mismatch });
-    const next = await createPlatformPay(
-      client(),
-      intentOptions({
+    await platformPay.present();
+    expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
+      { googlePay: { ...google, amount: 1099 } },
+      false,
+      resolveClientArgs(stripe)
+    );
+
+    Platform.OS = 'ios';
+    native.createPlatformPayPaymentMethod.mockClear();
+    const appleOnly = await createPlatformPay(stripe, {
+      intent: paymentIntent,
+      applePay: apple,
+    });
+    await appleOnly.present();
+    expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
+      { applePay: apple },
+      false,
+      resolveClientArgs(stripe)
+    );
+  });
+
+  it('copies the PaymentIntent currency onto Google Pay', async () => {
+    const stripe = client();
+    const platformPay = await createPlatformPay(stripe, {
+      intent: {
         mode: {
           type: 'payment',
           amount: 1099,
-          currencyCode: 'USD',
+          currencyCode: 'EUR',
           captureMethod: 'Automatic',
         },
-        onConfirm: async () => ({ clientSecret: 'pi_next_mismatch' }),
-      })
-    );
-    await expect(next.present()).resolves.toEqual({
-      status: 'failed',
-      error: expect.objectContaining({ stripeErrorCode: 'client_mismatch' }),
+        onConfirm: async () => ({ clientSecret: 'pi_eur_secret' }),
+      },
+      googlePay: google,
     });
+    await platformPay.present();
+    expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
+      { googlePay: { ...google, amount: 1099, currencyCode: 'EUR' } },
+      false,
+      resolveClientArgs(stripe)
+    );
+  });
+
+  it('throws a StripeError when Platform Pay is created with a null client', async () => {
+    await expect(
+      createPlatformPay(null as unknown as StripeClient, {
+        intent: paymentIntent,
+        googlePay: google,
+      })
+    ).rejects.toBeInstanceOf(FailedError);
+    await expect(
+      createPlatformPay(null as unknown as StripeClient, {
+        intent: paymentIntent,
+        googlePay: google,
+      })
+    ).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'createPlatformPay requires a StripeClient.',
+    });
+    expect(native.isPlatformPaySupported).not.toHaveBeenCalled();
+    expect(native.createPlatformPayPaymentMethod).not.toHaveBeenCalled();
+
+    await expect(
+      createPlatformPayPaymentMethod(null as unknown as StripeClient, {
+        googlePay: google,
+      })
+    ).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'createPlatformPayPaymentMethod requires a StripeClient.',
+    });
+    expect(native.createPlatformPayPaymentMethod).not.toHaveBeenCalled();
   });
 
   it('uses confirmHandler and maps a handler error, an empty secret, and a thrown cancel', async () => {

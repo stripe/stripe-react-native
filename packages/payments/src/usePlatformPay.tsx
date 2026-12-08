@@ -120,18 +120,24 @@ export function usePlatformPay(
     }
   }, []);
 
-  const requireReady = useCallback((): PlatformPayController => {
-    rejectIfDisabled();
-    const current = handleRef.current;
-    if (current == null || statusRef.current !== 'ready') {
-      throw new FailedError(NOT_READY);
-    }
-    return current;
-  }, [rejectIfDisabled]);
+  const requireController = useCallback(
+    (duringPresent: boolean): PlatformPayController => {
+      rejectIfDisabled();
+      const current = handleRef.current;
+      const state = statusRef.current;
+      const usable =
+        state === 'ready' || (duringPresent && state === 'presenting');
+      if (current == null || !usable) {
+        throw new FailedError(NOT_READY);
+      }
+      return current;
+    },
+    [rejectIfDisabled]
+  );
 
   const present = useCallback(
     async (presentOptions?: PresentPlatformPayOptions) => {
-      const current = requireReady();
+      const current = requireController(false);
       setLiveStatus('presenting');
       try {
         const result = await current.present(presentOptions);
@@ -144,26 +150,26 @@ export function usePlatformPay(
         throw failure;
       }
     },
-    [requireReady, setLiveStatus]
+    [requireController, setLiveStatus]
   );
 
   const update = useCallback(
     async (patch: Parameters<PlatformPayController['update']>[0]) => {
-      const current = requireReady();
+      const current = requireController(true);
       await current.update(patch);
     },
-    [requireReady]
+    [requireController]
   );
 
   const dismiss = useCallback(async () => {
-    const current = requireReady();
+    const current = requireController(true);
     await current.dismiss();
-  }, [requireReady]);
+  }, [requireController]);
 
   const openSetup = useCallback(async () => {
-    const current = requireReady();
+    const current = requireController(false);
     await current.openSetup();
-  }, [requireReady]);
+  }, [requireController]);
 
   const reload = useCallback(() => {
     if (!enabledRef.current) {

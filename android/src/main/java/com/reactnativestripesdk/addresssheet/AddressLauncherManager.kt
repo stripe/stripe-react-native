@@ -7,6 +7,7 @@ import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.utils.ErrorType
 import com.reactnativestripesdk.utils.StripeUIManager
 import com.reactnativestripesdk.utils.createError
+import com.reactnativestripesdk.utils.createMissingActivityError
 import com.stripe.android.core.reactnative.ReactNativeSdkInternal
 import com.stripe.android.paymentsheet.PaymentSheet
 import com.stripe.android.paymentsheet.addresselement.AddressDetails
@@ -40,7 +41,13 @@ class AddressLauncherManager(
     )
 
   override fun onPresent() {
-    val activity = getCurrentActivityOrResolveWithError(promise) ?: return
+    val activity = getCurrentActivityOrResolveWithError(promise)
+    if (activity == null) {
+      // The promise is null for AddressSheetView. Without this callback, presented stays true
+      // and a later visible toggle never launches.
+      callback.invoke(createMissingActivityError(), null)
+      return
+    }
     val publishableKey = callPublishableKey ?: StripeClientHolder.publishableKey
     publishableKey?.let { key ->
       @SuppressLint("RestrictedApi")

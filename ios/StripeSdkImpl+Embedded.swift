@@ -9,6 +9,82 @@ import Foundation
 import React
 @_spi(ExperimentalAllowsRemovalOfLastSavedPaymentMethodAPI) @_spi(ReactNativeSDK) @_spi(CardFundingFilteringPrivatePreview) import StripePaymentSheet
 
+/// One embedded element. A superseded controller cannot confirm, update, or clear the replacement.
+final class EmbeddedController {
+    let apiClient: STPAPIClient
+    var element: EmbeddedPaymentElement?
+    var eventIdentity: ObjectIdentifier?
+    var superseded = false
+    private(set) var didClearLiveElement = false
+    private(set) var didAttemptUpdate = false
+    var confirmSurfaceId: String?
+
+    init(apiClient: STPAPIClient) {
+        self.apiClient = apiClient
+    }
+
+    func confirm(resolve: @escaping RCTPromiseResolveBlock) {
+        guard !superseded else {
+            resolve([
+                "status": "failed",
+                "error": "This Embedded Payment Element is no longer active.",
+            ])
+            return
+        }
+        guard let element else {
+            resolve([
+                "status": "failed",
+                "error": "No EmbeddedPaymentElement instance — did you call create first?",
+            ])
+            return
+        }
+        DispatchQueue.main.async {
+            element.presentingViewController = RCTPresentedViewController()
+            element.confirm { result in
+                switch result {
+                case .completed:
+                    resolve(["status": "completed"])
+                case .canceled:
+                    resolve(["status": "canceled"])
+                case .failed(let error):
+                    resolve([
+                        "status": "failed",
+                        "error": error.localizedDescription,
+                    ])
+                }
+            }
+        }
+    }
+
+    func updateElement(
+        intentConfiguration: PaymentSheet.IntentConfiguration
+    ) async -> EmbeddedPaymentElement.UpdateResult? {
+        guard !superseded else { return nil }
+        didAttemptUpdate = true
+        guard let element else { return nil }
+        return await element.update(intentConfiguration: intentConfiguration)
+    }
+
+    @discardableResult
+    func clearPaymentOption() -> Bool {
+        guard !superseded else { return false }
+        didClearLiveElement = true
+        // EmbeddedPaymentElement is @MainActor. Stay synchronous so this
+        // controller's element is cleared before we return.
+        let clearLiveElement = {
+            MainActor.assumeIsolated {
+                self.element?.clearPaymentOption()
+            }
+        }
+        if Thread.isMainThread {
+            clearLiveElement()
+        } else {
+            DispatchQueue.main.sync(execute: clearLiveElement)
+        }
+        return true
+    }
+}
+
 @objc(StripeSdkImpl)
 extension StripeSdkImpl {
 
@@ -20,22 +96,30 @@ extension StripeSdkImpl {
                                            client: NSDictionary?,
                                            resolve: @escaping RCTPromiseResolveBlock,
                                            reject: @escaping RCTPromiseRejectBlock) {
+    if rejectIfNotInstalled(resolve) {
+      return
+    }
+    let generation = reserveEmbeddedGeneration()
+    let confirmSurfaceId = configuration["confirmSurfaceId"] as? String
     let intentConfiguration: PaymentSheet.IntentConfiguration
-    switch buildIntentConfiguration(intentConfigurationParams: intentConfig) {
+    switch buildIntentConfiguration(intentConfigurationParams: intentConfig, confirmSurfaceId: confirmSurfaceId) {
     case .success(let builtIntentConfig):
       intentConfiguration = builtIntentConfig
     case .failure(let error):
+      releaseReservedEmbeddedGeneration(generation)
       emitLoadingFailed(message: error.message)
       resolve(nil)
       return
     }
 
     guard var configuration = buildEmbeddedPaymentElementConfiguration(params: configuration, client: client).configuration else {
+      releaseReservedEmbeddedGeneration(generation)
       emitLoadingFailed(message: "Invalid configuration")
       resolve(nil)
       return
     }
     applyCallClientEmbeddedOverrides(&configuration, client: client)
+    let apiClient = configuration.apiClient
 
     Task {
       do {
@@ -43,9 +127,18 @@ extension StripeSdkImpl {
           intentConfiguration: intentConfiguration,
           configuration: configuration
         )
-        attachEmbedded(embeddedPaymentElement)
-        resolve(nil)
+        if attachEmbedded(
+          embeddedPaymentElement,
+          apiClient: apiClient,
+          confirmSurfaceId: confirmSurfaceId,
+          generation: generation
+        ) {
+          resolve(nil)
+        } else {
+          resolve(Errors.createError(ErrorType.Failed, "This Embedded Payment Element is no longer active."))
+        }
       } catch {
+        releaseReservedEmbeddedGeneration(generation)
         emitLoadingFailed(error: error)
         // Resolve so the JS hook can finish loading; loading errors are
         // surfaced through the embeddedPaymentElementLoadingFailed event.
@@ -57,13 +150,35 @@ extension StripeSdkImpl {
   /// Wires up a freshly created element and emits its initial height /
   /// payment-option state to JS.
   @nonobjc
-  private func attachEmbedded(_ element: EmbeddedPaymentElement) {
-    element.delegate = embeddedInstanceDelegate
-    element.presentingViewController = RCTPresentedViewController()
-    self.embeddedInstance = element
+  @discardableResult
+  func adoptEmbeddedController(apiClient: STPAPIClient) -> EmbeddedController {
+    let generation = reserveEmbeddedGeneration()
+    guard let controller = adoptEmbeddedController(apiClient: apiClient, generation: generation) else {
+      preconditionFailure("A generation reserved for adopt must be current")
+    }
+    return controller
+  }
 
-    embeddedInstanceDelegate.embeddedPaymentElementDidUpdateHeight(embeddedPaymentElement: element)
-    embeddedInstanceDelegate.embeddedPaymentElementDidUpdatePaymentOption(embeddedPaymentElement: element)
+  /// Returns nil when this create is behind the reserved high-water mark.
+  /// A failed newer create must not let this older one supersede the current element.
+  @nonobjc
+  @discardableResult
+  func adoptEmbeddedController(apiClient: STPAPIClient, generation: UInt) -> EmbeddedController? {
+    guard generation > embeddedGeneration, generation >= reservedEmbeddedGeneration else {
+      return nil
+    }
+    reservedEmbeddedGeneration = generation
+    let retiredSurface = embeddedController?.confirmSurfaceId
+    embeddedGeneration = generation
+    embeddedController?.superseded = true
+    embeddedController?.element?.delegate = nil
+    if let retiredSurface, !retiredSurface.isEmpty {
+      failPendingConfirms(surfaceId: retiredSurface, message: "This Embedded Payment Element is no longer active.")
+    }
+    embeddedInstance = nil
+    let controller = EmbeddedController(apiClient: apiClient)
+    embeddedController = controller
+    return controller
   }
 
   @nonobjc
@@ -93,28 +208,32 @@ extension StripeSdkImpl {
     }
   }
 
-  @objc(confirmEmbeddedPaymentElement:reject:)
-  public func confirmEmbeddedPaymentElement(resolve: @escaping RCTPromiseResolveBlock,
+  @objc(confirmEmbeddedPaymentElement:confirmSurfaceId:resolve:reject:)
+  public func confirmEmbeddedPaymentElement(viewTag: NSInteger,
+                                            confirmSurfaceId: String?,
+                                            resolve: @escaping RCTPromiseResolveBlock,
                                             reject: @escaping RCTPromiseRejectBlock) {
-      DispatchQueue.main.async { [weak self] in
-          self?.embeddedInstance?.presentingViewController = RCTPresentedViewController()
-          self?.embeddedInstance?.confirm { result in
-              switch result {
-              case .completed:
-                  // Return an object with { status: 'completed' }
-                  resolve(["status": "completed"])
-              case .canceled:
-                  // Return an object with { status: 'canceled' }
-                  resolve(["status": "canceled"])
-              case .failed(let error):
-                  // Return an object with { status: 'failed', error }
-                  resolve([
-                    "status": "failed",
-                    "error": error.localizedDescription,
-                  ])
-              }
+      _ = viewTag
+      if embeddedController != nil {
+          guard let controller = embeddedController(matchingSurface: confirmSurfaceId) else {
+              resolve([
+                "status": "failed",
+                "error": "This Embedded Payment Element is no longer active.",
+              ])
+              return
           }
+          confirmEmbedded(controller, resolve: resolve)
+          return
       }
+      resolve([
+        "status": "failed",
+        "error": "No EmbeddedPaymentElement instance — did you call create first?",
+      ])
+  }
+
+  @nonobjc
+  func confirmEmbedded(_ controller: EmbeddedController, resolve: @escaping RCTPromiseResolveBlock) {
+      controller.confirm(resolve: resolve)
   }
 
   @objc(updateEmbeddedPaymentElement:resolve:reject:)
@@ -123,8 +242,22 @@ extension StripeSdkImpl {
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
+    let requestedSurface = intentConfig["confirmSurfaceId"] as? String
+    let pinned = embeddedController
+    if pinned != nil {
+      guard let controller = embeddedController(matchingSurface: requestedSurface), controller === pinned else {
+        resolve([
+          "status": "failed",
+          "error": "This Embedded Payment Element is no longer active.",
+        ])
+        return
+      }
+    }
     let intentConfiguration: PaymentSheet.IntentConfiguration
-    switch buildIntentConfiguration(intentConfigurationParams: intentConfig) {
+    switch buildIntentConfiguration(
+      intentConfigurationParams: intentConfig,
+      confirmSurfaceId: requestedSurface
+    ) {
     case .success(let builtIntentConfig):
       intentConfiguration = builtIntentConfig
     case .failure(let error):
@@ -132,8 +265,23 @@ extension StripeSdkImpl {
       return
     }
 
+    let controller = pinned
     Task {
-      guard let updateResult = await self.embeddedInstance?.update(intentConfiguration: intentConfiguration) else {
+      guard let controller else {
+        resolve(Errors.createError(
+          ErrorType.Failed,
+          "No EmbeddedPaymentElement instance — did you call create first?"
+        ))
+        return
+      }
+      guard embeddedController(matchingSurface: requestedSurface) === controller else {
+        resolve([
+          "status": "failed",
+          "error": "This Embedded Payment Element is no longer active.",
+        ])
+        return
+      }
+      guard let updateResult = await controller.updateElement(intentConfiguration: intentConfiguration) else {
         resolve(Errors.createError(
           ErrorType.Failed,
           "No EmbeddedPaymentElement instance — did you call create first?"
@@ -147,9 +295,14 @@ extension StripeSdkImpl {
 
   @objc(clearEmbeddedPaymentOption)
   public func clearEmbeddedPaymentOption() {
-    DispatchQueue.main.async {
-      self.embeddedInstance?.clearPaymentOption()
-    }
+    guard let controller = embeddedController else { return }
+    clearEmbedded(controller)
+  }
+
+  @nonobjc
+  @discardableResult
+  func clearEmbedded(_ controller: EmbeddedController) -> Bool {
+    controller.clearPaymentOption()
   }
 
 }
@@ -164,23 +317,116 @@ class StripeSdkEmbeddedPaymentElementDelegate: EmbeddedPaymentElementDelegate {
   }
 
   func embeddedPaymentElementDidUpdateHeight(embeddedPaymentElement: StripePaymentSheet.EmbeddedPaymentElement) {
+    guard sdkImpl?.acceptsEmbeddedEvent(ObjectIdentifier(embeddedPaymentElement)) == true else { return }
     let newHeight = embeddedPaymentElement.view.systemLayoutSizeFitting(CGSize(width: embeddedPaymentElement.view.bounds.width, height: UIView.layoutFittingCompressedSize.height)).height
     self.sdkImpl?.emitter?.emitEmbeddedPaymentElementDidUpdateHeight(["height": newHeight])
   }
 
   func embeddedPaymentElementDidUpdatePaymentOption(embeddedPaymentElement: EmbeddedPaymentElement) {
+    guard sdkImpl?.acceptsEmbeddedEvent(ObjectIdentifier(embeddedPaymentElement)) == true else { return }
     let displayDataDict = embeddedPaymentElement.paymentOption?.toDictionary()
     self.sdkImpl?.emitter?.emitEmbeddedPaymentElementDidUpdatePaymentOption(["paymentOption": displayDataDict as Any])
   }
 
   func embeddedPaymentElementWillPresent(embeddedPaymentElement: EmbeddedPaymentElement) {
+    guard sdkImpl?.acceptsEmbeddedEvent(ObjectIdentifier(embeddedPaymentElement)) == true else { return }
     self.sdkImpl?.emitter?.emitEmbeddedPaymentElementWillPresent()
   }
+}
+
+private enum EmbeddedGenerationBox {
+  static var committed: UInt8 = 0
+  static var reserved: UInt8 = 0
 }
 
 // MARK: Config parsing
 
 extension StripeSdkImpl {
+  var embeddedGeneration: UInt {
+    get {
+      (objc_getAssociatedObject(self, &EmbeddedGenerationBox.committed) as? NSNumber)?.uintValue ?? 0
+    }
+    set {
+      objc_setAssociatedObject(
+        self,
+        &EmbeddedGenerationBox.committed,
+        NSNumber(value: newValue),
+        .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+      )
+    }
+  }
+
+  var reservedEmbeddedGeneration: UInt {
+    get {
+      (objc_getAssociatedObject(self, &EmbeddedGenerationBox.reserved) as? NSNumber)?.uintValue ?? 0
+    }
+    set {
+      objc_setAssociatedObject(
+        self,
+        &EmbeddedGenerationBox.reserved,
+        NSNumber(value: newValue),
+        .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+      )
+    }
+  }
+
+  func reserveEmbeddedGeneration() -> UInt {
+    let generation = max(embeddedGeneration, reservedEmbeddedGeneration) &+ 1
+    reservedEmbeddedGeneration = generation
+    return generation
+  }
+
+  func releaseReservedEmbeddedGeneration(_ generation: UInt) {
+    // High-water mark. A failed create leaves the reservation in place.
+    if generation > reservedEmbeddedGeneration {
+      reservedEmbeddedGeneration = generation
+    }
+  }
+
+  /// Installs `element` only when `generation` is still the newest reserved create.
+  @discardableResult
+  private func attachEmbedded(
+    _ element: EmbeddedPaymentElement,
+    apiClient: STPAPIClient,
+    confirmSurfaceId: String?,
+    generation: UInt
+  ) -> Bool {
+    guard let controller = adoptEmbeddedController(apiClient: apiClient, generation: generation) else {
+      return false
+    }
+    controller.confirmSurfaceId = confirmSurfaceId
+    controller.element = element
+    controller.eventIdentity = ObjectIdentifier(element)
+    element.delegate = embeddedInstanceDelegate
+    element.presentingViewController = RCTPresentedViewController()
+    self.embeddedInstance = element
+
+    embeddedInstanceDelegate.embeddedPaymentElementDidUpdateHeight(embeddedPaymentElement: element)
+    embeddedInstanceDelegate.embeddedPaymentElementDidUpdatePaymentOption(embeddedPaymentElement: element)
+    return true
+  }
+
+  func embeddedController(matchingSurface confirmSurfaceId: String?) -> EmbeddedController? {
+    guard let controller = embeddedController, !controller.superseded else {
+      return nil
+    }
+    // The root element has no surface id. A payments controller must pass its own.
+    guard let confirmSurfaceId, !confirmSurfaceId.isEmpty else {
+      return controller
+    }
+    guard controller.confirmSurfaceId == confirmSurfaceId else {
+      return nil
+    }
+    return controller
+  }
+
+  func acceptsEmbeddedEvent(_ identifier: ObjectIdentifier) -> Bool {
+    guard let controller = embeddedController, !controller.superseded, controller.eventIdentity == identifier else {
+      return false
+    }
+    return true
+  }
+
   @nonobjc
   internal func buildEmbeddedPaymentElementConfiguration(
     params: NSDictionary,
@@ -363,7 +609,10 @@ extension StripeSdkImpl {
 
           configuration.customPaymentMethodConfiguration = .init(
             customPaymentMethods: customMethods,
-            customPaymentMethodConfirmHandler: StripeSdkImpl.createCustomPaymentMethodConfirmHandler(sdkImpl: self)
+            customPaymentMethodConfirmHandler: StripeSdkImpl.createCustomPaymentMethodConfirmHandler(
+              sdkImpl: self,
+              confirmSurfaceId: params["confirmSurfaceId"] as? String
+            )
           )
         }
       }

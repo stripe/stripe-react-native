@@ -134,14 +134,14 @@ describe('createLinkController', () => {
           'Link Controller on Android can only use the installed Stripe client.',
       },
     });
-    await expect(createLinkController(client(), configured)).rejects.toMatchObject(
-      {
-        code: 'Failed',
-        stripeErrorCode: 'client_mismatch',
-        message:
-          'Link Controller on Android can only use the installed Stripe client.',
-      }
-    );
+    await expect(
+      createLinkController(client(), configured)
+    ).rejects.toMatchObject({
+      code: 'Failed',
+      stripeErrorCode: 'client_mismatch',
+      message:
+        'Link Controller on Android can only use the installed Stripe client.',
+    });
     expect(install).not.toHaveBeenCalled();
   });
 
@@ -350,9 +350,132 @@ describe('createLinkController', () => {
     expect(native.presentLinkController).toHaveBeenCalledTimes(1);
   });
 
+  it('does not adopt an init that finishes after a newer one starts', async () => {
+    let finishFirst: (value: unknown) => void = () => undefined;
+    native.initLinkController.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishFirst = resolve;
+        })
+    );
+    const first = createLinkController(client(), configured);
+    const second = await createLinkController(client(), {
+      ...configured,
+      merchantDisplayName: 'Next Ltd.',
+    });
+    finishFirst({});
+    await expect(first).rejects.toMatchObject({
+      code: 'Failed',
+      message:
+        'This Link controller was replaced before initialization finished.',
+    });
+    await expect(second.present()).resolves.toEqual({
+      status: 'completed',
+      paymentMethod,
+      paymentMethodPreview: preview,
+    });
+    expect(native.presentLinkController).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not let a slower init replace the controller when a newer init fails', async () => {
+    const current = await createLinkController(client(), configured);
+    let finishOlder: (value: unknown) => void = () => undefined;
+    native.initLinkController.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishOlder = resolve;
+        })
+    );
+    const older = createLinkController(client(), configured);
+    native.initLinkController.mockResolvedValueOnce({
+      error: { code: 'Failed', message: 'Link configuration failed.' },
+    });
+    await expect(
+      createLinkController(client(), {
+        ...configured,
+        merchantDisplayName: 'Next Ltd.',
+      })
+    ).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'Link configuration failed.',
+    });
+    finishOlder({});
+    await expect(older).rejects.toMatchObject({
+      code: 'Failed',
+      message:
+        'This Link controller was replaced before initialization finished.',
+    });
+    await expect(current.present()).resolves.toEqual({
+      status: 'completed',
+      paymentMethod,
+      paymentMethodPreview: preview,
+    });
+    expect(native.presentLinkController).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the previous controller when init fails or the client is null', async () => {
+    const link = await createLinkController(client(), configured);
+    native.initLinkController.mockResolvedValueOnce({
+      error: { code: 'Failed', message: 'Link configuration failed.' },
+    });
+    await expect(
+      createLinkController(client(), {
+        ...configured,
+        merchantDisplayName: 'Next Ltd.',
+      })
+    ).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'Link configuration failed.',
+    });
+    native.presentLinkController.mockClear();
+    await expect(link.present()).resolves.toEqual({
+      status: 'completed',
+      paymentMethod,
+      paymentMethodPreview: preview,
+    });
+    expect(native.presentLinkController).toHaveBeenCalledTimes(1);
+
+    native.initLinkController.mockRejectedValueOnce(new Error('boom'));
+    await expect(
+      createLinkController(client(), { merchantDisplayName: 'Next Ltd.' })
+    ).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'boom',
+    });
+    await expect(link.confirmSetupIntent('seti_still')).resolves.toEqual({
+      status: 'completed',
+    });
+    expect(native.confirmLinkControllerSetupIntent).toHaveBeenCalledWith({
+      clientSecret: 'seti_still',
+    });
+
+    native.initLinkController.mockClear();
+    await expect(
+      createLinkController(null as unknown as StripeClient, configured)
+    ).rejects.toBeInstanceOf(FailedError);
+    await expect(
+      createLinkController(null as unknown as StripeClient, configured)
+    ).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'createLinkController requires a StripeClient.',
+    });
+    expect(native.initLinkController).not.toHaveBeenCalled();
+    await expect(link.present()).resolves.toMatchObject({
+      status: 'completed',
+    });
+    await expect(link.destroy()).resolves.toBeUndefined();
+    await expect(link.present()).resolves.toEqual({
+      status: 'failed',
+      error: expect.objectContaining({
+        code: 'Failed',
+        message: 'This Link controller was destroyed.',
+      }),
+    });
+  });
+
   it('resolves failed after destroy and ignores a second destroy', async () => {
     const link = await createLinkController(client(), configured);
-    await link.destroy();
+    await expect(link.destroy()).resolves.toBeUndefined();
     await link.destroy();
     await expect(link.present()).resolves.toEqual({
       status: 'failed',

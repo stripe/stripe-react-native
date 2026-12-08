@@ -13,7 +13,6 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.util.ReflectionHelpers
@@ -48,7 +47,8 @@ class ProcessClientGuardTest {
 
   @Test
   fun callClientOrNullIsNullForAbsentArgs() {
-    install(KEY, null)
+    val stripe = Stripe(context, KEY)
+    StripeClientHolder.install(context, stripe, KEY, null)
     assertThat(ProcessClientGuard.callClientOrNull(null)).isNull()
     assertThat(ProcessClientGuard.callClientOrNull(JavaOnlyMap())).isNull()
   }
@@ -179,7 +179,7 @@ class ProcessClientGuardTest {
 
   @Test
   fun mismatchIsNotInitializedWithoutAPaymentConfiguration() {
-    val stripe = StripeClientHolder.stripe ?: mock(Stripe::class.java)
+    val stripe = StripeClientHolder.stripe ?: Stripe(context, KEY)
     StripeClientHolder.install(context, stripe, KEY, StripeClientHolder.stripeAccountId)
     // clearInstance() drops only the in-memory singleton. getInstance reloads the client
     // install() stored, which still matches the holder and is a match, not "not initialized".
@@ -215,8 +215,8 @@ class ProcessClientGuardTest {
     publishableKey: String,
     stripeAccountId: String?,
   ) {
-    val stripe = StripeClientHolder.stripe ?: mock(Stripe::class.java)
-    StripeClientHolder.install(context, stripe, publishableKey, stripeAccountId)
+    val client = StripeClientHolder.stripe ?: Stripe(context, publishableKey)
+    StripeClientHolder.install(context, client, publishableKey, stripeAccountId)
   }
 
   private fun args(

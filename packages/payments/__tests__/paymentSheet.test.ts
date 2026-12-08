@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import {
   FailedError,
+  StripeError,
   TimeoutError,
   createStripeClient,
   resolveClientArgs,
@@ -48,6 +49,33 @@ async function settled(): Promise<void> {
   await Promise.resolve();
 }
 
+function sheetSurfaceId(): string {
+  const calls = native.initPaymentSheet.mock.calls;
+  const params = calls[calls.length - 1]?.[0] as {
+    confirmSurfaceId?: string;
+  };
+  if (typeof params?.confirmSurfaceId !== 'string') {
+    throw new Error('missing confirmSurfaceId');
+  }
+  return params.confirmSurfaceId;
+}
+
+function emitSheetConfirm(payload: Record<string, unknown>): void {
+  DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    confirmSurfaceId: sheetSurfaceId(),
+    confirmRequestId: 'req-sheet',
+    ...payload,
+  });
+}
+
+function emitSheetConfirmationToken(payload: Record<string, unknown>): void {
+  DeviceEventEmitter.emit('onConfirmationTokenHandlerCallback', {
+    confirmSurfaceId: sheetSurfaceId(),
+    confirmRequestId: 'req-sheet',
+    ...payload,
+  });
+}
+
 beforeEach(() => {
   Platform.OS = 'android';
   Object.values(native).forEach((method) => method.mockReset());
@@ -86,13 +114,18 @@ describe('createPaymentSheet', () => {
       ...ready,
       appearance: { colors: { primary: '#fff' } },
     });
-    expect(native.initPaymentSheet).toHaveBeenCalledWith({
-      merchantDisplayName: 'Example Ltd.',
-      paymentIntentClientSecret: secret,
-      returnURL: 'myapp://stripe-redirect',
-      appearance: { colors: { primary: '#fff' } },
-      customFlow: false,
-    }, resolveClientArgs(stripe));
+    expect(native.initPaymentSheet).toHaveBeenCalledWith(
+      {
+        merchantDisplayName: 'Example Ltd.',
+        paymentIntentClientSecret: secret,
+        returnURL: 'myapp://stripe-redirect',
+        appearance: { colors: { primary: '#fff' } },
+        customFlow: false,
+        confirmSurfaceId: expect.any(String),
+        controllerId: expect.any(String),
+      },
+      resolveClientArgs(stripe)
+    );
     expect(sheet.status).toBe('ready');
     expect(sheet).not.toHaveProperty('confirm');
   });
@@ -109,6 +142,8 @@ describe('createPaymentSheet', () => {
         paymentIntentClientSecret: secret,
         returnURL: 'myapp://stripe-redirect',
         customFlow: false,
+        confirmSurfaceId: expect.any(String),
+        controllerId: expect.any(String),
       },
       resolveClientArgs(stripe)
     );
@@ -164,6 +199,7 @@ describe('createPaymentSheet', () => {
         merchantDisplayName: 'Example Ltd.',
         returnURL: 'myapp://stripe-redirect',
         customFlow: false,
+        confirmSurfaceId: expect.any(String),
       }),
       resolveClientArgs(client())
     );
@@ -178,6 +214,7 @@ describe('createPaymentSheet', () => {
         paymentIntentClientSecret: '',
         returnURL: 'myapp://stripe-redirect',
         customFlow: false,
+        confirmSurfaceId: expect.any(String),
       }),
       resolveClientArgs(client())
     );
@@ -262,7 +299,9 @@ describe('createPaymentSheet', () => {
       return {};
     });
     await expect(sheet.present()).resolves.toEqual({ status: 'completed' });
-    expect(native.presentPaymentSheet).toHaveBeenCalledWith({});
+    expect(native.presentPaymentSheet).toHaveBeenCalledWith({
+      confirmSurfaceId: sheetSurfaceId(),
+    });
     expect(sheet.status).toBe('ready');
 
     native.presentPaymentSheet.mockResolvedValueOnce({
@@ -271,7 +310,10 @@ describe('createPaymentSheet', () => {
     await expect(sheet.present({ timeout: 50 })).resolves.toEqual({
       status: 'canceled',
     });
-    expect(native.presentPaymentSheet).toHaveBeenCalledWith({ timeout: 50 });
+    expect(native.presentPaymentSheet).toHaveBeenCalledWith({
+      timeout: 50,
+      confirmSurfaceId: sheetSurfaceId(),
+    });
 
     native.presentPaymentSheet.mockResolvedValueOnce({
       error: { code: 'Failed', message: 'Card declined' },
@@ -342,16 +384,301 @@ describe('createPaymentSheet', () => {
         initialSelectedCustomPaymentMethodId: 'cpmt_1',
       },
     });
-    expect(native.initPaymentSheet).toHaveBeenCalledWith({
-      merchantDisplayName: 'Example Ltd.',
-      paymentIntentClientSecret: secret,
-      returnURL: 'myapp://stripe-redirect',
-      customFlow: false,
-      applePay: { merchantCountryCode: 'US' },
-      customPaymentMethodConfiguration: {
-        initialSelectedCustomPaymentMethodId: 'cpmt_1',
+    expect(native.initPaymentSheet).toHaveBeenCalledWith(
+      {
+        merchantDisplayName: 'Example Ltd.',
+        paymentIntentClientSecret: secret,
+        returnURL: 'myapp://stripe-redirect',
+        customFlow: false,
+        confirmSurfaceId: expect.any(String),
+        controllerId: expect.any(String),
+        applePay: { merchantCountryCode: 'US' },
+        customPaymentMethodConfiguration: {
+          initialSelectedCustomPaymentMethodId: 'cpmt_1',
+        },
       },
-    }, resolveClientArgs(client()));
+      resolveClientArgs(client())
+    );
+  });
+
+  it('throws a StripeError for a null client and leaves the live sheet ready', async () => {
+    const sheet = await createPaymentSheet(client(), ready);
+    let caught: unknown;
+    try {
+      await createPaymentSheet(null as unknown as StripeClient, ready);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(StripeError);
+    expect(caught).not.toBeInstanceOf(TypeError);
+    expect(caught).toMatchObject({
+      code: 'Failed',
+      message: 'A StripeClient is required.',
+    });
+    expect(native.initPaymentSheet).toHaveBeenCalledTimes(1);
+    expect(sheet.status).toBe('ready');
+    await expect(sheet.present()).resolves.toEqual({ status: 'completed' });
+  });
+
+  it('does not retire the live sheet when the next options are invalid', async () => {
+    const sheet = await createPaymentSheet(client(), ready);
+    await expect(
+      createPaymentSheet(client(), { ...ready, merchantDisplayName: '' })
+    ).rejects.toMatchObject({
+      message: 'merchantDisplayName cannot be empty or null.',
+    });
+    expect(sheet.status).toBe('ready');
+    expect(native.initPaymentSheet).toHaveBeenCalledTimes(1);
+    await expect(sheet.present()).resolves.toEqual({ status: 'completed' });
+  });
+
+  it('keeps the previous sheet current when replacement init fails', async () => {
+    const onConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_kept_secret_value',
+    }));
+    const mode = {
+      type: 'payment' as const,
+      amount: 100,
+      currencyCode: 'usd',
+      captureMethod: 'Automatic' as const,
+    };
+    const sheet = await createPaymentSheet(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: { mode, onConfirm },
+    });
+    const surface = sheetSurfaceId();
+    native.initPaymentSheet.mockRejectedValueOnce(new Error('second failed'));
+    await expect(createPaymentSheet(client(), ready)).rejects.toMatchObject({
+      message: 'second failed',
+    });
+    expect(sheet.status).toBe('ready');
+    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+      confirmSurfaceId: surface,
+      confirmRequestId: 'req-sheet',
+      paymentMethod: { id: 'pm_old' },
+      shouldSavePaymentMethod: false,
+    });
+    await settled();
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-sheet',
+      clientSecret: 'pi_kept_secret_value',
+    });
+    await expect(sheet.present()).resolves.toEqual({ status: 'completed' });
+    expect(native.presentPaymentSheet).toHaveBeenCalledWith({
+      confirmSurfaceId: surface,
+    });
+  });
+
+  it('keeps the previous controller current until the next init resolves', async () => {
+    const mode = {
+      type: 'payment' as const,
+      amount: 100,
+      currencyCode: 'usd',
+      captureMethod: 'Automatic' as const,
+    };
+    const first = await createFlowController(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: { mode },
+    });
+    const surface = sheetSurfaceId();
+    let finish: (value: { paymentOption?: undefined }) => void = () =>
+      undefined;
+    native.initPaymentSheet.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    const creating = createFlowController(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: { mode },
+    });
+    await settled();
+    expect(first.status).toBe('ready');
+    await expect(first.present()).resolves.toEqual({ status: 'completed' });
+    await expect(first.confirm()).resolves.toEqual({ status: 'completed' });
+    expect(native.presentPaymentSheet).toHaveBeenCalledWith({
+      confirmSurfaceId: surface,
+    });
+    expect(native.confirmPaymentSheetPayment).toHaveBeenCalledWith({
+      confirmSurfaceId: surface,
+    });
+    finish({});
+    const second = await creating;
+    expect(first.status).toBe('destroyed');
+    expect(second.status).toBe('ready');
+  });
+
+  it('does not let a slower create replace a newer payment sheet', async () => {
+    let finishOlder: (value: object) => void = () => undefined;
+    native.initPaymentSheet.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishOlder = resolve;
+        })
+    );
+    const older = createPaymentSheet(client(), ready);
+    const newer = await createPaymentSheet(client(), {
+      ...ready,
+      merchantDisplayName: 'Newer Ltd.',
+    });
+    const newerSurface = sheetSurfaceId();
+    finishOlder({});
+    await expect(older).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'This Payment Sheet is no longer active.',
+    });
+    expect(newer.status).toBe('ready');
+    await expect(newer.present()).resolves.toEqual({ status: 'completed' });
+    expect(native.presentPaymentSheet).toHaveBeenCalledTimes(1);
+    expect(native.presentPaymentSheet).toHaveBeenCalledWith({
+      confirmSurfaceId: newerSurface,
+    });
+  });
+
+  it('does not let a failed newer create make an older payment sheet current', async () => {
+    const current = await createPaymentSheet(client(), ready);
+    const surface = sheetSurfaceId();
+    let finishOlder: (value: object) => void = () => undefined;
+    native.initPaymentSheet.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishOlder = resolve;
+        })
+    );
+    const older = createPaymentSheet(client(), {
+      ...ready,
+      merchantDisplayName: 'Older Ltd.',
+    });
+    native.initPaymentSheet.mockRejectedValueOnce(new Error('newer failed'));
+    await expect(
+      createPaymentSheet(client(), {
+        ...ready,
+        merchantDisplayName: 'Newer Ltd.',
+      })
+    ).rejects.toMatchObject({ message: 'newer failed' });
+    finishOlder({});
+    await expect(older).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'This Payment Sheet is no longer active.',
+    });
+    expect(current.status).toBe('ready');
+    await expect(current.present()).resolves.toEqual({ status: 'completed' });
+    expect(native.presentPaymentSheet).toHaveBeenCalledTimes(1);
+    expect(native.presentPaymentSheet).toHaveBeenCalledWith({
+      confirmSurfaceId: surface,
+    });
+  });
+
+  it('does not let a slower create replace a newer flow controller', async () => {
+    const mode = {
+      type: 'payment' as const,
+      amount: 100,
+      currencyCode: 'usd',
+      captureMethod: 'Automatic' as const,
+    };
+    let finishOlder: (value: object) => void = () => undefined;
+    native.initPaymentSheet.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishOlder = resolve;
+        })
+    );
+    const older = createFlowController(client(), {
+      merchantDisplayName: 'Older Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: { mode },
+    });
+    native.initPaymentSheet.mockResolvedValueOnce({
+      paymentOption: { label: 'Bank', image: 'bank' },
+    });
+    const newer = await createFlowController(client(), {
+      merchantDisplayName: 'Newer Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: { mode },
+    });
+    expect(newer.paymentOption).toEqual({ label: 'Bank', image: 'bank' });
+    finishOlder({ paymentOption: { label: 'Card', image: 'card' } });
+    await expect(older).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'This Payment Sheet is no longer active.',
+    });
+    expect(newer.status).toBe('ready');
+    expect(newer.paymentOption).toEqual({ label: 'Bank', image: 'bank' });
+    await expect(newer.confirm()).resolves.toEqual({ status: 'completed' });
+    expect(native.confirmPaymentSheetPayment).toHaveBeenCalledTimes(1);
+    expect(native.confirmPaymentSheetPayment).toHaveBeenCalledWith({
+      confirmSurfaceId: sheetSurfaceId(),
+    });
+  });
+
+  it('sends a new controllerId for each create and reuses it when updating', async () => {
+    const mode = {
+      type: 'payment' as const,
+      amount: 100,
+      currencyCode: 'usd',
+      captureMethod: 'Automatic' as const,
+    };
+    await createPaymentSheet(client(), ready);
+    const controller = await createFlowController(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: { mode },
+    });
+    const calls = native.initPaymentSheet.mock.calls as Array<
+      [Record<string, unknown>]
+    >;
+    const firstId = calls[0]?.[0]?.controllerId;
+    const secondId = calls[1]?.[0]?.controllerId;
+    const secondSurface = calls[1]?.[0]?.confirmSurfaceId;
+    expect(firstId).toEqual(expect.any(String));
+    expect(secondId).toEqual(expect.any(String));
+    expect(firstId).not.toBe(secondId);
+    expect(calls[0]?.[0]?.confirmSurfaceId).not.toBe(secondSurface);
+    await controller.update({
+      mode: { ...mode, amount: 250 },
+    });
+    expect(native.initPaymentSheet).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        controllerId: secondId,
+        confirmSurfaceId: secondSurface,
+        customFlow: true,
+      }),
+      resolveClientArgs(client())
+    );
+  });
+
+  it('rethrows client_mismatch from a create that lost the generation race', async () => {
+    let finishOlder: (value: object) => void = () => undefined;
+    native.initPaymentSheet.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishOlder = resolve;
+        })
+    );
+    const older = createPaymentSheet(client(), ready);
+    const newer = await createPaymentSheet(client(), {
+      ...ready,
+      merchantDisplayName: 'Newer Ltd.',
+    });
+    finishOlder({
+      error: {
+        code: 'Failed',
+        stripeErrorCode: 'client_mismatch',
+        message: 'Payment Sheet was created with a different client.',
+      },
+    });
+    await expect(older).rejects.toMatchObject({
+      code: 'Failed',
+      stripeErrorCode: 'client_mismatch',
+      message: 'Payment Sheet was created with a different client.',
+    });
+    expect(newer.status).toBe('ready');
+    await expect(newer.present()).resolves.toEqual({ status: 'completed' });
   });
 });
 
@@ -377,20 +704,25 @@ describe('createFlowController', () => {
         onConfirm,
       },
     });
-    expect(native.initPaymentSheet).toHaveBeenCalledWith({
-      merchantDisplayName: 'Example Ltd.',
-      returnURL: 'myapp://stripe-redirect',
-      customFlow: true,
-      intentConfiguration: {
-        mode: {
-          type: 'payment',
-          amount: 1099,
-          currencyCode: 'usd',
-          captureMethod: 'Automatic',
+    expect(native.initPaymentSheet).toHaveBeenCalledWith(
+      {
+        merchantDisplayName: 'Example Ltd.',
+        returnURL: 'myapp://stripe-redirect',
+        customFlow: true,
+        confirmSurfaceId: expect.any(String),
+        controllerId: expect.any(String),
+        intentConfiguration: {
+          mode: {
+            type: 'payment',
+            amount: 1099,
+            currencyCode: 'usd',
+            captureMethod: 'Automatic',
+          },
+          confirmHandler: true,
         },
-        confirmHandler: true,
       },
-    }, resolveClientArgs(stripe));
+      resolveClientArgs(stripe)
+    );
     expect(controller.paymentOption).toEqual({ label: 'Card', image: 'img' });
     expect(controller.status).toBe('ready');
 
@@ -403,7 +735,7 @@ describe('createFlowController', () => {
     });
     expect(controller.paymentOption).toEqual({ label: 'Visa', image: 'visa' });
 
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    emitSheetConfirm({
       paymentMethod: { id: 'pm_123' },
       shouldSavePaymentMethod: true,
     });
@@ -414,6 +746,7 @@ describe('createFlowController', () => {
       shouldSavePaymentMethod: true,
     });
     expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-sheet',
       clientSecret: 'pi_created_secret_value',
     });
   });
@@ -437,40 +770,43 @@ describe('createFlowController', () => {
         onConfirm,
       },
     });
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    emitSheetConfirm({
       paymentMethod: { id: 'pm_123' },
       shouldSavePaymentMethod: false,
     });
     await settled();
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    emitSheetConfirm({
       paymentMethod: { id: 'pm_123' },
       shouldSavePaymentMethod: false,
     });
     await settled();
     expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-sheet',
       error: {
         code: 'Failed',
         message: 'Missing client secret',
         localizedMessage: 'Missing client secret',
       },
     });
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    emitSheetConfirm({
       paymentMethod: { id: 'pm_123' },
       shouldSavePaymentMethod: 0,
     });
     await settled();
     expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-sheet',
       error: {
         code: 'Failed',
         message: 'server down',
         localizedMessage: 'server down',
       },
     });
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    emitSheetConfirm({
       paymentMethod: { id: 'pm_123' },
     });
     await settled();
     expect(native.intentCreationCallback).toHaveBeenLastCalledWith({
+      confirmRequestId: 'req-sheet',
       error: {
         code: 'Failed',
         message: 'The operation failed',
@@ -479,12 +815,21 @@ describe('createFlowController', () => {
     });
     await controller.destroy();
     native.intentCreationCallback.mockClear();
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    emitSheetConfirm({
       paymentMethod: { id: 'pm_123' },
       shouldSavePaymentMethod: true,
     });
     await settled();
-    expect(native.intentCreationCallback).not.toHaveBeenCalled();
+    expect(onConfirm).toHaveBeenCalledTimes(4);
+    expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-sheet',
+      error: {
+        code: 'Failed',
+        message: 'This Payment Sheet is no longer active.',
+        localizedMessage: 'This Payment Sheet is no longer active.',
+      },
+    });
   });
 
   it('wires a single confirmHandler to the intent callback', async () => {
@@ -508,6 +853,7 @@ describe('createFlowController', () => {
     expect(native.initPaymentSheet).toHaveBeenCalledWith(
       expect.objectContaining({
         customFlow: true,
+        confirmSurfaceId: expect.any(String),
         intentConfiguration: {
           mode: {
             type: 'payment',
@@ -521,7 +867,7 @@ describe('createFlowController', () => {
       }),
       resolveClientArgs(client())
     );
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    emitSheetConfirm({
       paymentMethod: { id: 'pm_123' },
       shouldSavePaymentMethod: false,
     });
@@ -532,6 +878,7 @@ describe('createFlowController', () => {
       expect.any(Function)
     );
     expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-sheet',
       clientSecret: 'pi_from_handler_secret_value',
     });
   });
@@ -573,7 +920,7 @@ describe('createFlowController', () => {
       }),
       resolveClientArgs(client())
     );
-    DeviceEventEmitter.emit('onConfirmationTokenHandlerCallback', {
+    emitSheetConfirmationToken({
       confirmationToken: { id: 'ct_123' },
     });
     await settled();
@@ -582,12 +929,41 @@ describe('createFlowController', () => {
       expect.any(Function)
     );
     expect(native.confirmationTokenCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-sheet',
       error: {
         code: 'Failed',
         message: 'token failed',
         localizedMessage: 'token failed',
       },
     });
+  });
+
+  it('ignores a confirm event owned by another surface', async () => {
+    const onConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_sheet_secret_value',
+    }));
+    await createFlowController(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: {
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+        onConfirm,
+      },
+    });
+    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+      confirmSurfaceId: 'embedded-other',
+      confirmRequestId: 'req-other',
+      paymentMethod: { id: 'pm_other' },
+      shouldSavePaymentMethod: false,
+    });
+    await settled();
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(native.intentCreationCallback).not.toHaveBeenCalled();
   });
 
   it('sends an intent with no handler through to native', async () => {
@@ -604,20 +980,25 @@ describe('createFlowController', () => {
         onBehalfOf: 'acct_1',
       },
     });
-    expect(native.initPaymentSheet).toHaveBeenCalledWith({
-      merchantDisplayName: 'Example Ltd.',
-      returnURL: 'myapp://stripe-redirect',
-      customFlow: false,
-      intentConfiguration: {
-        mode: {
-          type: 'payment',
-          amount: 100,
-          currencyCode: 'usd',
-          captureMethod: 'Automatic',
+    expect(native.initPaymentSheet).toHaveBeenCalledWith(
+      {
+        merchantDisplayName: 'Example Ltd.',
+        returnURL: 'myapp://stripe-redirect',
+        customFlow: false,
+        confirmSurfaceId: expect.any(String),
+        controllerId: expect.any(String),
+        intentConfiguration: {
+          mode: {
+            type: 'payment',
+            amount: 100,
+            currencyCode: 'usd',
+            captureMethod: 'Automatic',
+          },
+          onBehalfOf: 'acct_1',
         },
-        onBehalfOf: 'acct_1',
       },
-    }, resolveClientArgs(client()));
+      resolveClientArgs(client())
+    );
   });
 
   it('resolves canceled when a newer update supersedes an in-flight update', async () => {
@@ -756,21 +1137,26 @@ describe('createFlowController', () => {
         },
       })
     ).resolves.toBe('succeeded');
-    expect(native.initPaymentSheet).toHaveBeenLastCalledWith({
-      merchantDisplayName: 'Example Ltd.',
-      returnURL: 'myapp://stripe-redirect',
-      customFlow: true,
-      intentConfiguration: {
-        mode: {
-          type: 'payment',
-          amount: 250,
-          currencyCode: 'usd',
-          captureMethod: 'Automatic',
+    expect(native.initPaymentSheet).toHaveBeenLastCalledWith(
+      {
+        merchantDisplayName: 'Example Ltd.',
+        returnURL: 'myapp://stripe-redirect',
+        customFlow: true,
+        confirmSurfaceId: expect.any(String),
+        controllerId: expect.any(String),
+        intentConfiguration: {
+          mode: {
+            type: 'payment',
+            amount: 250,
+            currencyCode: 'usd',
+            captureMethod: 'Automatic',
+          },
+          confirmHandler: true,
         },
-        confirmHandler: true,
       },
-    }, resolveClientArgs(client()));
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+      resolveClientArgs(client())
+    );
+    emitSheetConfirm({
       paymentMethod: { id: 'pm_123' },
       shouldSavePaymentMethod: true,
     });
@@ -779,7 +1165,7 @@ describe('createFlowController', () => {
     expect(second).not.toHaveBeenCalled();
 
     await controller.update({ onConfirm: second });
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    emitSheetConfirm({
       paymentMethod: { id: 'pm_456' },
       shouldSavePaymentMethod: false,
     });
@@ -790,6 +1176,7 @@ describe('createFlowController', () => {
       shouldSavePaymentMethod: false,
     });
     expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-sheet',
       clientSecret: 'pi_second_secret_bbb',
     });
   });
@@ -824,7 +1211,7 @@ describe('createFlowController', () => {
         },
       })
     ).resolves.toBe('failed');
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+    emitSheetConfirm({
       paymentMethod: { id: 'pm_123' },
       shouldSavePaymentMethod: true,
     });
@@ -882,6 +1269,7 @@ describe('createFlowController', () => {
     );
     expect(native.customPaymentMethodResultCallback).toHaveBeenCalledWith({
       status: 'completed',
+      confirmSurfaceId: sheetSurfaceId(),
     });
     expect(native.configureOrderTracking).toHaveBeenCalledWith(
       'type',
@@ -890,6 +1278,40 @@ describe('createFlowController', () => {
       'token'
     );
     expect(setOrderTracking).toHaveBeenCalledWith(expect.any(Function));
+  });
+
+  it('ignores a custom payment method event owned by another surface', async () => {
+    const confirmCustomPaymentMethodCallback = jest.fn(
+      (_method, _billing, done) => {
+        done({ status: 'completed' });
+      }
+    );
+    await createPaymentSheet(client(), {
+      ...ready,
+      customPaymentMethodConfiguration: { confirmCustomPaymentMethodCallback },
+    });
+    const surface = sheetSurfaceId();
+    DeviceEventEmitter.emit('onCustomPaymentMethodConfirmHandlerCallback', {
+      confirmSurfaceId: 'embedded-other',
+      customPaymentMethod: { id: 'cpmt_other' },
+      billingDetails: { name: 'Bea' },
+    });
+    DeviceEventEmitter.emit('onCustomPaymentMethodConfirmHandlerCallback', {
+      confirmSurfaceId: surface,
+      customPaymentMethod: { id: 'cpmt_sheet' },
+      billingDetails: { name: 'Ada' },
+    });
+    await settled();
+    expect(confirmCustomPaymentMethodCallback).toHaveBeenCalledTimes(1);
+    expect(confirmCustomPaymentMethodCallback).toHaveBeenCalledWith(
+      { id: 'cpmt_sheet' },
+      { name: 'Ada' },
+      expect.any(Function)
+    );
+    expect(native.customPaymentMethodResultCallback).toHaveBeenCalledWith({
+      status: 'completed',
+      confirmSurfaceId: surface,
+    });
   });
 
   it('passes null billing details for a custom payment method', async () => {
@@ -904,6 +1326,449 @@ describe('createFlowController', () => {
       null,
       expect.any(Function)
     );
+  });
+
+  it('throws a StripeError for a null client and leaves the live flow ready', async () => {
+    const flow = await createFlowController(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: {
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+      },
+    });
+    let caught: unknown;
+    try {
+      await createFlowController(null as unknown as StripeClient, {
+        merchantDisplayName: 'Example Ltd.',
+        returnURL: 'myapp://stripe-redirect',
+        intent: {
+          mode: {
+            type: 'payment',
+            amount: 100,
+            currencyCode: 'usd',
+            captureMethod: 'Automatic',
+          },
+        },
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(StripeError);
+    expect(caught).not.toBeInstanceOf(TypeError);
+    expect(caught).toMatchObject({
+      code: 'Failed',
+      message: 'A StripeClient is required.',
+    });
+    expect(native.initPaymentSheet).toHaveBeenCalledTimes(1);
+    expect(flow.status).toBe('ready');
+  });
+
+  it('keeps the previous controller current when replacement init fails', async () => {
+    const onConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_kept_secret_value',
+    }));
+    const mode = {
+      type: 'payment' as const,
+      amount: 100,
+      currencyCode: 'usd',
+      captureMethod: 'Automatic' as const,
+    };
+    const controller = await createFlowController(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: { mode, onConfirm },
+    });
+    const surface = sheetSurfaceId();
+    native.initPaymentSheet.mockRejectedValueOnce(new Error('second failed'));
+    await expect(
+      createFlowController(client(), {
+        merchantDisplayName: 'Example Ltd.',
+        returnURL: 'myapp://stripe-redirect',
+        intent: { mode },
+      })
+    ).rejects.toMatchObject({ message: 'second failed' });
+    expect(controller.status).toBe('ready');
+    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+      confirmSurfaceId: surface,
+      confirmRequestId: 'req-sheet',
+      paymentMethod: { id: 'pm_old' },
+      shouldSavePaymentMethod: true,
+    });
+    await settled();
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-sheet',
+      clientSecret: 'pi_kept_secret_value',
+    });
+    await expect(controller.confirm()).resolves.toEqual({
+      status: 'completed',
+    });
+  });
+
+  it('retires the previous controller so only the live listener answers', async () => {
+    const firstConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_first_secret_aaa',
+    }));
+    const secondConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_second_secret_bbb',
+    }));
+    const mode = {
+      type: 'payment' as const,
+      amount: 100,
+      currencyCode: 'usd',
+      captureMethod: 'Automatic' as const,
+    };
+    const first = await createFlowController(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: { mode, onConfirm: firstConfirm },
+    });
+    const second = await createPaymentSheet(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: { mode, onConfirm: secondConfirm },
+    });
+    expect(first.status).toBe('destroyed');
+    expect(second.status).toBe('ready');
+    await expect(first.present()).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'This Payment Sheet has been destroyed.',
+    });
+    await expect(first.confirm()).rejects.toMatchObject({
+      message: 'This Payment Sheet has been destroyed.',
+    });
+    await expect(first.update({ mode })).rejects.toMatchObject({
+      message: 'This Payment Sheet has been destroyed.',
+    });
+    expect(native.presentPaymentSheet).not.toHaveBeenCalled();
+    expect(native.confirmPaymentSheetPayment).not.toHaveBeenCalled();
+    expect(native.initPaymentSheet).toHaveBeenCalledTimes(2);
+
+    emitSheetConfirm({
+      paymentMethod: { id: 'pm_live' },
+      shouldSavePaymentMethod: true,
+    });
+    await settled();
+    expect(firstConfirm).not.toHaveBeenCalled();
+    expect(secondConfirm).toHaveBeenCalledWith({
+      type: 'paymentMethod',
+      paymentMethod: { id: 'pm_live' },
+      shouldSavePaymentMethod: true,
+    });
+    expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-sheet',
+      clientSecret: 'pi_second_secret_bbb',
+    });
+    await expect(second.present()).resolves.toEqual({ status: 'completed' });
+    expect(native.presentPaymentSheet).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers native when onConfirm or confirmHandler throws synchronously', async () => {
+    const onConfirm = jest.fn(() => {
+      throw new Error('sync confirm');
+    });
+    await createFlowController(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: {
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+        onConfirm,
+      },
+    });
+    emitSheetConfirm({
+      paymentMethod: { id: 'pm_sync' },
+      shouldSavePaymentMethod: false,
+    });
+    await settled();
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-sheet',
+      error: {
+        code: 'Failed',
+        message: 'sync confirm',
+        localizedMessage: 'sync confirm',
+      },
+    });
+
+    const confirmHandler = jest.fn(() => {
+      throw 'nope';
+    });
+    await createFlowController(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: {
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+        confirmHandler,
+      },
+    });
+    native.intentCreationCallback.mockClear();
+    emitSheetConfirm({
+      paymentMethod: { id: 'pm_handler' },
+      shouldSavePaymentMethod: true,
+    });
+    await settled();
+    expect(confirmHandler).toHaveBeenCalledTimes(1);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-sheet',
+      error: {
+        code: 'Failed',
+        message: 'The operation failed',
+        localizedMessage: 'The operation failed',
+      },
+    });
+  });
+
+  it('calls intentCreationCallback when a confirm handler resolves after destroy', async () => {
+    let resolveConfirm: (value: { clientSecret: string }) => void = () =>
+      undefined;
+    const onConfirm = jest.fn(
+      () =>
+        new Promise<{ clientSecret: string }>((resolve) => {
+          resolveConfirm = resolve;
+        })
+    );
+    const controller = await createFlowController(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: {
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+        onConfirm,
+      },
+    });
+    emitSheetConfirm({
+      paymentMethod: { id: 'pm_late' },
+      shouldSavePaymentMethod: false,
+    });
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    await controller.destroy();
+    resolveConfirm({ clientSecret: 'pi_late_secret_value' });
+    await settled();
+    expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-sheet',
+      error: {
+        code: 'Failed',
+        message: 'This Payment Sheet is no longer active.',
+        localizedMessage: 'This Payment Sheet is no longer active.',
+      },
+    });
+  });
+
+  it('calls intentCreationCallback when a confirm event arrives after destroy', async () => {
+    const onConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_after_destroy_secret_value',
+    }));
+    const controller = await createFlowController(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: {
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+        onConfirm,
+      },
+    });
+    const surface = sheetSurfaceId();
+    await controller.destroy();
+    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+      confirmSurfaceId: surface,
+      confirmRequestId: 'req-after-destroy',
+      paymentMethod: { id: 'pm_after_destroy' },
+      shouldSavePaymentMethod: false,
+    });
+    await settled();
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-after-destroy',
+      error: {
+        code: 'Failed',
+        message: 'This Payment Sheet is no longer active.',
+        localizedMessage: 'This Payment Sheet is no longer active.',
+      },
+    });
+    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+      confirmSurfaceId: 'payment-sheet-other',
+      confirmRequestId: 'req-other-surface',
+      paymentMethod: { id: 'pm_other' },
+      shouldSavePaymentMethod: false,
+    });
+    await settled();
+    expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers native when a confirmation token handler throws synchronously', async () => {
+    const confirmationTokenConfirmHandler = jest.fn(() => {
+      throw new Error('sync token');
+    });
+    await createFlowController(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: {
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+        confirmationTokenConfirmHandler,
+      },
+    });
+    emitSheetConfirmationToken({
+      confirmationToken: { id: 'ct_sync' },
+    });
+    await settled();
+    expect(confirmationTokenConfirmHandler).toHaveBeenCalledTimes(1);
+    expect(native.confirmationTokenCreationCallback).toHaveBeenCalledTimes(1);
+    expect(native.confirmationTokenCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-sheet',
+      error: {
+        code: 'Failed',
+        message: 'sync token',
+        localizedMessage: 'sync token',
+      },
+    });
+  });
+
+  it('throws client_mismatch from update instead of returning failed', async () => {
+    const controller = await createFlowController(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: {
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+      },
+    });
+    native.initPaymentSheet.mockResolvedValueOnce({
+      error: {
+        code: 'Failed',
+        stripeErrorCode: 'client_mismatch',
+        message: 'Payment Sheet was created with a different client.',
+      },
+    });
+    await expect(
+      controller.update({
+        mode: {
+          type: 'payment',
+          amount: 2,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+      })
+    ).rejects.toMatchObject({
+      code: 'Failed',
+      stripeErrorCode: 'client_mismatch',
+      message: 'Payment Sheet was created with a different client.',
+    });
+    expect(controller.status).toBe('ready');
+  });
+
+  it('keeps the payment option returned by update', async () => {
+    native.initPaymentSheet.mockResolvedValueOnce({
+      paymentOption: { label: 'Card', image: 'img' },
+    });
+    const controller = await createFlowController(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: {
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+      },
+    });
+    expect(controller.paymentOption).toEqual({ label: 'Card', image: 'img' });
+    native.initPaymentSheet.mockResolvedValueOnce({
+      paymentOption: { label: 'Visa', image: 'visa' },
+    });
+    await expect(
+      controller.update({
+        mode: {
+          type: 'payment',
+          amount: 250,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+      })
+    ).resolves.toBe('succeeded');
+    expect(controller.paymentOption).toEqual({ label: 'Visa', image: 'visa' });
+    expect(native.initPaymentSheet).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        customFlow: true,
+        confirmSurfaceId: expect.any(String),
+        intentConfiguration: expect.objectContaining({
+          mode: {
+            type: 'payment',
+            amount: 250,
+            currencyCode: 'usd',
+            captureMethod: 'Automatic',
+          },
+        }),
+      }),
+      resolveClientArgs(client())
+    );
+  });
+
+  it('clears the payment option when update returns none', async () => {
+    native.initPaymentSheet.mockResolvedValueOnce({
+      paymentOption: { label: 'Card', image: 'img' },
+    });
+    const controller = await createFlowController(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: {
+        mode: {
+          type: 'payment',
+          amount: 100,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+      },
+    });
+    expect(controller.paymentOption).toEqual({ label: 'Card', image: 'img' });
+    native.initPaymentSheet.mockResolvedValueOnce({});
+    await expect(
+      controller.update({
+        mode: {
+          type: 'payment',
+          amount: 250,
+          currencyCode: 'usd',
+          captureMethod: 'Automatic',
+        },
+      })
+    ).resolves.toBe('succeeded');
+    expect(controller.paymentOption).toBeUndefined();
   });
 });
 

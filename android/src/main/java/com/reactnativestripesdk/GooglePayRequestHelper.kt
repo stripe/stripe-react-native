@@ -13,7 +13,7 @@ import com.google.android.gms.wallet.contract.ApiTaskResult
 import com.reactnativestripesdk.utils.ErrorType
 import com.reactnativestripesdk.utils.createError
 import com.reactnativestripesdk.utils.getBooleanOr
-import com.reactnativestripesdk.utils.getIntOr
+import com.reactnativestripesdk.utils.getIntOrNull
 import com.reactnativestripesdk.utils.mapFromPaymentMethod
 import com.reactnativestripesdk.utils.mapFromShippingContact
 import com.reactnativestripesdk.utils.mapFromToken
@@ -110,12 +110,17 @@ class GooglePayRequestHelper {
     private fun buildTransactionInfo(params: ReadableMap): GooglePayJsonFactory.TransactionInfo {
       val countryCode = params.getString("merchantCountryCode").orEmpty()
       val currencyCode = params.getString("currencyCode") ?: "USD"
-      val amount = params.getIntOr("amount", 0)
+      val amount = params.getIntOrNull("amount")
       val label = params.getString("label")
 
       return GooglePayJsonFactory.TransactionInfo(
         currencyCode = currencyCode,
-        totalPriceStatus = GooglePayJsonFactory.TransactionInfo.TotalPriceStatus.Estimated,
+        totalPriceStatus =
+          if (amount == null) {
+            GooglePayJsonFactory.TransactionInfo.TotalPriceStatus.NotCurrentlyKnown
+          } else {
+            GooglePayJsonFactory.TransactionInfo.TotalPriceStatus.Estimated
+          },
         countryCode = countryCode,
         totalPrice = amount,
         totalPriceLabel = label,

@@ -9,6 +9,7 @@ import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.facebook.react.uimanager.DisplayMetricsHolder
 import com.facebook.react.uimanager.ThemedReactContext
+import com.reactnativestripe.core.ProcessClientGuard
 import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.utils.readableMapOf
 import com.stripe.android.core.ApiConfiguration
@@ -449,14 +450,55 @@ class EmbeddedPaymentElementViewManagerTest {
 
       manager.update(fixture.view, "{}")
 
+      val message =
+        "If `intentConfiguration` is provided, `intentConfiguration.mode` is required"
       assertNull(fixture.view.latestIntentConfig)
-      assertEquals(
-        "If `intentConfiguration` is provided, `intentConfiguration.mode` is required",
-        fixture.loadingFailedMessages.single(),
-      )
-      assertEquals(listOf(null), fixture.updateCompletePayloads)
+      assertEquals(message, fixture.loadingFailedMessages.single())
+      val update = fixture.updateCompletions.single()
+      assertEquals("failed", update.status)
+      assertEquals(message, update.message)
+      assertNull(update.confirmSurfaceId)
     } finally {
       fixture.close()
+    }
+  }
+
+  @Test
+  fun updateAndConfirm_UninstalledCallClient_EmitsFailedCompletionsWithSurfaceId() {
+    val savedKey = StripeClientHolder.publishableKey
+    val savedAccount = StripeClientHolder.stripeAccountId
+    setHolderFields(publishableKey = null, stripeAccountId = null)
+    try {
+      val manager = EmbeddedPaymentElementViewManager()
+      val fixture = embeddedElementFixture()
+      try {
+        fixture.view.callClient = ProcessClientGuard.CallClient("pk_test_uninstalled", null)
+        fixture.view.confirmSurfaceId = "embedded-surface-1"
+
+        manager.update(
+          fixture.view,
+          """{"mode":{"type":"payment","amount":1000,"currencyCode":"usd"}}""",
+        )
+        manager.confirm(fixture.view)
+
+        assertNull(fixture.view.latestElementConfig)
+        assertEquals(emptyList<String>(), pendingEventNames(fixture.view))
+        assertEquals(listOf(MISSING_INIT_MESSAGE, MISSING_INIT_MESSAGE), fixture.loadingFailedMessages)
+
+        val update = fixture.updateCompletions.single()
+        assertEquals("failed", update.status)
+        assertEquals(MISSING_INIT_MESSAGE, update.message)
+        assertEquals("embedded-surface-1", update.confirmSurfaceId)
+
+        val confirm = fixture.confirmCompletions.single()
+        assertEquals("failed", confirm.status)
+        assertEquals(MISSING_INIT_MESSAGE, confirm.error)
+        assertEquals("embedded-surface-1", confirm.confirmSurfaceId)
+      } finally {
+        fixture.close()
+      }
+    } finally {
+      setHolderFields(publishableKey = savedKey, stripeAccountId = savedAccount)
     }
   }
 
@@ -464,6 +506,8 @@ class EmbeddedPaymentElementViewManagerTest {
     val view: EmbeddedPaymentElementView,
     val loadingFailedMessages: MutableList<String>,
     val updateCompletePayloads: MutableList<Any?>,
+    val updateCompletions: MutableList<CompletionEvent>,
+    val confirmCompletions: MutableList<CompletionEvent>,
     private val bridgeContext: BridgeReactContext,
   ) {
     fun close() {
@@ -476,6 +520,8 @@ class EmbeddedPaymentElementViewManagerTest {
     DisplayMetricsHolder.initDisplayMetricsIfNotInitialized(app)
     val loadingFailedMessages = mutableListOf<String>()
     val updateCompletePayloads = mutableListOf<Any?>()
+    val updateCompletions = mutableListOf<CompletionEvent>()
+    val confirmCompletions = mutableListOf<CompletionEvent>()
     val bridgeContext =
       object : BridgeReactContext(app) {
         private val stripeSdkModule by lazy { StripeSdkModule(this).also { it.initialize() } }
@@ -497,6 +543,13 @@ class EmbeddedPaymentElementViewManagerTest {
                     loadingFailedMessages.add((data as ReadableMap).getString("message")!!)
                   } else if (eventName == "embeddedPaymentElementUpdateComplete") {
                     updateCompletePayloads.add(data)
+                    if (data is ReadableMap) {
+                      updateCompletions.add(completionEvent(data))
+                    }
+                  } else if (eventName == "embeddedPaymentElementFormSheetConfirmComplete") {
+                    if (data is ReadableMap) {
+                      confirmCompletions.add(completionEvent(data))
+                    }
                   }
                 }
               },
@@ -507,7 +560,14 @@ class EmbeddedPaymentElementViewManagerTest {
       ContextThemeWrapper(app, com.google.android.material.R.style.Theme_MaterialComponents_Light)
     val themedContext = ThemedReactContext(bridgeContext, themed, null, -1)
     val view = EmbeddedPaymentElementView(themedContext)
-    return EmbeddedElementFixture(view, loadingFailedMessages, updateCompletePayloads, bridgeContext)
+    return EmbeddedElementFixture(
+      view,
+      loadingFailedMessages,
+      updateCompletePayloads,
+      updateCompletions,
+      confirmCompletions,
+      bridgeContext,
+    )
   }
 
   private fun validConfiguration(): ReadableMap =
@@ -539,6 +599,14 @@ class EmbeddedPaymentElementViewManagerTest {
   private fun apiConfiguration(configuration: EmbeddedPaymentElement.Configuration?): ApiConfiguration.State? =
     configuration?.let { ReflectionHelpers.getField(it, "apiConfiguration") }
 
+  /** Drains the view's event channel and returns the name of each event it queued. */
+  private fun pendingEventNames(view: EmbeddedPaymentElementView): List<String> {
+    val events: Channel<*> = ReflectionHelpers.getField(view, "events")
+    return generateSequence { events.tryReceive().getOrNull() }
+      .map { it.javaClass.simpleName }
+      .toList()
+  }
+
   /** Drains the view's event channel and returns the configuration of each configure it queued. */
   private fun dispatchedConfigures(view: EmbeddedPaymentElementView): List<EmbeddedPaymentElement.Configuration> {
     val events: Channel<*> = ReflectionHelpers.getField(view, "events")
@@ -554,6 +622,26 @@ class EmbeddedPaymentElementViewManagerTest {
   private fun apiAccount(view: EmbeddedPaymentElementView): String? =
     requireNotNull(apiConfiguration(view.latestElementConfig)).stripeAccountId
 
+  private data class CompletionEvent(
+    val status: String?,
+    val message: String?,
+    val error: String?,
+    val confirmSurfaceId: String?,
+  )
+
+  private fun completionEvent(data: Any?): CompletionEvent {
+    val map = data as ReadableMap
+    return CompletionEvent(
+      status = map.getString("status"),
+      message = map.optionalString("message"),
+      error = map.optionalString("error"),
+      confirmSurfaceId = map.optionalString("confirmSurfaceId"),
+    )
+  }
+
+  private fun ReadableMap.optionalString(key: String): String? =
+    if (hasKey(key) && !isNull(key)) getString(key) else null
+
   private fun withInstalledKey(
     publishableKey: String,
     block: () -> Unit,
@@ -566,5 +654,10 @@ class EmbeddedPaymentElementViewManagerTest {
     } finally {
       setHolderFields(publishableKey = savedKey, stripeAccountId = savedAccount)
     }
+  }
+
+  private companion object {
+    const val MISSING_INIT_MESSAGE =
+      "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
   }
 }

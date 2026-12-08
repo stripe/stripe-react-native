@@ -1,7 +1,12 @@
 import {
+  CanceledError,
   FailedError,
+  StripeError,
+  TimeoutError,
+  UnknownError,
   resolveClientArgs,
   type StripeClient,
+  type StripeErrorDetails,
 } from '@stripe/react-native-core';
 
 /** Preview. May be removed. */
@@ -58,7 +63,7 @@ export type PaymentMethodMessagingHookStatus =
 /** Preview. May be removed. */
 export interface PaymentMethodMessagingController {
   readonly status: PaymentMethodMessagingControllerStatus;
-  readonly error: Error | null;
+  readonly error: StripeError | null;
   update(options: CreatePaymentMethodMessagingOptions): Promise<void>;
   destroy(): Promise<void>;
 }
@@ -66,16 +71,15 @@ export interface PaymentMethodMessagingController {
 const AMOUNT_INTEGER = 'amount must be an integer';
 const DESTROYED = 'This payment method messaging controller was destroyed.';
 const CONFIGURE_FAILED = 'Failed to configure payment method messaging element';
+const MISSING_CLIENT = 'A StripeClient is required.';
 
 type Listener = () => void;
-
-type ConfigureError = Error & { code?: string };
 
 type Session = {
   options: CreatePaymentMethodMessagingOptions;
   client: ReturnType<typeof resolveClientArgs> | null;
   status: PaymentMethodMessagingControllerStatus;
-  error: Error | null;
+  error: StripeError | null;
   generation: number;
   destroyed: boolean;
   listeners: Set<Listener>;
@@ -90,6 +94,7 @@ type MessagingBinding = {
     status?: string;
     message?: string;
     code?: string;
+    stripeErrorCode?: string;
   }): void;
 };
 
@@ -125,25 +130,47 @@ function copyOptions(
   return copy;
 }
 
-function amountError(): ConfigureError {
-  const error: ConfigureError = new Error(AMOUNT_INTEGER);
-  error.code = 'InvalidConfiguration';
-  return error;
+function stripeDetails(
+  stripeErrorCode: string | undefined
+): StripeErrorDetails {
+  if (typeof stripeErrorCode === 'string' && stripeErrorCode !== '') {
+    return { stripeErrorCode };
+  }
+  return {};
+}
+
+function messagingError(
+  message: string,
+  code: string | undefined,
+  stripeErrorCode: string | undefined
+): StripeError {
+  const details = stripeDetails(stripeErrorCode);
+  switch (code) {
+    case 'Canceled':
+      return new CanceledError(message, details);
+    case 'Timeout':
+      return new TimeoutError(message, details);
+    case 'Unknown':
+      return new UnknownError(message, details);
+    default:
+      return new FailedError(message, details);
+  }
+}
+
+function amountError(): StripeError {
+  return new FailedError(AMOUNT_INTEGER);
 }
 
 function errorFromNative(result: {
   message?: string;
   code?: string;
-}): ConfigureError {
+  stripeErrorCode?: string;
+}): StripeError {
   const message =
     typeof result.message === 'string' && result.message !== ''
       ? result.message
       : CONFIGURE_FAILED;
-  const error: ConfigureError = new Error(message);
-  if (typeof result.code === 'string') {
-    error.code = result.code;
-  }
-  return error;
+  return messagingError(message, result.code, result.stripeErrorCode);
 }
 
 function rejectAmount(session: Session): void {
@@ -233,6 +260,9 @@ export async function createPaymentMethodMessaging(
   client: StripeClient,
   options: CreatePaymentMethodMessagingOptions
 ): Promise<PaymentMethodMessagingController> {
+  if ((client as StripeClient | null) == null) {
+    throw new FailedError(MISSING_CLIENT);
+  }
   const session: Session = {
     options: copyOptions(options),
     client: resolveClientArgs(client),

@@ -123,6 +123,11 @@ internal object BridgeRunners {
           module.presentPaymentSheet(requireNotNull(fixture.map("options")), promise)
         }
       },
+      "StripeSdk.confirmPaymentSheetPayment" to { fixture ->
+        moduleResult { module, promise ->
+          module.confirmPaymentSheetPayment(requireNotNull(fixture.map("options")), promise)
+        }
+      },
       "StripeSdk.intentCreationCallback" to { fixture ->
         moduleResult { module, promise ->
           module.intentCreationCallback(requireNotNull(fixture.map("result")), promise)

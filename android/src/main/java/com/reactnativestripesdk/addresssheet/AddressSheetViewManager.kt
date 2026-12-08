@@ -116,6 +116,11 @@ class AddressSheetViewManager :
     // noop iOS only.
   }
 
+  override fun onAfterUpdateTransaction(view: AddressSheetView) {
+    super.onAfterUpdateTransaction(view)
+    view.onAfterUpdateTransaction()
+  }
+
   override fun createViewInstance(reactContext: ThemedReactContext): AddressSheetView = AddressSheetView(reactContext)
 
   companion object {

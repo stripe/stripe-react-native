@@ -42,6 +42,7 @@ function useSheet(
   const getConfigurationRef = useRef(options.getConfiguration);
   getConfigurationRef.current = options.getConfiguration;
   const handleRef = useRef<SheetHandle | null>(null);
+  const loadToken = useRef(0);
   const [generation, setGeneration] = useState(0);
   const [status, setStatus] = useState<FlowControllerHookStatus>(
     enabled ? 'loading' : 'idle'
@@ -54,6 +55,7 @@ function useSheet(
   >(undefined);
 
   useEffect(() => {
+    const token = ++loadToken.current;
     if (!enabled) {
       return;
     }
@@ -71,8 +73,11 @@ function useSheet(
         const created = flow
           ? await createFlowController(client, configuration)
           : await createPaymentSheet(client, configuration);
-        if (!alive) {
-          await created.destroy();
+        if (!alive || loadToken.current !== token) {
+          // A newer load owns the handle. Destroy only the controller this load created.
+          if (handleRef.current !== created) {
+            await created.destroy();
+          }
           return;
         }
         handleRef.current = created;
@@ -82,7 +87,7 @@ function useSheet(
         setPaymentOption(selected);
         setStatus(selected ? 'selected' : 'ready');
       } catch (caught) {
-        if (!alive) {
+        if (!alive || loadToken.current !== token) {
           return;
         }
         handleRef.current = null;
@@ -97,6 +102,11 @@ function useSheet(
     })();
     return () => {
       alive = false;
+      // This load's token was captured above. The ref is read to see whether a newer load replaced it.
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup must compare the live token
+      if (loadToken.current !== token) {
+        return;
+      }
       const current = handleRef.current;
       handleRef.current = null;
       if (current) {
@@ -116,7 +126,10 @@ function useSheet(
       rejectIfDisabled();
       const current = handleRef.current;
       const liveStatus = statusRef.current;
-      if (current == null || (liveStatus !== 'ready' && liveStatus !== 'selected')) {
+      if (
+        current == null ||
+        (liveStatus !== 'ready' && liveStatus !== 'selected')
+      ) {
         throw new FailedError('Payment Sheet is not ready.');
       }
       setStatus('presenting');
@@ -139,15 +152,27 @@ function useSheet(
     [flow]
   );
 
-  const update = useCallback(async (patch?: Partial<IntentConfiguration>) => {
-    rejectIfDisabled();
-    const current = handleRef.current;
-    const liveStatus = statusRef.current;
-    if (current == null || (liveStatus !== 'ready' && liveStatus !== 'selected')) {
-      throw new FailedError('Payment Sheet is not ready.');
-    }
-    return current.update(patch ?? {});
-  }, []);
+  const update = useCallback(
+    async (patch?: Partial<IntentConfiguration>) => {
+      rejectIfDisabled();
+      const current = handleRef.current;
+      const liveStatus = statusRef.current;
+      if (
+        current == null ||
+        (liveStatus !== 'ready' && liveStatus !== 'selected')
+      ) {
+        throw new FailedError('Payment Sheet is not ready.');
+      }
+      const outcome = await current.update(patch ?? {});
+      if (outcome === 'succeeded' && flow && handleRef.current === current) {
+        const option = current.paymentOption;
+        setPaymentOption(option);
+        setStatus(option ? 'selected' : 'ready');
+      }
+      return outcome;
+    },
+    [flow]
+  );
 
   const confirm = useCallback(async () => {
     rejectIfDisabled();

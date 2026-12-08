@@ -716,7 +716,13 @@ describe.each(guardedNestedMismatchCases)(
             ? useLinkController
             : useOnramp;
       const { result } = renderHook(() => useHook(), { wrapper });
-      await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+      // renderHook copies the hook result in an effect, and the root provider
+      // mounts children only after initialise resolves. Waiting on initialise
+      // alone can observe that call before the ref is assigned.
+      await waitFor(() => {
+        expect(initialise).toHaveBeenCalledTimes(1);
+        expect(result.current).not.toBeNull();
+      });
 
       let value: unknown;
       await act(async () => {
@@ -844,7 +850,10 @@ describe.each(noClientNestedCases)(
       const { result } = renderHook(() => useHook(), {
         wrapper: nestedProviders(`pk_${id}_root`, `pk_${id}_nested`),
       });
-      await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+      await waitFor(() => {
+        expect(initialise).toHaveBeenCalledTimes(1);
+        expect(result.current).not.toBeNull();
+      });
 
       let value: unknown;
       await act(async () => {
@@ -861,7 +870,10 @@ it('useStripe confirmPayment returns client_mismatch under a nested provider wit
   const { result } = renderHook(() => useStripe(), {
     wrapper: nestedProviders('pk_hook_root', 'pk_hook_nested'),
   });
-  await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+  await waitFor(() => {
+    expect(initialise).toHaveBeenCalledTimes(1);
+    expect(result.current).not.toBeNull();
+  });
 
   let confirmResult: Awaited<ReturnType<typeof result.current.confirmPayment>>;
   await act(async () => {
@@ -876,7 +888,10 @@ it('useStripe createPaymentMethod returns client_mismatch under a nested provide
   const { result } = renderHook(() => useStripe(), {
     wrapper: nestedProviders('pk_pm_root', 'pk_pm_nested'),
   });
-  await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+  await waitFor(() => {
+    expect(initialise).toHaveBeenCalledTimes(1);
+    expect(result.current).not.toBeNull();
+  });
 
   let createResult: Awaited<
     ReturnType<typeof result.current.createPaymentMethod>
@@ -931,7 +946,10 @@ it('useLinkController initLinkController returns client_mismatch under a nested 
   const { result } = renderHook(() => useLinkController(), {
     wrapper: nestedProviders('pk_link_root', 'pk_link_nested'),
   });
-  await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+  await waitFor(() => {
+    expect(initialise).toHaveBeenCalledTimes(1);
+    expect(result.current).not.toBeNull();
+  });
 
   let initResult: Awaited<ReturnType<typeof result.current.initLinkController>>;
   await act(async () => {
@@ -949,7 +967,10 @@ it('useOnramp configure returns client_mismatch under a nested provider without 
   const { result } = renderHook(() => useOnramp(), {
     wrapper: nestedProviders('pk_onramp_root', 'pk_onramp_nested'),
   });
-  await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+  await waitFor(() => {
+    expect(initialise).toHaveBeenCalledTimes(1);
+    expect(result.current).not.toBeNull();
+  });
 
   let configureResult: Awaited<ReturnType<typeof result.current.configure>>;
   await act(async () => {
@@ -994,7 +1015,10 @@ it('useStripe confirmPayment calls native under a nested provider with the same 
   const { result } = renderHook(() => useStripe(), {
     wrapper: nestedProviders('pk_hook_same', 'pk_hook_same'),
   });
-  await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+  await waitFor(() => {
+    expect(initialise).toHaveBeenCalledTimes(1);
+    expect(result.current).not.toBeNull();
+  });
 
   await act(async () => {
     await result.current.confirmPayment('pi_secret');

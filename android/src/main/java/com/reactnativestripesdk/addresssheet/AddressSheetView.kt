@@ -18,11 +18,14 @@ import com.stripe.android.paymentsheet.PaymentSheet
 import com.stripe.android.paymentsheet.addresselement.AddressDetails
 import com.stripe.android.paymentsheet.addresselement.AddressLauncher
 
+@Suppress("TooManyFunctions")
 @SuppressLint("ViewConstructor")
 class AddressSheetView(
   private val context: ThemedReactContext,
 ) : FrameLayout(context) {
-  private var isVisible = false
+  private var wantsVisible = false
+  private var visibilityCommitPending = false
+  private var presented = false
   private var appearanceParams: ReadableMap? = null
   private var defaultAddress: AddressDetails? = null
   private var allowedCountries: Set<String> = emptySet()
@@ -53,28 +56,36 @@ class AddressSheetView(
   }
 
   fun setVisible(newVisibility: Boolean) {
-    if (newVisibility && !isVisible) {
-      launchAddressSheet()
-    } else if (!newVisibility && isVisible) {
+    wantsVisible = newVisibility
+    visibilityCommitPending = true
+  }
+
+  fun onAfterUpdateTransaction() {
+    if (!visibilityCommitPending) return
+    visibilityCommitPending = false
+    if (wantsVisible && !presented) {
+      presented = launchAddressSheet()
+    } else if (!wantsVisible && presented) {
       Log.w(
         "StripeReactNative",
         "Programmatically dismissing the Address Sheet is not supported on Android.",
       )
     }
-    isVisible = newVisibility
   }
 
   fun setClient(value: ReadableMap?) {
-    callClient = ProcessClientGuard.callClientOrNull(value)
+    // An equal prop must stay bound. callClientOrNull drops it, and a later reinstall would
+    // present on the new process key. A missing prop stays null and uses the process client.
+    callClient = ProcessClientGuard.passedClientOrNull(value)
   }
 
-  internal fun launchAddressSheet() {
+  internal fun launchAddressSheet(): Boolean {
     val appearance =
       try {
         buildPaymentSheetAppearance(appearanceParams, context)
       } catch (error: PaymentSheetAppearanceException) {
         onError(createError(ErrorType.Failed.toString(), error))
-        return
+        return false
       }
     addressSheetManager?.destroy()
     addressSheetManager =
@@ -97,11 +108,12 @@ class AddressSheetView(
         } else {
           onError(error)
         }
-        isVisible = false
+        presented = false
       }.also {
         it.create()
         it.present()
       }
+    return true
   }
 
   fun setAppearance(appearanceParams: ReadableMap?) {

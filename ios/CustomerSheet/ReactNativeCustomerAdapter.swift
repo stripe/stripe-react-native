@@ -16,6 +16,7 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
     var overridesFetchSelectedPaymentOption: Bool
     var overridesSetupIntentClientSecretForCustomerAttach: Bool
     var stripeSdk: StripeSdkImpl
+    let customerAdapterEpoch: Int
 
     init(
         fetchPaymentMethods: Bool,
@@ -37,6 +38,7 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
         self.overridesFetchSelectedPaymentOption = fetchSelectedPaymentOption
         self.overridesSetupIntentClientSecretForCustomerAttach = setupIntentClientSecretForCustomerAttach
         self.stripeSdk = stripeSdk
+        self.customerAdapterEpoch = stripeSdk.customerAdapterEpoch
 
         if let setupIntentClientSecret = setupIntentClientSecret {
             super.init(
@@ -60,11 +62,9 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
 
     override func fetchPaymentMethods() async throws -> [STPPaymentMethod] {
         if self.overridesFetchPaymentMethods {
-            return await withCheckedContinuation({ continuation in
-                fetchPaymentMethods { paymentMethods in
-                    continuation.resume(returning: paymentMethods)
-                }
-            })
+            return try await withCheckedThrowingContinuation { continuation in
+                fetchPaymentMethods(continuation: continuation)
+            }
         } else {
             return try await super.fetchPaymentMethods()
         }
@@ -72,47 +72,39 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
 
     override func attachPaymentMethod(_ paymentMethodId: String) async throws {
         if self.overridesAttachPaymentMethod {
-            return await withCheckedContinuation({ continuation in
-                attachPaymentMethod(paymentMethodId) {
-                    continuation.resume(returning: ())
-                }
-            })
+            try await withCheckedThrowingContinuation { continuation in
+                attachPaymentMethod(paymentMethodId, continuation: continuation)
+            }
         } else {
-            return try await super.attachPaymentMethod(paymentMethodId)
+            try await super.attachPaymentMethod(paymentMethodId)
         }
     }
 
     override func detachPaymentMethod(paymentMethodId: String) async throws {
         if self.overridesDetachPaymentMethod {
-            return await withCheckedContinuation({ continuation in
-                detachPaymentMethod(paymentMethodId) {
-                    continuation.resume(returning: ())
-                }
-            })
+            try await withCheckedThrowingContinuation { continuation in
+                detachPaymentMethod(paymentMethodId, continuation: continuation)
+            }
         } else {
-            return try await super.detachPaymentMethod(paymentMethodId: paymentMethodId)
+            try await super.detachPaymentMethod(paymentMethodId: paymentMethodId)
         }
     }
 
     override func setSelectedPaymentOption(paymentOption: CustomerPaymentOption?) async throws {
         if self.overridesSetSelectedPaymentOption {
-            return await withCheckedContinuation({ continuation in
-                setSelectedPaymentOption(paymentOption) {
-                    continuation.resume(returning: ())
-                }
-            })
+            try await withCheckedThrowingContinuation { continuation in
+                setSelectedPaymentOption(paymentOption, continuation: continuation)
+            }
         } else {
-            return try await super.setSelectedPaymentOption(paymentOption: paymentOption)
+            try await super.setSelectedPaymentOption(paymentOption: paymentOption)
         }
     }
 
     override func fetchSelectedPaymentOption() async throws -> CustomerPaymentOption? {
         if self.overridesFetchSelectedPaymentOption {
-            return await withCheckedContinuation({ continuation in
-                fetchSelectedPaymentOption { paymentOption in
-                    continuation.resume(returning: paymentOption)
-                }
-            })
+            return try await withCheckedThrowingContinuation { continuation in
+                fetchSelectedPaymentOption(continuation: continuation)
+            }
         } else {
             return try await super.fetchSelectedPaymentOption()
         }
@@ -120,11 +112,9 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
 
     override func setupIntentClientSecretForCustomerAttach() async throws -> String {
         if self.overridesSetupIntentClientSecretForCustomerAttach {
-            return await withCheckedContinuation({ continuation in
-                setupIntentClientSecretForCustomerAttach { clientSecret in
-                    continuation.resume(returning: clientSecret)
-                }
-            })
+            return try await withCheckedThrowingContinuation { continuation in
+                setupIntentClientSecretForCustomerAttach(continuation: continuation)
+            }
         } else {
             return try await super.setupIntentClientSecretForCustomerAttach()
         }
@@ -132,44 +122,86 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
 }
 
 extension ReactNativeCustomerAdapter {
-    func fetchPaymentMethods(completion: @escaping ([STPPaymentMethod]) -> Void) {
+    func fetchPaymentMethods(continuation: CheckedContinuation<[STPPaymentMethod], Error>) {
+        let epoch = customerAdapterEpoch
         DispatchQueue.main.async {
-            self.stripeSdk.fetchPaymentMethodsCallback = completion
+            guard self.stripeSdk.installCustomerAdapterContinuation(epoch: epoch, {
+                self.stripeSdk.fetchPaymentMethodsCallback = { continuation.resume(returning: $0) }
+                self.stripeSdk.fetchPaymentMethodsFailure = { continuation.resume(throwing: $0) }
+            }) else {
+                continuation.resume(throwing: CancellationError())
+                return
+            }
             self.stripeSdk.emitter?.emitOnCustomerAdapterFetchPaymentMethodsCallback()
         }
     }
 
-    func attachPaymentMethod(_ paymentMethodId: String, completion: @escaping () -> Void) {
+    func attachPaymentMethod(_ paymentMethodId: String, continuation: CheckedContinuation<Void, Error>) {
+        let epoch = customerAdapterEpoch
         DispatchQueue.main.async {
-            self.stripeSdk.attachPaymentMethodCallback = completion
+            guard self.stripeSdk.installCustomerAdapterContinuation(epoch: epoch, {
+                self.stripeSdk.attachPaymentMethodCallback = { continuation.resume(returning: ()) }
+                self.stripeSdk.attachPaymentMethodFailure = { continuation.resume(throwing: $0) }
+            }) else {
+                continuation.resume(throwing: CancellationError())
+                return
+            }
             self.stripeSdk.emitter?.emitOnCustomerAdapterAttachPaymentMethodCallback(["paymentMethodId": paymentMethodId])
         }
     }
 
-    func detachPaymentMethod(_ paymentMethodId: String, completion: @escaping () -> Void) {
+    func detachPaymentMethod(_ paymentMethodId: String, continuation: CheckedContinuation<Void, Error>) {
+        let epoch = customerAdapterEpoch
         DispatchQueue.main.async {
-            self.stripeSdk.detachPaymentMethodCallback = completion
+            guard self.stripeSdk.installCustomerAdapterContinuation(epoch: epoch, {
+                self.stripeSdk.detachPaymentMethodCallback = { continuation.resume(returning: ()) }
+                self.stripeSdk.detachPaymentMethodFailure = { continuation.resume(throwing: $0) }
+            }) else {
+                continuation.resume(throwing: CancellationError())
+                return
+            }
             self.stripeSdk.emitter?.emitOnCustomerAdapterDetachPaymentMethodCallback(["paymentMethodId": paymentMethodId])
         }
     }
 
-    func setSelectedPaymentOption(_ paymentOption: CustomerPaymentOption?, completion: @escaping () -> Void) {
+    func setSelectedPaymentOption(_ paymentOption: CustomerPaymentOption?, continuation: CheckedContinuation<Void, Error>) {
+        let epoch = customerAdapterEpoch
         DispatchQueue.main.async {
-            self.stripeSdk.setSelectedPaymentOptionCallback = completion
+            guard self.stripeSdk.installCustomerAdapterContinuation(epoch: epoch, {
+                self.stripeSdk.setSelectedPaymentOptionCallback = { continuation.resume(returning: ()) }
+                self.stripeSdk.setSelectedPaymentOptionFailure = { continuation.resume(throwing: $0) }
+            }) else {
+                continuation.resume(throwing: CancellationError())
+                return
+            }
             self.stripeSdk.emitter?.emitOnCustomerAdapterSetSelectedPaymentOptionCallback(["paymentOption": paymentOption?.value])
         }
     }
 
-    func fetchSelectedPaymentOption(completion: @escaping (CustomerPaymentOption?) -> Void) {
+    func fetchSelectedPaymentOption(continuation: CheckedContinuation<CustomerPaymentOption?, Error>) {
+        let epoch = customerAdapterEpoch
         DispatchQueue.main.async {
-            self.stripeSdk.fetchSelectedPaymentOptionCallback = completion
+            guard self.stripeSdk.installCustomerAdapterContinuation(epoch: epoch, {
+                self.stripeSdk.fetchSelectedPaymentOptionCallback = { continuation.resume(returning: $0) }
+                self.stripeSdk.fetchSelectedPaymentOptionFailure = { continuation.resume(throwing: $0) }
+            }) else {
+                continuation.resume(throwing: CancellationError())
+                return
+            }
             self.stripeSdk.emitter?.emitOnCustomerAdapterFetchSelectedPaymentOptionCallback()
         }
     }
 
-    func setupIntentClientSecretForCustomerAttach(completion: @escaping (String) -> Void) {
+    func setupIntentClientSecretForCustomerAttach(continuation: CheckedContinuation<String, Error>) {
+        let epoch = customerAdapterEpoch
         DispatchQueue.main.async {
-            self.stripeSdk.setupIntentClientSecretForCustomerAttachCallback = completion
+            guard self.stripeSdk.installCustomerAdapterContinuation(epoch: epoch, {
+                self.stripeSdk.setupIntentClientSecretForCustomerAttachCallback = { continuation.resume(returning: $0) }
+                self.stripeSdk.setupIntentClientSecretForCustomerAttachFailure = { continuation.resume(throwing: $0) }
+            }) else {
+                continuation.resume(throwing: CancellationError())
+                return
+            }
             self.stripeSdk.emitter?.emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback()
         }
     }

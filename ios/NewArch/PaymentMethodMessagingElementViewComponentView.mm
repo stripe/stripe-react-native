@@ -19,6 +19,7 @@ using namespace facebook::react;
 @implementation PaymentMethodMessagingElementViewComponentView {
   PaymentMethodMessagingElementContainerView *_view;
   PMMEDirectEventQueue *_eventQueue;
+  BOOL _applyIncomingProps;
 }
 
 + (void)load
@@ -108,15 +109,19 @@ using namespace facebook::react;
   // Compare against the currently applied props (`_props`). Height write-backs from
   // `onHeightChanged` are style-only updates; re-assigning unchanged appearance /
   // configuration would re-enter Swift `didSet`s and restart create().
+  // After recycle the fresh container is back at defaults, so the next update
+  // applies even when the remounted props equal the pre-recycle props.
   const auto &oldViewProps = *std::static_pointer_cast<const PaymentMethodMessagingElementViewProps>(_props);
+  const BOOL applyIncomingProps = _applyIncomingProps;
+  _applyIncomingProps = NO;
 
-  if (oldViewProps.appearance != newViewProps.appearance) {
+  if (applyIncomingProps || oldViewProps.appearance != newViewProps.appearance) {
     _view.appearance = stripe::react::convertFollyDynamicToNSDictionaryOrNil(newViewProps.appearance);
   }
-  if (oldViewProps.client != newViewProps.client) {
+  if (applyIncomingProps || oldViewProps.client != newViewProps.client) {
     _view.client = stripe::react::convertFollyDynamicToNSDictionaryOrNil(newViewProps.client);
   }
-  if (oldViewProps.configuration != newViewProps.configuration) {
+  if (applyIncomingProps || oldViewProps.configuration != newViewProps.configuration) {
     _view.configuration = stripe::react::convertFollyDynamicToNSDictionary(newViewProps.configuration);
   }
 
@@ -139,10 +144,14 @@ using namespace facebook::react;
   // Invalidate any retained blocks from the outgoing container before canceling
   // in-flight create work, so late completions cannot refill pending caches or
   // deliver into the next Fabric element after `_eventEmitter` is cleared.
+  // Leave the fresh container at its defaults. Copying the outgoing client and
+  // configuration back on starts create() in the recycle pool, and that queued
+  // result is flushed into whichever element is mounted next.
   [_eventQueue invalidate];
   [_view prepareForRecycle];
   [super prepareForRecycle];
   [self prepareView];
+  _applyIncomingProps = YES;
 }
 
 @end

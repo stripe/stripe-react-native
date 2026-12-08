@@ -1,0 +1,15 @@
+{
+  "method": "StripeSdk.confirmPaymentSheetPayment",
+  "description": "confirmPaymentSheetPayment before initPaymentSheet. confirmSurfaceId is only read once a sheet exists, which needs UI.",
+  "input": {
+    "options": { "confirmSurfaceId": "payment-sheet-1" }
+  },
+  "expect": {
+    "shared": {
+      "result.error.code": "Failed"
+    }
+  },
+  "covers": {
+    "options.confirmSurfaceId": "result.error.code"
+  }
+}

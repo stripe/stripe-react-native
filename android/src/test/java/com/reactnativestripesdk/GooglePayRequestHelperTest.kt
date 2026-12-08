@@ -156,4 +156,38 @@ class GooglePayRequestHelperTest {
       assertEquals("CARD", json.getJSONArray("allowedPaymentMethods").getJSONObject(0).getString("type"))
     }
   }
+
+  @Test
+  fun paymentIntentAmountIsShownAsTotalPrice() {
+    val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+    PaymentConfiguration.init(activity, "pk_test_google_pay")
+    val params =
+      JavaOnlyMap.of(
+        "merchantCountryCode",
+        "US",
+        "currencyCode",
+        "USD",
+        "amount",
+        2500,
+      )
+    val transactionInfo =
+      GooglePayRequestHelper
+        .createPaymentDataRequestJson(GooglePayJsonFactory(activity), params)
+        .getJSONObject("transactionInfo")
+    assertEquals("25.00", transactionInfo.getString("totalPrice"))
+    assertEquals("ESTIMATED", transactionInfo.getString("totalPriceStatus"))
+  }
+
+  @Test
+  fun missingAmountDoesNotDefaultTotalPriceToZero() {
+    val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+    PaymentConfiguration.init(activity, "pk_test_google_pay")
+    val params = JavaOnlyMap.of("merchantCountryCode", "US", "currencyCode", "USD")
+    val transactionInfo =
+      GooglePayRequestHelper
+        .createPaymentDataRequestJson(GooglePayJsonFactory(activity), params)
+        .getJSONObject("transactionInfo")
+    org.junit.Assert.assertFalse(transactionInfo.has("totalPrice"))
+    assertEquals("NOT_CURRENTLY_KNOWN", transactionInfo.getString("totalPriceStatus"))
+  }
 }

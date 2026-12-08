@@ -27,7 +27,7 @@ fun paymentsModuleInfos(legacyRootAlsoInstalled: Boolean): Map<String, ReactModu
     ReactModuleInfo(
       reactModule?.name ?: StripePaymentsModule.NAME,
       StripePaymentsModule::class.java.name,
-      true,
+      false,
       reactModule?.needsEagerInit ?: false,
       reactModule?.isCxxModule ?: false,
       true,

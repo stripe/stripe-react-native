@@ -6,6 +6,7 @@
 //
 
 @_spi(PaymentMethodMessagingElementPreview) @_spi(ReactNativeSDK) import StripePaymentSheet
+import StripeReactNativeCore
 
 internal class PaymentMethodMessagingElementConfig {
     class func buildAppearanceFromParams(params: NSDictionary?) -> PaymentMethodMessagingElement.Appearance {
@@ -133,6 +134,13 @@ internal class PaymentMethodMessagingElementConfig {
             countryCode: country,
             paymentMethodTypes: paymentMethodTypes
         )
+        guard StripeClientHolder.process?.publishableKey.isEmpty == false else {
+            let error: NSDictionary = [
+                "code": "InvalidConfiguration",
+                "message": "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.",
+            ]
+            return (error, nil)
+        }
         configuration.apiClient = CallAPIClients.client(for: client)
 
         return (nil, configuration)

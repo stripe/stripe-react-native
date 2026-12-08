@@ -9,6 +9,23 @@ import Foundation
 import React
 @_spi(ExperimentalAllowsRemovalOfLastSavedPaymentMethodAPI) @_spi(ReactNativeSDK) @_spi(CardFundingFilteringPrivatePreview) import StripePaymentSheet
 
+/// One native Payment Sheet. A superseded session cannot present or confirm the replacement.
+final class PaymentSheetSession {
+    let generation: UInt
+    let apiClient: STPAPIClient
+    let intentIdentity: String
+    var sheet: PaymentSheet?
+    var flowController: PaymentSheet.FlowController?
+    var confirmSurfaceId: String?
+    var superseded = false
+
+    init(generation: UInt, apiClient: STPAPIClient, intentIdentity: String) {
+        self.generation = generation
+        self.apiClient = apiClient
+        self.intentIdentity = intentIdentity
+    }
+}
+
 extension StripeSdkImpl {
     internal func buildPaymentSheetConfiguration(
             params: NSDictionary,
@@ -150,7 +167,8 @@ extension StripeSdkImpl {
         if let customPaymentMethodConfig = params["customPaymentMethodConfiguration"] as? [String: Any] {
             configuration.customPaymentMethodConfiguration = StripeSdkImpl.buildCustomPaymentMethodConfiguration(
             from: customPaymentMethodConfig,
-            sdkImpl: self
+            sdkImpl: self,
+            confirmSurfaceId: params["confirmSurfaceId"] as? String
           )
         }
 
@@ -161,27 +179,204 @@ extension StripeSdkImpl {
         return (nil, configuration)
     }
 
+    static func paymentSheetIntentIdentity(_ params: NSDictionary) -> String {
+        if let secret = params["paymentIntentClientSecret"] as? String, !secret.isEmpty {
+            return "payment_intent:" + secret
+        }
+        if let secret = params["setupIntentClientSecret"] as? String, !secret.isEmpty {
+            return "setup_intent:" + secret
+        }
+        if let intent = params["intentConfiguration"] as? NSDictionary {
+            let mode = intent["mode"] as? NSDictionary
+            let type = mode?["type"] as? String ?? ""
+            let amount = (mode?["amount"] as? NSNumber)?.stringValue ?? ""
+            let currency = mode?["currencyCode"] as? String ?? ""
+            return "intent:\(type):\(amount):\(currency)"
+        }
+        return "unknown"
+    }
+
+    func reservePaymentSheetGeneration() -> UInt {
+        let generation = max(paymentSheetGeneration, reservedPaymentSheetGeneration) &+ 1
+        reservedPaymentSheetGeneration = generation
+        return generation
+    }
+
+    func releaseReservedPaymentSheetGeneration(_ generation: UInt) {
+        // High-water mark. A failed create leaves the reservation in place.
+        if generation > reservedPaymentSheetGeneration {
+            reservedPaymentSheetGeneration = generation
+        }
+    }
+
+    /// Makes `generation` the current sheet when it is still the newest reserved create.
+    /// A completion behind that mark does not publish or retire the newer surface.
+    /// A failed init never calls this, so the previous sheet stays current.
+    @discardableResult
+    func commitPaymentSheetSession(
+        generation: UInt,
+        apiClient: STPAPIClient,
+        intentIdentity: String
+    ) -> PaymentSheetSession? {
+        guard generation > paymentSheetGeneration, generation >= reservedPaymentSheetGeneration else {
+            return nil
+        }
+        reservedPaymentSheetGeneration = generation
+        let retiredSurface = paymentSheetSession?.confirmSurfaceId
+        paymentSheetGeneration = generation
+        paymentSheetSession?.superseded = true
+        paymentSheetSession?.sheet = nil
+        paymentSheetSession?.flowController = nil
+        let previousIntent = paymentSheetIntentCreationCallback
+        paymentSheetIntentCreationCallback = nil
+        previousIntent?(.failure(ConfirmationError(errorMessage: "This Payment Sheet is no longer active.")))
+        let previousToken = paymentSheetConfirmationTokenIntentCreationCallback
+        paymentSheetConfirmationTokenIntentCreationCallback = nil
+        previousToken?(.failure(ConfirmationError(errorMessage: "This Payment Sheet is no longer active.")))
+        if let retiredSurface, !retiredSurface.isEmpty {
+            failPendingConfirms(surfaceId: retiredSurface, message: "This Payment Sheet is no longer active.")
+        }
+        let session = PaymentSheetSession(
+            generation: generation,
+            apiClient: apiClient,
+            intentIdentity: intentIdentity
+        )
+        paymentSheetSession = session
+        paymentSheet = nil
+        paymentSheetFlowController = nil
+        return session
+    }
+
+    @discardableResult
+    func beginPaymentSheetSession(apiClient: STPAPIClient, intentIdentity: String) -> PaymentSheetSession {
+        commitPaymentSheetSession(
+            generation: reservePaymentSheetGeneration(),
+            apiClient: apiClient,
+            intentIdentity: intentIdentity
+        )!
+    }
+
+    func paymentSheetSurfaceError(requestedSurfaceId: String?) -> NSDictionary? {
+        guard let requestedSurfaceId, !requestedSurfaceId.isEmpty else { return nil }
+        guard let session = paymentSheetSession,
+              !session.superseded,
+              session.confirmSurfaceId == requestedSurfaceId else {
+            return Errors.createError(ErrorType.Failed, "This Payment Sheet is no longer active.")
+        }
+        return nil
+    }
+
+    func claimPaymentSheetSession(generation: UInt) -> PaymentSheetSession? {
+        guard let session = paymentSheetSession,
+              !session.superseded,
+              session.generation == generation,
+              generation == paymentSheetGeneration else {
+            return nil
+        }
+        return session
+    }
+
+    /// Installs a deferred-intent callback only for the sheet generation that created it.
+    @discardableResult
+    func assignPaymentSheetIntentCallback(
+        generation: UInt?,
+        _ callback: @escaping (Result<String, Error>) -> Void
+    ) -> Bool {
+        guard generation == nil || generation == paymentSheetGeneration else { return false }
+        paymentSheetIntentCreationCallback = callback
+        return true
+    }
+
+    @discardableResult
+    func assignPaymentSheetConfirmationTokenCallback(
+        generation: UInt?,
+        _ callback: @escaping (Result<String, Error>) -> Void
+    ) -> Bool {
+        guard generation == nil || generation == paymentSheetGeneration else { return false }
+        paymentSheetConfirmationTokenIntentCreationCallback = callback
+        return true
+    }
+
+    func paymentSheetInactiveError(for session: PaymentSheetSession) -> NSDictionary? {
+        guard session === paymentSheetSession, !session.superseded else {
+            return Errors.createError(ErrorType.Failed, "This Payment Sheet is no longer active.")
+        }
+        return nil
+    }
+
     internal func preparePaymentSheetInstance(
         params: NSDictionary,
         configuration: PaymentSheet.Configuration,
         resolve: @escaping RCTPromiseResolveBlock
     ) {
-        self.paymentSheetFlowController = nil
+        if rejectIfNotInstalled(resolve) {
+            return
+        }
 
-        func handlePaymentSheetFlowControllerResult(result: Result<PaymentSheet.FlowController, Error>, stripeSdk: StripeSdkImpl?) {
+        func handlePaymentSheetFlowControllerResult(
+            result: Result<PaymentSheet.FlowController, Error>,
+            generation: UInt
+        ) {
             switch result {
             case .failure(let error):
                 resolve(Errors.createError(ErrorType.Failed, error as NSError))
             case .success(let paymentSheetFlowController):
+                guard let session = self.claimPaymentSheetSession(generation: generation) else {
+                    resolve(Errors.createError(ErrorType.Failed, "This Payment Sheet is no longer active."))
+                    return
+                }
+                session.flowController = paymentSheetFlowController
+                session.sheet = nil
                 self.paymentSheetFlowController = paymentSheetFlowController
+                self.paymentSheet = nil
                 var result: NSDictionary?
-                if let paymentOption = stripeSdk?.paymentSheetFlowController?.paymentOption {
+                if let paymentOption = paymentSheetFlowController.paymentOption {
                     result = [
                         "label": paymentOption.label,
                         "image": paymentOption.image.pngData()?.base64EncodedString() ?? "",
                     ]
                 }
                 resolve(Mappers.createResult("paymentOption", result))
+            }
+        }
+
+        func commitBuiltSheet(generation: UInt) -> Bool {
+            guard commitPaymentSheetSession(
+                generation: generation,
+                apiClient: configuration.apiClient,
+                intentIdentity: Self.paymentSheetIntentIdentity(params)
+            ) != nil else {
+                return false
+            }
+            paymentSheetSession?.confirmSurfaceId = params["confirmSurfaceId"] as? String
+            return true
+        }
+
+        func installWhenReady(_ sheet: PaymentSheet, generation: UInt) {
+            guard commitBuiltSheet(generation: generation) else {
+                resolve(Errors.createError(ErrorType.Failed, "This Payment Sheet is no longer active."))
+                return
+            }
+            installPaymentSheet(sheet, generation: generation)
+            resolve([])
+        }
+
+        func createFlowControllerWhenReady(
+            generation: UInt,
+            create: (@escaping (Result<PaymentSheet.FlowController, Error>) -> Void) -> Void
+        ) {
+            create { result in
+                switch result {
+                case .failure(let error):
+                    self.releaseReservedPaymentSheetGeneration(generation)
+                    resolve(Errors.createError(ErrorType.Failed, error as NSError))
+                case .success:
+                    guard commitBuiltSheet(generation: generation) else {
+                        resolve(Errors.createError(ErrorType.Failed, "This Payment Sheet is no longer active."))
+                        return
+                    }
+                    handlePaymentSheetFlowControllerResult(result: result, generation: generation)
+                }
             }
         }
 
@@ -192,13 +387,18 @@ extension StripeSdkImpl {
             }
 
             if params["customFlow"] as? Bool == true {
-                PaymentSheet.FlowController.create(paymentIntentClientSecret: paymentIntentClientSecret,
-                                                   configuration: configuration) { [weak self] result in
-                    handlePaymentSheetFlowControllerResult(result: result, stripeSdk: self)
+                let generation = reservePaymentSheetGeneration()
+                createFlowControllerWhenReady(generation: generation) { completion in
+                    PaymentSheet.FlowController.create(
+                        paymentIntentClientSecret: paymentIntentClientSecret,
+                        configuration: configuration
+                    ) { result in
+                        completion(result)
+                    }
                 }
             } else {
-                self.paymentSheet = PaymentSheet(paymentIntentClientSecret: paymentIntentClientSecret, configuration: configuration)
-                resolve([])
+                let sheet = PaymentSheet(paymentIntentClientSecret: paymentIntentClientSecret, configuration: configuration)
+                installWhenReady(sheet, generation: reservePaymentSheetGeneration())
             }
         } else if let setupIntentClientSecret = params["setupIntentClientSecret"] as? String {
             if !Errors.isSetiClientSecretValid(clientSecret: setupIntentClientSecret) {
@@ -207,40 +407,62 @@ extension StripeSdkImpl {
             }
 
             if params["customFlow"] as? Bool == true {
-                PaymentSheet.FlowController.create(setupIntentClientSecret: setupIntentClientSecret,
-                                                   configuration: configuration) { [weak self] result in
-                    handlePaymentSheetFlowControllerResult(result: result, stripeSdk: self)
+                let generation = reservePaymentSheetGeneration()
+                createFlowControllerWhenReady(generation: generation) { completion in
+                    PaymentSheet.FlowController.create(
+                        setupIntentClientSecret: setupIntentClientSecret,
+                        configuration: configuration
+                    ) { result in
+                        completion(result)
+                    }
                 }
             } else {
-                self.paymentSheet = PaymentSheet(setupIntentClientSecret: setupIntentClientSecret, configuration: configuration)
-                resolve([])
+                let sheet = PaymentSheet(setupIntentClientSecret: setupIntentClientSecret, configuration: configuration)
+                installWhenReady(sheet, generation: reservePaymentSheetGeneration())
             }
         } else {
             guard let intentConfiguration = params["intentConfiguration"] as? NSDictionary else {
                 resolve(Errors.createError(ErrorType.Failed, "One of `paymentIntentClientSecret`, `setupIntentClientSecret`, or `intentConfiguration` is required"))
                 return
             }
+            // Reserve the generation the callbacks close over, but leave the current sheet in place until create succeeds.
+            let generation = reservePaymentSheetGeneration()
             let intentConfig: PaymentSheet.IntentConfiguration
-            switch buildIntentConfiguration(intentConfigurationParams: intentConfiguration) {
+            switch buildIntentConfiguration(
+                intentConfigurationParams: intentConfiguration,
+                sheetGeneration: generation,
+                confirmSurfaceId: params["confirmSurfaceId"] as? String
+            ) {
             case .success(let builtIntentConfig):
                 intentConfig = builtIntentConfig
             case .failure(let error):
+                releaseReservedPaymentSheetGeneration(generation)
                 resolve(Errors.createError(ErrorType.Failed, error.message))
                 return
             }
 
             if params["customFlow"] as? Bool == true {
-                PaymentSheet.FlowController.create(intentConfiguration: intentConfig, configuration: configuration) { [weak self] result in
-                    handlePaymentSheetFlowControllerResult(result: result, stripeSdk: self)
+                createFlowControllerWhenReady(generation: generation) { completion in
+                    PaymentSheet.FlowController.create(
+                        intentConfiguration: intentConfig,
+                        configuration: configuration
+                    ) { result in
+                        completion(result)
+                    }
                 }
             } else {
-                self.paymentSheet = PaymentSheet(
-                    intentConfiguration: intentConfig,
-                    configuration: configuration
-                )
-                resolve([])
+                let sheet = PaymentSheet(intentConfiguration: intentConfig, configuration: configuration)
+                installWhenReady(sheet, generation: generation)
             }
         }
+    }
+
+    private func installPaymentSheet(_ sheet: PaymentSheet, generation: UInt) {
+        guard let session = claimPaymentSheetSession(generation: generation) else { return }
+        session.sheet = sheet
+        session.flowController = nil
+        paymentSheet = sheet
+        paymentSheetFlowController = nil
     }
 
     internal static func computeCardBrandAcceptance(params: NSDictionary, key: String = "cardBrandAcceptance") -> PaymentSheet.CardBrandAcceptance {
@@ -340,7 +562,9 @@ extension StripeSdkImpl {
     }
 
     func buildIntentConfiguration(
-        intentConfigurationParams: NSDictionary
+        intentConfigurationParams: NSDictionary,
+        sheetGeneration: UInt? = nil,
+        confirmSurfaceId: String? = nil
     ) -> Result<PaymentSheet.IntentConfiguration, IntentConfigurationParamsError> {
         guard let modeParams = intentConfigurationParams["mode"] as? NSDictionary else {
             return .failure(IntentConfigurationParamsError(message: "One of `paymentIntentClientSecret`, `setupIntentClientSecret`, or `intentConfiguration.mode` is required"))
@@ -366,7 +590,9 @@ extension StripeSdkImpl {
             excludedPaymentMethodTypes: intentConfigurationParams["excludedPaymentMethodTypes"] as? [String],
             onBehalfOf: intentConfigurationParams["onBehalfOf"] as? String,
             captureMethod: StripeSdkImpl.mapCaptureMethod(captureMethodString),
-            useConfirmationTokenCallback: hasConfirmationTokenHandler
+            useConfirmationTokenCallback: hasConfirmationTokenHandler,
+            sheetGeneration: sheetGeneration,
+            confirmSurfaceId: confirmSurfaceId
         ))
     }
 
@@ -377,7 +603,9 @@ extension StripeSdkImpl {
         excludedPaymentMethodTypes: [String]? = nil,
         onBehalfOf: String?,
         captureMethod: PaymentSheet.IntentConfiguration.CaptureMethod,
-        useConfirmationTokenCallback: Bool
+        useConfirmationTokenCallback: Bool,
+        sheetGeneration: UInt? = nil,
+        confirmSurfaceId: String? = nil
     ) -> PaymentSheet.IntentConfiguration {
         var mode: PaymentSheet.IntentConfiguration.Mode
         if modeParams["type"] as? String == "payment" {
@@ -403,17 +631,24 @@ extension StripeSdkImpl {
                 onBehalfOf: onBehalfOf,
                 confirmationTokenConfirmHandler: { confirmationToken in
                     return try await withCheckedThrowingContinuation { continuation in
-                        self.paymentSheetConfirmationTokenIntentCreationCallback = { result in
-                            switch result {
-                            case .success(let clientSecret):
-                                continuation.resume(returning: clientSecret)
-                            case .failure(let error):
-                                continuation.resume(throwing: error)
-                            }
+                        guard sheetGeneration == nil || sheetGeneration == self.paymentSheetGeneration else {
+                            continuation.resume(throwing: CancellationError())
+                            return
                         }
-                        self.emitter?.emitOnConfirmationTokenHandlerCallback([
-                            "confirmationToken": Mappers.mapFromConfirmationToken(confirmationToken) ?? NSNull()
-                        ])
+                        self.emitOwnedConfirmationToken(
+                            surfaceId: confirmSurfaceId,
+                            payload: [
+                                "confirmationToken": Mappers.mapFromConfirmationToken(confirmationToken) ?? NSNull()
+                            ],
+                            callback: { result in
+                                switch result {
+                                case .success(let clientSecret):
+                                    continuation.resume(returning: clientSecret)
+                                case .failure(let error):
+                                    continuation.resume(throwing: error)
+                                }
+                            }
+                        )
                     }
                 })
         } else {
@@ -422,11 +657,18 @@ extension StripeSdkImpl {
                 paymentMethodTypes: paymentMethodTypes,
                 onBehalfOf: onBehalfOf,
                 confirmHandler: { paymentMethod, shouldSavePaymentMethod, intentCreationCallback in
-                    self.paymentSheetIntentCreationCallback = intentCreationCallback
-                    self.emitter?.emitOnConfirmHandlerCallback([
-                        "paymentMethod": Mappers.mapFromPaymentMethod(paymentMethod) ?? NSNull(),
-                        "shouldSavePaymentMethod": shouldSavePaymentMethod,
-                    ])
+                    guard sheetGeneration == nil || sheetGeneration == self.paymentSheetGeneration else {
+                        intentCreationCallback(.failure(ConfirmationError(errorMessage: "This Payment Sheet is no longer active.")))
+                        return
+                    }
+                    self.emitOwnedConfirmHandler(
+                        surfaceId: confirmSurfaceId,
+                        payload: [
+                            "paymentMethod": Mappers.mapFromPaymentMethod(paymentMethod) ?? NSNull(),
+                            "shouldSavePaymentMethod": shouldSavePaymentMethod,
+                        ],
+                        callback: intentCreationCallback
+                    )
                 })
         }
         intentConfiguration.allowedPaymentMethodTypes = allowedPaymentMethodTypes
@@ -613,7 +855,8 @@ extension StripeSdkImpl {
 
     private static func buildCustomPaymentMethodConfiguration(
       from config: [String: Any],
-      sdkImpl: StripeSdkImpl
+      sdkImpl: StripeSdkImpl,
+      confirmSurfaceId: String?
     ) -> PaymentSheet.CustomPaymentMethodConfiguration? {
       let parsedMethods = parseCustomPaymentMethods(from: config)
       guard !parsedMethods.isEmpty else { return nil }
@@ -629,14 +872,18 @@ extension StripeSdkImpl {
 
       return .init(
         customPaymentMethods: customMethods,
-        customPaymentMethodConfirmHandler: createCustomPaymentMethodConfirmHandler(sdkImpl: sdkImpl)
+        customPaymentMethodConfirmHandler: createCustomPaymentMethodConfirmHandler(
+          sdkImpl: sdkImpl,
+          confirmSurfaceId: confirmSurfaceId
+        )
       )
     }
 
     // MARK: - Common Custom Payment Method Handler
 
     static func createCustomPaymentMethodConfirmHandler(
-      sdkImpl: StripeSdkImpl?
+      sdkImpl: StripeSdkImpl?,
+      confirmSurfaceId: String?
     ) -> PaymentSheet.CustomPaymentMethodConfiguration.CustomPaymentMethodConfirmHandler {
       return { customPaymentMethod, billingDetails in
         // Send event to JS with the custom payment method data
@@ -645,22 +892,149 @@ extension StripeSdkImpl {
         ]
 
         let billingDetailsDict = Mappers.mapFromBillingDetails(billingDetails: billingDetails)
-        let payload: [String: Any] = [
+        var payload: [String: Any] = [
           "customPaymentMethod": customPaymentMethodDict,
           "billingDetails": billingDetailsDict,
         ]
+        if let confirmSurfaceId, !confirmSurfaceId.isEmpty {
+          payload["confirmSurfaceId"] = confirmSurfaceId
+        }
 
-        // Use async/await with continuation instead of blocking semaphore
+        // One continuation per confirm surface, so another flow cannot resume this one.
         return await withCheckedContinuation { continuation in
-          // Set up callback to receive result from JavaScript
-          sdkImpl?.customPaymentMethodResultCallback = { result in
-            sdkImpl?.customPaymentMethodResultCallback = nil
+          sdkImpl?.registerCustomPaymentMethodContinuation(confirmSurfaceId: confirmSurfaceId) { result in
             continuation.resume(returning: result)
           }
 
-          // Emit event to JavaScript
           sdkImpl?.emitter?.emitOnCustomPaymentMethodConfirmHandlerCallback(payload)
         }
       }
+    }
+
+    func registerCustomPaymentMethodContinuation(
+        confirmSurfaceId: String?,
+        onResult: @escaping (PaymentSheetResult) -> Void
+    ) {
+        let displaced = customPaymentContinuations.add(confirmSurfaceId: confirmSurfaceId, resume: onResult)
+        displaced?(.failed(error: ConfirmationError(errorMessage: "This Payment Sheet is no longer active.")))
+    }
+
+    func failCustomPaymentMethodContinuations(surfaceId: String?, message: String) {
+        let waiting = customPaymentContinuations.remove(surfaceId: surfaceId)
+        let failure = PaymentSheetResult.failed(error: ConfirmationError(errorMessage: message))
+        waiting.forEach { $0(failure) }
+    }
+
+    /// Completes the continuation for this result's surface.
+    /// A result with no surface id completes a continuation only when exactly one untagged continuation is waiting.
+    /// Returns false when nothing is registered, so the legacy single callback can run.
+    func deliverCustomPaymentMethodResult(
+        _ result: NSDictionary,
+        resolve: @escaping RCTPromiseResolveBlock
+    ) -> Bool {
+        switch customPaymentContinuations.take(confirmSurfaceId: result["confirmSurfaceId"] as? String) {
+        case .idle:
+            return false
+        case .unmatched:
+            resolve(Errors.createError(ErrorType.Failed, "Internal error: no custom payment method callback"))
+            return true
+        case .matched(let resume):
+            resume(customPaymentSheetResult(from: result))
+            resolve(NSNull())
+            return true
+        }
+    }
+
+    func customPaymentSheetResult(from result: NSDictionary) -> PaymentSheetResult {
+        let status = result["status"] as? String ?? ""
+        let errorMessage = result["error"] as? String
+        switch status {
+        case "completed":
+            return .completed
+        case "canceled":
+            return .canceled
+        case "failed":
+            return .failed(error: ConfirmationError(errorMessage: errorMessage ?? "An unknown error occurred."))
+        default:
+            return .failed(error: ConfirmationError(errorMessage: "Unknown custom payment method result status"))
+        }
+    }
+
+    private var customPaymentContinuations: CustomPaymentContinuationRegistry {
+        customPaymentContinuationRegistryLock.lock()
+        defer { customPaymentContinuationRegistryLock.unlock() }
+        if let existing = objc_getAssociatedObject(self, &customPaymentContinuationRegistryKey) as? CustomPaymentContinuationRegistry {
+            return existing
+        }
+        let created = CustomPaymentContinuationRegistry()
+        objc_setAssociatedObject(
+            self,
+            &customPaymentContinuationRegistryKey,
+            created,
+            .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+        )
+        return created
+    }
+}
+
+private var customPaymentContinuationRegistryKey: UInt8 = 0
+private let customPaymentContinuationRegistryLock = NSLock()
+
+private final class CustomPaymentContinuationRegistry: NSObject {
+    enum Delivery {
+        case idle
+        case unmatched
+        case matched((PaymentSheetResult) -> Void)
+    }
+
+    private var tagged: [String: (PaymentSheetResult) -> Void] = [:]
+    private var untagged: [(PaymentSheetResult) -> Void] = []
+    private let lock = NSLock()
+
+    func add(
+        confirmSurfaceId: String?,
+        resume: @escaping (PaymentSheetResult) -> Void
+    ) -> ((PaymentSheetResult) -> Void)? {
+        lock.lock()
+        let displaced: ((PaymentSheetResult) -> Void)?
+        if let surfaceId = Self.normalized(confirmSurfaceId) {
+            displaced = tagged.updateValue(resume, forKey: surfaceId)
+        } else {
+            untagged.append(resume)
+            displaced = nil
+        }
+        lock.unlock()
+        return displaced
+    }
+
+    func take(confirmSurfaceId: String?) -> Delivery {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !tagged.isEmpty || !untagged.isEmpty else { return .idle }
+        if let surfaceId = Self.normalized(confirmSurfaceId) {
+            guard let resume = tagged.removeValue(forKey: surfaceId) else { return .unmatched }
+            return .matched(resume)
+        }
+        guard untagged.count == 1 else { return .unmatched }
+        return .matched(untagged.removeFirst())
+    }
+
+    func remove(surfaceId: String?) -> [(PaymentSheetResult) -> Void] {
+        lock.lock()
+        let waiting: [(PaymentSheetResult) -> Void]
+        if let surfaceId = Self.normalized(surfaceId) {
+            waiting = tagged.removeValue(forKey: surfaceId).map { [$0] } ?? []
+        } else {
+            waiting = Array(tagged.values) + untagged
+            tagged.removeAll()
+            untagged.removeAll()
+        }
+        lock.unlock()
+        return waiting
+    }
+
+    private static func normalized(_ surfaceId: String?) -> String? {
+        guard let surfaceId, !surfaceId.isEmpty else { return nil }
+        return surfaceId
     }
 }

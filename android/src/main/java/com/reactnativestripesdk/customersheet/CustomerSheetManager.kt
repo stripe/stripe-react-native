@@ -149,6 +149,7 @@ class CustomerSheetManager(
   }
 
   override fun onDestroy() {
+    customerAdapter?.abandon()
     customerSessionProvider?.invalidate()
     customerSessionProvider = null
     super.onDestroy()

@@ -251,8 +251,10 @@ class EmbeddedPaymentElement {
    * Returns the final result: success, failure, or cancellation.
    */
   async confirm(): Promise<EmbeddedPaymentElementResult> {
-    const result =
-      await NativeStripeSdkModule.confirmEmbeddedPaymentElement(-1);
+    const result = await NativeStripeSdkModule.confirmEmbeddedPaymentElement(
+      -1,
+      null
+    );
     return result;
   }
 

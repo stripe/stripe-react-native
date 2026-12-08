@@ -22,8 +22,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.WritableMap
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.facebook.react.uimanager.ThemedReactContext
 import com.reactnativestripe.core.ProcessClientGuard
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.utils.KeepJsAwakeTask
 import com.reactnativestripesdk.utils.isDarkTheme
 import com.reactnativestripesdk.utils.mapFromConfirmationToken
@@ -41,6 +44,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 enum class RowSelectionBehaviorType {
   Default,
@@ -76,6 +80,9 @@ class EmbeddedPaymentElementView(
 
   /** Last configuration map, so a client prop that arrives later can be applied. */
   var latestConfigurationMap: ReadableMap? = null
+
+  /** JS controller that owns confirm and update events from this view. */
+  var confirmSurfaceId: String? = null
   val rowSelectionBehaviorType = mutableStateOf<RowSelectionBehaviorType?>(null)
   val useConfirmationTokenCallback = mutableStateOf(false)
 
@@ -84,6 +91,62 @@ class EmbeddedPaymentElementView(
 
   fun setUseConfirmationTokenCallback(value: Boolean) {
     useConfirmationTokenCallback.value = value
+  }
+
+  fun adoptConfirmSurface(next: String?) {
+    if (next.isNullOrEmpty()) return
+    val previous = confirmSurfaceId
+    if (previous != null && previous != next) {
+      runCatching { requireStripeSdkModule() }.getOrNull()?.failConfirmWaiters(
+        previous,
+        "This Embedded Payment Element is no longer active.",
+      )
+    }
+    confirmSurfaceId = next
+  }
+
+  fun abandonConfirmWaiters() {
+    val surface = confirmSurfaceId ?: return
+    confirmSurfaceId = null
+    runCatching { requireStripeSdkModule() }.getOrNull()?.failConfirmWaiters(
+      surface,
+      "This Embedded Payment Element is no longer active.",
+    )
+  }
+
+  private fun stampSurface(params: WritableMap) {
+    confirmSurfaceId?.let { params.putString("confirmSurfaceId", it) }
+  }
+
+  private fun stampConfirm(
+    params: WritableMap,
+    requestId: String,
+  ) {
+    params.putString("confirmRequestId", requestId)
+    stampSurface(params)
+  }
+
+  /**
+   * Row selection has no payload on [com.reactnativestripesdk.EventEmitterCompat].
+   * Every embedded view emits on the shared device emitter, so the surface id
+   * has to travel with the event or another controller will treat it as its own.
+   */
+  private fun emitRowSelection() {
+    val params = Arguments.createMap()
+    stampSurface(params)
+    val reactApplicationContext = reactContext.reactApplicationContext
+    if (!reactApplicationContext.hasActiveReactInstance()) {
+      return
+    }
+    try {
+      reactApplicationContext
+        .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+        .emit("embeddedPaymentElementRowSelectionImmediateAction", params)
+    } catch (error: IllegalStateException) {
+      if (error.message?.startsWith(JS_MODULE_ACCESS_MESSAGE_PREFIX) != true) {
+        throw error
+      }
+    }
   }
 
   @SuppressLint("RestrictedApi")
@@ -129,9 +192,12 @@ class EmbeddedPaymentElementView(
               // Give the CustomPaymentMethodActivity a moment to fully initialize
               delay(CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS)
 
+              val customPayload = mapFromCustomPaymentMethod(customPaymentMethod, billingDetails)
+              stampSurface(customPayload)
               val resultFromJs =
                 stripeSdkModule.awaitCustomPaymentMethodConfirmHandlerResult(
-                  mapFromCustomPaymentMethod(customPaymentMethod, billingDetails),
+                  customPayload,
+                  StripeSdkModule.ConfirmSurface.EMBEDDED,
                 )
 
               keepJsAwakeTask.stop()
@@ -176,6 +242,7 @@ class EmbeddedPaymentElementView(
         { result: EmbeddedPaymentElement.Result ->
           val map =
             Arguments.createMap().apply {
+              confirmSurfaceId?.let { putString("confirmSurfaceId", it) }
               when (result) {
                 is EmbeddedPaymentElement.Result.Completed -> {
                   putString("status", "completed")
@@ -220,18 +287,25 @@ class EmbeddedPaymentElementView(
                 val keepJsAwakeTask =
                   KeepJsAwakeTask(reactContext.reactApplicationContext).apply { start() }
 
+                val requestId = UUID.randomUUID().toString()
+                val surfaceId = confirmSurfaceId ?: ""
                 val params =
                   Arguments.createMap().apply {
                     putMap("confirmationToken", mapFromConfirmationToken(confirmationToken))
+                    stampConfirm(this, requestId)
                   }
 
-                stripeSdkModule.eventEmitter.emitOnConfirmationTokenHandlerCallback(params)
-
-                val resultFromJavascript = stripeSdkModule.embeddedConfirmationTokenCreationCallback.await()
-                // reset the completable
-                stripeSdkModule.embeddedConfirmationTokenCreationCallback = CompletableDeferred()
-
-                keepJsAwakeTask.stop()
+                val tokenDeferred = stripeSdkModule.beginConfirmationTokenWaiter(requestId, surfaceId)
+                stripeSdkModule.embeddedConfirmationTokenCreationCallback = tokenDeferred
+                val resultFromJavascript =
+                  try {
+                    stripeSdkModule.eventEmitter.emitOnConfirmationTokenHandlerCallback(params)
+                    tokenDeferred.await()
+                  } finally {
+                    stripeSdkModule.releaseConfirmationTokenWaiter(requestId)
+                    stripeSdkModule.embeddedConfirmationTokenCreationCallback = CompletableDeferred()
+                    keepJsAwakeTask.stop()
+                  }
 
                 resultFromJavascript.getString("clientSecret")?.let {
                   CreateIntentResult.Success(clientSecret = it)
@@ -267,19 +341,26 @@ class EmbeddedPaymentElementView(
                 val keepJsAwakeTask =
                   KeepJsAwakeTask(reactContext.reactApplicationContext).apply { start() }
 
+                val requestId = UUID.randomUUID().toString()
+                val surfaceId = confirmSurfaceId ?: ""
                 val params =
                   Arguments.createMap().apply {
                     putMap("paymentMethod", mapFromPaymentMethod(paymentMethod))
                     putBoolean("shouldSavePaymentMethod", shouldSavePaymentMethod)
+                    stampConfirm(this, requestId)
                   }
 
-                stripeSdkModule.eventEmitter.emitOnConfirmHandlerCallback(params)
-
-                val resultFromJavascript = stripeSdkModule.embeddedIntentCreationCallback.await()
-                // reset the completable
-                stripeSdkModule.embeddedIntentCreationCallback = CompletableDeferred()
-
-                keepJsAwakeTask.stop()
+                val intentDeferred = stripeSdkModule.beginIntentWaiter(requestId, surfaceId)
+                stripeSdkModule.embeddedIntentCreationCallback = intentDeferred
+                val resultFromJavascript =
+                  try {
+                    stripeSdkModule.eventEmitter.emitOnConfirmHandlerCallback(params)
+                    intentDeferred.await()
+                  } finally {
+                    stripeSdkModule.releaseIntentWaiter(requestId)
+                    stripeSdkModule.embeddedIntentCreationCallback = CompletableDeferred()
+                    keepJsAwakeTask.stop()
+                  }
 
                 resultFromJavascript.getString("clientSecret")?.let {
                   CreateIntentResult.Success(clientSecret = it)
@@ -299,7 +380,7 @@ class EmbeddedPaymentElementView(
               EmbeddedPaymentElement.RowSelectionBehavior.default()
             } else {
               EmbeddedPaymentElement.RowSelectionBehavior.immediateAction {
-                requireStripeSdkModule().eventEmitter.emitEmbeddedPaymentElementRowSelectionImmediateAction()
+                emitRowSelection()
               }
             },
           )
@@ -354,6 +435,7 @@ class EmbeddedPaymentElementView(
         val payload =
           Arguments.createMap().apply {
             putMap("paymentOption", optMap)
+            stampSurface(this)
           }
         requireStripeSdkModule().eventEmitter.emitEmbeddedPaymentElementDidUpdatePaymentOption(payload)
       }
@@ -416,6 +498,7 @@ class EmbeddedPaymentElementView(
     val params =
       Arguments.createMap().apply {
         putDouble("height", height.toDouble())
+        stampSurface(this)
       }
     requireStripeSdkModule().eventEmitter.emitEmbeddedPaymentElementDidUpdateHeight(params)
   }
@@ -441,6 +524,7 @@ class EmbeddedPaymentElementView(
         val payload =
           Arguments.createMap().apply {
             putString("status", "succeeded")
+            confirmSurfaceId?.let { putString("confirmSurfaceId", it) }
           }
         requireStripeSdkModule().eventEmitter.emitEmbeddedPaymentElementUpdateComplete(payload)
       }
@@ -464,7 +548,27 @@ class EmbeddedPaymentElementView(
 
   private fun emitUpdateFailed(error: Throwable) {
     emitEmbeddedLoadingFailed(error)
-    requireStripeSdkModule().eventEmitter.emitEmbeddedPaymentElementUpdateComplete(null)
+    emitUpdateCompleteFailed(error)
+  }
+
+  private fun emitUpdateCompleteFailed(error: Throwable) {
+    val payload =
+      Arguments.createMap().apply {
+        putString("status", "failed")
+        putString("message", error.localizedMessage ?: error.toString())
+        confirmSurfaceId?.let { putString("confirmSurfaceId", it) }
+      }
+    requireStripeSdkModule().eventEmitter.emitEmbeddedPaymentElementUpdateComplete(payload)
+  }
+
+  private fun emitConfirmFailed(error: Throwable) {
+    val payload =
+      Arguments.createMap().apply {
+        putString("status", "failed")
+        putString("error", error.message ?: "Unknown error")
+        confirmSurfaceId?.let { putString("confirmSurfaceId", it) }
+      }
+    requireStripeSdkModule().eventEmitter.emitEmbeddedPaymentElementFormSheetConfirmComplete(payload)
   }
 
   private fun emitEmbeddedLoadingFailed(error: Throwable) {
@@ -476,19 +580,36 @@ class EmbeddedPaymentElementView(
     requireStripeSdkModule().eventEmitter.emitEmbeddedPaymentElementLoadingFailed(payload)
   }
 
+  fun reportUninstalledCallClient(): Boolean {
+    if (callClient == null || !StripeClientHolder.installed().publishableKey.isNullOrEmpty()) return false
+    latestElementConfig = null
+    reportConfigurationLoadingFailed(IllegalStateException(MISSING_INIT_MESSAGE))
+    return true
+  }
+
   // APIs
   fun configure(
     config: EmbeddedPaymentElement.Configuration,
     intentConfig: PaymentSheet.IntentConfiguration,
-  ) {
+  ): Boolean {
+    if (reportUninstalledCallClient()) return false
     events.trySend(Event.Configure(config, intentConfig))
+    return true
   }
 
   fun update(intentConfig: PaymentSheet.IntentConfiguration) {
+    if (reportUninstalledCallClient()) {
+      emitUpdateCompleteFailed(IllegalStateException(MISSING_INIT_MESSAGE))
+      return
+    }
     events.trySend(Event.Update(intentConfig))
   }
 
   fun confirm() {
+    if (reportUninstalledCallClient()) {
+      emitConfirmFailed(IllegalStateException(MISSING_INIT_MESSAGE))
+      return
+    }
     events.trySend(Event.Confirm)
   }
 
@@ -500,5 +621,8 @@ class EmbeddedPaymentElementView(
 
   private companion object {
     const val CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS = 100L
+    const val JS_MODULE_ACCESS_MESSAGE_PREFIX = "Tried to access a JS module "
+    const val MISSING_INIT_MESSAGE =
+      "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
   }
 }

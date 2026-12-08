@@ -350,6 +350,10 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
       await stripe.presentPaymentSheet(toJs(options));
       return { mock: native.presentPaymentSheet, args: [options] };
     },
+    'StripeSdk.confirmPaymentSheetPayment': async ({ options }) => {
+      await stripe.confirmPaymentSheetPayment(toJs(options));
+      return { mock: native.confirmPaymentSheetPayment, args: [options] };
+    },
     'StripeSdk.intentCreationCallback': async ({ result }) => {
       await stripe.initPaymentSheet({
         merchantDisplayName: 'Bridge Contracts',

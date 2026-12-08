@@ -16,61 +16,104 @@ extension StripeSdkImpl: PKPaymentAuthorizationViewControllerDelegate, STPAppleP
         didAuthorizePayment payment: PKPayment,
         handler completion: @escaping (PKPaymentAuthorizationResult) -> Void
     ) {
-        applePaymentMethodFlowCanBeCanceled = false
-
+        platformPayCreateDidAuthorize = true
         if platformPayUsesDeprecatedTokenFlow {
             platformPayAPIClient.createToken(with: payment) { token, error in
-                if let error = error {
-                    self.createPlatformPayPaymentMethodResolver?(Errors.createError(ErrorType.Failed, error))
-                } else {
+                self.finishCreatingPlatformPayPaymentMethod(error: error, completion: completion) {
                     var promiseResult = [
                         "token": token != nil ? Mappers.mapFromToken(token: token!.splitApplePayAddressByNewline()) : [:],
                     ]
                     if let shippingContact = payment.shippingContact {
                         promiseResult["shippingContact"] = Mappers.mapFromShippingContact(shippingContact: shippingContact)
                     }
-
-                    self.createPlatformPayPaymentMethodResolver?(promiseResult)
+                    return promiseResult
                 }
-                completion(PKPaymentAuthorizationResult.init(status: .success, errors: nil))
             }
         } else {
             platformPayAPIClient.createPaymentMethod(with: payment) { paymentMethod, error in
-                if let error = error {
-                    self.createPlatformPayPaymentMethodResolver?(Errors.createError(ErrorType.Failed, error))
-                } else {
+                self.finishCreatingPlatformPayPaymentMethod(error: error, completion: completion) {
                     var promiseResult = [
                         "paymentMethod": Mappers.mapFromPaymentMethod(paymentMethod?.splitApplePayAddressByNewline()) ?? [:]
                     ]
                     if let shippingContact = payment.shippingContact {
                         promiseResult["shippingContact"] = Mappers.mapFromShippingContact(shippingContact: shippingContact)
                     }
-
-                    self.createPlatformPayPaymentMethodResolver?(promiseResult)
+                    return promiseResult
                 }
-                completion(PKPaymentAuthorizationResult.init(status: .success, errors: nil))
             }
         }
     }
 
+    /// Apple Pay leaves the sheet up after `.failure`, so the shopper can retry or cancel.
+    /// A create error must not settle the JS promise. `.success` is only reported when that
+    /// promise is still waiting for the payment method.
+    private func finishCreatingPlatformPayPaymentMethod(
+        error: Error?,
+        completion: @escaping (PKPaymentAuthorizationResult) -> Void,
+        promiseResult: () -> Any
+    ) {
+        if let error = error {
+            completion(PKPaymentAuthorizationResult(status: .failure, errors: [error]))
+            return
+        }
+        guard let resolver = createPlatformPayPaymentMethodResolver else {
+            completion(PKPaymentAuthorizationResult(status: .failure, errors: nil))
+            return
+        }
+        createPlatformPayPaymentMethodResolver = nil
+        applePaymentMethodFlowCanBeCanceled = false
+        resolver(promiseResult())
+        completion(PKPaymentAuthorizationResult(status: .success, errors: nil))
+    }
+
+    /// Shopper cancel finishes the sheet that is still current. A finish from a
+    /// controller `maybeDismissApplePay` already dropped is a different flow:
+    /// that dismiss cleared the reference so a new create can own the promise
+    /// and the sheet. Completing `.failure` does not come through here.
     public func paymentAuthorizationViewControllerDidFinish(
         _ controller: PKPaymentAuthorizationViewController
     ) {
-        if applePaymentMethodFlowCanBeCanceled {
-            self.createPlatformPayPaymentMethodResolver?(Errors.createError(ErrorType.Canceled, "The payment has been canceled"))
-            applePaymentMethodFlowCanBeCanceled = false
-        }
+        guard applePaymentAuthorizationController === controller else { return }
         _ = maybeDismissApplePay()
     }
 
+    /// Shopper cancel and JS dismiss both end the flow. DidFinish often does not run
+    /// after a programmatic dismiss, so settle here before dropping the controller.
+    /// A create failure does not call this: `.failure` leaves the promise open for a retry.
     func maybeDismissApplePay() -> Bool {
-        if let applePaymentAuthorizationController = applePaymentAuthorizationController {
-            DispatchQueue.main.async {
-                applePaymentAuthorizationController.dismiss(animated: true)
-            }
-            return true
+        cancelOutstandingCreatePlatformPayPaymentMethod()
+        guard let applePaymentAuthorizationController = applePaymentAuthorizationController else {
+            return false
         }
-        return false
+        self.applePaymentAuthorizationController = nil
+        DispatchQueue.main.async {
+            applePaymentAuthorizationController.dismiss(animated: true)
+        }
+        return true
+    }
+
+    private func cancelOutstandingCreatePlatformPayPaymentMethod() {
+        guard applePaymentMethodFlowCanBeCanceled else { return }
+        applePaymentMethodFlowCanBeCanceled = false
+        let resolver = createPlatformPayPaymentMethodResolver
+        createPlatformPayPaymentMethodResolver = nil
+        resolver?(Errors.createError(ErrorType.Canceled, "The payment has been canceled"))
+    }
+
+    /// `present` can fail without a delegate callback. Settle so the in-progress
+    /// resolver does not reject every later create. Once the shopper has authorized,
+    /// a nil presenter is not this failure: the promise stays open for a retry.
+    func settleCreatePlatformPayPaymentMethodIfPresentationFailed(
+        _ controller: PKPaymentAuthorizationViewController
+    ) {
+        guard applePaymentAuthorizationController === controller else { return }
+        guard !platformPayCreateDidAuthorize else { return }
+        guard controller.presentingViewController == nil, !controller.isBeingPresented else { return }
+        applePaymentAuthorizationController = nil
+        applePaymentMethodFlowCanBeCanceled = false
+        let resolver = createPlatformPayPaymentMethodResolver
+        createPlatformPayPaymentMethodResolver = nil
+        resolver?(Errors.createError(ErrorType.Failed, "Unable to present Apple Pay."))
     }
 
     @available(iOS 15.0, *)

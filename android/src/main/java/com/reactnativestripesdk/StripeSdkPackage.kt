@@ -45,7 +45,7 @@ class StripeSdkPackage : BaseReactPackage() {
         ReactModuleInfo(
           reactModule.name,
           moduleClass.name,
-          true,
+          reactModule.name == StripeSdkModule.NAME,
           reactModule.needsEagerInit,
           reactModule.isCxxModule,
           true,

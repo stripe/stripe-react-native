@@ -5,10 +5,15 @@ import androidx.appcompat.view.ContextThemeWrapper
 import androidx.fragment.app.FragmentActivity
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
+import com.facebook.react.bridge.WritableMap
 import com.facebook.react.uimanager.ThemedReactContext
+import com.facebook.react.uimanager.events.Event
+import com.facebook.react.uimanager.events.EventDispatcher
 import com.google.common.truth.Truth.assertThat
 import com.reactnativestripe.core.StripeClientHolder
+import com.reactnativestripesdk.EventDispatcherBridgeReactContext
 import com.reactnativestripesdk.utils.readableMapOf
+import com.stripe.android.Stripe
 import com.stripe.android.paymentsheet.PaymentSheet
 import com.stripe.android.paymentsheet.addresselement.AddressDetails
 import com.stripe.android.paymentsheet.addresselement.AddressLauncher
@@ -21,6 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockConstruction
 import org.mockito.Mockito.mockingDetails
 import org.robolectric.Robolectric
@@ -567,21 +573,32 @@ class AddressSheetViewTest {
 
 @RunWith(RobolectricTestRunner::class)
 class AddressSheetViewClientTest {
+  private var savedStripe: Stripe? = null
   private var savedKey: String? = null
+  private var savedAccount: String? = null
 
   @Before
-  fun rememberKey() {
-    savedKey = StripeClientHolder.publishableKey
+  fun rememberClient() {
+    val installed = StripeClientHolder.installed()
+    savedStripe = installed.stripe
+    savedKey = installed.publishableKey
+    savedAccount = installed.stripeAccountId
   }
 
   @After
-  fun restoreKey() {
-    StripeClientHolder.publishableKey = savedKey
+  fun restoreClient() {
+    val stripe = savedStripe
+    val key = savedKey
+    if (stripe != null && key != null) {
+      StripeClientHolder.install(RuntimeEnvironment.getApplication(), stripe, key, savedAccount)
+    } else {
+      StripeClientHolder.clear()
+    }
   }
 
   @Test
   fun differingClientPropPresentsWithTheCallPublishableKey() {
-    StripeClientHolder.publishableKey = "pk_test_installed"
+    installClient("pk_test_installed")
     val view = addressSheetView()
     view.setClient(
       JavaOnlyMap.of(
@@ -598,8 +615,40 @@ class AddressSheetViewClientTest {
   }
 
   @Test
+  fun setVisibleWaitsForTheClientPropFromTheSameCommit() {
+    installClient("pk_test_installed")
+    val view = addressSheetView()
+    val beforeCommit =
+      presentedKeys {
+        view.setVisible(true)
+        view.setClient(
+          JavaOnlyMap.of(
+            "publishableKey",
+            "pk_test_call",
+            "stripeAccountId",
+            "acct_addresssheet",
+          ),
+        )
+      }
+    assertThat(beforeCommit).isEmpty()
+
+    val presented = presentedKeys { view.onAfterUpdateTransaction() }
+    assertThat(presented).containsExactly("pk_test_call")
+  }
+
+  @Test
+  fun missingClientStillPresentsWithTheInstalledPublishableKeyAfterTheCommit() {
+    installClient("pk_test_installed")
+    val view = addressSheetView()
+    view.setClient(null)
+    view.setVisible(true)
+    val presented = presentedKeys { view.onAfterUpdateTransaction() }
+    assertThat(presented).containsExactly("pk_test_installed")
+  }
+
+  @Test
   fun nullClientPropPresentsWithTheInstalledPublishableKey() {
-    StripeClientHolder.publishableKey = "pk_test_installed"
+    installClient("pk_test_installed")
     val view = addressSheetView()
     view.setClient(null)
 
@@ -608,14 +657,80 @@ class AddressSheetViewClientTest {
     assertThat(presentedKeys).containsExactly("pk_test_installed")
   }
 
+  @Test
+  fun launchThatDoesNotPresentLeavesPresentedFalseAndReportsMissingActivity() {
+    installClient("pk_test_installed")
+    val dispatcher = mock(EventDispatcher::class.java)
+    val app = RuntimeEnvironment.getApplication()
+    val bridgeContext = EventDispatcherBridgeReactContext(app, dispatcher)
+    val themed =
+      ContextThemeWrapper(app, com.google.android.material.R.style.Theme_MaterialComponents_Light)
+    val view = AddressSheetView(ThemedReactContext(bridgeContext, themed, null, -1))
+
+    val presentedKeys =
+      mockConstruction(AddressLauncher::class.java).use { construction ->
+        view.setVisible(true)
+        view.onAfterUpdateTransaction()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertThat(construction.constructed()).isEmpty()
+
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        bridgeContext.onHostResume(activity)
+        view.setVisible(false)
+        view.onAfterUpdateTransaction()
+        view.setVisible(true)
+        view.onAfterUpdateTransaction()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertThat(bridgeContext.currentActivity).isSameInstanceAs(activity)
+        presentArguments(construction.constructed())
+      }
+
+    assertThat(errorMessages(dispatcher))
+      .contains("Activity doesn't exist yet. You can safely retry this method.")
+    assertThat(presentedKeys).containsExactly("pk_test_installed")
+  }
+
+  @Test
+  fun equalClientPropKeepsItsPublishableKeyAfterTheProcessClientChanges() {
+    installClient("pk_test_call", null)
+    val view = addressSheetView()
+    view.setClient(JavaOnlyMap.of("publishableKey", "pk_test_call"))
+    installClient("pk_test_reinstalled", null)
+
+    val presentedKeys = presentedKeys { view.launchAddressSheet() }
+
+    assertThat(presentedKeys).containsExactly("pk_test_call")
+  }
+
   private fun presentedKeys(launch: () -> Unit): List<Any?> =
     mockConstruction(AddressLauncher::class.java).use { construction ->
       launch()
       shadowOf(Looper.getMainLooper()).idle()
-      construction.constructed().flatMap { launcher ->
-        mockingDetails(launcher).invocations.filter { it.method.name == "present" }.map { it.arguments[0] }
-      }
+      presentArguments(construction.constructed())
     }
+
+  private fun presentArguments(launchers: List<AddressLauncher>): List<Any?> =
+    launchers.flatMap { launcher ->
+      mockingDetails(launcher).invocations.filter { it.method.name == "present" }.map { it.arguments[0] }
+    }
+
+  private fun errorMessages(dispatcher: EventDispatcher): List<String?> {
+    val getEventData = Event::class.java.getDeclaredMethod("getEventData").apply { isAccessible = true }
+    return mockingDetails(dispatcher)
+      .invocations
+      .flatMap { it.arguments.asList() }
+      .filterIsInstance<AddressSheetEvent>()
+      .filter { it.eventName == AddressSheetEvent.ON_ERROR }
+      .map { (getEventData.invoke(it) as? WritableMap)?.getMap("error")?.getString("message") }
+  }
+
+  private fun installClient(
+    publishableKey: String,
+    stripeAccountId: String? = StripeClientHolder.stripeAccountId,
+  ) {
+    val stripe = StripeClientHolder.installed().stripe ?: mock(Stripe::class.java)
+    StripeClientHolder.install(RuntimeEnvironment.getApplication(), stripe, publishableKey, stripeAccountId)
+  }
 
   private fun addressSheetView(): AddressSheetView {
     val app = RuntimeEnvironment.getApplication()

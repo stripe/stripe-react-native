@@ -13,6 +13,7 @@ import com.facebook.react.uimanager.annotations.ReactProp
 import com.facebook.react.viewmanagers.EmbeddedPaymentElementViewManagerDelegate
 import com.facebook.react.viewmanagers.EmbeddedPaymentElementViewManagerInterface
 import com.reactnativestripe.core.ProcessClientGuard
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.addresssheet.AddressSheetView
 import com.reactnativestripesdk.utils.asMapOrNull
 import com.reactnativestripesdk.utils.getBooleanOr
@@ -46,6 +47,7 @@ class EmbeddedPaymentElementViewManager :
   override fun createViewInstance(ctx: ThemedReactContext): EmbeddedPaymentElementView = EmbeddedPaymentElementView(ctx)
 
   override fun onDropViewInstance(view: EmbeddedPaymentElementView) {
+    view.abandonConfirmWaiters()
     super.onDropViewInstance(view)
 
     view.handleOnDropViewInstance()
@@ -72,6 +74,9 @@ class EmbeddedPaymentElementViewManager :
     if (readableMap == null) return
 
     view.latestConfigurationMap = readableMap
+    if (readableMap.hasKey("confirmSurfaceId")) {
+      view.adoptConfirmSurface(readableMap.getString("confirmSurfaceId"))
+    }
     applyElementConfiguration(view, readableMap)
   }
 
@@ -79,6 +84,8 @@ class EmbeddedPaymentElementViewManager :
     view: EmbeddedPaymentElementView,
     readableMap: ReadableMap,
   ) {
+    if (view.reportUninstalledCallClient()) return
+
     view.rowSelectionBehaviorType.value = mapToRowSelectionBehaviorType(readableMap)
 
     runCatching { parseElementConfiguration(readableMap, view) }
@@ -125,11 +132,8 @@ class EmbeddedPaymentElementViewManager :
     elementConfig: EmbeddedPaymentElement.Configuration,
   ): Boolean {
     if (!view.clientPropApplied) return false
-    view.latestIntentConfig?.let { intentCfg ->
-      view.configure(elementConfig, intentCfg)
-      return true
-    }
-    return false
+    val intentConfiguration = view.latestIntentConfig ?: return false
+    return view.configure(elementConfig, intentConfiguration)
   }
 
   @SuppressLint("RestrictedApi")
@@ -198,8 +202,11 @@ class EmbeddedPaymentElementViewManager :
 
     primaryButtonLabel?.let { configurationBuilder.primaryButtonLabel(it) }
     paymentMethodOrder?.let { configurationBuilder.paymentMethodOrder(it) }
-    view.callClient?.let {
-      configurationBuilder.apiConfiguration(buildApiConfiguration(it))
+    // A passed call client is not an install. Do not build its apiConfiguration.
+    view.callClient?.let { callClient ->
+      if (!StripeClientHolder.installed().publishableKey.isNullOrEmpty()) {
+        configurationBuilder.apiConfiguration(buildApiConfiguration(callClient))
+      }
     }
 
     return configurationBuilder.build()

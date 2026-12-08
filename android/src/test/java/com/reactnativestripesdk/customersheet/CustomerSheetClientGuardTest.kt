@@ -15,6 +15,7 @@ import com.reactnativestripesdk.utils.readableArrayOf
 import com.reactnativestripesdk.withInstalledClient
 import com.stripe.android.PaymentConfiguration
 import com.stripe.android.Stripe
+import com.stripe.android.customersheet.CustomerAdapter
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
@@ -215,7 +216,10 @@ class CustomerSheetClientGuardTest {
     }
   }
 
-  /** Starts [nativeCall], answers it through [callback], and expects both to report the later install. */
+  /**
+   * Starts [nativeCall], answers it through [callback], and expects both to report the later
+   * install. Adapter calls fail as [CustomerAdapter.Result.Failure]; provider calls throw.
+   */
   private suspend fun TestScope.assertCallbackFailsPendingCall(
     nativeCall: suspend () -> Any?,
     callback: (FakePromise) -> Unit,
@@ -226,7 +230,17 @@ class CustomerSheetClientGuardTest {
     val error = requireNotNull((promise.resolveCalls.awaitItem().value as ReadableMap).getMap("error"))
     assertThat(error.getString("stripeErrorCode")).isEqualTo("client_mismatch")
     assertThat(error.getString("message")).isEqualTo(LATER_INSTALL_MESSAGE)
-    assertThat(pending.await().exceptionOrNull()?.message).isEqualTo(LATER_INSTALL_MESSAGE)
+    val outcome = pending.await()
+    val thrown = outcome.exceptionOrNull()
+    if (thrown != null) {
+      assertThat(thrown.message).isEqualTo(LATER_INSTALL_MESSAGE)
+      return
+    }
+    val failure = outcome.getOrNull()
+    assertThat(failure).isInstanceOf(CustomerAdapter.Result.Failure::class.java)
+    val adapterFailure = failure as CustomerAdapter.Result.Failure<*>
+    assertThat(adapterFailure.displayMessage).isEqualTo(LATER_INSTALL_MESSAGE)
+    assertThat(adapterFailure.cause.message).isEqualTo(LATER_INSTALL_MESSAGE)
   }
 
   @Test

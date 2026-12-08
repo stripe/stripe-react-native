@@ -483,22 +483,25 @@ export const presentPaymentSheet = async (
   }
 };
 
-export const confirmPaymentSheetPayment =
-  async (): Promise<ConfirmPaymentSheetPaymentResult> => {
-    try {
-      const { error } = await NativeStripeSdk.confirmPaymentSheetPayment();
-      if (error) {
-        return {
-          error,
-        };
-      }
-      return {};
-    } catch (error: any) {
+export const confirmPaymentSheetPayment = async (
+  options?: { confirmSurfaceId?: string } | null
+): Promise<ConfirmPaymentSheetPaymentResult> => {
+  try {
+    const { error } = await NativeStripeSdk.confirmPaymentSheetPayment(
+      options ?? null
+    );
+    if (error) {
       return {
         error,
       };
     }
-  };
+    return {};
+  } catch (error: any) {
+    return {
+      error,
+    };
+  }
+};
 
 /**
  * You must call this method when the user logs out from your app. This will ensure that

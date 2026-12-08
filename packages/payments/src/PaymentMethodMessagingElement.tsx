@@ -23,7 +23,12 @@ const NativePaymentMethodMessagingElement = requireNativeComponent<{
   configuration: Record<string, unknown>;
   onConfigureResult?: (
     event: NativeSyntheticEvent<{
-      result?: { status?: string; message?: string; code?: string };
+      result?: {
+        status?: string;
+        message?: string;
+        code?: string;
+        stripeErrorCode?: string;
+      };
     }>
   ) => void;
   onHeightChanged?: (event: NativeSyntheticEvent<{ height?: number }>) => void;

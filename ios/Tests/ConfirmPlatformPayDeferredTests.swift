@@ -175,6 +175,91 @@ final class ConfirmPlatformPayDeferredTests: XCTestCase {
         XCTAssertFalse(sent.contains(where: { $0.host == "shared-deferred.test" }))
     }
 
+    func test_updatePlatformPaySheet_withoutPendingCompletion_appliesCartShippingAndCoupon() throws {
+        let sdk = StripeSdkImpl()
+        var resolved: Any?
+        sdk.updatePlatformPaySheet(
+            summaryItems: [[
+                "paymentType": "Immediate",
+                "label": "Updated total",
+                "amount": "19.00",
+            ],
+            ],
+            shippingMethods: [[
+                "identifier": "ground",
+                "label": "Ground",
+                "amount": "3.00",
+                "detail": "Five days",
+            ],
+            ],
+            errors: [
+                ["errorType": "InvalidShippingAddress", "message": "Bad street", "field": "street"],
+                ["errorType": "InvalidCouponCode", "message": "Bad coupon"],
+            ],
+            resolver: { resolved = $0 },
+            rejecter: { _, message, _ in
+                XCTFail(message ?? "updatePlatformPaySheet should resolve")
+            }
+        )
+
+        XCTAssertEqual((resolved as? NSArray)?.count, 0)
+        XCTAssertNil(sdk.shippingMethodUpdateCompletion)
+        XCTAssertNil(sdk.shippingContactUpdateCompletion)
+        XCTAssertEqual(sdk.applePaySummaryItems.map(\.label), ["Updated total"])
+        XCTAssertEqual(sdk.applePaySummaryItems.first?.amount, NSDecimalNumber(string: "19.00"))
+        XCTAssertEqual(sdk.applePayShippingMethods.map(\.identifier), ["ground"])
+        XCTAssertEqual(sdk.applePayShippingAddressErrors?.count, 1)
+        XCTAssertEqual(sdk.applePayCouponCodeErrors?.count, 1)
+
+        let request = PKPaymentRequest()
+        request.merchantIdentifier = "merchant.com.stripe.deferred"
+        request.countryCode = "US"
+        request.currencyCode = "USD"
+        request.supportedNetworks = [.visa]
+        request.merchantCapabilities = .capability3DS
+        request.paymentSummaryItems = [PKPaymentSummaryItem(label: "Old", amount: NSDecimalNumber(string: "1.00"))]
+        let controller = try XCTUnwrap(PKPaymentAuthorizationViewController(paymentRequest: request))
+
+        var contactUpdate: PKPaymentRequestShippingContactUpdate?
+        sdk.paymentAuthorizationViewController(controller, didSelectShippingContact: PKContact()) {
+            contactUpdate = $0
+        }
+        let appliedContact = try XCTUnwrap(contactUpdate)
+        XCTAssertEqual(appliedContact.paymentSummaryItems.map(\.label), ["Updated total"])
+        XCTAssertEqual(appliedContact.paymentSummaryItems.first?.amount, NSDecimalNumber(string: "19.00"))
+        XCTAssertEqual(appliedContact.shippingMethods.map(\.identifier), ["ground"])
+        XCTAssertEqual(appliedContact.errors.count, 1)
+
+        if #available(iOS 15.0, *) {
+            XCTAssertNil(sdk.couponCodeUpdateCompletion)
+            var couponUpdate: PKPaymentRequestCouponCodeUpdate?
+            sdk.paymentAuthorizationViewController(controller, didChangeCouponCode: "SAVE") {
+                couponUpdate = $0
+            }
+            let appliedCoupon = try XCTUnwrap(couponUpdate)
+            XCTAssertEqual(appliedCoupon.paymentSummaryItems.first?.amount, NSDecimalNumber(string: "19.00"))
+            XCTAssertEqual(appliedCoupon.shippingMethods.map(\.identifier), ["ground"])
+            XCTAssertEqual(appliedCoupon.errors.count, 1)
+        }
+
+        var methodUpdate: PKPaymentRequestShippingMethodUpdate?
+        sdk.shippingMethodUpdateCompletion = { methodUpdate = $0 }
+        sdk.updatePlatformPaySheet(
+            summaryItems: [["paymentType": "Immediate", "label": "Pending total", "amount": "4.00"]],
+            shippingMethods: [],
+            errors: [],
+            resolver: { resolved = $0 },
+            rejecter: { _, message, _ in
+                XCTFail(message ?? "pending updatePlatformPaySheet should resolve")
+            }
+        )
+        XCTAssertEqual((resolved as? NSArray)?.count, 0)
+        XCTAssertEqual(methodUpdate?.paymentSummaryItems.map(\.label), ["Pending total"])
+        XCTAssertEqual(methodUpdate?.paymentSummaryItems.first?.amount, NSDecimalNumber(string: "4.00"))
+        XCTAssertNil(sdk.shippingMethodUpdateCompletion)
+        XCTAssertNil(sdk.shippingContactUpdateCompletion)
+    }
+
     func test_confirmPlatformPayDeferred_nilContextResetsDeferredState() {
         let sdk = StripeSdkImpl()
         sdk.merchantIdentifier = "merchant.com.stripe.deferred"

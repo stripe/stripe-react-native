@@ -39,3 +39,17 @@ if (settings.findProject(paymentsProjectPath) == null) {
     include paymentsProjectPath
     project(paymentsProjectPath).projectDir = new File(settingsDir, '../../packages/payments/android')
 }
+
+// Kotlin 2.2 incremental compilation cannot see a module's own internal
+// declarations when the project path goes through a symlink
+// (https://youtrack.jetbrains.com/issue/KT-80039). KGP records the previous
+// output as a canonical friend path and leaves the classpath on the symlinked
+// path, so they never match. The example links @stripe/stripe-react-native
+// through node_modules, which is a symlink to this repo. Resolve included
+// project dirs to their real paths so callers and utils stay one module.
+// Remove this once the example ships Kotlin >= 2.3.0.
+gradle.settingsEvaluated { settings ->
+    settings.rootProject.children.each { project ->
+        project.projectDir = project.projectDir.canonicalFile
+    }
+}

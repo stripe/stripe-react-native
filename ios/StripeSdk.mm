@@ -1,12 +1,75 @@
 #import "StripeSdk.h"
 #import "StripeSwiftInterop.h"
 
+#import <React/RCTBridge+Private.h>
+#import <objc/runtime.h>
+
 @interface StripeLegacySdkModule () <StripeSdkEmitter>
 @end
 
+// RCTTurboModuleManager resolves a module name to the first class in
+// RCTGetModuleClasses() whose moduleName matches. RCTRegisterModule only
+// appends, so the payments stub keeps StripePayments when its framework loads
+// first. +load replaces that stub's moduleName, then registers this class.
+// When the stub is not linked it never registers and this is the only owner.
+// Class lookup, not a weak_import: a missing weak symbol fails the link,
+// including use_frameworks! :linkage => :dynamic.
+static IMP StripePaymentsYieldedModuleName(void)
+{
+  static IMP implementation;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    id block = ^NSString *(id owner) {
+      (void)owner;
+      return @"StripePaymentsStub";
+    };
+    implementation = imp_implementationWithBlock(block);
+  });
+  return implementation;
+}
+
+BOOL StripeLegacySdkModuleRegistersStripePayments(void)
+{
+  return YES;
+}
+
+static void StripeLegacySdkModuleClaimStripePayments(void)
+{
+  Class realModule = [StripeLegacySdkModule class];
+  for (Class cls in RCTGetModuleClasses()) {
+    if (cls == Nil || [cls isSubclassOfClass:realModule]) {
+      continue;
+    }
+    if (![cls respondsToSelector:@selector(moduleName)] || ![[cls moduleName] isEqualToString:@"StripePayments"]) {
+      continue;
+    }
+    Method existing = class_getClassMethod(cls, @selector(moduleName));
+    const char *encoding = existing != NULL ? method_getTypeEncoding(existing) : "@@:";
+    class_replaceMethod(object_getClass(cls), @selector(moduleName), StripePaymentsYieldedModuleName(), encoding);
+  }
+
+  for (Class cls in RCTGetModuleClasses()) {
+    if (cls == realModule) {
+      return;
+    }
+  }
+  RCTRegisterModule(realModule);
+}
+
 @implementation StripeLegacySdkModule
 
-RCT_EXPORT_MODULE(StripePayments)
++ (NSString *)moduleName
+{
+  return @"StripePayments";
+}
+
++ (void)load
+{
+  if (!StripeLegacySdkModuleRegistersStripePayments()) {
+    return;
+  }
+  StripeLegacySdkModuleClaimStripePayments();
+}
 
 + (BOOL)requiresMainQueueSetup
 {
@@ -112,10 +175,11 @@ RCT_EXPORT_METHOD(confirmPayment:(nonnull NSString *)paymentIntentClientSecret
                               rejecter:reject];
 }
 
-RCT_EXPORT_METHOD(confirmPaymentSheetPayment:(nonnull RCTPromiseResolveBlock)resolve
-                                      reject:(nonnull RCTPromiseRejectBlock)reject)
+RCT_EXPORT_METHOD(confirmPaymentSheetPayment:(nullable NSDictionary *)options
+                                      resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                       reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared confirmPaymentSheetPayment:resolve rejecter:reject];
+  [StripeSdkImpl.shared confirmPaymentSheetPayment:options resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(confirmPlatformPay:(nonnull NSString *)clientSecret
@@ -257,6 +321,17 @@ RCT_EXPORT_METHOD(customerAdapterSetupIntentClientSecretForCustomerAttachCallbac
   [StripeSdkImpl.shared customerAdapterSetupIntentClientSecretForCustomerAttachCallback:clientSecret
                                                                                resolver:resolve
                                                                                rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(customerAdapterCallbackFailed:(nonnull NSString *)callback
+                                         message:(nonnull NSString *)message
+                                         resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                          reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripeSdkImpl.shared customerAdapterCallbackFailed:callback
+                                              message:message
+                                             resolver:resolve
+                                             rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(destroyCheckout:(nonnull NSString *)controllerId
@@ -594,10 +669,14 @@ RCT_EXPORT_METHOD(createEmbeddedPaymentElement:(nonnull NSDictionary *)intentCon
 }
 
 RCT_EXPORT_METHOD(confirmEmbeddedPaymentElement:(NSInteger)viewTag
-                                        resolve:(nonnull RCTPromiseResolveBlock)resolve
-                                         reject:(nonnull RCTPromiseRejectBlock)reject)
+                                   confirmSurfaceId:(nullable NSString *)confirmSurfaceId
+                                            resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                             reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared confirmEmbeddedPaymentElement:resolve reject:reject];
+  [StripeSdkImpl.shared confirmEmbeddedPaymentElement:viewTag
+                                     confirmSurfaceId:confirmSurfaceId
+                                              resolve:resolve
+                                               reject:reject];
 }
 
 RCT_EXPORT_METHOD(updateEmbeddedPaymentElement:(NSDictionary *)intentConfig

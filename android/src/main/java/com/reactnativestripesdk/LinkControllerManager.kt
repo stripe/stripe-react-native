@@ -15,9 +15,12 @@ import com.reactnativestripesdk.utils.mapFromPaymentMethod
 import com.stripe.android.link.LinkAppearance
 import com.stripe.android.link.LinkController
 import com.stripe.android.link.LinkControllerPreview
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal const val LINK_CONTROLLER_NOT_INITIALIZED_ERROR =
     "LinkController has not been initialized. Call initLinkController first."
@@ -36,8 +39,11 @@ internal class LinkControllerManager(
     private var linkController: LinkController? = null
     private var linkPresenter: LinkController.Presenter? = null
     private var presentPromise: Promise? = null
+    private var presentPreview: Job? = null
     private var confirmSetupIntentPromise: Promise? = null
+    private var session = 0
 
+    @Suppress("LongMethod")
     @SuppressLint("RestrictedApi", "VisibleForTests")
     fun configure(params: ReadableMap, promise: Promise) {
         val email = params.getString("email")
@@ -66,12 +72,30 @@ internal class LinkControllerManager(
         }
 
         val controller = linkController!!
+        val sessionAtStart = session
+        val settled = AtomicBoolean(false)
+        fun settle(value: Any?) {
+            if (settled.compareAndSet(false, true)) {
+                promise.resolve(value)
+            }
+        }
 
-        activity.lifecycleScope.launch {
+        val job = activity.lifecycleScope.launch {
             val result = controller.configure(config)
+            // A newer init destroys this manager before configure resumes. Building a presenter
+            // here would install it on the discarded manager and report success for a client
+            // native has already replaced.
+            if (!isCurrentSession(sessionAtStart, controller)) {
+                settle(destroyedError())
+                return@launch
+            }
             if (result.isSuccess) {
                 // Create once: presenter may register ActivityResultLaunchers, which must happen before onStart().
                 if (linkPresenter == null) {
+                    if (!isCurrentSession(sessionAtStart, controller)) {
+                        settle(destroyedError())
+                        return@launch
+                    }
                     // The RestrictedApi suppress on this method is temporary.
                     // https://github.com/stripe/stripe-android/pull/15453 adds the public
                     // createPresenter overload that takes the SetupIntent callback. Switch
@@ -87,14 +111,23 @@ internal class LinkControllerManager(
                         confirmSetupIntentCallback = { result -> handleConfirmSetupIntentResult(result) }
                     )
                 }
-                promise.resolve(Arguments.createMap())
+                if (!isCurrentSession(sessionAtStart, controller)) {
+                    settle(destroyedError())
+                    return@launch
+                }
+                settle(Arguments.createMap())
             } else {
-                promise.resolve(
+                settle(
                     createError(
                         ErrorType.Failed.toString(),
                         result.exceptionOrNull()?.message ?: "LinkController configuration failed."
                     )
                 )
+            }
+        }
+        job.invokeOnCompletion { cause ->
+            if (cause is CancellationException) {
+                settle(destroyedError())
             }
         }
     }
@@ -106,7 +139,18 @@ internal class LinkControllerManager(
             return
         }
 
-        presentPromise = promise
+        val accepted = synchronized(this) {
+            if (presentPromise != null) {
+                false
+            } else {
+                presentPromise = promise
+                true
+            }
+        }
+        if (!accepted) {
+            promise.resolve(createError(ErrorType.Failed.toString(), "A Link presentation is already in progress."))
+            return
+        }
         presenter.present()
     }
 
@@ -116,16 +160,54 @@ internal class LinkControllerManager(
             promise.resolve(createError(ErrorType.Failed.toString(), LINK_CONTROLLER_NOT_INITIALIZED_ERROR))
             return
         }
+        if (confirmSetupIntentPromise != null) {
+            promise.resolve(
+                createError(ErrorType.Failed.toString(), "A Link SetupIntent confirmation is already in progress."),
+            )
+            return
+        }
 
         confirmSetupIntentPromise = promise
         presenter.confirmSetupIntent(clientSecret)
     }
 
     fun destroy() {
-        linkController = null
-        linkPresenter = null
-        presentPromise = null
-        confirmSetupIntentPromise = null
+        val present: Promise?
+        val confirm: Promise?
+        val preview: Job?
+        synchronized(this) {
+            session += 1
+            present = presentPromise
+            confirm = confirmSetupIntentPromise
+            preview = presentPreview
+            presentPromise = null
+            confirmSetupIntentPromise = null
+            presentPreview = null
+            linkController = null
+            linkPresenter = null
+        }
+        preview?.cancel()
+        present?.resolve(destroyedError())
+        confirm?.resolve(destroyedError())
+    }
+
+    private fun isCurrentSession(sessionAtStart: Int, controller: LinkController): Boolean =
+        synchronized(this) {
+            sessionAtStart == session && linkController === controller
+        }
+
+    private fun destroyedError() =
+        createError(ErrorType.Failed.toString(), "LinkController was destroyed.")
+
+    private fun claimPresent(promise: Promise): Boolean {
+        synchronized(this) {
+            if (presentPromise !== promise) {
+                return false
+            }
+            presentPromise = null
+            presentPreview = null
+            return true
+        }
     }
 
     private fun buildLinkConfiguration(
@@ -235,41 +317,67 @@ internal class LinkControllerManager(
         }
     }
 
-    private fun handlePresentResult(result: LinkController.PresentResult) {
-        val promise = presentPromise ?: return
-        val controller = linkController ?: return
+    @Suppress("CyclomaticComplexMethod", "LongMethod")
+    internal fun handlePresentResult(result: LinkController.PresentResult) {
+        val promise = synchronized(this) { presentPromise } ?: return
+        val controller = linkController
         when (result) {
             is LinkController.PresentResult.Completed -> {
                 val response = Arguments.createMap()
                 response.putMap("paymentMethod", mapFromPaymentMethod(result.paymentMethod))
-
+                val activeController = controller
                 val currentScope = (context.currentActivity as? ComponentActivity)?.lifecycleScope
-                if (currentScope != null) {
-                    currentScope.launch {
-                        val preview = controller.paymentMethodPreview.value
-                        if (preview != null) {
-                            val iconBase64 = withContext(Dispatchers.IO) {
-                                try {
-                                    convertDrawableToBase64(preview.icon)
-                                } catch (_: Exception) {
-                                    null
-                                }
-                            }
-                            val previewMap = Arguments.createMap()
-                            previewMap.putString("label", preview.label)
-                            preview.sublabel?.let { previewMap.putString("sublabel", it) }
-                            if (iconBase64 != null) {
-                                previewMap.putString("icon", "data:image/png;base64,$iconBase64")
-                            }
-                            response.putMap("paymentMethodPreview", previewMap)
-                        }
+                if (activeController == null || currentScope == null) {
+                    if (claimPresent(promise)) {
                         promise.resolve(response)
                     }
-                } else {
-                    promise.resolve(response)
+                    return
+                }
+
+                val job = currentScope.launch {
+                    val preview = activeController.paymentMethodPreview.value
+                    if (preview != null) {
+                        val iconBase64 = withContext(Dispatchers.IO) {
+                            try {
+                                convertDrawableToBase64(preview.icon)
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (_: Exception) {
+                                null
+                            }
+                        }
+                        val previewMap = Arguments.createMap()
+                        previewMap.putString("label", preview.label)
+                        preview.sublabel?.let { previewMap.putString("sublabel", it) }
+                        if (iconBase64 != null) {
+                            previewMap.putString("icon", "data:image/png;base64,$iconBase64")
+                        }
+                        response.putMap("paymentMethodPreview", previewMap)
+                    }
+                    if (claimPresent(promise)) {
+                        promise.resolve(response)
+                    }
+                }
+                synchronized(this) {
+                    if (presentPromise === promise) {
+                        presentPreview = job
+                    }
+                }
+                job.invokeOnCompletion { cause ->
+                    if (cause != null && claimPresent(promise)) {
+                        promise.resolve(
+                            createError(
+                                ErrorType.Canceled.toString(),
+                                "The Link presentation was canceled."
+                            )
+                        )
+                    }
                 }
             }
             is LinkController.PresentResult.Canceled -> {
+                if (!claimPresent(promise)) {
+                    return
+                }
                 promise.resolve(
                     createError(
                         ErrorType.Canceled.toString(),
@@ -278,6 +386,9 @@ internal class LinkControllerManager(
                 )
             }
             is LinkController.PresentResult.Failed -> {
+                if (!claimPresent(promise)) {
+                    return
+                }
                 promise.resolve(createError(ErrorType.Failed.toString(), result.error))
             }
         }

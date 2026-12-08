@@ -1,10 +1,24 @@
 import Foundation
 @testable import stripe_react_native
 @testable import StripePaymentSheet
+import StripeReactNativeCore
 import XCTest
 
 @MainActor
 final class CustomerSessionRequestRegistryTests: XCTestCase {
+    private var saved: ProcessAPIClientState!
+
+    override func setUp() {
+        super.setUp()
+        saved = ProcessAPIClientState()
+        StripeClientHolder.installProcess(.init(publishableKey: "pk_test_customer_session", stripeAccountId: nil))
+    }
+
+    override func tearDown() {
+        saved.restore()
+        super.tearDown()
+    }
+
     func test_overlappingResponsesCompleteInEitherOrderThroughBridge() async throws {
         for order in [[0, 1], [1, 0]] {
             let sdk = StripeSdkImpl()

@@ -24,32 +24,35 @@ extension BridgeRunners {
 
     /// The element view loads its message over the network, so this calls the mappers the view calls.
     private static func paymentMethodMessaging(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let appearance = PaymentMethodMessagingElementConfig.buildAppearanceFromParams(params: fixture.dictionary("appearance"))
-        let style: String = switch appearance.style {
-        case .alwaysDark: "dark"
-        case .alwaysLight: "light"
-        case .flat: "flat"
-        default: "automatic"
+        try withInstalledStripeClient(fixture) {
+            let appearance = PaymentMethodMessagingElementConfig.buildAppearanceFromParams(params: fixture.dictionary("appearance"))
+            let style: String = switch appearance.style {
+            case .alwaysDark: "dark"
+            case .alwaysLight: "light"
+            case .flat: "flat"
+            default: "automatic"
+            }
+            let client = fixture.dictionary("client")
+            let configurationParams = try require(fixture.dictionary("configuration"), "configuration")
+            let (_, built) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
+                params: configurationParams,
+                client: client
+            )
+            let configuration = try require(built, "configuration")
+            let (results, request) = try configureResults(fixture)
+            return BridgeObservation(roots: [
+                "events": ["onConfigureResult": results] as NSDictionary,
+                "request": request as NSDictionary,
+                "appearance": ["style": style] as NSDictionary,
+                "configuration": [
+                    "amount": configuration.amount,
+                    "currency": configuration.currency,
+                    "country": configuration.countryCode as Any,
+                    "locale": configuration.locale as Any,
+                    "paymentMethodTypes": configuration.paymentMethodTypes?.map { STPPaymentMethod.string(from: $0) ?? "unknown" } as Any,
+                ] as NSDictionary,
+            ])
         }
-        let client = fixture.dictionary("client")
-        let (_, built) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
-            params: try require(fixture.dictionary("configuration"), "configuration"),
-            client: client
-        )
-        let configuration = try require(built, "configuration")
-        let (results, request) = try configureResults(fixture)
-        return BridgeObservation(roots: [
-            "events": ["onConfigureResult": results] as NSDictionary,
-            "request": request as NSDictionary,
-            "appearance": ["style": style] as NSDictionary,
-            "configuration": [
-                "amount": configuration.amount,
-                "currency": configuration.currency,
-                "country": configuration.countryCode as Any,
-                "locale": configuration.locale as Any,
-                "paymentMethodTypes": configuration.paymentMethodTypes?.map { STPPaymentMethod.string(from: $0) ?? "unknown" } as Any,
-            ] as NSDictionary,
-        ])
     }
 
     /// The onConfigureResult bodies the view sends for the fixture props, up to the first

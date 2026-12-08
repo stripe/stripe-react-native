@@ -239,75 +239,83 @@ class PaymentMethodMessagingElementConfigTests: XCTestCase {
     // MARK: - Configuration Tests
 
     func test_buildConfiguration_fullConfiguration() throws {
-        let params: NSDictionary = [
-            "amount": 1000,
-            "currency": "usd",
-            "locale": "en_US",
-            "country": "US",
-            "paymentMethodTypes": ["card", "affirm", "afterpay_clearpay"],
-        ]
+        withProcessClientInstalled {
+            let params: NSDictionary = [
+                "amount": 1000,
+                "currency": "usd",
+                "locale": "en_US",
+                "country": "US",
+                "paymentMethodTypes": ["card", "affirm", "afterpay_clearpay"],
+            ]
 
-        let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(params: params)
+            let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(params: params)
 
-        XCTAssertNil(error)
-        XCTAssertNotNil(configuration)
+            XCTAssertNil(error)
+            XCTAssertNotNil(configuration)
 
-        XCTAssertEqual(configuration?.amount, 1000)
-        XCTAssertEqual(configuration?.currency, "usd")
-        XCTAssertEqual(configuration?.locale, "en_US")
-        XCTAssertEqual(configuration?.countryCode, "US")
-        XCTAssertEqual(configuration?.paymentMethodTypes?.count, 3)
+            XCTAssertEqual(configuration?.amount, 1000)
+            XCTAssertEqual(configuration?.currency, "usd")
+            XCTAssertEqual(configuration?.locale, "en_US")
+            XCTAssertEqual(configuration?.countryCode, "US")
+            XCTAssertEqual(configuration?.paymentMethodTypes?.count, 3)
+        }
     }
 
     func test_buildConfiguration_minimalConfiguration() throws {
-        let params: NSDictionary = [
-            "amount": 1000,
-            "currency": "usd",
-        ]
+        withProcessClientInstalled {
+            let params: NSDictionary = [
+                "amount": 1000,
+                "currency": "usd",
+            ]
 
-        let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(params: params)
+            let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(params: params)
 
-        XCTAssertNil(error)
-        XCTAssertNotNil(configuration)
+            XCTAssertNil(error)
+            XCTAssertNotNil(configuration)
 
-        XCTAssertEqual(configuration?.amount, 1000)
-        XCTAssertEqual(configuration?.currency, "usd")
+            XCTAssertEqual(configuration?.amount, 1000)
+            XCTAssertEqual(configuration?.currency, "usd")
+        }
     }
 
     func test_buildConfiguration_partialConfiguration() throws {
-        let params: NSDictionary = [
-            "amount": 2000,
-            "currency": "eur",
-            "locale": "fr_FR",
-        ]
+        withProcessClientInstalled {
+            let params: NSDictionary = [
+                "amount": 2000,
+                "currency": "eur",
+                "locale": "fr_FR",
+            ]
 
-        let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(params: params)
+            let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(params: params)
 
-        XCTAssertNil(error)
-        XCTAssertNotNil(configuration)
+            XCTAssertNil(error)
+            XCTAssertNotNil(configuration)
 
-        XCTAssertEqual(configuration?.amount, 2000)
-        XCTAssertEqual(configuration?.currency, "eur")
-        XCTAssertEqual(configuration?.locale, "fr_FR")
-        XCTAssertNil(configuration?.countryCode)
-        XCTAssertNil(configuration?.paymentMethodTypes)
+            XCTAssertEqual(configuration?.amount, 2000)
+            XCTAssertEqual(configuration?.currency, "eur")
+            XCTAssertEqual(configuration?.locale, "fr_FR")
+            XCTAssertNil(configuration?.countryCode)
+            XCTAssertNil(configuration?.paymentMethodTypes)
+        }
     }
 
     func test_buildConfiguration_withPaymentMethodTypes() throws {
-        let params: NSDictionary = [
-            "amount": 1500,
-            "currency": "gbp",
-            "paymentMethodTypes": ["card", "klarna"],
-        ]
+        withProcessClientInstalled {
+            let params: NSDictionary = [
+                "amount": 1500,
+                "currency": "gbp",
+                "paymentMethodTypes": ["card", "klarna"],
+            ]
 
-        let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(params: params)
+            let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(params: params)
 
-        XCTAssertNil(error)
-        XCTAssertNotNil(configuration)
+            XCTAssertNil(error)
+            XCTAssertNotNil(configuration)
 
-        XCTAssertEqual(configuration?.amount, 1500)
-        XCTAssertEqual(configuration?.currency, "gbp")
-        XCTAssertEqual(configuration?.paymentMethodTypes?.count, 2)
+            XCTAssertEqual(configuration?.amount, 1500)
+            XCTAssertEqual(configuration?.currency, "gbp")
+            XCTAssertEqual(configuration?.paymentMethodTypes?.count, 2)
+        }
     }
 
     // MARK: - Configuration Error Tests
@@ -347,18 +355,20 @@ class PaymentMethodMessagingElementConfigTests: XCTestCase {
     }
 
     func test_buildConfiguration_emptyPaymentMethodTypes() throws {
-        let params: NSDictionary = [
-            "amount": 1000,
-            "currency": "usd",
-            "paymentMethodTypes": [],
-        ]
+        withProcessClientInstalled {
+            let params: NSDictionary = [
+                "amount": 1000,
+                "currency": "usd",
+                "paymentMethodTypes": [],
+            ]
 
-        let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(params: params)
+            let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(params: params)
 
-        XCTAssertNil(error)
-        XCTAssertNotNil(configuration)
+            XCTAssertNil(error)
+            XCTAssertNotNil(configuration)
 
-        XCTAssertEqual(configuration?.paymentMethodTypes?.count, 0)
+            XCTAssertEqual(configuration?.paymentMethodTypes?.count, 0)
+        }
     }
 
     // MARK: - Call client
@@ -421,20 +431,22 @@ class PaymentMethodMessagingElementConfigTests: XCTestCase {
     }
 
     func test_buildConfiguration_dropsUnknownPaymentMethodTypes() throws {
-        let params: NSDictionary = [
-            "amount": 1000,
-            "currency": "usd",
-            "paymentMethodTypes": ["klarna", "not_a_real_type", "affirm"],
-        ]
+        withProcessClientInstalled {
+            let params: NSDictionary = [
+                "amount": 1000,
+                "currency": "usd",
+                "paymentMethodTypes": ["klarna", "not_a_real_type", "affirm"],
+            ]
 
-        let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
-            params: params,
-            client: nil
-        )
+            let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
+                params: params,
+                client: nil
+            )
 
-        XCTAssertNil(error)
-        XCTAssertEqual(configuration?.paymentMethodTypes, [.klarna, .affirm])
-        XCTAssertFalse(configuration?.paymentMethodTypes?.contains(.unknown) ?? true)
+            XCTAssertNil(error)
+            XCTAssertEqual(configuration?.paymentMethodTypes, [.klarna, .affirm])
+            XCTAssertFalse(configuration?.paymentMethodTypes?.contains(.unknown) ?? true)
+        }
     }
 
     func test_buildConfiguration_amountExceedsIntMax_fails() throws {
@@ -489,7 +501,9 @@ class PaymentMethodMessagingElementConfigTests: XCTestCase {
         ]
 
         let appearance = PaymentMethodMessagingElementConfig.buildAppearanceFromParams(params: appearanceParams)
-        let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(params: configParams)
+        let (error, configuration) = withProcessClientInstalled {
+            PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(params: configParams)
+        }
 
         // Verify appearance
         XCTAssertEqual(appearance.style, .alwaysDark)

@@ -75,6 +75,9 @@ extension BridgeRunners {
             let params = try require(fixture.dictionary("params"), "params")
             // LinkController.create loads an elements session, so the module creates a recording
             // controller instead; the roots are what the module passes to create.
+            let savedProcess = StripeClientHolder.process
+            StripeClientHolder.installProcess(.init(publishableKey: "pk_test_bridge_contracts", stripeAccountId: nil))
+            defer { StripeClientHolder.installProcess(savedProcess) }
             let sdk = StripeSdkImpl()
             let controller = RecordingLinkController()
             var created: (apiClient: STPAPIClient, appearance: LinkAppearance?, configuration: LinkConfiguration)?
@@ -97,6 +100,9 @@ extension BridgeRunners {
             }
             let sdk = StripeSdkImpl()
             sdk.linkController = RecordingLinkController()
+            let savedProcess = StripeClientHolder.process
+            StripeClientHolder.installProcess(.init(publishableKey: "pk_test_bridge_contracts", stripeAccountId: nil))
+            defer { StripeClientHolder.installProcess(savedProcess) }
             let presented = Resolution()
             sdk.presentLinkController(presented.resolve, rejecter: presented.reject)
             return BridgeObservation(roots: observation.roots.merging([

@@ -183,9 +183,15 @@ export function stripeErrorFromNative(
     return value;
   }
   if (value instanceof Error) {
+    const userInfo = asRecord((value as { userInfo?: unknown }).userInfo);
+    const details: StripeErrorDetails = {
+      ...(userInfo ? detailsFrom(userInfo) : {}),
+      ...detailsFrom(value as unknown as Record<string, unknown>),
+      cause: value,
+    };
     return new FailedError(
       nonEmpty(value.message) ?? STRIPE_ERROR_MESSAGES.Failed,
-      { cause: value }
+      details
     );
   }
 

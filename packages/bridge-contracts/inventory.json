@@ -18,6 +18,7 @@
 
   "StripeSdk.initPaymentSheet": { "family": "payment-sheet" },
   "StripeSdk.presentPaymentSheet": { "family": "payment-sheet" },
+  "StripeSdk.confirmPaymentSheetPayment": { "family": "payment-sheet" },
   "StripeSdk.intentCreationCallback": { "family": "payment-sheet" },
   "StripeSdk.confirmationTokenCreationCallback": { "family": "payment-sheet" },
   "StripeSdk.customPaymentMethodResultCallback": { "family": "payment-sheet" },

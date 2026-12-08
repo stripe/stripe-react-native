@@ -348,9 +348,14 @@ describe('payments TurboModule', () => {
   });
 
   it('links the payments package to the core module', () => {
-    expect(readRepo('ios/StripeSdk.mm')).toContain(
-      'RCT_EXPORT_MODULE(StripePayments)'
-    );
+    const legacyModule = readRepo('ios/StripeSdk.mm');
+    expect(legacyModule).toContain(`@implementation StripeLegacySdkModule
+
++ (NSString *)moduleName
+{
+  return @"StripePayments";
+}`);
+    expect(legacyModule).toContain('StripeLegacySdkModuleClaimStripePayments');
     expect(readRepo('android/build.gradle')).toContain(
       'implementation project(":stripe_react-native-core")'
     );

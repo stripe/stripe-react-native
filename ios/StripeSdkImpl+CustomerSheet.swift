@@ -18,6 +18,7 @@ extension StripeSdkImpl {
                                   rejecter reject: @escaping RCTPromiseRejectBlock) {
         customerSessionRequests?.invalidate()
         customerSessionRequests = nil
+        invalidateCustomerAdapterContinuations()
 
         do {
             customerSheetConfiguration = CustomerSheetUtils.buildCustomerSheetConfiguration(
@@ -50,16 +51,24 @@ extension StripeSdkImpl {
             resolve(Errors.createError(ErrorType.Failed, "You must provide either `intentConfiguration` or `customerEphemeralKeySecret`, but not both"))
             return
         } else if let intentConfigurationBase = intentConfigurationBase {
+            let epoch = customerAdapterEpoch
             let intentConfiguration: CustomerSheet.IntentConfiguration = CustomerSheet.IntentConfiguration(
                 paymentMethodTypes: intentConfigurationBase["paymentMethodTypes"] as? [String],
                 onBehalfOf: intentConfigurationBase["onBehalfOf"] as? String,
-                setupIntentClientSecretProvider: {
+                setupIntentClientSecretProvider: { [epoch] in
                     return try await withCheckedThrowingContinuation { continuation in
-                        // Store the continuation to be resumed later
-                        self.clientSecretProviderSetupIntentClientSecretCallback = { clientSecret in
-                            continuation.resume(returning: clientSecret)
+                        let installed = self.installCustomerAdapterContinuation(epoch: epoch) {
+                            self.clientSecretProviderSetupIntentClientSecretCallback = { clientSecret in
+                                continuation.resume(returning: clientSecret)
+                            }
+                            self.clientSecretProviderSetupIntentClientSecretFailure = { error in
+                                continuation.resume(throwing: error)
+                            }
                         }
-                        // Emit the event to JS
+                        guard installed else {
+                            continuation.resume(throwing: CancellationError())
+                            return
+                        }
                         self.emitter?.emitOnCustomerSessionProviderSetupIntentClientSecret()
                     }
                 }
@@ -76,6 +85,9 @@ extension StripeSdkImpl {
                 }
             }
 
+            if rejectIfNotInstalled(resolve) {
+                return
+            }
             customerSheet = CustomerSheet(configuration: customerSheetConfiguration, intentConfiguration: intentConfiguration, customerSessionClientSecretProvider: customerSessionClientSecretProvider)
         } else if customerEphemeralKeySecret != nil {
             guard let customerId = params["customerId"] as? String else {
@@ -83,6 +95,9 @@ extension StripeSdkImpl {
                 return
             }
 
+            if rejectIfNotInstalled(resolve) {
+                return
+            }
             customerAdapter = CustomerSheetUtils.buildStripeCustomerAdapter(
                 customerId: customerId,
                 ephemeralKeySecret: customerEphemeralKeySecret!,
@@ -111,19 +126,15 @@ extension StripeSdkImpl {
     public func presentCustomerSheet(params: NSDictionary,
                                      resolver resolve: @escaping RCTPromiseResolveBlock,
                                      rejecter reject: @escaping RCTPromiseRejectBlock) {
-        if STPAPIClient.shared.publishableKey == nil {
-            resolve(
-                Errors.createError(ErrorType.Failed, "No publishable key set. Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.")
-            )
-            return
-        }
-
         DispatchQueue.main.async {
             self.customerSheetViewController = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
             if let customerSheetViewController = self.customerSheetViewController {
                 customerSheetViewController.modalPresentationStyle = CustomerSheetUtils.getModalPresentationStyle(params["presentationStyle"] as? String)
                 customerSheetViewController.modalTransitionStyle = CustomerSheetUtils.getModalTransitionStyle(params["animationStyle"] as? String)
                 if let customerSheet = self.customerSheet {
+                    if self.rejectIfNotInstalled(resolve) {
+                        return
+                    }
                     if let timeout = params["timeout"] as? Double {
                         self.scheduleOnMain(timeout / 1000) {
                             if let customerSheetViewController = self.customerSheetViewController {
@@ -182,6 +193,8 @@ extension StripeSdkImpl {
             resolve(Errors.createError(ErrorType.Failed, "Internal error: no customer adapter fetch payment methods callback"))
             return
         }
+        self.fetchPaymentMethodsCallback = nil
+        self.fetchPaymentMethodsFailure = nil
         let decodedPaymentMethods = paymentMethods.compactMap { STPPaymentMethod.decodedObject(fromAPIResponse: $0 as? [AnyHashable: Any]) }
         fetchPaymentMethodsCallback(decodedPaymentMethods)
         resolve([])
@@ -191,7 +204,10 @@ extension StripeSdkImpl {
     public func customerAdapterAttachPaymentMethodCallback(unusedPaymentMethod: NSDictionary,
                                                            resolver resolve: @escaping RCTPromiseResolveBlock,
                                                            rejecter reject: @escaping RCTPromiseRejectBlock) {
-        self.attachPaymentMethodCallback?()
+        let callback = attachPaymentMethodCallback
+        attachPaymentMethodCallback = nil
+        attachPaymentMethodFailure = nil
+        callback?()
         resolve([])
     }
 
@@ -199,37 +215,157 @@ extension StripeSdkImpl {
     public func customerAdapterDetachPaymentMethodCallback(unusedPaymentMethod: NSDictionary,
                                                            resolver resolve: @escaping RCTPromiseResolveBlock,
                                                            rejecter reject: @escaping RCTPromiseRejectBlock) {
-        self.detachPaymentMethodCallback?()
+        let callback = detachPaymentMethodCallback
+        detachPaymentMethodCallback = nil
+        detachPaymentMethodFailure = nil
+        callback?()
         resolve([])
     }
 
     @objc(customerAdapterSetSelectedPaymentOptionCallback:rejecter:)
     public func customerAdapterSetSelectedPaymentOptionCallback(resolver resolve: @escaping RCTPromiseResolveBlock,
                                                                 rejecter reject: @escaping RCTPromiseRejectBlock) {
-        self.setSelectedPaymentOptionCallback?()
+        let callback = setSelectedPaymentOptionCallback
+        setSelectedPaymentOptionCallback = nil
+        setSelectedPaymentOptionFailure = nil
+        callback?()
         resolve([])
     }
 
     @objc(customerAdapterFetchSelectedPaymentOptionCallback:resolver:rejecter:)
     public func customerAdapterFetchSelectedPaymentOptionCallback(paymentOption: String?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        let callback = fetchSelectedPaymentOptionCallback
+        fetchSelectedPaymentOptionCallback = nil
+        fetchSelectedPaymentOptionFailure = nil
         if let paymentOption = paymentOption {
-            self.fetchSelectedPaymentOptionCallback?(CustomerPaymentOption.init(value: paymentOption))
+            callback?(CustomerPaymentOption.init(value: paymentOption))
         } else {
-            self.fetchSelectedPaymentOptionCallback?(nil)
+            callback?(nil)
         }
         resolve([])
     }
 
     @objc(customerAdapterSetupIntentClientSecretForCustomerAttachCallback:resolver:rejecter:)
     public func customerAdapterSetupIntentClientSecretForCustomerAttachCallback(clientSecret: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-        self.setupIntentClientSecretForCustomerAttachCallback?(clientSecret)
+        let callback = setupIntentClientSecretForCustomerAttachCallback
+        setupIntentClientSecretForCustomerAttachCallback = nil
+        setupIntentClientSecretForCustomerAttachFailure = nil
+        callback?(clientSecret)
         resolve([])
     }
 
     @objc(clientSecretProviderSetupIntentClientSecretCallback:resolver:rejecter:)
     public func clientSecretProviderSetupIntentClientSecretCallback(setupIntentClientSecret: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-        self.clientSecretProviderSetupIntentClientSecretCallback?(setupIntentClientSecret)
+        let callback = clientSecretProviderSetupIntentClientSecretCallback
+        clientSecretProviderSetupIntentClientSecretCallback = nil
+        clientSecretProviderSetupIntentClientSecretFailure = nil
+        callback?(setupIntentClientSecret)
         resolve([])
+    }
+
+    @objc(customerAdapterCallbackFailed:message:resolver:rejecter:)
+    public func customerAdapterCallbackFailed(callback: String,
+                                              message: String,
+                                              resolver resolve: @escaping RCTPromiseResolveBlock,
+                                              rejecter reject: @escaping RCTPromiseRejectBlock) {
+        let error = NSError(
+            domain: "StripeReactNative",
+            code: 0,
+            userInfo: [NSLocalizedDescriptionKey: message]
+        )
+        let resumed: Bool
+        switch callback {
+        case "fetchPaymentMethods":
+            resumed = resumeAdapterFailure(fetchPaymentMethodsFailure, error) {
+                self.fetchPaymentMethodsFailure = nil
+                self.fetchPaymentMethodsCallback = nil
+            }
+        case "attachPaymentMethod":
+            resumed = resumeAdapterFailure(attachPaymentMethodFailure, error) {
+                self.attachPaymentMethodFailure = nil
+                self.attachPaymentMethodCallback = nil
+            }
+        case "detachPaymentMethod":
+            resumed = resumeAdapterFailure(detachPaymentMethodFailure, error) {
+                self.detachPaymentMethodFailure = nil
+                self.detachPaymentMethodCallback = nil
+            }
+        case "setSelectedPaymentOption":
+            resumed = resumeAdapterFailure(setSelectedPaymentOptionFailure, error) {
+                self.setSelectedPaymentOptionFailure = nil
+                self.setSelectedPaymentOptionCallback = nil
+            }
+        case "fetchSelectedPaymentOption":
+            resumed = resumeAdapterFailure(fetchSelectedPaymentOptionFailure, error) {
+                self.fetchSelectedPaymentOptionFailure = nil
+                self.fetchSelectedPaymentOptionCallback = nil
+            }
+        case "setupIntentClientSecretForCustomerAttach":
+            resumed = resumeAdapterFailure(setupIntentClientSecretForCustomerAttachFailure, error) {
+                self.setupIntentClientSecretForCustomerAttachFailure = nil
+                self.setupIntentClientSecretForCustomerAttachCallback = nil
+            }
+        case "setupIntentClientSecret":
+            resumed = resumeAdapterFailure(clientSecretProviderSetupIntentClientSecretFailure, error) {
+                self.clientSecretProviderSetupIntentClientSecretFailure = nil
+                self.clientSecretProviderSetupIntentClientSecretCallback = nil
+            }
+        default:
+            resolve(Errors.createError(ErrorType.Failed, "Unknown customer adapter callback"))
+            return
+        }
+        if !resumed {
+            resolve(Errors.createError(ErrorType.Failed, "Internal error: customer adapter callback is no longer active"))
+            return
+        }
+        resolve([])
+    }
+
+    private func resumeAdapterFailure(
+        _ failure: ((Error) -> Void)?,
+        _ error: Error,
+        clear: () -> Void
+    ) -> Bool {
+        guard let failure else { return false }
+        clear()
+        failure(error)
+        return true
+    }
+
+    func invalidateCustomerAdapterContinuations() {
+        customerAdapterEpoch += 1
+        let pendingFailures = [
+            fetchPaymentMethodsFailure,
+            attachPaymentMethodFailure,
+            detachPaymentMethodFailure,
+            setSelectedPaymentOptionFailure,
+            fetchSelectedPaymentOptionFailure,
+            setupIntentClientSecretForCustomerAttachFailure,
+            clientSecretProviderSetupIntentClientSecretFailure,
+        ].compactMap { $0 }
+        fetchPaymentMethodsCallback = nil
+        attachPaymentMethodCallback = nil
+        detachPaymentMethodCallback = nil
+        setSelectedPaymentOptionCallback = nil
+        fetchSelectedPaymentOptionCallback = nil
+        setupIntentClientSecretForCustomerAttachCallback = nil
+        clientSecretProviderSetupIntentClientSecretCallback = nil
+        fetchPaymentMethodsFailure = nil
+        attachPaymentMethodFailure = nil
+        detachPaymentMethodFailure = nil
+        setSelectedPaymentOptionFailure = nil
+        fetchSelectedPaymentOptionFailure = nil
+        setupIntentClientSecretForCustomerAttachFailure = nil
+        clientSecretProviderSetupIntentClientSecretFailure = nil
+        let cancellation = CancellationError()
+        pendingFailures.forEach { $0(cancellation) }
+    }
+
+    @discardableResult
+    func installCustomerAdapterContinuation(epoch: Int, _ install: () -> Void) -> Bool {
+        guard epoch == customerAdapterEpoch else { return false }
+        install()
+        return true
     }
 
     @MainActor

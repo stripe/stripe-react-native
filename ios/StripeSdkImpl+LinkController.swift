@@ -37,6 +37,9 @@ extension StripeSdkImpl {
         let email = params["email"] as? String
         let phoneNumber = params["phoneNumber"] as? String
         let (configuration, appearance) = Self.buildLinkConfiguration(params)
+        if rejectIfNotInstalled(resolve) {
+            return
+        }
 
         createLinkController(CallAPIClients.client(for: client), appearance, configuration) { [weak self] result in
             switch result {
@@ -103,6 +106,9 @@ extension StripeSdkImpl {
     ) {
         guard let controller = linkController else {
             resolve(Errors.createError(ErrorType.Failed, "LinkController has not been initialized. Call initLinkController first."))
+            return
+        }
+        if rejectIfNotInstalled(resolve) {
             return
         }
 

@@ -13,6 +13,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito
 import org.mockito.Mockito.RETURNS_SELF
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockConstruction
 import org.mockito.Mockito.verify
@@ -31,17 +32,34 @@ class PaymentSheetCallbackTest {
   fun flowControllerRebuildsWhenCallbackChanges() {
     val settings = withSettings().defaultAnswer(RETURNS_SELF)
     mockConstruction(PaymentSheet.FlowController.Builder::class.java, settings) { builder, _ ->
-      Mockito.`when`(builder.build(any(FragmentActivity::class.java)))
-        .thenReturn(mock(PaymentSheet.FlowController::class.java))
+      val controller = mock(PaymentSheet.FlowController::class.java)
+      Mockito.`when`(builder.build(any(FragmentActivity::class.java))).thenReturn(controller)
+      val complete =
+        org.mockito.stubbing.Answer<Any> { invocation ->
+          invocation.getArgument<PaymentSheet.FlowController.ConfigCallback>(2).onConfigured(true, null)
+          null
+        }
+      doAnswer(complete).`when`(controller).configureWithPaymentIntent(
+        any(String::class.java),
+        any(PaymentSheet.Configuration::class.java),
+        any(PaymentSheet.FlowController.ConfigCallback::class.java),
+      )
+      doAnswer(complete).`when`(controller).configureWithIntentConfiguration(
+        any(PaymentSheet.IntentConfiguration::class.java),
+        any(PaymentSheet.Configuration::class.java),
+        any(PaymentSheet.FlowController.ConfigCallback::class.java),
+      )
     }.use { builders ->
       runScenario { manager, promise ->
         callbackSequence.forEachIndexed { index, kind ->
           manager.configure(arguments(kind), promise)
+          promise.resolveCalls.takeItem()
           assertThat(builders.constructed()).hasSize(index + 1)
           assertCallback(builders.constructed().last(), kind)
 
           // Reusing the same callback type must preserve the existing controller.
           manager.configure(arguments(kind), promise)
+          promise.resolveCalls.takeItem()
           assertThat(builders.constructed()).hasSize(index + 1)
         }
       }
@@ -79,6 +97,7 @@ class PaymentSheetCallbackTest {
       "merchantDisplayName", "Callback switching test",
       "customFlow", true,
     ).apply {
+      putString("controllerId", "callback-controller")
       if (kind == CallbackKind.None) {
         putString("paymentIntentClientSecret", "pi_test_secret_test")
       } else {

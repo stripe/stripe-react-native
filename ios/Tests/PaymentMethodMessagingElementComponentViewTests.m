@@ -43,4 +43,29 @@
   XCTAssertNotNil([newContainer valueForKey:@"onHeightChanged"]);
 }
 
+- (void)testPrepareForRecycleResetsClientAppearanceAndConfiguration
+{
+  Class componentViewClass = NSClassFromString(@"PaymentMethodMessagingElementViewComponentView");
+  UIView *componentView = [[componentViewClass alloc] initWithFrame:CGRectZero];
+  UIView *oldContainer = componentView.subviews.firstObject;
+  NSDictionary *client = @{@"publishableKey" : @"pk_test_pmme_recycle"};
+  NSDictionary *appearance = @{@"style" : @"alwaysDark"};
+  NSDictionary *configuration = @{@"amount" : @1000};
+  [oldContainer setValue:client forKey:@"client"];
+  [oldContainer setValue:appearance forKey:@"appearance"];
+  [oldContainer setValue:configuration forKey:@"configuration"];
+
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+  [componentView performSelector:@selector(prepareForRecycle)];
+#pragma clang diagnostic pop
+
+  UIView *fresh = componentView.subviews.firstObject;
+  XCTAssertNotEqualObjects(oldContainer, fresh);
+  XCTAssertNil([fresh valueForKey:@"client"]);
+  XCTAssertNil([fresh valueForKey:@"appearance"]);
+  XCTAssertNil([fresh valueForKey:@"configuration"]);
+  XCTAssertEqualObjects([oldContainer valueForKey:@"client"][@"publishableKey"], @"pk_test_pmme_recycle");
+}
+
 @end

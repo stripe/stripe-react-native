@@ -175,23 +175,172 @@ class StripeSdkModule(
   internal var embeddedConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
   internal var customPaymentMethodResultCallback: CompletableDeferred<ReadableMap>? = null
 
-  internal fun prepareCustomPaymentMethodResult(): CompletableDeferred<ReadableMap> {
-    val current = customPaymentMethodResultCallback
-    if (current != null && !current.isCompleted) {
-      return current
-    }
+  internal class ConfirmWaiter(
+    val requestId: String,
+    val surfaceId: String,
+    val deferred: CompletableDeferred<ReadableMap>,
+  )
+
+  internal class CustomPaymentWaiter(
+    val requestId: String?,
+    val surfaceId: String?,
+    val surface: ConfirmSurface,
+    val deferred: CompletableDeferred<ReadableMap>,
+  )
+
+  private val confirmWaitersLock = Any()
+  private val intentWaiters = ArrayDeque<ConfirmWaiter>()
+  private val confirmationTokenWaiters = ArrayDeque<ConfirmWaiter>()
+  private val customPaymentResultQueue = ArrayDeque<CustomPaymentWaiter>()
+  private val customPaymentSlots = mutableMapOf<ConfirmSurface, CompletableDeferred<ReadableMap>>()
+  internal val customerAdapterResults = CustomerAdapterResults()
+
+  internal enum class ConfirmSurface { EMBEDDED, PAYMENT_SHEET }
+
+  internal fun beginIntentWaiter(
+    requestId: String,
+    surfaceId: String,
+  ): CompletableDeferred<ReadableMap> = beginWaiter(intentWaiters, requestId, surfaceId)
+
+  internal fun beginConfirmationTokenWaiter(
+    requestId: String,
+    surfaceId: String,
+  ): CompletableDeferred<ReadableMap> = beginWaiter(confirmationTokenWaiters, requestId, surfaceId)
+
+  internal fun releaseIntentWaiter(requestId: String) {
+    releaseWaiter(intentWaiters, requestId)
+  }
+
+  internal fun releaseConfirmationTokenWaiter(requestId: String) {
+    releaseWaiter(confirmationTokenWaiters, requestId)
+  }
+
+  internal fun failConfirmWaiters(
+    surfaceId: String?,
+    message: String,
+  ) {
+    failWaiters(intentWaiters, surfaceId, message)
+    failWaiters(confirmationTokenWaiters, surfaceId, message)
+  }
+
+  private fun beginWaiter(
+    waiters: ArrayDeque<ConfirmWaiter>,
+    requestId: String,
+    surfaceId: String,
+  ): CompletableDeferred<ReadableMap> {
     val deferred = CompletableDeferred<ReadableMap>()
-    customPaymentMethodResultCallback = deferred
+    synchronized(confirmWaitersLock) {
+      waiters.add(ConfirmWaiter(requestId, surfaceId, deferred))
+    }
     return deferred
   }
 
+  private fun completeWaiter(
+    waiters: ArrayDeque<ConfirmWaiter>,
+    params: ReadableMap,
+  ) {
+    val requestId = if (params.hasKey("confirmRequestId")) params.getString("confirmRequestId") else null
+    val waiter =
+      synchronized(confirmWaitersLock) {
+        if (requestId.isNullOrEmpty()) {
+          val only = waiters.singleOrNull()
+          if (only != null && only.surfaceId.isEmpty()) {
+            waiters.removeFirst()
+          } else {
+            null
+          }
+        } else {
+          val found = waiters.firstOrNull { it.requestId == requestId }
+          if (found == null) {
+            null
+          } else {
+            waiters.remove(found)
+            found
+          }
+        }
+      } ?: return
+    if (!waiter.deferred.isCompleted) waiter.deferred.complete(params)
+  }
+
+  private fun releaseWaiter(
+    waiters: ArrayDeque<ConfirmWaiter>,
+    requestId: String,
+  ) {
+    val waiter =
+      synchronized(confirmWaitersLock) {
+        val found = waiters.firstOrNull { it.requestId == requestId } ?: return
+        waiters.remove(found)
+        found
+      }
+    if (!waiter.deferred.isCompleted) {
+      waiter.deferred.complete(confirmFailure("The confirm request is no longer active."))
+    }
+  }
+
+  private fun failWaiters(
+    waiters: ArrayDeque<ConfirmWaiter>,
+    surfaceId: String?,
+    message: String,
+  ) {
+    val matching =
+      synchronized(confirmWaitersLock) {
+        val found = waiters.filter { surfaceId == null || it.surfaceId == surfaceId }
+        found.forEach { waiters.remove(it) }
+        found
+      }
+    matching.forEach { waiter ->
+      if (!waiter.deferred.isCompleted) waiter.deferred.complete(confirmFailure(message))
+    }
+  }
+
+  private fun confirmFailure(message: String): ReadableMap =
+    Arguments.createMap().apply {
+      val error = Arguments.createMap()
+      error.putString("code", "Failed")
+      error.putString("message", message)
+      error.putString("localizedMessage", message)
+      putMap("error", error)
+    }
+
+  internal fun prepareCustomPaymentMethodResult(
+    surface: ConfirmSurface,
+    requestId: String? = null,
+    surfaceId: String? = null,
+  ): CompletableDeferred<ReadableMap> =
+    synchronized(confirmWaitersLock) {
+      if (!requestId.isNullOrEmpty()) {
+        val existing =
+          customPaymentResultQueue.firstOrNull {
+            it.requestId == requestId && !it.deferred.isCompleted
+          }
+        if (existing != null) return@synchronized existing.deferred
+      }
+      val current = customPaymentSlots[surface]
+      if (
+        current != null &&
+        !current.isCompleted &&
+        requestId.isNullOrEmpty() &&
+        surfaceId.isNullOrEmpty()
+      ) {
+        return@synchronized current
+      }
+      val deferred = CompletableDeferred<ReadableMap>()
+      customPaymentSlots[surface] = deferred
+      customPaymentResultQueue.add(CustomPaymentWaiter(requestId, surfaceId, surface, deferred))
+      customPaymentMethodResultCallback = deferred
+      deferred
+    }
+
   internal suspend fun awaitCustomPaymentMethodConfirmHandlerResult(
     payload: ReadableMap,
+    surface: ConfirmSurface,
     emit: (ReadableMap) -> Unit = { value ->
       eventEmitter.emitOnCustomPaymentMethodConfirmHandlerCallback(value)
     },
   ): ReadableMap {
-    val pendingResult = prepareCustomPaymentMethodResult()
+    val requestId = if (payload.hasKey("confirmRequestId")) payload.getString("confirmRequestId") else null
+    val surfaceId = if (payload.hasKey("confirmSurfaceId")) payload.getString("confirmSurfaceId") else null
+    val pendingResult = prepareCustomPaymentMethodResult(surface, requestId, surfaceId)
     emit(payload)
     return pendingResult.await()
   }
@@ -207,6 +356,8 @@ class StripeSdkModule(
   val eventEmitter: EventEmitterCompat by lazy { EventEmitterCompat(reactApplicationContext) }
 
   override fun invalidate() {
+    failConfirmWaiters(null, PaymentLauncherManager.MODULE_TORN_DOWN_MESSAGE)
+    abandonPaymentLauncher(PaymentLauncherManager.MODULE_TORN_DOWN_MESSAGE)
     application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
     checkoutControllersInvalidated = true
     removeCheckoutInstallListener()
@@ -238,6 +389,28 @@ class StripeSdkModule(
     val uiManager = uiManager ?: return
     uiManager.destroy()
     stripeUIManagers.remove(uiManager)
+  }
+
+  private fun abandonPaymentLauncher(message: String) {
+    val launcher = paymentLauncherManager ?: return
+    paymentLauncherManager = null
+    launcher.abandon(message)
+    unregisterStripeUIManager(launcher)
+  }
+
+  private fun replacePaymentLauncher(promise: Promise): Boolean {
+    if (paymentLauncherManager?.isAwaitingResult() == true) {
+      promise.resolve(
+        createError(
+          ConfirmPaymentErrorType.Failed.toString(),
+          "A payment confirmation is already in progress.",
+        ),
+      )
+      return false
+    }
+    unregisterStripeUIManager(paymentLauncherManager)
+    paymentLauncherManager = null
+    return true
   }
 
   @SuppressLint("RestrictedApi")
@@ -286,6 +459,11 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
+    // A passed client is not an install. Match the other nothing-installed calls.
+    if (StripeClientHolder.installed().publishableKey.isNullOrEmpty()) {
+      promise.resolve(createMissingInitError())
+      return
+    }
     val callClient = ProcessClientGuard.passedClientOrNull(client)
     if (paymentSheetManager != null) {
       UiThreadUtil.runOnUiThread {
@@ -309,6 +487,15 @@ class StripeSdkModule(
       promise.resolve(PaymentSheetManager.createMissingInitError())
       return
     }
+    val requestedControllerId = if (options.hasKey("controllerId")) options.getString("controllerId") else null
+    paymentSheetManager?.rejectionForController(requestedControllerId)?.let {
+      promise.resolve(it)
+      return
+    }
+    rejectionForPaymentSheetSurface(options.optionalString("confirmSurfaceId"))?.let {
+      promise.resolve(it)
+      return
+    }
 
     val timeout = options.getLongOrNull("timeout")
     if (timeout != null) {
@@ -322,14 +509,32 @@ class StripeSdkModule(
   }
 
   @ReactMethod
-  override fun confirmPaymentSheetPayment(promise: Promise) {
+  override fun confirmPaymentSheetPayment(
+    options: ReadableMap?,
+    promise: Promise,
+  ) {
     bindInstalledClient()
     if (paymentSheetManager == null) {
       promise.resolve(PaymentSheetManager.createMissingInitError())
       return
     }
+    rejectionForPaymentSheetSurface(options?.optionalString("confirmSurfaceId"))?.let {
+      promise.resolve(it)
+      return
+    }
 
     paymentSheetManager?.confirmPayment(promise)
+  }
+
+  internal fun rejectionForPaymentSheetSurface(requestedSurfaceId: String?): WritableMap? {
+    if (requestedSurfaceId.isNullOrEmpty()) return null
+    if (requestedSurfaceId != paymentSheetManager?.confirmSurfaceId) {
+      return createError(
+        ErrorType.Failed.toString(),
+        PaymentSheetManager.PAYMENT_SHEET_SUPERSEDED,
+      )
+    }
+    return null
   }
 
   @ReactMethod
@@ -345,8 +550,7 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
-    embeddedIntentCreationCallback.complete(params)
-    paymentSheetManager?.paymentSheetIntentCreationCallback?.complete(params)
+    completeWaiter(intentWaiters, params)
     promise.resolve(null)
   }
 
@@ -356,8 +560,8 @@ class StripeSdkModule(
     promise: Promise?,
   ) {
     bindInstalledClient()
-    val waiting = customPaymentMethodResultCallback
-    if (waiting == null || waiting.isCompleted) {
+    val waiting = takeCustomPaymentWaiter(result)
+    if (waiting == null || waiting.deferred.isCompleted) {
       promise?.resolve(
         createError(
           ErrorType.Failed.toString(),
@@ -366,10 +570,37 @@ class StripeSdkModule(
       )
       return
     }
-    waiting.complete(result ?: Arguments.createMap())
-    customPaymentMethodResultCallback = null
+    waiting.deferred.complete(result ?: Arguments.createMap())
+    if (customPaymentMethodResultCallback === waiting.deferred) {
+      customPaymentMethodResultCallback = null
+    }
     promise?.resolve(null)
   }
+
+  private fun takeCustomPaymentWaiter(result: ReadableMap?): CustomPaymentWaiter? {
+    val requestId = result?.optionalString("confirmRequestId")
+    val surfaceId = result?.optionalString("confirmSurfaceId")
+    return synchronized(confirmWaitersLock) {
+      val waiter =
+        when {
+          !requestId.isNullOrEmpty() ->
+            customPaymentResultQueue.firstOrNull { it.requestId == requestId }
+          !surfaceId.isNullOrEmpty() ->
+            customPaymentResultQueue.firstOrNull { it.surfaceId == surfaceId }
+          else ->
+            customPaymentResultQueue.firstOrNull {
+              it.requestId.isNullOrEmpty() && it.surfaceId.isNullOrEmpty()
+            }
+        } ?: return@synchronized null
+      customPaymentResultQueue.remove(waiter)
+      if (customPaymentSlots[waiter.surface] === waiter.deferred) {
+        customPaymentSlots.remove(waiter.surface)
+      }
+      waiter
+    }
+  }
+
+  private fun ReadableMap.optionalString(key: String): String? = if (hasKey(key)) getString(key) else null
 
   @ReactMethod
   override fun confirmationTokenCreationCallback(
@@ -377,9 +608,7 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
-    embeddedConfirmationTokenCreationCallback.complete(params)
-    paymentSheetConfirmationTokenCreationCallback.complete(params)
-    paymentSheetManager?.paymentSheetConfirmationTokenCreationCallback?.complete(params)
+    completeWaiter(confirmationTokenWaiters, params)
     promise.resolve(null)
   }
 
@@ -627,7 +856,7 @@ class StripeSdkModule(
   ) {
     bindInstalledClient()
     val call = installedCall(client, promise) ?: return
-    unregisterStripeUIManager(paymentSheetManager)
+    if (!replacePaymentLauncher(promise)) return
     paymentLauncherManager =
       PaymentLauncherManager
         .forNextActionPayment(
@@ -651,7 +880,7 @@ class StripeSdkModule(
   ) {
     bindInstalledClient()
     val call = installedCall(client, promise) ?: return
-    unregisterStripeUIManager(paymentLauncherManager)
+    if (!replacePaymentLauncher(promise)) return
     paymentLauncherManager =
       PaymentLauncherManager
         .forNextActionSetup(
@@ -695,6 +924,7 @@ class StripeSdkModule(
   ) {
     bindInstalledClient()
     val call = installedCall(client, promise) ?: return
+    if (!replacePaymentLauncher(promise)) return
     val paymentMethodData = params?.getMap("paymentMethodData")
     val paymentMethodType =
       if (params != null) {
@@ -736,7 +966,6 @@ class StripeSdkModule(
       }
       confirmParams.shipping =
         mapToShippingDetails(paymentMethodData?.getMap("shippingDetails"))
-      unregisterStripeUIManager(paymentLauncherManager)
       paymentLauncherManager =
         PaymentLauncherManager
           .forPayment(
@@ -819,6 +1048,7 @@ class StripeSdkModule(
   ) {
     bindInstalledClient()
     val call = installedCall(client, promise) ?: return
+    if (!replacePaymentLauncher(promise)) return
     val paymentMethodType =
       getValOr(params, "paymentMethodType")?.let { mapToPaymentMethodType(it) } ?: run {
         promise.resolve(
@@ -848,7 +1078,6 @@ class StripeSdkModule(
       getValOr(options, "returnURL")?.let {
         confirmParams = confirmParams.copy(returnUrl = it)
       }
-      unregisterStripeUIManager(paymentLauncherManager)
       paymentLauncherManager =
         PaymentLauncherManager
           .forSetup(
@@ -1404,6 +1633,7 @@ class StripeSdkModule(
       return
     }
 
+    customerSheetManager?.customerAdapter?.abandon()
     unregisterStripeUIManager(customerSheetManager)
     customerSheetManager =
       CustomerSheetManager(
@@ -1443,21 +1673,18 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
-    val fragment = customerSheetManager
-    if (
-      fragment != null &&
-      fragment.rejectedFollowOnCallback(fragment.customerAdapter?.fetchPaymentMethodsCallback, promise)
-    ) {
-      return
-    }
-    val waiting = fragment?.customerAdapter?.fetchPaymentMethodsCallback
-    if (waiting == null || waiting.isCompleted) {
+    val slot = customerAdapterResults.pollFetch()
+    if (slot == null || slot.dropped || slot.deferred.isCompleted) {
       promise.resolve(
         createError(
           ErrorType.Failed.toString(),
           "Internal error: no customer adapter fetch payment methods callback",
         ),
       )
+      return
+    }
+    val fragment = customerSheetManager
+    if (fragment != null && fragment.rejectedFollowOnCallback(slot.deferred, promise)) {
       return
     }
     val paymentMethods = mutableListOf<PaymentMethod>()
@@ -1471,7 +1698,7 @@ class StripeSdkModule(
         )
       }
     }
-    waiting.complete(paymentMethods)
+    slot.deferred.complete(paymentMethods)
     promise.resolve(Arguments.createMap())
   }
 
@@ -1481,8 +1708,10 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
+    val attachSlot = customerAdapterResults.pollAttach()
+    if (!adapterSlotIsWaiting(attachSlot, promise)) return
     customerSheetManager?.let {
-      if (it.rejectedFollowOnCallback(it.customerAdapter?.attachPaymentMethodCallback, promise)) return
+      if (it.rejectedFollowOnCallback(attachSlot?.deferred, promise)) return
       val paymentMethod =
         try {
           PaymentMethod.fromJson(JSONObject(paymentMethodJson.toHashMap() as HashMap<*, *>))
@@ -1505,11 +1734,11 @@ class StripeSdkModule(
         val message =
           "There was an error converting Payment Method JSON to a Stripe Payment Method"
         Log.e("StripeReactNative", message)
-        it.customerAdapter?.attachPaymentMethodCallback?.completeExceptionally(Exception(message))
+        attachSlot?.deferred?.completeExceptionally(Exception(message))
         promise.resolve(createError(ErrorType.Failed.toString(), message))
         return
       }
-      it.customerAdapter?.attachPaymentMethodCallback?.complete(paymentMethod)
+      attachSlot?.deferred?.complete(paymentMethod)
       promise.resolve(Arguments.createMap())
     } ?: run {
       promise.resolve(CustomerSheetManager.createMissingInitError())
@@ -1522,8 +1751,10 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
+    val detachSlot = customerAdapterResults.pollDetach()
+    if (!adapterSlotIsWaiting(detachSlot, promise)) return
     customerSheetManager?.let {
-      if (it.rejectedFollowOnCallback(it.customerAdapter?.detachPaymentMethodCallback, promise)) return
+      if (it.rejectedFollowOnCallback(detachSlot?.deferred, promise)) return
       val paymentMethod =
         try {
           PaymentMethod.fromJson(JSONObject(paymentMethodJson.toHashMap() as HashMap<*, *>))
@@ -1546,11 +1777,11 @@ class StripeSdkModule(
         val message =
           "There was an error converting Payment Method JSON to a Stripe Payment Method"
         Log.e("StripeReactNative", message)
-        it.customerAdapter?.detachPaymentMethodCallback?.completeExceptionally(Exception(message))
+        detachSlot?.deferred?.completeExceptionally(Exception(message))
         promise.resolve(createError(ErrorType.Failed.toString(), message))
         return
       }
-      it.customerAdapter?.detachPaymentMethodCallback?.complete(paymentMethod)
+      detachSlot?.deferred?.complete(paymentMethod)
       promise.resolve(Arguments.createMap())
     } ?: run {
       promise.resolve(CustomerSheetManager.createMissingInitError())
@@ -1560,9 +1791,11 @@ class StripeSdkModule(
   @ReactMethod
   override fun customerAdapterSetSelectedPaymentOptionCallback(promise: Promise) {
     bindInstalledClient()
+    val selectedSlot = customerAdapterResults.pollSetSelected()
+    if (!adapterSlotIsWaiting(selectedSlot, promise)) return
     customerSheetManager?.let {
-      if (it.rejectedFollowOnCallback(it.customerAdapter?.setSelectedPaymentOptionCallback, promise)) return
-      it.customerAdapter?.setSelectedPaymentOptionCallback?.complete(Unit)
+      if (it.rejectedFollowOnCallback(selectedSlot?.deferred, promise)) return
+      selectedSlot?.deferred?.complete(Unit)
       promise.resolve(Arguments.createMap())
     } ?: run {
       promise.resolve(CustomerSheetManager.createMissingInitError())
@@ -1575,9 +1808,11 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
+    val fetchSelectedSlot = customerAdapterResults.pollFetchSelected()
+    if (!adapterSlotIsWaiting(fetchSelectedSlot, promise)) return
     customerSheetManager?.let {
-      if (it.rejectedFollowOnCallback(it.customerAdapter?.fetchSelectedPaymentOptionCallback, promise)) return
-      it.customerAdapter?.fetchSelectedPaymentOptionCallback?.complete(paymentOption)
+      if (it.rejectedFollowOnCallback(fetchSelectedSlot?.deferred, promise)) return
+      fetchSelectedSlot?.deferred?.complete(paymentOption)
       promise.resolve(Arguments.createMap())
     } ?: run {
       promise.resolve(CustomerSheetManager.createMissingInitError())
@@ -1590,14 +1825,77 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
+    val setupSlot = customerAdapterResults.pollSetupIntent()
+    if (!adapterSlotIsWaiting(setupSlot, promise)) return
     customerSheetManager?.let {
-      val callback = it.customerAdapter?.setupIntentClientSecretForCustomerAttachCallback
-      if (it.rejectedFollowOnCallback(callback, promise)) return
-      callback?.complete(clientSecret)
+      if (it.rejectedFollowOnCallback(setupSlot?.deferred, promise)) return
+      setupSlot?.deferred?.complete(clientSecret)
       promise.resolve(Arguments.createMap())
     } ?: run {
       promise.resolve(CustomerSheetManager.createMissingInitError())
     }
+  }
+
+  private fun <T> adapterSlotIsWaiting(
+    slot: CustomerAdapterResults.Slot<T>?,
+    promise: Promise,
+  ): Boolean {
+    if (slot != null && !slot.dropped && !slot.deferred.isCompleted) return true
+    promise.resolve(
+      createError(
+        ErrorType.Failed.toString(),
+        "Internal error: customer adapter callback is no longer active",
+      ),
+    )
+    return false
+  }
+
+  @ReactMethod
+  override fun customerAdapterCallbackFailed(
+    callback: String,
+    message: String,
+    promise: Promise,
+  ) {
+    bindInstalledClient()
+    val error = Exception(message)
+    val failed =
+      when (callback) {
+        "fetchPaymentMethods" -> failAdapterSlot(customerAdapterResults.pollFetch(), error)
+        "attachPaymentMethod" -> failAdapterSlot(customerAdapterResults.pollAttach(), error)
+        "detachPaymentMethod" -> failAdapterSlot(customerAdapterResults.pollDetach(), error)
+        "setSelectedPaymentOption" -> failAdapterSlot(customerAdapterResults.pollSetSelected(), error)
+        "fetchSelectedPaymentOption" -> failAdapterSlot(customerAdapterResults.pollFetchSelected(), error)
+        "setupIntentClientSecretForCustomerAttach" ->
+          failAdapterSlot(customerAdapterResults.pollSetupIntent(), error)
+        "setupIntentClientSecret" -> failSetupIntentProvider(error)
+        else -> false
+      }
+    if (!failed) {
+      promise.resolve(
+        createError(
+          ErrorType.Failed.toString(),
+          "Internal error: customer adapter callback is no longer active",
+        ),
+      )
+      return
+    }
+    promise.resolve(Arguments.createMap())
+  }
+
+  private fun <T> failAdapterSlot(
+    slot: CustomerAdapterResults.Slot<T>?,
+    error: Exception,
+  ): Boolean {
+    if (slot == null || slot.dropped || slot.deferred.isCompleted) return false
+    slot.deferred.completeExceptionally(error)
+    return true
+  }
+
+  private fun failSetupIntentProvider(error: Exception): Boolean {
+    val callback = customerSheetManager?.customerSessionProvider?.provideSetupIntentClientSecretCallback
+    if (callback == null || callback.isCompleted) return false
+    callback.completeExceptionally(error)
+    return true
   }
 
   @ReactMethod
@@ -1606,14 +1904,24 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
-    customerSheetManager?.let {
-      val callback = it.customerSessionProvider?.provideSetupIntentClientSecretCallback
-      if (it.rejectedFollowOnCallback(callback, promise)) return
-      callback?.complete(setupIntentClientSecret)
-    } ?: run {
+    val manager = customerSheetManager
+    if (manager == null) {
       promise.resolve(CustomerSheetManager.createMissingInitError())
       return
     }
+    val callback = manager.customerSessionProvider?.provideSetupIntentClientSecretCallback
+    if (manager.rejectedFollowOnCallback(callback, promise)) return
+    if (callback == null || callback.isCompleted) {
+      promise.resolve(
+        createError(
+          ErrorType.Failed.toString(),
+          "Internal error: no setup intent client secret callback",
+        ),
+      )
+      return
+    }
+    callback.complete(setupIntentClientSecret)
+    promise.resolve(Arguments.createMap())
   }
 
   @ReactMethod
@@ -2034,7 +2342,7 @@ class StripeSdkModule(
   // EmbeddedPaymentElement on StripeSdkImpl instead, so the shared TurboModule
   // spec includes these module methods for the iOS implementation. iOS applies
   // the client argument here. Android does not keep it: the view's `client`
-  // prop sets that view's apiConfiguration.
+  // prop sets that view's apiConfiguration. A passed client is not an install.
 
   @ReactMethod
   @Suppress("UnusedParameter")
@@ -2045,12 +2353,18 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
+    if (StripeClientHolder.installed().publishableKey.isNullOrEmpty()) {
+      promise.resolve(createMissingInitError())
+      return
+    }
     promise.resolve(null)
   }
 
   @ReactMethod
+  @Suppress("UnusedParameter")
   override fun confirmEmbeddedPaymentElement(
     viewTag: Double,
+    confirmSurfaceId: String?,
     promise: Promise,
   ) {
     bindInstalledClient()

@@ -115,7 +115,9 @@ export interface Spec extends TurboModule {
   presentPaymentSheet(
     options: UnsafeObject<PaymentSheet.PresentOptions>
   ): Promise<PresentPaymentSheetResult>;
-  confirmPaymentSheetPayment(): Promise<ConfirmPaymentSheetPaymentResult>;
+  confirmPaymentSheetPayment(
+    options?: UnsafeObject<{ confirmSurfaceId?: string }> | null
+  ): Promise<ConfirmPaymentSheetPaymentResult>;
   createTokenForCVCUpdate(
     cvc: string,
     client?: UnsafeObject<NativeCallClient> | null
@@ -234,6 +236,10 @@ export interface Spec extends TurboModule {
   customerAdapterSetupIntentClientSecretForCustomerAttachCallback(
     clientSecret: string
   ): Promise<void>;
+  customerAdapterCallbackFailed(
+    callback: string,
+    message: string
+  ): Promise<void>;
   clientSecretProviderSetupIntentClientSecretCallback(
     setupIntentClientSecret: string
   ): Promise<void>;
@@ -251,10 +257,13 @@ export interface Spec extends TurboModule {
     client?: UnsafeObject<NativeCallClient> | null
   ): Promise<void>;
   confirmEmbeddedPaymentElement(
-    viewTag: CodegenTypes.Int32
+    viewTag: CodegenTypes.Int32,
+    confirmSurfaceId: string | null
   ): Promise<EmbeddedPaymentElementResult>;
   updateEmbeddedPaymentElement(
-    intentConfig: UnsafeObject<IntentConfiguration>
+    intentConfig: UnsafeObject<
+      IntentConfiguration & { confirmSurfaceId?: string }
+    >
   ): Promise<UnsafeObject<any> | null>;
   clearEmbeddedPaymentOption(viewTag: CodegenTypes.Int32): Promise<void>;
 

@@ -17,7 +17,10 @@ import type {
 import type { Result as PaymentMethodResult } from '../types/paymentMethod';
 
 const DESTROYED = 'This Link controller was destroyed.';
+const REPLACED =
+  'This Link controller was replaced before initialization finished.';
 const MISSING_MERCHANT = 'merchantDisplayName is required.';
+const MISSING_CLIENT = 'createLinkController requires a StripeClient.';
 
 type NativeSdk = {
   initLinkController(
@@ -33,6 +36,7 @@ type NativeSdk = {
 type LiveController = LinkController & { destroyed: boolean };
 
 let live: LiveController | null = null;
+let initEpoch = 0;
 
 function nativeSdk(): NativeSdk {
   return TurboModuleRegistry.getEnforcing('StripePayments') as NativeSdk;
@@ -144,19 +148,32 @@ export async function createLinkController(
   ) {
     throw new FailedError(MISSING_MERCHANT);
   }
-  if (live) {
-    markDestroyed(live);
+  if ((client as StripeClient | null) == null) {
+    throw new FailedError(MISSING_CLIENT);
   }
+  // Native keeps the manager from the init that started last. An init that
+  // finishes later must not become the live controller.
+  const epoch = ++initEpoch;
+  let result: unknown;
   try {
-    const result = await nativeSdk().initLinkController(
+    result = await nativeSdk().initLinkController(
       configuration,
       resolveClientArgs(client)
     );
-    if (!isRecord(result) || result.error != null) {
-      throw stripeErrorFromNative(result);
-    }
   } catch (error) {
+    if (epoch !== initEpoch) {
+      throw new FailedError(REPLACED);
+    }
     throw stripeErrorFromNative(error);
+  }
+  if (epoch !== initEpoch) {
+    throw new FailedError(REPLACED);
+  }
+  if (!isRecord(result) || result.error != null) {
+    throw stripeErrorFromNative(result);
+  }
+  if (live) {
+    markDestroyed(live);
   }
   const controller = createHandle();
   live = controller;

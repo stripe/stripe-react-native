@@ -6,13 +6,14 @@ import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.WritableMap
 import com.google.common.truth.Truth.assertThat
 import com.reactnativestripe.core.StripeClientHolder
-import com.reactnativestripesdk.setHolderFields
+import com.stripe.android.Stripe
 import com.stripe.android.paymentsheet.PaymentSheet
 import com.stripe.android.paymentsheet.addresselement.AddressLauncher
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockConstruction
 import org.mockito.Mockito.mockingDetails
 import org.robolectric.Robolectric
@@ -23,32 +24,37 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(RobolectricTestRunner::class)
 class AddressLauncherManagerTest {
   private val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+  private var savedStripe: Stripe? = null
   private var savedKey: String? = null
+  private var savedAccount: String? = null
   private val errors = mutableListOf<WritableMap?>()
 
   @Before
   fun resumeHost() {
-    savedKey = StripeClientHolder.publishableKey
+    val installed = StripeClientHolder.installed()
+    savedStripe = installed.stripe
+    savedKey = installed.publishableKey
+    savedAccount = installed.stripeAccountId
     context.onHostResume(Robolectric.buildActivity(FragmentActivity::class.java).setup().get())
   }
 
   @After
   fun restoreHolder() {
-    setHolderFields(publishableKey = savedKey)
+    restoreClient()
     context.onHostPause()
   }
 
   @Test
   fun presentUsesTheInstalledKeyWhenTheSheetOpens() {
-    setHolderFields(publishableKey = "pk_test_first_install")
+    installClient("pk_test_first_install")
     val manager = newManager()
 
     val presentedKeys =
       mockConstruction(AddressLauncher::class.java).use { construction ->
-        setHolderFields(publishableKey = "pk_test_second_install")
+        installClient("pk_test_second_install")
         manager.present()
         idle()
-        setHolderFields(publishableKey = "pk_test_third_install")
+        installClient("pk_test_third_install")
         manager.present()
         idle()
         construction.constructed().flatMap { launcher ->
@@ -62,7 +68,7 @@ class AddressLauncherManagerTest {
 
   @Test
   fun presentWithoutAnInstalledKeyReportsNotInitialized() {
-    setHolderFields(publishableKey = null)
+    StripeClientHolder.clear()
 
     val constructed =
       mockConstruction(AddressLauncher::class.java).use { construction ->
@@ -77,7 +83,7 @@ class AddressLauncherManagerTest {
 
   @Test
   fun presentUsesTheCallsPublishableKeyWhenItDiffersFromTheInstalledKey() {
-    StripeClientHolder.publishableKey = "pk_test_installed"
+    installClient("pk_test_installed")
     val manager = newManager(callPublishableKey = "pk_test_call")
 
     val presentedKeys =
@@ -95,7 +101,7 @@ class AddressLauncherManagerTest {
 
   @Test
   fun presentWithoutACallOrInstalledKeyReportsNotInitialized() {
-    StripeClientHolder.publishableKey = null
+    StripeClientHolder.clear()
     val manager = newManager(callPublishableKey = null)
 
     val constructed =
@@ -123,4 +129,22 @@ class AddressLauncherManagerTest {
     ) { error, _ -> errors.add(error) }
 
   private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+  private fun installClient(
+    publishableKey: String,
+    stripeAccountId: String? = StripeClientHolder.stripeAccountId,
+  ) {
+    val stripe = StripeClientHolder.installed().stripe ?: mock(Stripe::class.java)
+    StripeClientHolder.install(RuntimeEnvironment.getApplication(), stripe, publishableKey, stripeAccountId)
+  }
+
+  private fun restoreClient() {
+    val stripe = savedStripe
+    val key = savedKey
+    if (stripe != null && key != null) {
+      StripeClientHolder.install(RuntimeEnvironment.getApplication(), stripe, key, savedAccount)
+    } else {
+      StripeClientHolder.clear()
+    }
+  }
 }

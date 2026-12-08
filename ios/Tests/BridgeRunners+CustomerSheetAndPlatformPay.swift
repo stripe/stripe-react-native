@@ -166,6 +166,9 @@ extension BridgeRunners {
     ]
 
     private static func initCustomerSheet(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let savedProcess = StripeClientHolder.process
+        StripeClientHolder.installProcess(.init(publishableKey: "pk_test_bridge_contracts", stripeAccountId: nil))
+        defer { StripeClientHolder.installProcess(savedProcess) }
         let sdk = StripeSdkImpl()
         let resolution = Resolution()
         sdk.initCustomerSheet(

@@ -70,6 +70,7 @@ internal object CustomerSheetAndPlatformPayRunners {
         adapterCallback { module, adapter, promise ->
           val deferred = CompletableDeferred<PaymentMethod>()
           adapter.attachPaymentMethodCallback = deferred
+          module.customerAdapterResults.beginAttach(adapter, deferred)
           module.customerAdapterAttachPaymentMethodCallback(requireNotNull(fixture.map("paymentMethod")), promise)
           deferred
         }
@@ -78,6 +79,7 @@ internal object CustomerSheetAndPlatformPayRunners {
         adapterCallback { module, adapter, promise ->
           val deferred = CompletableDeferred<PaymentMethod>()
           adapter.detachPaymentMethodCallback = deferred
+          module.customerAdapterResults.beginDetach(adapter, deferred)
           module.customerAdapterDetachPaymentMethodCallback(requireNotNull(fixture.map("paymentMethod")), promise)
           deferred
         }
@@ -276,8 +278,10 @@ internal object CustomerSheetAndPlatformPayRunners {
   }
 
   /**
-   * Initializes CustomerSheet with an ephemeral key and every adapter override through
-   * StripeSdkModule, then lets [deliver] install the deferred the adapter would await.
+   * Initializes CustomerSheet with an ephemeral key and every adapter override, with the
+   * runners' process client installed. [deliver] must enqueue the deferred on
+   * [StripeSdkModule.customerAdapterResults] before invoking the callback: the module polls
+   * that queue, then completes the deferred with the payment method from the fixture.
    */
   private fun adapterCallback(
     deliver: (StripeSdkModule, ReactNativeCustomerAdapter, FakePromise) -> CompletableDeferred<*>,
@@ -350,6 +354,7 @@ internal object CustomerSheetAndPlatformPayRunners {
     return adapterCallback { module, adapter, promise ->
       val deferred = CompletableDeferred<List<PaymentMethod>>()
       adapter.fetchPaymentMethodsCallback = deferred
+      module.customerAdapterResults.beginFetch(adapter, deferred)
       module.customerAdapterFetchPaymentMethodsCallback(paymentMethods, promise)
       deferred
     }

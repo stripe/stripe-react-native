@@ -30,22 +30,26 @@ enum BridgeRunners {
         "StripeSdk.confirmSetupIntent": confirmSetupIntent,
         "StripeSdk.createToken": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
-            return moduleResult { sdk, resolution in
-                sdk.createToken(params: params, client: fixture.dictionary("client"), resolver: resolution.resolve, rejecter: resolution.reject)
+            return try withInstalledStripeClient(fixture) {
+                moduleResult { sdk, resolution in
+                    sdk.createToken(params: params, client: fixture.dictionary("client"), resolver: resolution.resolve, rejecter: resolution.reject)
+                }
             }
         },
         "StripeSdk.verifyMicrodeposits": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
             let clientSecret = try require(fixture.string("clientSecret"), "clientSecret")
-            return moduleResult { sdk, resolution in
-                sdk.verifyMicrodeposits(
-                    isPaymentIntent: fixture.bool("isPaymentIntent"),
-                    clientSecret: clientSecret as NSString,
-                    params: params,
-                    client: fixture.dictionary("client"),
-                    resolver: resolution.resolve,
-                    rejecter: resolution.reject
-                )
+            return try withInstalledStripeClient(fixture) {
+                moduleResult { sdk, resolution in
+                    sdk.verifyMicrodeposits(
+                        isPaymentIntent: fixture.bool("isPaymentIntent"),
+                        clientSecret: clientSecret as NSString,
+                        params: params,
+                        client: fixture.dictionary("client"),
+                        resolver: resolution.resolve,
+                        rejecter: resolution.reject
+                    )
+                }
             }
         },
         "StripeSdk.handleNextAction": { fixture in
@@ -128,6 +132,20 @@ enum BridgeRunners {
     static func require<T>(_ value: T?, _ name: String) throws -> T {
         guard let value else { throw MissingInput(name: name) }
         return value
+    }
+
+    /// `rejectIfNotInstalled` runs before argument validation. Install the same process
+    /// client as the other runners (`pk_test_bridge_contracts`) so a call client with that
+    /// key is equal, and a null call client still has a process client. A fixture that
+    /// expects the not-initialized error runs with nothing installed.
+    static func withInstalledStripeClient<T>(_ fixture: BridgeFixture, _ run: () throws -> T) rethrows -> T {
+        let expectsMissingClient = fixture.expected.contains { _, value in
+            (value as? String)?.contains("has not been initialized") == true
+        }
+        if expectsMissingClient {
+            return try run()
+        }
+        return try withPublishableKey(run)
     }
 
     /// Calls a StripeSdkImpl method that resolves before any network call.
@@ -247,6 +265,12 @@ enum BridgeRunners {
             StripeSdkImpl().presentPaymentSheet(options: options, resolver: resolution.resolve, rejecter: resolution.reject)
             return BridgeObservation(roots: ["result": resolution.wait().result])
         },
+        "StripeSdk.confirmPaymentSheetPayment": { fixture in
+            let options = try require(fixture.dictionary("options"), "options")
+            let resolution = Resolution()
+            StripeSdkImpl().confirmPaymentSheetPayment(options: options, resolver: resolution.resolve, rejecter: resolution.reject)
+            return BridgeObservation(roots: ["result": resolution.wait().result])
+        },
         "StripeSdk.intentCreationCallback": { fixture in
             let result = try require(fixture.dictionary("result"), "result")
             return moduleResult { sdk, resolution in
@@ -284,34 +308,36 @@ enum BridgeRunners {
     }
 
     private static func initPaymentSheet(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let sdk = StripeSdkImpl()
-        let params = try require(fixture.dictionary("params"), "params")
-        let (_, configuration) = sdk.buildPaymentSheetConfiguration(params: params)
-        let resolution = Resolution()
-        sdk.initPaymentSheet(params: params, client: fixture.dictionary("client"), resolver: resolution.resolve, rejecter: resolution.reject)
-        return BridgeObservation(
-            roots: [
-                "result": resolution.result,
-                "configuration": configuration,
-                // Configuration.style is computed from a private styleRawValue.
-                "style": configuration.map { "\($0.style)" },
-                // A closure on iOS; Android stores the details.
-                "shippingDetails": configuration?.shippingDetails(),
-                "preferredNetworks": configuration?.preferredNetworks?.map(cardBrandName),
-                "allowedCardFundingTypes": configuration.map(cardFundingTypeNames),
-                "termsDisplay": configuration.map(termsDisplayByCode),
-                "intentConfiguration": intentConfiguration(sdk, params["intentConfiguration"] as? NSDictionary),
-                "sheet": sdk.paymentSheet,
-            ],
-            aliases: customerAliases.merging([
-                "sheet.paymentIntentClientSecret": "sheet.mode.paymentIntentClientSecret",
-                "configuration.style": "style",
-                "configuration.shippingDetails": "shippingDetails",
-                "configuration.preferredNetworks": "preferredNetworks",
-                "configuration.allowedCardFundingTypes": "allowedCardFundingTypes",
-                "configuration.termsDisplay": "termsDisplay",
-            ]) { first, _ in first }
-        )
+        try withInstalledStripeClient(fixture) {
+            let sdk = StripeSdkImpl()
+            let params = try require(fixture.dictionary("params"), "params")
+            let (_, configuration) = sdk.buildPaymentSheetConfiguration(params: params)
+            let resolution = Resolution()
+            sdk.initPaymentSheet(params: params, client: fixture.dictionary("client"), resolver: resolution.resolve, rejecter: resolution.reject)
+            return BridgeObservation(
+                roots: [
+                    "result": resolution.result,
+                    "configuration": configuration,
+                    // Configuration.style is computed from a private styleRawValue.
+                    "style": configuration.map { "\($0.style)" },
+                    // A closure on iOS; Android stores the details.
+                    "shippingDetails": configuration?.shippingDetails(),
+                    "preferredNetworks": configuration?.preferredNetworks?.map(cardBrandName),
+                    "allowedCardFundingTypes": configuration.map(cardFundingTypeNames),
+                    "termsDisplay": configuration.map(termsDisplayByCode),
+                    "intentConfiguration": intentConfiguration(sdk, params["intentConfiguration"] as? NSDictionary),
+                    "sheet": sdk.paymentSheet,
+                ],
+                aliases: customerAliases.merging([
+                    "sheet.paymentIntentClientSecret": "sheet.mode.paymentIntentClientSecret",
+                    "configuration.style": "style",
+                    "configuration.shippingDetails": "shippingDetails",
+                    "configuration.preferredNetworks": "preferredNetworks",
+                    "configuration.allowedCardFundingTypes": "allowedCardFundingTypes",
+                    "configuration.termsDisplay": "termsDisplay",
+                ]) { first, _ in first }
+            )
+        }
     }
 
     /// STPCardBrand is an Objective-C enum, so it has no readable case name.
@@ -350,29 +376,31 @@ enum BridgeRunners {
     ]
 
     private static func createEmbeddedPaymentElement(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let sdk = StripeSdkImpl()
-        let configurationParams = try require(fixture.dictionary("configuration"), "configuration")
-        let intentConfigParams = try require(fixture.dictionary("intentConfig"), "intentConfig")
-        let (_, configuration) = sdk.buildEmbeddedPaymentElementConfiguration(params: configurationParams)
-        let intent = intentConfiguration(sdk, intentConfigParams)
-        var roots: [String: Any?] = ["configuration": configuration, "intentConfiguration": intent]
-        // createEmbeddedPaymentElement fails before EmbeddedPaymentElement.create
-        // (network) when either parse fails, so call it only in that case.
-        if intent is NSDictionary || configuration == nil {
-            let emitter = BridgeRecordingEmitter()
-            sdk.emitter = emitter
-            let resolution = Resolution()
-            sdk.createEmbeddedPaymentElement(
-                intentConfig: intentConfigParams,
-                configuration: configurationParams,
-                client: fixture.dictionary("client"),
-                resolve: resolution.resolve,
-                reject: resolution.reject
-            )
-            roots["result"] = resolution.result
-            roots["events"] = emitter.events as NSDictionary
+        try withInstalledStripeClient(fixture) {
+            let sdk = StripeSdkImpl()
+            let configurationParams = try require(fixture.dictionary("configuration"), "configuration")
+            let intentConfigParams = try require(fixture.dictionary("intentConfig"), "intentConfig")
+            let (_, configuration) = sdk.buildEmbeddedPaymentElementConfiguration(params: configurationParams)
+            let intent = intentConfiguration(sdk, intentConfigParams)
+            var roots: [String: Any?] = ["configuration": configuration, "intentConfiguration": intent]
+            // createEmbeddedPaymentElement fails before EmbeddedPaymentElement.create
+            // (network) when either parse fails, so call it only in that case.
+            if intent is NSDictionary || configuration == nil {
+                let emitter = BridgeRecordingEmitter()
+                sdk.emitter = emitter
+                let resolution = Resolution()
+                sdk.createEmbeddedPaymentElement(
+                    intentConfig: intentConfigParams,
+                    configuration: configurationParams,
+                    client: fixture.dictionary("client"),
+                    resolve: resolution.resolve,
+                    reject: resolution.reject
+                )
+                roots["result"] = resolution.result
+                roots["events"] = emitter.events as NSDictionary
+            }
+            return BridgeObservation(roots: roots, aliases: customerAliases)
         }
-        return BridgeObservation(roots: roots, aliases: customerAliases)
     }
 
     private static func updateEmbeddedPaymentElement(_ fixture: BridgeFixture) throws -> BridgeObservation {
