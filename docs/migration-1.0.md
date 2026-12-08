@@ -679,3 +679,43 @@ if (messaging.status === 'error') {
 
 `@stripe/stripe-react-native` still exposes `<PaymentMethodMessagingElement configuration appearance onStateChange />` until an app switches imports.
 
+## @stripe/react-native-connect
+
+Connect embedded components belong to `@stripe/react-native-connect`. This package depends on `@stripe/react-native-core` only. It does not depend on `@stripe/react-native-payments`. Account onboarding, payments, payouts, and payment details render in a WebView through Connect.js. `react-native-webview` 13.13.1 or later is a required peer dependency. There is no Connect native SDK.
+
+Old: `loadConnectAndInitialize`, `ConnectComponentsProvider`, and `StripeConnectInstance.update()` from `@stripe/stripe-react-native`. `ConnectAccountOnboarding`, `ConnectPayments`, `ConnectPayouts`, and `ConnectPaymentDetails` from `@stripe/stripe-react-native`. The publishable key, `fetchClientSecret`, appearance, locale, and fonts are arguments to `loadConnectAndInitialize`. `ConnectAccountOnboarding` is shown by mounting it and hidden by unmounting it.
+
+New: `StripeConnectProvider`, `AccountOnboarding`, `Payments`, `Payouts`, `PaymentDetails`, and `NavigationBar` from `@stripe/react-native-connect`. `getClientSecret` replaces `fetchClientSecret` and returns a fresh Account Session client secret when Connect.js asks for one. The publishable key comes from the `StripeClient` (`client` prop or `StripeClientProvider`). Appearance, locale, and fonts are props of `StripeConnectProvider`. Appearance and locale propagate to mounted components. `AccountOnboarding` takes a controlled `open` prop. `style` does not apply to that full-screen modal.
+
+There is no `createConnectInstance`.
+
+Every export is in preview and may be removed.
+
+```tsx
+import { createStripeClient, StripeClientProvider } from '@stripe/react-native-core';
+import {
+  Payments,
+  StripeConnectProvider,
+} from '@stripe/react-native-connect';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+function App() {
+  return (
+    <StripeClientProvider client={client}>
+      <StripeConnectProvider
+        getClientSecret={async () => {
+          const response = await fetch('/account_session', { method: 'POST' });
+          const { client_secret } = await response.json();
+          return client_secret;
+        }}
+      >
+        <Payments style={{ flex: 1 }} />
+      </StripeConnectProvider>
+    </StripeClientProvider>
+  );
+}
+```
+
+`@stripe/stripe-react-native` still exposes `loadConnectAndInitialize`, `ConnectComponentsProvider`, `ConnectAccountOnboarding`, `ConnectPayments`, `ConnectPayouts`, `ConnectPaymentDetails`, and `NavigationBar` until an app switches imports.
+

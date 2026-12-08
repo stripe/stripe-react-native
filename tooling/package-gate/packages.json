@@ -69,8 +69,12 @@
     "@stripe/react-native-connect": {
       "alias": "connect",
       "dir": "packages/connect",
-      "status": "shell",
-      "families": []
+      "status": "ready",
+      "families": [],
+      "expo": {
+        "probe": "probes/connect.tsx",
+        "plugin": "@stripe/react-native-connect"
+      }
     },
     "@stripe/react-native-issuing": {
       "alias": "issuing",

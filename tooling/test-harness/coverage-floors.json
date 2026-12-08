@@ -34,7 +34,12 @@
     },
     "@stripe/react-native-connect": {
       "dir": "packages/connect",
-      "floor": null
+      "floor": {
+        "statements": 100,
+        "branches": 100,
+        "functions": 100,
+        "lines": 100
+      }
     },
     "@stripe/react-native-issuing": {
       "dir": "packages/issuing",
