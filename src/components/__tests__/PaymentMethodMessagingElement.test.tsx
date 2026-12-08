@@ -1,5 +1,6 @@
 import React from 'react';
 import * as ReactNative from 'react-native';
+import { TurboModuleRegistry } from 'react-native';
 import { render, waitFor } from '@testing-library/react-native';
 import {
   createStripeClient,
@@ -8,6 +9,9 @@ import {
 import { PaymentMethodMessagingElement } from '../PaymentMethodMessagingElement';
 
 let mockInitialConfigureResult: Record<string, unknown> | null = null;
+
+const coreSdkModulePath =
+  '@stripe/react-native-core/src/specs/NativeStripeCoreSdkModule';
 
 jest.mock('../../specs/NativePaymentMethodMessagingElement', () => {
   const MockReact = require('react');
@@ -41,11 +45,37 @@ jest.mock(
   })
 );
 
+function coreSdk() {
+  return jest.requireMock(coreSdkModulePath).default as {
+    initialise: jest.Mock;
+    configure: jest.Mock;
+    createRadarSession: jest.Mock;
+  };
+}
+
+function stubStripeSdk() {
+  const core = coreSdk();
+  core.initialise.mockImplementation(async () => undefined);
+  core.configure.mockImplementation(async () => undefined);
+  core.createRadarSession.mockImplementation(async () => ({ id: 'rse_pmme' }));
+  const getEnforcing =
+    TurboModuleRegistry.getEnforcing.bind(TurboModuleRegistry);
+  jest.spyOn(TurboModuleRegistry, 'getEnforcing').mockImplementation(((
+    name: string
+  ) => {
+    if (name === 'StripeSdk') {
+      return core;
+    }
+    return getEnforcing(name);
+  }) as typeof TurboModuleRegistry.getEnforcing);
+}
+
 const CONFIG = { amount: 5000, currency: 'usd' } as const;
 
 beforeEach(() => {
   jest.resetAllMocks();
   mockInitialConfigureResult = null;
+  stubStripeSdk();
 });
 
 afterEach(() => {

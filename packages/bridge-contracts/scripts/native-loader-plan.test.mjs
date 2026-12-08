@@ -1,6 +1,38 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
-import { main, nativeLoaderPlan, parseBridgeArgs } from './test-bridge.mjs';
+import { repoRoot } from './lib.mjs';
+import {
+  main,
+  nativeLoaderPlan,
+  parseBridgeArgs,
+  patchHostXcconfig,
+} from './test-bridge.mjs';
+
+function bridgeDerivedDataPath() {
+  const real = fs.realpathSync(repoRoot);
+  const digest = createHash('sha256').update(real).digest('hex').slice(0, 12);
+  return path.join(
+    os.homedir(),
+    'Library/Developer/Xcode/DerivedData',
+    `stripe-rn-bridge-src-${path.basename(real)}-${digest}`
+  );
+}
+
+function withDerivedDataPath(value, fn) {
+  const previous = process.env.DERIVED_DATA_PATH;
+  if (value === undefined) delete process.env.DERIVED_DATA_PATH;
+  else process.env.DERIVED_DATA_PATH = value;
+  try {
+    return fn();
+  } finally {
+    if (previous === undefined) delete process.env.DERIVED_DATA_PATH;
+    else process.env.DERIVED_DATA_PATH = previous;
+  }
+}
 
 test('parseBridgeArgs reads --only and --families', () => {
   assert.deepEqual(
@@ -79,6 +111,7 @@ test('native loaders receive a family filter only when one is set', () => {
     true
   );
   const all = nativeLoaderPlan(null);
+  assert.equal(all.ios.args.includes('-derivedDataPath'), true);
   assert.deepEqual(all.ios.env, {});
   assert.equal(
     all.android.args.some((arg) =>
@@ -87,4 +120,71 @@ test('native loaders receive a family filter only when one is set', () => {
     false
   );
   assert.deepEqual(nativeLoaderPlan([]), all);
+});
+
+test('iOS loader uses bridge DerivedData and the source React-Core framework flag', () => {
+  const plan = withDerivedDataPath(undefined, () => nativeLoaderPlan(null));
+  const derivedIndex = plan.ios.args.indexOf('-derivedDataPath');
+  assert.notEqual(derivedIndex, -1);
+  const derived = plan.ios.args[derivedIndex + 1];
+  assert.equal(derived, bridgeDerivedDataPath());
+  assert.equal(derived.includes('ios-unit-src'), false);
+  const cflags = plan.ios.args.find((arg) => arg.startsWith('OTHER_CFLAGS='));
+  assert.equal(cflags.startsWith('OTHER_CFLAGS=$(inherited) '), true);
+  assert.equal(cflags.split(' -F').length - 1, 26);
+  assert.equal(
+    cflags.includes(
+      '-I$(PODS_CONFIGURATION_BUILD_DIR)/React-utils/React_utils.framework/Headers'
+    ),
+    true
+  );
+  assert.equal(cflags.split(' -I$(PODS_CONFIGURATION_BUILD_DIR)/').length - 1, 11);
+  for (const product of [
+    'React-Core',
+    'RCTDeprecation',
+    'Yoga',
+    'React-RCTAppDelegate',
+  ]) {
+    assert.equal(
+      cflags.includes(`-F$(PODS_CONFIGURATION_BUILD_DIR)/${product}`),
+      true,
+      product
+    );
+  }
+  assert.equal(
+    plan.ios.args.some((arg) => arg.startsWith('OTHER_LDFLAGS=')),
+    false
+  );
+  const patched = patchHostXcconfig(
+    [
+      'FRAMEWORK_SEARCH_PATHS = $(inherited) "$(PODS_ROOT)/React-Core-prebuilt"',
+      'OTHER_LDFLAGS = $(inherited) -framework "hermes"',
+    ].join('\n'),
+    bridgeDerivedDataPath()
+  );
+  assert.equal(
+    patched.includes('"$(PODS_CONFIGURATION_BUILD_DIR)/React-Core"'),
+    true
+  );
+  assert.equal(
+    patched.includes(`-F"${bridgeDerivedDataPath()}/link-frameworks"`),
+    true
+  );
+  assert.equal(patched.includes('-framework "RCTFabric"'), true);
+  assert.equal(patched.includes('-framework "hermesvm"'), true);
+  assert.equal(patched.includes('-framework "hermes"'), true);
+  assert.equal(
+    plan.ios.args.some((arg) => arg.startsWith('FRAMEWORK_SEARCH_PATHS=')),
+    false
+  );
+
+  const overridden = withDerivedDataPath('/tmp/custom-derived', () =>
+    nativeLoaderPlan(null)
+  );
+  const overrideIndex = overridden.ios.args.indexOf('-derivedDataPath');
+  assert.equal(overridden.ios.args[overrideIndex + 1], '/tmp/custom-derived');
+  assert.equal(
+    overridden.ios.args.find((arg) => arg.startsWith('OTHER_CFLAGS=')),
+    cflags
+  );
 });
