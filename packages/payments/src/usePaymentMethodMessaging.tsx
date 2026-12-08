@@ -195,7 +195,12 @@ export function usePaymentMethodMessaging(
           return;
         }
         const fingerprint = configurationFingerprint(configuration);
+        // A fingerprint adopted while this load is already in flight is the
+        // only one that invalidates the configuration just fetched. The
+        // fingerprint stored by the previous load must not cancel reload
+        // before the next element is created.
         if (
+          adoptedOnly.current &&
           acceptedFingerprint.current != null &&
           acceptedFingerprint.current !== fingerprint
         ) {
