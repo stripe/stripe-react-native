@@ -10,6 +10,7 @@ import {
   nativeLoaderPlan,
   parseBridgeArgs,
   patchHostXcconfig,
+  withHostLinkPatch,
 } from './test-bridge.mjs';
 
 function bridgeDerivedDataPath() {
@@ -187,4 +188,75 @@ test('iOS loader uses bridge DerivedData and the source React-Core framework fla
     overridden.ios.args.find((arg) => arg.startsWith('OTHER_CFLAGS=')),
     cflags
   );
+});
+
+test('withHostLinkPatch restores xcconfig and Podfile.lock bytes when runLoader throws', () => {
+  const iosDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-host-patch-'));
+  try {
+    const support = path.join(
+      iosDir,
+      'Pods',
+      'Target Support Files',
+      'ReactNativeHost'
+    );
+    fs.mkdirSync(support, { recursive: true });
+    const debugPath = path.join(support, 'ReactNativeHost.debug.xcconfig');
+    const releasePath = path.join(support, 'ReactNativeHost.release.xcconfig');
+    const podLock = path.join(iosDir, 'Podfile.lock');
+    const manifest = path.join(iosDir, 'Pods', 'Manifest.lock');
+    const debugText = [
+      'FRAMEWORK_SEARCH_PATHS = $(inherited) "$(PODS_ROOT)/React-Core-prebuilt"',
+      'OTHER_LDFLAGS = $(inherited) -framework "hermes"',
+      '',
+    ].join('\n');
+    const releaseText = [
+      'FRAMEWORK_SEARCH_PATHS = $(inherited)',
+      'OTHER_LDFLAGS = $(inherited)',
+      '',
+    ].join('\n');
+    const podText = 'PODFILE-BEFORE\n';
+    const manifestText = 'MANIFEST-DURING\n';
+    fs.writeFileSync(debugPath, debugText);
+    fs.writeFileSync(releasePath, releaseText);
+    fs.writeFileSync(podLock, podText);
+    fs.writeFileSync(manifest, manifestText);
+    const debugBefore = fs.readFileSync(debugPath);
+    const releaseBefore = fs.readFileSync(releasePath);
+    const podBefore = fs.readFileSync(podLock);
+    const manifestBytes = fs.readFileSync(manifest);
+    const derived = path.join(iosDir, 'derived');
+    let sawDebugPatch = false;
+    let sawReleasePatch = false;
+    let sawPodSwap = false;
+    assert.throws(
+      () =>
+        withHostLinkPatch(
+          derived,
+          () => {
+            const debugNow = fs.readFileSync(debugPath);
+            const releaseNow = fs.readFileSync(releasePath);
+            const podNow = fs.readFileSync(podLock);
+            sawDebugPatch =
+              !debugNow.equals(debugBefore) &&
+              debugNow.includes(`-F"${derived}/link-frameworks"`);
+            sawReleasePatch =
+              !releaseNow.equals(releaseBefore) &&
+              releaseNow.includes(`-F"${derived}/link-frameworks"`);
+            sawPodSwap =
+              podNow.equals(manifestBytes) && !podNow.equals(podBefore);
+            throw new Error('loader-stopped');
+          },
+          iosDir
+        ),
+      (err) => err instanceof Error && err.message === 'loader-stopped'
+    );
+    assert.equal(sawDebugPatch, true);
+    assert.equal(sawReleasePatch, true);
+    assert.equal(sawPodSwap, true);
+    assert.equal(fs.readFileSync(debugPath).equals(debugBefore), true);
+    assert.equal(fs.readFileSync(releasePath).equals(releaseBefore), true);
+    assert.equal(fs.readFileSync(podLock).equals(podBefore), true);
+  } finally {
+    fs.rmSync(iosDir, { recursive: true, force: true });
+  }
 });

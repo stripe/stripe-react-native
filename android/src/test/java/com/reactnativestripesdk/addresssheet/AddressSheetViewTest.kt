@@ -1,9 +1,11 @@
 package com.reactnativestripesdk.addresssheet
 
 import android.os.Looper
+import android.util.Log
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.fragment.app.FragmentActivity
 import com.facebook.react.bridge.BridgeReactContext
+import com.facebook.react.bridge.DynamicFromObject
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.uimanager.ThemedReactContext
@@ -33,6 +35,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowLog
 
 @RunWith(RobolectricTestRunner::class)
 class AddressSheetViewTest {
@@ -597,6 +600,45 @@ class AddressSheetViewClientTest {
   }
 
   @Test
+  fun managerSetClientPresentsWithTheCallPublishableKey() {
+    installClient("pk_test_installed")
+    val manager = AddressSheetViewManager()
+    val view = addressSheetView()
+    manager.setClient(
+      view,
+      DynamicFromObject(
+        JavaOnlyMap.of(
+          "publishableKey",
+          "pk_test_call",
+          "stripeAccountId",
+          "acct_addresssheet",
+        ),
+      ),
+    )
+    manager.setVisible(view, true)
+
+    val presented = presentedKeys { commitTransaction(manager, view) }
+
+    assertThat(presented).containsExactly("pk_test_call")
+    assertThat(view.callClient?.publishableKey).isEqualTo("pk_test_call")
+    assertThat(view.callClient?.stripeAccountId).isEqualTo("acct_addresssheet")
+  }
+
+  @Test
+  fun managerNullClientPresentsWithTheInstalledPublishableKey() {
+    installClient("pk_test_installed")
+    val manager = AddressSheetViewManager()
+    val view = addressSheetView()
+    manager.setClient(view, null)
+    manager.setVisible(view, true)
+
+    val presented = presentedKeys { commitTransaction(manager, view) }
+
+    assertThat(presented).containsExactly("pk_test_installed")
+    assertThat(view.callClient).isNull()
+  }
+
+  @Test
   fun differingClientPropPresentsWithTheCallPublishableKey() {
     installClient("pk_test_installed")
     val view = addressSheetView()
@@ -611,6 +653,8 @@ class AddressSheetViewClientTest {
 
     val presentedKeys = presentedKeys { view.launchAddressSheet() }
 
+    assertThat(view.callClient?.publishableKey).isEqualTo("pk_test_call")
+    assertThat(view.callClient?.stripeAccountId).isEqualTo("acct_addresssheet")
     assertThat(presentedKeys).containsExactly("pk_test_call")
   }
 
@@ -654,7 +698,29 @@ class AddressSheetViewClientTest {
 
     val presentedKeys = presentedKeys { view.launchAddressSheet() }
 
+    assertThat(view.callClient).isNull()
     assertThat(presentedKeys).containsExactly("pk_test_installed")
+  }
+
+  @Test
+  fun hidingAPresentedSheetLogsThatAndroidCannotDismissIt() {
+    installClient("pk_test_installed")
+    val view = addressSheetView()
+    ShadowLog.clear()
+    presentedKeys {
+      view.setVisible(true)
+      view.onAfterUpdateTransaction()
+    }
+
+    view.setVisible(false)
+    view.onAfterUpdateTransaction()
+
+    assertThat(
+      ShadowLog.getLogs().any { log ->
+        log.type == Log.WARN &&
+          log.msg == "Programmatically dismissing the Address Sheet is not supported on Android."
+      },
+    ).isTrue()
   }
 
   @Test
@@ -700,6 +766,19 @@ class AddressSheetViewClientTest {
     val presentedKeys = presentedKeys { view.launchAddressSheet() }
 
     assertThat(presentedKeys).containsExactly("pk_test_call")
+  }
+
+  private fun commitTransaction(
+    manager: AddressSheetViewManager,
+    view: AddressSheetView,
+  ) {
+    val commit =
+      AddressSheetViewManager::class.java.getDeclaredMethod(
+        "onAfterUpdateTransaction",
+        AddressSheetView::class.java,
+      )
+    commit.isAccessible = true
+    commit.invoke(manager, view)
   }
 
   private fun presentedKeys(launch: () -> Unit): List<Any?> =

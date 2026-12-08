@@ -8,18 +8,6 @@ This package depends on `@stripe/react-native-core` and uses that package's plat
 - Android `minSdkVersion` 24 or later
 - React Native new architecture (TurboModules and Fabric)
 
-This package re-exports `IOS_DEPLOYMENT_TARGET`, `ANDROID_MIN_SDK`, and `rejectDisabledNewArchitecture` from `@stripe/react-native-core`.
-
-```tsx
-import {
-  ANDROID_MIN_SDK,
-  IOS_DEPLOYMENT_TARGET,
-  rejectDisabledNewArchitecture,
-} from '@stripe/react-native-payments';
-```
-
-`rejectDisabledNewArchitecture(false)` throws. The message names `newArchEnabled=true` and `RCT_NEW_ARCH_ENABLED=1`. `rejectDisabledNewArchitecture(true)` returns without throwing.
-
 Headless calls take a `StripeClient` and throw `StripeError`. They return the PaymentIntent, SetupIntent, PaymentMethod, or CVC token id.
 
 ```tsx
@@ -73,6 +61,8 @@ await controller.confirm();
 ```
 
 `usePaymentSheet` reports `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. `useFlowController` adds `selected` and `confirming`. Pass `{ client }`, or mount `StripeClientProvider`. `getConfiguration` runs when `enabled` is not `false`. `enabled: false` is idle during render, and present, update, and confirm reject immediately while disabled. `resetPaymentSheetCustomer(client)` clears the native customer session for that client. Payment Sheet stays intent-driven. Do not pass a Checkout handle.
+
+Native holds one Payment Sheet. Creating a Payment Sheet or Flow Controller, including by mounting another `usePaymentSheet` or `useFlowController`, supersedes and destroys the previous one. Mount one at a time.
 
 Init rejects an empty `merchantDisplayName` with `merchantDisplayName cannot be empty or null.` It rejects a PaymentIntent client secret in the wrong format with `` `secret` format does not match expected client secret formatting. `` It rejects an intent configuration that sets both `confirmHandler` and `confirmationTokenConfirmHandler`. Those failures throw `FailedError`. The codes stay `Failed`.
 
@@ -208,7 +198,7 @@ Pass `intentConfiguration` and `clientSecretProvider` for a Customer Session. Do
 
 `customerAdapterFetchPaymentMethodsCallback` resolves code `Failed` and `Internal error: no customer adapter fetch payment methods callback` on iOS and Android when nothing is waiting.
 
-Address Sheet is `<AddressSheet visible client onSubmit onError />`. Pass `{ client }`, or mount `StripeClientProvider`. A missing client sends `null` and does not throw.
+Address Sheet is `<AddressSheet visible client onSubmit onError />`. Address Sheet is the missing-client exception. Pass `client` to choose a client. If omitted, the sheet uses the root/process client and a nested `StripeClientProvider` has no effect. A missing client sends `null` and does not throw.
 
 ```tsx
 import { createStripeClient } from '@stripe/react-native-core';
@@ -373,6 +363,8 @@ iOS and Android both require `amount` and `currency`, reject a non-integer, NaN,
 ## Native module
 
 This package publishes `stripe-react-native-payments.podspec`, the Android library under `android/`, and the iOS sources under `ios/`. `npm install @stripe/react-native-payments` followed by `pod install` links that native module. The TurboModule name is `StripePayments`.
+
+The `StripePayments` module in this package only implements `isAvailable`. Payment Sheet, Flow Controller, Embedded, Address Sheet, Link, and Checkout still run in the legacy `@stripe/stripe-react-native` native module. Apps must keep the legacy package installed.
 
 The Expo config plugin accepts `merchantIdentifier` and `enableGooglePay`. It does not change the iOS deployment target chosen by the Expo SDK.
 

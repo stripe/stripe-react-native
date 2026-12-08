@@ -1,6 +1,6 @@
 import React from 'react';
 import * as ReactNative from 'react-native';
-import { render, waitFor } from '@testing-library/react-native';
+import { render, renderHook, waitFor } from '@testing-library/react-native';
 import {
   createStripeClient,
   StripeClientProvider,
@@ -62,6 +62,7 @@ jest.mock(
 
 const native = NativeStripeSdkModule as unknown as {
   createEmbeddedPaymentElement: jest.Mock;
+  confirmEmbeddedPaymentElement: jest.Mock;
 };
 
 const intentConfig = {
@@ -112,4 +113,20 @@ it('sends the nested provider client on the module call and the view prop', asyn
       nestedClient
     );
   });
+});
+
+it('calls confirmEmbeddedPaymentElement with -1 and null', async () => {
+  const previous = ReactNative.Platform.OS;
+  ReactNative.Platform.OS = 'ios';
+  try {
+    const { result } = renderHook(() =>
+      useEmbeddedPaymentElement(intentConfig, configuration)
+    );
+    await waitFor(async () => {
+      await result.current.confirm();
+    });
+    expect(native.confirmEmbeddedPaymentElement).toHaveBeenCalledWith(-1, null);
+  } finally {
+    ReactNative.Platform.OS = previous;
+  }
 });

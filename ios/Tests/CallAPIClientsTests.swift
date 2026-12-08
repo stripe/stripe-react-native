@@ -26,6 +26,18 @@ final class CallAPIClientsTests: XCTestCase {
         super.tearDown()
     }
 
+    func test_client_emptyKeyUsesSharedWhenInstalledAndTheEmptyClientWhenNot() {
+        let empty = CallAPIClients.client(for: ["publishableKey": ""])
+        XCTAssertTrue(empty === STPAPIClient.shared)
+        XCTAssertEqual(empty.publishableKey, processKey)
+
+        StripeClientHolder.installProcess(nil)
+        let uninstalled = CallAPIClients.client(for: ["publishableKey": ""])
+        XCTAssertFalse(uninstalled === STPAPIClient.shared)
+        XCTAssertEqual(uninstalled.publishableKey, "")
+        XCTAssertTrue(CallAPIClients.client(for: ["publishableKey": ""]) === uninstalled)
+    }
+
     func test_client_isSharedForAbsentArgs() {
         XCTAssertTrue(CallAPIClients.client(for: nil) === STPAPIClient.shared)
     }

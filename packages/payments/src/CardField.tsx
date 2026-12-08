@@ -5,18 +5,11 @@ import React, {
   useLayoutEffect,
   useRef,
 } from 'react';
-import {
-  AccessibilityProps,
-  NativeSyntheticEvent,
-  requireNativeComponent,
-} from 'react-native';
+import { AccessibilityProps, NativeSyntheticEvent } from 'react-native';
 // @ts-expect-error TextInputState has no type definition
 import TextInputState from 'react-native/Libraries/Components/TextInput/TextInputState';
-import { dispatchCardViewCommand } from './cardViewCommand';
+import NativeCardField, { Commands } from './native/NativeCardField';
 import type { CardFieldInput } from './types/cardEntry';
-
-const NativeCardField =
-  requireNativeComponent<Record<string, unknown>>('CardField');
 
 const FULL_CARD_WARNING =
   "[@stripe/react-native-payments] You've enabled `dangerouslyGetFullCardDetails`, so full card details are returned. Do this only when you meet the PCI requirements. Do not log or store full card details. https://stripe.com/docs/security/guide#validating-pci-compliance";
@@ -24,7 +17,7 @@ const FULL_CARD_WARNING =
 export type CardFieldProps = CardFieldInput.Props & AccessibilityProps;
 
 export const CardField = forwardRef<CardFieldInput.Methods, CardFieldProps>(
-  function CardField(
+  function CardFieldComponent(
     {
       onCardChange,
       onFocus,
@@ -76,16 +69,12 @@ export const CardField = forwardRef<CardFieldInput.Methods, CardFieldProps>(
     );
 
     const onFocusHandler = useCallback(
-      (
-        event: NativeSyntheticEvent<{
-          focusedField: CardFieldInput.FieldName | '';
-        }>
-      ) => {
+      (event: NativeSyntheticEvent<{ focusedField: string }>) => {
         const { focusedField } = event.nativeEvent;
         const node = inputRef.current;
         if (focusedField) {
           TextInputState.focusInput(node);
-          onFocus?.(focusedField);
+          onFocus?.(focusedField as CardFieldInput.FieldName);
           return;
         }
         TextInputState.blurInput(node);
@@ -96,14 +85,25 @@ export const CardField = forwardRef<CardFieldInput.Methods, CardFieldProps>(
 
     useImperativeHandle(ref, () => ({
       focus() {
-        dispatchCardViewCommand(inputRef.current, 'focus');
+        const node = inputRef.current;
+        if (node == null) {
+          return;
+        }
+        Commands.focus(node);
       },
       blur() {
-        dispatchCardViewCommand(inputRef.current, 'blur');
+        const node = inputRef.current;
+        if (node != null) {
+          Commands.blur(node);
+        }
         TextInputState.blurInput(inputRef.current);
       },
       clear() {
-        dispatchCardViewCommand(inputRef.current, 'clear');
+        const node = inputRef.current;
+        if (node == null) {
+          return;
+        }
+        Commands.clear(node);
       },
     }));
 
@@ -113,7 +113,7 @@ export const CardField = forwardRef<CardFieldInput.Methods, CardFieldProps>(
       return () => {
         TextInputState.unregisterInput(node);
         if (TextInputState.currentlyFocusedInput() === node) {
-          dispatchCardViewCommand(node, 'blur');
+          Commands.blur(node);
           TextInputState.blurInput(node);
         }
       };

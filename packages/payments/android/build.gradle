@@ -31,12 +31,14 @@ if (configuredMinSdk < libraryMinSdk) {
   throw new GradleException("stripe-react-native-payments requires Android minSdk ${libraryMinSdk} or higher (configured ${configuredMinSdk}). Raise minSdkVersion in your app.")
 }
 
-// The legacy stripe-react-native library also registers StripePayments. The
-// example sets StripeLegacyPaymentsModule=true so this library does not
-// register a second module under that name.
+// The legacy stripe-react-native library also registers StripePayments. Skip a
+// second registration when that project is in this build. StripeLegacyPaymentsModule
+// remains an explicit override for a build that does not use this project path.
+def legacyProject = rootProject.subprojects.find { it.path == ':stripe_stripe-react-native' }
 def legacyRootAlsoInstalled =
-  rootProject.hasProperty("StripeLegacyPaymentsModule") &&
-    rootProject.property("StripeLegacyPaymentsModule").toString() == "true"
+  legacyProject != null ||
+    (rootProject.hasProperty("StripeLegacyPaymentsModule") &&
+      rootProject.property("StripeLegacyPaymentsModule").toString() == "true")
 
 apply plugin: "com.android.library"
 apply plugin: "kotlin-android"

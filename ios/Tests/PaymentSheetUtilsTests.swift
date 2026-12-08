@@ -610,12 +610,7 @@ class PaymentSheetUtilsTests: XCTestCase {
     @MainActor
     func test_supersedingPaymentSheetFailsThatSurfacesCustomPaymentContinuation() {
         let sdk = StripeSdkImpl()
-        let apiClient = STPAPIClient(publishableKey: "pk_test_custom_payment")
-        let retired = sdk.commitPaymentSheetSession(
-            generation: 1,
-            apiClient: apiClient,
-            intentIdentity: "payment_intent:pi_old"
-        )
+        let retired = sdk.commitPaymentSheetSession(generation: 1)
         retired?.confirmSurfaceId = "surface-old"
 
         var retiredResult: PaymentSheetResult?
@@ -623,11 +618,7 @@ class PaymentSheetUtilsTests: XCTestCase {
         sdk.registerCustomPaymentMethodContinuation(confirmSurfaceId: "surface-old") { retiredResult = $0 }
         sdk.registerCustomPaymentMethodContinuation(confirmSurfaceId: "embedded-1") { otherSurface = $0 }
 
-        let current = sdk.commitPaymentSheetSession(
-            generation: 2,
-            apiClient: apiClient,
-            intentIdentity: "payment_intent:pi_new"
-        )
+        let current = sdk.commitPaymentSheetSession(generation: 2)
         current?.confirmSurfaceId = "surface-new"
 
         if case .failed(let error) = retiredResult {
@@ -1017,4 +1008,98 @@ class PaymentSheetCallClientTests: XCTestCase {
         XCTAssertEqual(embeddedRequestHosts(processArgs), ["process.test"])
         XCTAssertEqual(embeddedRequestHosts(nil), ["shared.test"])
     }
+
+    @MainActor
+    func test_customPaymentConfirmPayloadRecordsSurfaceAndResult() async {
+        let sdk = StripeSdkImpl()
+        let emitter = CustomPaymentPayloadEmitter()
+        sdk.emitter = emitter
+        let method = PaymentSheet.CustomPaymentMethodConfiguration.CustomPaymentMethod(id: "cpmt_payload", subtitle: "Sub")
+        let billing = STPPaymentMethodBillingDetails()
+
+        func confirm(surface: String?, delivery: NSDictionary) async -> PaymentSheetResult {
+            emitter.payloads.removeAll()
+            let handler = StripeSdkImpl.createCustomPaymentMethodConfirmHandler(sdkImpl: sdk, confirmSurfaceId: surface)
+            let pending = Task { @MainActor in
+                await handler(method, billing)
+            }
+            while emitter.payloads.isEmpty {
+                await Task.yield()
+            }
+            let payload = emitter.payloads[0]
+            let customId = (payload["customPaymentMethod"] as? [String: Any])?["id"] as? String
+                ?? (payload["customPaymentMethod"] as? NSDictionary)?["id"] as? String
+            XCTAssertEqual(customId, "cpmt_payload")
+            if let surface, !surface.isEmpty {
+                XCTAssertEqual(payload["confirmSurfaceId"] as? String, surface)
+            } else {
+                XCTAssertNil(payload["confirmSurfaceId"])
+            }
+            sdk.customPaymentMethodResultCallback(
+                result: delivery,
+                resolver: { value in
+                    XCTAssertTrue(value is NSNull)
+                },
+                rejecter: { _, _, _ in
+                    XCTFail("custom payment delivery should resolve")
+                }
+            )
+            return await pending.value
+        }
+
+        let failed = await confirm(
+            surface: "surface-a",
+            delivery: ["status": "failed", "error": "card declined", "confirmSurfaceId": "surface-a"]
+        )
+        if case .failed(let error) = failed {
+            XCTAssertEqual(error.localizedDescription, "card declined")
+        } else {
+            XCTFail("failed status should fail the custom payment")
+        }
+
+        let unknown = await confirm(surface: nil, delivery: ["status": "unexpected"])
+        if case .failed(let error) = unknown {
+            XCTAssertEqual(error.localizedDescription, "Unknown custom payment method result status")
+        } else {
+            XCTFail("an unknown status should fail the custom payment")
+        }
+
+        let emptySurface = await confirm(surface: "", delivery: ["status": "failed", "confirmSurfaceId": ""])
+        if case .failed(let error) = emptySurface {
+            XCTAssertEqual(error.localizedDescription, "An unknown error occurred.")
+        } else {
+            XCTFail("failed status without a message should use the fallback")
+        }
+    }
+}
+
+private final class CustomPaymentPayloadEmitter: NSObject, StripeSdkEmitter {
+    var payloads: [[String: Any]] = []
+
+    func emitOnCustomPaymentMethodConfirmHandlerCallback(_ value: [String: Any]) { payloads.append(value) }
+    func emitCheckoutServerUpdateRequested(_ value: [String: Any]) {}
+    func emitOnConfirmHandlerCallback(_ value: [String: Any]) {}
+    func emitOnPlatformPayConfirmHandlerCallback(_ value: [String: Any]) {}
+    func emitOnConfirmationTokenHandlerCallback(_ value: [String: Any]) {}
+    func emitOnFinancialConnectionsEvent(_ value: [String: Any]) {}
+    func emitOnOrderTrackingCallback() {}
+    func emitOnCustomerAdapterFetchPaymentMethodsCallback() {}
+    func emitOnCustomerAdapterAttachPaymentMethodCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterDetachPaymentMethodCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterSetSelectedPaymentOptionCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterFetchSelectedPaymentOptionCallback() {}
+    func emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback() {}
+    func emitOnCustomerSessionProviderSetupIntentClientSecret() {}
+    func emitOnCustomerSessionProviderCustomerSessionClientSecret(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementDidUpdateHeight(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementWillPresent() {}
+    func emitEmbeddedPaymentElementDidUpdatePaymentOption(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementFormSheetConfirmComplete(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementRowSelectionImmediateAction() {}
+    func emitEmbeddedPaymentElementLoadingFailed(_ value: [String: Any]) {}
+    func emitPaymentMethodMessagingElementDidUpdateHeight(_ value: [String: Any]) {}
+    func emitPaymentMethodMessagingElementConfigureResult(_ value: [String: Any]) {}
+    func emitCheckoutControllerDidUpdate(_ value: [String: Any]) {}
+    func emitCheckoutControllerDidSelectPaymentOption(_ value: [String: Any]) {}
+    func emitCheckoutExpressCheckoutDidComplete(_ value: [String: Any]) {}
 }

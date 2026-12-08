@@ -157,6 +157,7 @@ export function embeddedEmitter(): {
     event: string,
     handler: (payload: Record<string, unknown>) => void
   ): EmitterSubscription;
+  listenerCount(event: string): number;
 } {
   if (Platform.OS === 'ios') {
     if (iosEmitter == null) {
@@ -330,6 +331,75 @@ function taggedCallback(
   return { ...result, confirmRequestId };
 }
 
+const retiredEmbeddedSurfaces = new Set<string>();
+let retiredEmbeddedSubs: EmitterSubscription[] = [];
+
+function payloadSurface(payload: Record<string, unknown>): string | null {
+  return typeof payload.confirmSurfaceId === 'string'
+    ? payload.confirmSurfaceId
+    : null;
+}
+
+function payloadRequest(payload: Record<string, unknown>): string | null {
+  return typeof payload.confirmRequestId === 'string'
+    ? payload.confirmRequestId
+    : null;
+}
+
+function attachRetiredEmbeddedResponders(): void {
+  retiredEmbeddedSubs.forEach((subscription) => subscription.remove());
+  const emitter = embeddedEmitter();
+  retiredEmbeddedSubs = [
+    emitter.addListener('onConfirmHandlerCallback', (payload) => {
+      const id = payloadSurface(payload);
+      const confirmRequestId = payloadRequest(payload);
+      if (
+        id == null ||
+        confirmRequestId == null ||
+        !retiredEmbeddedSurfaces.has(id)
+      ) {
+        return;
+      }
+      void nativeSdk().intentCreationCallback(
+        taggedCallback(failedCallback(EMBEDDED_INACTIVE), confirmRequestId)
+      );
+    }),
+    emitter.addListener('onConfirmationTokenHandlerCallback', (payload) => {
+      const id = payloadSurface(payload);
+      const confirmRequestId = payloadRequest(payload);
+      if (
+        id == null ||
+        confirmRequestId == null ||
+        !retiredEmbeddedSurfaces.has(id)
+      ) {
+        return;
+      }
+      void nativeSdk().confirmationTokenCreationCallback(
+        taggedCallback(failedCallback(EMBEDDED_INACTIVE), confirmRequestId)
+      );
+    }),
+    emitter.addListener(
+      'onCustomPaymentMethodConfirmHandlerCallback',
+      (payload) => {
+        const id = payloadSurface(payload);
+        if (id == null || !retiredEmbeddedSurfaces.has(id)) {
+          return;
+        }
+        void nativeSdk().customPaymentMethodResultCallback({
+          status: 'failed',
+          error: failedCallback(EMBEDDED_INACTIVE).error?.message,
+          confirmSurfaceId: id,
+        });
+      }
+    ),
+  ];
+}
+
+function retireEmbeddedSurface(confirmSurfaceId: string): void {
+  retiredEmbeddedSurfaces.add(confirmSurfaceId);
+  attachRetiredEmbeddedResponders();
+}
+
 function failedCallback(message: string): IntentCreationCallbackParams {
   return {
     error: {
@@ -454,14 +524,6 @@ function androidViewFor(
   return view;
 }
 
-/**
- * Confirm, update, and form-sheet events are already matched on
- * `confirmSurfaceId`. Payment option, row selection, and height were not.
- * A present id that belongs to another view is ignored. iOS still emits those
- * three from the single live element without an id. Android emits them from
- * every mounted view, so a missing id is ignored there.
- * Custom payment method events are stamped and matched separately.
- */
 export function acceptsEmbeddedSurfaceEvent(
   payload: Record<string, unknown> | undefined,
   confirmSurfaceId: string
@@ -614,7 +676,9 @@ export async function createEmbeddedPaymentElement(
       }
       acceptsCallbacks.current = false;
       status = 'destroyed';
+      retireEmbeddedSurface(confirmSurfaceId);
       clearListeners();
+      clearConfirmListeners();
       if (liveIosEmbedded === session) {
         liveIosEmbedded = null;
       }
@@ -693,11 +757,6 @@ export async function createEmbeddedPaymentElement(
         return outcome;
       }
       current = next;
-      viewProps.set(controller, {
-        configuration: nativeConfiguration(current, confirmSurfaceId),
-        intentConfiguration: nativeIntent(current.intent),
-        client: nativeClient,
-      });
       clearListeners();
       clearConfirmListeners();
       bound = bindListeners(

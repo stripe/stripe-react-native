@@ -202,7 +202,8 @@ class EmbeddedPaymentElementViewManager :
 
     primaryButtonLabel?.let { configurationBuilder.primaryButtonLabel(it) }
     paymentMethodOrder?.let { configurationBuilder.paymentMethodOrder(it) }
-    // A passed call client is not an install. Do not build its apiConfiguration.
+    // Apply the call client's apiConfiguration only after a process client is
+    // installed. The call client does not install one.
     view.callClient?.let { callClient ->
       if (!StripeClientHolder.installed().publishableKey.isNullOrEmpty()) {
         configurationBuilder.apiConfiguration(buildApiConfiguration(callClient))

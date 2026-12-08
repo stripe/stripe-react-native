@@ -28,10 +28,25 @@ export function usePlatformPay(
   const loadToken = useRef(0);
   const reloadWaiters = useRef<Array<() => void>>([]);
   const [generation, setGeneration] = useState(0);
-  const [status, setStatus] = useState<PlatformPayHookStatus>(
-    enabled ? 'loading' : 'idle'
-  );
+  const requestKeyRef = useRef({ client, enabled, generation });
+  requestKeyRef.current = { client, enabled, generation };
+  const [committed, setCommitted] = useState(() => ({
+    client,
+    enabled,
+    generation,
+    status: (enabled ? 'loading' : 'idle') as PlatformPayHookStatus,
+  }));
+  const keyMatches =
+    committed.client === client &&
+    committed.enabled === enabled &&
+    committed.generation === generation;
+  const status: PlatformPayHookStatus = !enabled
+    ? 'idle'
+    : keyMatches
+      ? committed.status
+      : 'loading';
   const statusRef = useRef(status);
+  statusRef.current = status;
   const [error, setError] = useState<Error | null>(null);
   const [supported, setSupported] = useState<boolean | null>(null);
   const [controller, setController] = useState<PlatformPayController | null>(
@@ -40,8 +55,22 @@ export function usePlatformPay(
 
   const setLiveStatus = useCallback((next: PlatformPayHookStatus) => {
     statusRef.current = next;
-    setStatus(next);
+    const key = requestKeyRef.current;
+    setCommitted({
+      client: key.client,
+      enabled: key.enabled,
+      generation: key.generation,
+      status: next,
+    });
   }, []);
+  const stillCurrent = useCallback(
+    (current: PlatformPayController, started: typeof requestKeyRef.current) =>
+      handleRef.current === current &&
+      requestKeyRef.current.client === started.client &&
+      requestKeyRef.current.enabled === started.enabled &&
+      requestKeyRef.current.generation === started.generation,
+    []
+  );
 
   const settleReload = () => {
     const waiters = reloadWaiters.current;
@@ -52,6 +81,7 @@ export function usePlatformPay(
   useEffect(() => {
     const token = ++loadToken.current;
     if (!enabled) {
+      setLiveStatus('idle');
       settleReload();
       return;
     }
@@ -138,19 +168,24 @@ export function usePlatformPay(
   const present = useCallback(
     async (presentOptions?: PresentPlatformPayOptions) => {
       const current = requireController(false);
+      const started = requestKeyRef.current;
       setLiveStatus('presenting');
       try {
         const result = await current.present(presentOptions);
-        setLiveStatus('ready');
+        if (stillCurrent(current, started)) {
+          setLiveStatus('ready');
+        }
         return result;
       } catch (caught) {
         const failure = caught as Error;
-        setError(failure);
-        setLiveStatus('error');
+        if (stillCurrent(current, started)) {
+          setError(failure);
+          setLiveStatus('error');
+        }
         throw failure;
       }
     },
-    [requireController, setLiveStatus]
+    [requireController, setLiveStatus, stillCurrent]
   );
 
   const update = useCallback(
@@ -181,20 +216,22 @@ export function usePlatformPay(
     });
   }, []);
 
+  const aligned = enabled && keyMatches;
   const visibleSupported =
-    enabled && (status === 'ready' || status === 'presenting')
+    aligned && (status === 'ready' || status === 'presenting')
       ? supported
       : null;
 
   return {
     supported: visibleSupported,
-    status: enabled ? status : 'idle',
-    error: enabled && status === 'error' ? error : null,
+    status,
+    error: aligned && status === 'error' ? error : null,
     reload,
     dismiss,
     openSetup,
     present,
     update,
-    controller: enabled ? controller : null,
+    controller:
+      aligned && controller?.status !== 'destroyed' ? controller : null,
   };
 }

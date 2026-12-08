@@ -1,6 +1,4 @@
 export {
-  ANDROID_MIN_SDK,
-  IOS_DEPLOYMENT_TARGET,
   PaymentIntent,
   PaymentMethod,
   SetupIntent,
@@ -14,7 +12,6 @@ export {
   createTokenForCVCUpdate,
   handleNextAction,
   handleNextActionForSetup,
-  rejectDisabledNewArchitecture,
   resetPaymentSheetCustomer,
   retrievePaymentIntent,
   retrieveSetupIntent,

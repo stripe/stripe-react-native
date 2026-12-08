@@ -3,21 +3,17 @@ import {
   Platform,
   StyleSheet,
   TouchableOpacity,
-  requireNativeComponent,
   type TouchableOpacityProps,
 } from 'react-native';
 import { FailedError } from '@stripe/react-native-core';
+import NativeApplePayButton from './native/NativeApplePayButton';
+import NativeGooglePayButton from './native/NativeGooglePayButton';
 import type {
   PlatformPayButtonAppearance,
   PlatformPayButtonType,
   PlatformPayResult,
   UsePlatformPayResult,
 } from './types/platformPayApi';
-
-const NativeApplePayButton =
-  requireNativeComponent<Record<string, unknown>>('ApplePayButton');
-const NativeGooglePayButton =
-  requireNativeComponent<Record<string, unknown>>('GooglePayButton');
 
 const BUTTON_TYPE: Record<PlatformPayButtonType, number> = {
   default: 0,

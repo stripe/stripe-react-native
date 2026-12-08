@@ -216,25 +216,25 @@ export function patchHostXcconfig(text, derivedData) {
     .join('\n');
 }
 
-export function hostXcconfigPaths() {
+function hostXcconfigPaths(iosDir) {
   return ['debug', 'release'].map((config) =>
     path.join(
-      repoRoot,
-      'example/ios/Pods/Target Support Files/ReactNativeHost',
+      iosDir,
+      'Pods/Target Support Files/ReactNativeHost',
       `ReactNativeHost.${config}.xcconfig`
     )
   );
 }
 
-export function withHostLinkPatch(derivedData, runLoader) {
-  const saved = hostXcconfigPaths()
+export function withHostLinkPatch(derivedData, runLoader, iosDir) {
+  const saved = hostXcconfigPaths(iosDir)
     .filter((file) => fs.existsSync(file))
     .map((file) => [file, fs.readFileSync(file, 'utf8')]);
   // ios-native-unit.sh restores Podfile.lock to its pre-source snapshot and
   // leaves Pods/Manifest.lock on the installed source pods. ReactTestApp
   // stops when those two files differ.
-  const podLock = path.join(repoRoot, 'example/ios/Podfile.lock');
-  const manifest = path.join(repoRoot, 'example/ios/Pods/Manifest.lock');
+  const podLock = path.join(iosDir, 'Podfile.lock');
+  const manifest = path.join(iosDir, 'Pods/Manifest.lock');
   const restoreLock = fs.existsSync(podLock) && fs.existsSync(manifest);
   const podLockText = restoreLock ? fs.readFileSync(podLock, 'utf8') : '';
   try {
@@ -255,7 +255,7 @@ export function withHostLinkPatch(derivedData, runLoader) {
   }
 }
 
-export function bridgeOtherCflags() {
+function bridgeOtherCflags() {
   const flags = [
     ...SOURCE_PRODUCT_FRAMEWORKS.map(
       (name) => `-F$(PODS_CONFIGURATION_BUILD_DIR)/${name}`
@@ -266,7 +266,7 @@ export function bridgeOtherCflags() {
   ];
   return `OTHER_CFLAGS=$(inherited) ${flags.join(' ')}`;
 }
-export function sourceDerivedDataPath(root = repoRoot) {
+function sourceDerivedDataPath(root = repoRoot) {
   if (process.env.DERIVED_DATA_PATH) return process.env.DERIVED_DATA_PATH;
   const real = fs.realpathSync(root);
   const digest = createHash('sha256').update(real).digest('hex').slice(0, 12);
@@ -323,7 +323,7 @@ export function nativeLoaderPlan(families) {
 // CocoaPods still emits -framework hermes. RN 0.81 ships hermesvm.framework.
 // A hermes.framework whose binary points at that slice satisfies the flag
 // and keeps the install name @rpath/hermesvm.framework/hermesvm.
-export function prepareHermesLinkStub(derivedData) {
+function prepareHermesLinkStub(derivedData) {
   const slice = path.join(
     repoRoot,
     'example/ios/Pods/hermes-engine/destroot/Library/Frameworks/universal/hermesvm.xcframework/ios-arm64_x86_64-simulator/hermesvm.framework/hermesvm'
@@ -391,17 +391,21 @@ export function main(argv = process.argv) {
   if (selected.includes('ios')) {
     const derivedData = sourceDerivedDataPath();
     prepareHermesLinkStub(derivedData);
-    const status = withHostLinkPatch(derivedData, () => {
-      console.log(
-        `\n▶ XCTest fixture loader\n  xcodebuild ${loaders.ios.args.join(' ')}`
-      );
-      const result = spawnSync('xcodebuild', loaders.ios.args, {
-        cwd: repoRoot,
-        stdio: 'inherit',
-        env: { ...process.env, ...loaders.ios.env },
-      });
-      return result.status ?? 1;
-    });
+    const status = withHostLinkPatch(
+      derivedData,
+      () => {
+        console.log(
+          `\n▶ XCTest fixture loader\n  xcodebuild ${loaders.ios.args.join(' ')}`
+        );
+        const result = spawnSync('xcodebuild', loaders.ios.args, {
+          cwd: repoRoot,
+          stdio: 'inherit',
+          env: { ...process.env, ...loaders.ios.env },
+        });
+        return result.status ?? 1;
+      },
+      path.join(repoRoot, 'example/ios')
+    );
     if (status !== 0) {
       console.error(`✖ XCTest fixture loader failed (exit ${status})`);
       process.exit(status);

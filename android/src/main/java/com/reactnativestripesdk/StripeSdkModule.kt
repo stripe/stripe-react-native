@@ -171,10 +171,6 @@ class StripeSdkModule(
     }
   }
 
-  internal var embeddedIntentCreationCallback = CompletableDeferred<ReadableMap>()
-  internal var embeddedConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
-  internal var customPaymentMethodResultCallback: CompletableDeferred<ReadableMap>? = null
-
   internal class ConfirmWaiter(
     val requestId: String,
     val surfaceId: String,
@@ -327,7 +323,6 @@ class StripeSdkModule(
       val deferred = CompletableDeferred<ReadableMap>()
       customPaymentSlots[surface] = deferred
       customPaymentResultQueue.add(CustomPaymentWaiter(requestId, surfaceId, surface, deferred))
-      customPaymentMethodResultCallback = deferred
       deferred
     }
 
@@ -344,8 +339,6 @@ class StripeSdkModule(
     emit(payload)
     return pendingResult.await()
   }
-
-  internal var paymentSheetConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
 
   internal var composeCompatView: StripeAbstractComposeView.CompatView? = null
 
@@ -571,9 +564,6 @@ class StripeSdkModule(
       return
     }
     waiting.deferred.complete(result ?: Arguments.createMap())
-    if (customPaymentMethodResultCallback === waiting.deferred) {
-      customPaymentMethodResultCallback = null
-    }
     promise?.resolve(null)
   }
 

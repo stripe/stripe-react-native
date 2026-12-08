@@ -26,6 +26,7 @@
 * [Added] Native calls accept a per-call Stripe client. Each API runs on that client, or, where the pinned native SDK for that platform cannot take one, fails with code `Failed` and `stripeErrorCode: 'client_mismatch'` instead of running on the installed client. [Which client each API uses](docs/migration-1.0.md#which-client-each-api-uses) lists every API on each platform.
 * [Changed] Calls from `@stripe/stripe-react-native` that pass no client use the installed client. `useEmbeddedPaymentElement`, `PaymentMethodMessagingElement`, and `AddToWalletButton` use the nearest `StripeClientProvider`'s client. Under a provider whose client is not the installed client (a nested provider, a sibling root that is not the most recently mounted root, or any provider after a later `installStripeClient` call installed a different client), a guarded legacy hook call or `CustomerSheet` returns `stripeErrorCode: 'client_mismatch'` instead of running on the installed client, and `useCheckoutElements` reports that error in its `error` state. See [The process client](docs/migration-1.0.md#the-process-client).
 * [Changed] Android: after `useOnramp().logOut`, Onramp session calls report that Onramp is not configured until `useOnramp().configure` runs again.
+* [Added] The legacy package `@stripe/stripe-react-native` adds `PaymentMethodMessagingElementStyle.Automatic`. Leaving `appearance.style` unset still selects the native default.
 
 **Fixes**
 

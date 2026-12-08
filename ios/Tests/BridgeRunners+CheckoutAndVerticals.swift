@@ -279,7 +279,7 @@ extension BridgeRunners {
 }
 
 /// Records the client secret the module confirms with; the customer completes every flow with a card.
-private final class RecordingLinkController: LinkControllerBridging {
+final class RecordingLinkController: LinkControllerBridging {
     private(set) var confirmedClientSecret: String?
 
     var paymentMethodPreview: LinkController.PaymentMethodPreview? { nil }

@@ -4,6 +4,7 @@
 #import <React/RCTViewComponentView.h>
 #import <hermes/hermes.h>
 #import <react/renderer/components/rnstripe/EventEmitters.h>
+#import <react/renderer/components/rnstripe/Props.h>
 #import <react/renderer/core/EventDispatcher.h>
 #import <react/renderer/runtimescheduler/RuntimeScheduler.h>
 
@@ -129,6 +130,83 @@ using namespace facebook::react;
     }
   }
   return nil;
+}
+
+@end
+
+static folly::dynamic DynamicObject(NSDictionary *values)
+{
+  folly::dynamic object = folly::dynamic::object();
+  for (NSString *key in values) {
+    id value = values[key];
+    if ([value isKindOfClass:[NSString class]]) {
+      object[[key UTF8String]] = std::string([(NSString *)value UTF8String]);
+    } else if ([value isKindOfClass:[NSNumber class]]) {
+      object[[key UTF8String]] = [(NSNumber *)value intValue];
+    }
+  }
+  return object;
+}
+
+@interface PaymentMethodMessagingElementRecyclePropsTests : XCTestCase
+@end
+
+@implementation PaymentMethodMessagingElementRecyclePropsTests
+
+- (void)testUpdatePropsAfterRecycleAppliesEqualPropsToTheFreshContainer
+{
+  Class componentViewClass = NSClassFromString(@"PaymentMethodMessagingElementViewComponentView");
+  XCTAssertNotNil(componentViewClass);
+  RCTViewComponentView *componentView = [[componentViewClass alloc] initWithFrame:CGRectZero];
+
+  auto props = std::make_shared<PaymentMethodMessagingElementViewProps>();
+  props->client = DynamicObject(@{@"publishableKey" : @"pk_test_pmme_props"});
+  props->appearance = DynamicObject(@{@"style" : @"alwaysDark"});
+  props->configuration = DynamicObject(@{@"amount" : @1000, @"currency" : @"usd"});
+  [componentView updateProps:props oldProps:props];
+
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+  [componentView performSelector:@selector(prepareForRecycle)];
+#pragma clang diagnostic pop
+
+  UIView *fresh = componentView.contentView;
+  XCTAssertNil([fresh valueForKey:@"client"]);
+  [componentView updateProps:props oldProps:props];
+
+  XCTAssertEqualObjects([fresh valueForKey:@"client"][@"publishableKey"], @"pk_test_pmme_props");
+  XCTAssertEqualObjects([fresh valueForKey:@"appearance"][@"style"], @"alwaysDark");
+  XCTAssertEqualObjects([fresh valueForKey:@"configuration"][@"amount"], @1000);
+  XCTAssertEqualObjects([fresh valueForKey:@"configuration"][@"currency"], @"usd");
+}
+
+@end
+
+@interface AddressSheetClientPropsTests : XCTestCase
+@end
+
+@implementation AddressSheetClientPropsTests
+
+- (void)testUpdatePropsAppliesClientThenClearsANullClient
+{
+  Class componentViewClass = NSClassFromString(@"AddressSheetViewComponentView");
+  XCTAssertNotNil(componentViewClass);
+  RCTViewComponentView *componentView = [[componentViewClass alloc] initWithFrame:CGRectZero];
+  UIView *sheet = componentView.contentView;
+
+  auto props = std::make_shared<AddressSheetViewProps>();
+  props->client = DynamicObject(@{
+    @"publishableKey" : @"pk_test_address_props",
+    @"stripeAccountId" : @"acct_props",
+  });
+  [componentView updateProps:props oldProps:props];
+  XCTAssertEqualObjects([sheet valueForKey:@"client"][@"publishableKey"], @"pk_test_address_props");
+  XCTAssertEqualObjects([sheet valueForKey:@"client"][@"stripeAccountId"], @"acct_props");
+
+  auto cleared = std::make_shared<AddressSheetViewProps>();
+  cleared->client = folly::dynamic(nullptr);
+  [componentView updateProps:cleared oldProps:props];
+  XCTAssertNil([sheet valueForKey:@"client"]);
 }
 
 @end

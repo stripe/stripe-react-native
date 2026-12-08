@@ -44,11 +44,43 @@ function useSheet(
   const handleRef = useRef<SheetHandle | null>(null);
   const loadToken = useRef(0);
   const [generation, setGeneration] = useState(0);
-  const [status, setStatus] = useState<FlowControllerHookStatus>(
-    enabled ? 'loading' : 'idle'
-  );
+  const requestKeyRef = useRef({ client, enabled, generation });
+  requestKeyRef.current = { client, enabled, generation };
+  const [committed, setCommitted] = useState(() => ({
+    client,
+    enabled,
+    generation,
+    status: (enabled ? 'loading' : 'idle') as FlowControllerHookStatus,
+  }));
+  const keyMatches =
+    committed.client === client &&
+    committed.enabled === enabled &&
+    committed.generation === generation;
+  const status: FlowControllerHookStatus = !enabled
+    ? 'idle'
+    : keyMatches
+      ? committed.status
+      : 'loading';
   const statusRef = useRef(status);
   statusRef.current = status;
+  const setStatus = useCallback((next: FlowControllerHookStatus) => {
+    statusRef.current = next;
+    const key = requestKeyRef.current;
+    setCommitted({
+      client: key.client,
+      enabled: key.enabled,
+      generation: key.generation,
+      status: next,
+    });
+  }, []);
+  const stillCurrent = useCallback(
+    (current: SheetHandle, started: typeof requestKeyRef.current) =>
+      handleRef.current === current &&
+      requestKeyRef.current.client === started.client &&
+      requestKeyRef.current.enabled === started.enabled &&
+      requestKeyRef.current.generation === started.generation,
+    []
+  );
   const [error, setError] = useState<Error | null>(null);
   const [paymentOption, setPaymentOption] = useState<
     PaymentOptionDisplayData | undefined
@@ -56,12 +88,15 @@ function useSheet(
 
   useEffect(() => {
     const token = ++loadToken.current;
+    const loadTokenAtStart = loadToken.current;
     if (!enabled) {
+      setStatus('idle');
       return;
     }
     let alive = true;
     setStatus('loading');
     setError(null);
+    setPaymentOption(undefined);
     void (async () => {
       try {
         if (client == null) {
@@ -102,9 +137,7 @@ function useSheet(
     })();
     return () => {
       alive = false;
-      // This load's token was captured above. The ref is read to see whether a newer load replaced it.
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup must compare the live token
-      if (loadToken.current !== token) {
+      if (loadTokenAtStart !== token) {
         return;
       }
       const current = handleRef.current;
@@ -113,7 +146,7 @@ function useSheet(
         void current.destroy();
       }
     };
-  }, [client, enabled, flow, generation, method]);
+  }, [client, enabled, flow, generation, method, setStatus]);
 
   const rejectIfDisabled = (): void => {
     if (!enabledRef.current) {
@@ -132,24 +165,29 @@ function useSheet(
       ) {
         throw new FailedError('Payment Sheet is not ready.');
       }
+      const started = requestKeyRef.current;
       setStatus('presenting');
       try {
         const result = await current.present(presentOptions);
-        if (flow && result.status === 'selected') {
-          setPaymentOption(result.paymentOption);
-          setStatus('selected');
-        } else {
-          setStatus('ready');
+        if (stillCurrent(current, started)) {
+          if (flow && result.status === 'selected') {
+            setPaymentOption(result.paymentOption);
+            setStatus('selected');
+          } else {
+            setStatus('ready');
+          }
         }
         return result;
       } catch (caught) {
         const failure = caught as Error;
-        setError(failure);
-        setStatus('error');
+        if (stillCurrent(current, started)) {
+          setError(failure);
+          setStatus('error');
+        }
         throw failure;
       }
     },
-    [flow]
+    [flow, setStatus, stillCurrent]
   );
 
   const update = useCallback(
@@ -171,7 +209,7 @@ function useSheet(
       }
       return outcome;
     },
-    [flow]
+    [flow, setStatus]
   );
 
   const confirm = useCallback(async () => {
@@ -181,33 +219,39 @@ function useSheet(
     if (current?.confirm == null || liveStatus !== 'selected') {
       throw new FailedError('Payment Sheet is not ready to confirm.');
     }
+    const started = requestKeyRef.current;
     setStatus('confirming');
     try {
       const result = await current.confirm();
-      if (result.status === 'selected') {
-        setPaymentOption(result.paymentOption);
-        setStatus('selected');
-      } else if (result.status === 'failed') {
-        setStatus('selected');
-      } else {
-        setStatus('ready');
+      if (stillCurrent(current, started)) {
+        if (result.status === 'selected') {
+          setPaymentOption(result.paymentOption);
+          setStatus('selected');
+        } else if (result.status === 'failed') {
+          setStatus('selected');
+        } else {
+          setStatus('ready');
+        }
       }
       return result;
     } catch (caught) {
       const failure = caught as Error;
-      setError(failure);
-      setStatus('error');
+      if (stillCurrent(current, started)) {
+        setError(failure);
+        setStatus('error');
+      }
       throw failure;
     }
-  }, []);
+  }, [setStatus, stillCurrent]);
 
   const reload = useCallback(() => {
     setGeneration((value) => value + 1);
   }, []);
 
-  const effectiveStatus = enabled ? status : 'idle';
-  const effectiveError = enabled && status === 'error' ? error : null;
-  const effectivePaymentOption = enabled ? paymentOption : undefined;
+  const aligned = enabled && keyMatches;
+  const effectiveStatus = status;
+  const effectiveError = aligned && status === 'error' ? error : null;
+  const effectivePaymentOption = aligned ? paymentOption : undefined;
 
   return {
     status: effectiveStatus,

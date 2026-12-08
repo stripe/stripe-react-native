@@ -68,6 +68,18 @@ extension BridgeRunners {
             )
             return BridgeObservation(roots: ["result": resolution.result, "delivered": delivered])
         },
+        "StripeSdk.customerAdapterCallbackFailed": { fixture in
+            let callback = try require(fixture.string("callback"), "callback")
+            let message = try require(fixture.string("message"), "message")
+            return moduleResult { sdk, resolution in
+                sdk.customerAdapterCallbackFailed(
+                    callback: callback,
+                    message: message,
+                    resolver: resolution.resolve,
+                    rejecter: resolution.reject
+                )
+            }
+        },
         "StripeSdk.customerAdapterDetachPaymentMethodCallback": { fixture in
             let paymentMethod = try require(fixture.dictionary("paymentMethod"), "paymentMethod")
             let sdk = StripeSdkImpl()

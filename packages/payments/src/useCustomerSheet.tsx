@@ -35,10 +35,25 @@ export function useCustomerSheet(options: UseCustomerSheetOptions): {
   const loadToken = useRef(0);
   const reloadWaiters = useRef<Array<() => void>>([]);
   const [generation, setGeneration] = useState(0);
-  const [status, setStatus] = useState<CustomerSheetHookStatus>(
-    enabled ? 'loading' : 'idle'
-  );
+  const requestKeyRef = useRef({ client, enabled, generation });
+  requestKeyRef.current = { client, enabled, generation };
+  const [committed, setCommitted] = useState(() => ({
+    client,
+    enabled,
+    generation,
+    status: (enabled ? 'loading' : 'idle') as CustomerSheetHookStatus,
+  }));
+  const keyMatches =
+    committed.client === client &&
+    committed.enabled === enabled &&
+    committed.generation === generation;
+  const status: CustomerSheetHookStatus = !enabled
+    ? 'idle'
+    : keyMatches
+      ? committed.status
+      : 'loading';
   const statusRef = useRef(status);
+  statusRef.current = status;
   const [error, setError] = useState<Error | null>(null);
   const [controller, setController] = useState<CustomerSheetController | null>(
     null
@@ -46,8 +61,22 @@ export function useCustomerSheet(options: UseCustomerSheetOptions): {
 
   const setLiveStatus = useCallback((next: CustomerSheetHookStatus) => {
     statusRef.current = next;
-    setStatus(next);
+    const key = requestKeyRef.current;
+    setCommitted({
+      client: key.client,
+      enabled: key.enabled,
+      generation: key.generation,
+      status: next,
+    });
   }, []);
+  const stillCurrent = useCallback(
+    (current: CustomerSheetController, started: typeof requestKeyRef.current) =>
+      handleRef.current === current &&
+      requestKeyRef.current.client === started.client &&
+      requestKeyRef.current.enabled === started.enabled &&
+      requestKeyRef.current.generation === started.generation,
+    []
+  );
 
   const settleReload = () => {
     const waiters = reloadWaiters.current;
@@ -58,6 +87,7 @@ export function useCustomerSheet(options: UseCustomerSheetOptions): {
   useEffect(() => {
     const token = ++loadToken.current;
     if (!enabled) {
+      setLiveStatus('idle');
       settleReload();
       return;
     }
@@ -130,19 +160,24 @@ export function useCustomerSheet(options: UseCustomerSheetOptions): {
   const present = useCallback(
     async (presentOptions?: PresentCustomerSheetOptions) => {
       const current = requireReady();
+      const started = requestKeyRef.current;
       setLiveStatus('presenting');
       try {
         const result = await current.present(presentOptions);
-        setLiveStatus('ready');
+        if (stillCurrent(current, started)) {
+          setLiveStatus('ready');
+        }
         return result;
       } catch (caught) {
         const failure = caught as Error;
-        setError(failure);
-        setLiveStatus('error');
+        if (stillCurrent(current, started)) {
+          setError(failure);
+          setLiveStatus('error');
+        }
         throw failure;
       }
     },
-    [requireReady, setLiveStatus]
+    [requireReady, setLiveStatus, stillCurrent]
   );
 
   const retrievePaymentOptionSelection = useCallback(async () => {
@@ -160,12 +195,14 @@ export function useCustomerSheet(options: UseCustomerSheetOptions): {
     });
   }, []);
 
+  const aligned = enabled && keyMatches;
   return {
-    status: enabled ? status : 'idle',
-    error: enabled && status === 'error' ? error : null,
+    status,
+    error: aligned && status === 'error' ? error : null,
     reload,
     present,
     retrievePaymentOptionSelection,
-    controller: enabled ? controller : null,
+    controller:
+      aligned && controller?.status !== 'destroyed' ? controller : null,
   };
 }

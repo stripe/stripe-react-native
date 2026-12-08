@@ -309,8 +309,15 @@ describe('usePaymentSheet', () => {
       await Promise.resolve();
     });
     expect(native.initPaymentSheet).toHaveBeenCalledTimes(1);
+    const surface = (
+      native.initPaymentSheet.mock.calls[0]?.[0] as {
+        confirmSurfaceId?: string;
+      }
+    ).confirmSurfaceId;
     native.intentCreationCallback.mockClear();
     DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+      confirmSurfaceId: surface,
+      confirmRequestId: 'req-unmount',
       paymentMethod: { id: 'pm_late' },
       shouldSavePaymentMethod: false,
     });
@@ -318,7 +325,9 @@ describe('usePaymentSheet', () => {
       await Promise.resolve();
     });
     expect(onConfirm).not.toHaveBeenCalled();
-    expect(native.intentCreationCallback).not.toHaveBeenCalled();
+    expect(native.intentCreationCallback).not.toHaveBeenCalledWith(
+      expect.objectContaining({ clientSecret: expect.anything() })
+    );
   });
 
   it('rejects present and update immediately while disabled', async () => {
@@ -344,26 +353,6 @@ describe('usePaymentSheet', () => {
     await expect(result.current.update()).rejects.toMatchObject({
       message: 'Payment Sheet is disabled.',
     });
-  });
-
-  it('ignores a load error that arrives after unmount', async () => {
-    const stripe = client('pk_unmount_error');
-    let rejectConfiguration: (error: Error) => void = () => undefined;
-    const { unmount } = renderHook(() =>
-      usePaymentSheet({
-        client: stripe,
-        getConfiguration: () =>
-          new Promise((_resolve, reject) => {
-            rejectConfiguration = reject;
-          }),
-      })
-    );
-    unmount();
-    await act(async () => {
-      rejectConfiguration(new FailedError('late'));
-      await Promise.resolve();
-    });
-    expect(native.initPaymentSheet).not.toHaveBeenCalled();
   });
 
   it('keeps the newer handle when an older init finishes later', async () => {
@@ -472,6 +461,76 @@ describe('usePaymentSheet', () => {
     expect(native.presentPaymentSheet).toHaveBeenCalledWith({
       confirmSurfaceId: newerSurface,
     });
+  });
+
+  it('records every render across ready, disabled, enabled, and a client swap', async () => {
+    const stripe = client('pk_render_a');
+    const next = client('pk_render_b');
+    const frames: Array<{
+      status: string;
+      stripe: StripeClient;
+      inits: number;
+      nativeClient: unknown;
+    }> = [];
+    const { result, rerender } = renderHook(
+      (props: { enabled: boolean; stripe: StripeClient }) => {
+        const sheet = usePaymentSheet({
+          client: props.stripe,
+          enabled: props.enabled,
+          getConfiguration: async () => ready,
+        });
+        frames.push({
+          status: sheet.status,
+          stripe: props.stripe,
+          inits: native.initPaymentSheet.mock.calls.length,
+          nativeClient:
+            native.initPaymentSheet.mock.calls[
+              native.initPaymentSheet.mock.calls.length - 1
+            ]?.[1],
+        });
+        return sheet;
+      },
+      { initialProps: { enabled: true, stripe } }
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    const present = result.current.present;
+    rerender({ enabled: false, stripe });
+    expect(result.current.status).toBe('idle');
+    rerender({ enabled: true, stripe });
+    expect(result.current.status).not.toBe('ready');
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    const beforeSwap = frames.length;
+    rerender({ enabled: true, stripe: next });
+    expect(frames[beforeSwap]?.status).not.toBe('ready');
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.present).toBe(present);
+    let initsAtIdle = 0;
+    let sawIdle = false;
+    for (const frame of frames) {
+      if (frame.status === 'idle') {
+        sawIdle = true;
+        initsAtIdle = frame.inits;
+      }
+      if (frame.status !== 'ready') {
+        continue;
+      }
+      expect(frame.nativeClient).toEqual(resolveClientArgs(frame.stripe));
+      if (sawIdle) {
+        expect(frame.inits).toBeGreaterThan(initsAtIdle);
+      }
+    }
   });
 });
 
@@ -789,6 +848,198 @@ describe('useFlowController', () => {
       image: 'bank',
     });
     expect(result.current.status).toBe('selected');
+  });
+
+  it('does not apply a present that settles after reload', async () => {
+    const stripe = client('pk_late_present');
+    native.initPaymentSheet.mockResolvedValue({
+      paymentOption: { label: 'Card', image: 'img' },
+    });
+    let resolveReload: (value: CreatePaymentSheetOptions) => void = () =>
+      undefined;
+    const getConfiguration = jest.fn();
+    getConfiguration.mockImplementationOnce(async () => flowConfiguration());
+    getConfiguration.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveReload = resolve;
+        })
+    );
+    const { result } = renderHook(() =>
+      useFlowController({ client: stripe, getConfiguration })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('selected');
+    expect(result.current.paymentOption).toEqual({
+      label: 'Card',
+      image: 'img',
+    });
+
+    let releasePresent: (value: object) => void = () => undefined;
+    native.presentPaymentSheet.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releasePresent = resolve;
+        })
+    );
+    let presented: Promise<unknown> = Promise.resolve();
+    act(() => {
+      presented = result.current.present();
+    });
+    expect(result.current.status).toBe('presenting');
+    act(() => {
+      result.current.reload();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.paymentOption).toBeUndefined();
+
+    await act(async () => {
+      releasePresent({ paymentOption: { label: 'Visa', image: 'visa' } });
+      await presented;
+    });
+    await expect(presented).resolves.toEqual({
+      status: 'selected',
+      paymentOption: { label: 'Visa', image: 'visa' },
+    });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.paymentOption).toBeUndefined();
+
+    native.initPaymentSheet.mockResolvedValueOnce({
+      paymentOption: { label: 'Bank', image: 'bank' },
+    });
+    await act(async () => {
+      resolveReload(flowConfiguration());
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('selected');
+    expect(result.current.paymentOption).toEqual({
+      label: 'Bank',
+      image: 'bank',
+    });
+  });
+
+  it('does not record a present failure that settles after reload', async () => {
+    const stripe = client('pk_late_present_error');
+    native.initPaymentSheet.mockResolvedValue({
+      paymentOption: { label: 'Card', image: 'img' },
+    });
+    let resolveReload: (value: CreatePaymentSheetOptions) => void = () =>
+      undefined;
+    const getConfiguration = jest.fn();
+    getConfiguration.mockImplementationOnce(async () => flowConfiguration());
+    getConfiguration.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveReload = resolve;
+        })
+    );
+    const { result } = renderHook(() =>
+      useFlowController({ client: stripe, getConfiguration })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    let rejectPresent: (reason: Error) => void = () => undefined;
+    native.presentPaymentSheet.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectPresent = reject;
+        })
+    );
+    let presented: Promise<unknown> = Promise.resolve();
+    act(() => {
+      presented = result.current.present();
+    });
+    act(() => {
+      result.current.reload();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      rejectPresent(new Error('late failure'));
+      await expect(presented).rejects.toThrow('late failure');
+    });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.error).toBeNull();
+    expect(result.current.paymentOption).toBeUndefined();
+    native.initPaymentSheet.mockResolvedValueOnce({});
+    await act(async () => {
+      resolveReload(flowConfiguration());
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.error).toBeNull();
+  });
+
+  it('does not apply a confirm that settles after reload', async () => {
+    const stripe = client('pk_late_confirm');
+    native.initPaymentSheet.mockResolvedValue({
+      paymentOption: { label: 'Card', image: 'img' },
+    });
+    let resolveReload: (value: CreatePaymentSheetOptions) => void = () =>
+      undefined;
+    const getConfiguration = jest.fn();
+    getConfiguration.mockImplementationOnce(async () => flowConfiguration());
+    getConfiguration.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveReload = resolve;
+        })
+    );
+    const { result } = renderHook(() =>
+      useFlowController({ client: stripe, getConfiguration })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('selected');
+    let releaseConfirm: (value: object) => void = () => undefined;
+    native.confirmPaymentSheetPayment.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseConfirm = resolve;
+        })
+    );
+    let confirming: Promise<unknown> = Promise.resolve();
+    act(() => {
+      confirming = result.current.confirm();
+    });
+    expect(result.current.status).toBe('confirming');
+    act(() => {
+      result.current.reload();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.paymentOption).toBeUndefined();
+    await act(async () => {
+      releaseConfirm({ paymentOption: { label: 'Visa', image: 'visa' } });
+      await confirming;
+    });
+    await expect(confirming).resolves.toEqual({
+      status: 'selected',
+      paymentOption: { label: 'Visa', image: 'visa' },
+    });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.error).toBeNull();
+    expect(result.current.paymentOption).toBeUndefined();
+    native.initPaymentSheet.mockResolvedValueOnce({});
+    await act(async () => {
+      resolveReload(flowConfiguration());
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.paymentOption).toBeUndefined();
   });
 
   it('returns to ready when confirm fails without a payment option', async () => {

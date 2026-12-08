@@ -137,6 +137,25 @@ describe('payments native module', () => {
     expect(
       fs.existsSync(path.join(repoRoot, 'src/specs/NativeStripeSdkModule.ts'))
     ).toBe(true);
+    const paymentsRoot = path.join(repoRoot, 'packages/payments');
+    for (const relativeFile of [
+      'packages/payments/src/CardField.tsx',
+      'packages/payments/src/AuBECSDebitForm.tsx',
+      'packages/payments/src/PlatformPayButton.tsx',
+    ]) {
+      const source = readRepo(relativeFile);
+      for (const match of source.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
+        const specifier = match[1];
+        if (specifier == null || !specifier.startsWith('.')) {
+          continue;
+        }
+        const resolved = path.resolve(
+          path.dirname(path.join(repoRoot, relativeFile)),
+          specifier
+        );
+        expect(resolved.startsWith(`${paymentsRoot}${path.sep}`)).toBe(true);
+      }
+    }
   });
 
   it('calls isAvailable through the StripePayments TurboModule', async () => {
@@ -273,8 +292,12 @@ describe('payments native module', () => {
       expect(contents).not.toContain('ViewTreeLifecycleOwner');
       expect(contents).not.toContain('paymentsheet');
     }
-    expect(readRepo('example/android/gradle.properties')).toContain(
-      'StripeLegacyPaymentsModule=true'
+    expect(gradle).toContain(
+      "def legacyProject = rootProject.subprojects.find { it.path == ':stripe_stripe-react-native' }"
+    );
+    expect(gradle).toContain('legacyProject != null');
+    expect(gradle).toContain(
+      'rootProject.hasProperty("StripeLegacyPaymentsModule")'
     );
     expect(readRepo('example/android/settings.gradle')).toContain(
       "project(paymentsProjectPath).projectDir = new File(settingsDir, '../../packages/payments/android')"
@@ -283,7 +306,10 @@ describe('payments native module', () => {
       '"@stripe/react-native-payments": "link:../packages/payments"'
     );
     expect(readRepo('android/build.gradle')).toContain(
-      "it.path == ':stripe_react-native-payments'"
+      `def paymentsProject = rootProject.subprojects.find { it.path == ':stripe_react-native-payments' }
+  if (paymentsProject != null) {
+    implementation paymentsProject
+  }`
     );
   });
 

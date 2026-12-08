@@ -859,4 +859,71 @@ describe('useCheckout', () => {
       message: 'Checkout is disabled.',
     });
   });
+
+  it('records every render across ready, disabled, enabled, and a client swap', async () => {
+    const stripe = client('pk_render_a');
+    const next = client('pk_render_b');
+    const frames: Array<{
+      status: string;
+      stripe: StripeClient;
+      controller: { status: string } | null;
+      live: boolean;
+      nativeClient: unknown;
+    }> = [];
+    const { result, rerender } = renderHook(
+      (props: { enabled: boolean; stripe: StripeClient }) => {
+        const checkout = useCheckout({
+          client: props.stripe,
+          enabled: props.enabled,
+          getConfiguration: async () => ready,
+        });
+        frames.push({
+          status: checkout.status,
+          stripe: props.stripe,
+          controller: checkout.controller,
+          live:
+            checkout.controller != null &&
+            checkout.controller.status !== 'destroyed',
+          nativeClient:
+            native.createCheckout.mock.calls[
+              native.createCheckout.mock.calls.length - 1
+            ]?.[2],
+        });
+        return checkout;
+      },
+      { initialProps: { enabled: true, stripe } }
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    const confirm = result.current.confirm;
+    rerender({ enabled: false, stripe });
+    expect(result.current.status).toBe('idle');
+    expect(result.current.controller).toBeNull();
+    rerender({ enabled: true, stripe });
+    expect(result.current.status).not.toBe('ready');
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    const beforeSwap = frames.length;
+    rerender({ enabled: true, stripe: next });
+    expect(frames[beforeSwap]?.status).not.toBe('ready');
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.confirm).toBe(confirm);
+    for (const frame of frames) {
+      if (frame.status !== 'ready') {
+        continue;
+      }
+      expect(frame.live).toBe(true);
+      expect(frame.nativeClient).toEqual(resolveClientArgs(frame.stripe));
+    }
+  });
 });

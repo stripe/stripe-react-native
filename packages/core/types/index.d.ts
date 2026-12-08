@@ -34,4 +34,3 @@ export * from './threeDSecure';
 
 export declare const IOS_DEPLOYMENT_TARGET: '15.0';
 export declare const ANDROID_MIN_SDK: 24;
-export declare function rejectDisabledNewArchitecture(enabled: boolean): void;

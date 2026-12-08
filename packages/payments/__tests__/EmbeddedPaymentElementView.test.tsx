@@ -273,6 +273,10 @@ describe('EmbeddedPaymentElementView', () => {
           .confirmSurfaceId,
     });
     await expect(updating).resolves.toBe('succeeded');
+    expect(
+      view.UNSAFE_getByType('EmbeddedPaymentElementView' as never).props
+        .intentConfiguration.mode.amount
+    ).toBe(1099);
 
     await controller.clear();
     expect(dispatch).toHaveBeenCalledWith(

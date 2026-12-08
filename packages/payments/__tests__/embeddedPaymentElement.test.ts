@@ -13,6 +13,7 @@ import {
 import { createEmbeddedPaymentElement } from '../src';
 import {
   attachEmbeddedPaymentElementView,
+  embeddedEmitter,
   embeddedPaymentElementViewProps,
   subscribeEmbeddedLoadFailure,
 } from '../src/embeddedPaymentElement';
@@ -293,6 +294,9 @@ describe('createEmbeddedPaymentElement', () => {
     });
     await settled();
     expect(onConfirm).not.toHaveBeenCalled();
+    expect(native.intentCreationCallback).not.toHaveBeenCalledWith(
+      expect.objectContaining({ clientSecret: expect.anything() })
+    );
   });
 
   it('throws when native create resolves an error or rejects', async () => {
@@ -721,7 +725,12 @@ describe('createEmbeddedPaymentElement', () => {
         onConfirm: first,
       },
     });
+    const createdIntent =
+      embeddedPaymentElementViewProps(element)?.intentConfiguration;
     await expect(element.update()).resolves.toBe('succeeded');
+    expect(embeddedPaymentElementViewProps(element)?.intentConfiguration).toBe(
+      createdIntent
+    );
     DeviceEventEmitter.emit('embeddedPaymentElementDidUpdatePaymentOption', {
       paymentOption: { label: 'Card', image: 'img' },
     });
@@ -748,17 +757,9 @@ describe('createEmbeddedPaymentElement', () => {
         embeddedPaymentElementViewProps(element)?.configuration
           .confirmSurfaceId,
     });
-    expect(
-      embeddedPaymentElementViewProps(element)?.intentConfiguration
-    ).toMatchObject({
-      mode: {
-        type: 'payment',
-        amount: 250,
-        currencyCode: 'usd',
-        captureMethod: 'Automatic',
-      },
-      confirmHandler: true,
-    });
+    expect(embeddedPaymentElementViewProps(element)?.intentConfiguration).toBe(
+      createdIntent
+    );
     native.updateEmbeddedPaymentElement.mockResolvedValueOnce({
       status: 'canceled',
     });
@@ -785,16 +786,9 @@ describe('createEmbeddedPaymentElement', () => {
         },
       })
     ).resolves.toBe('failed');
-    expect(
-      embeddedPaymentElementViewProps(element)?.intentConfiguration
-    ).toMatchObject({
-      mode: {
-        type: 'payment',
-        amount: 250,
-        currencyCode: 'usd',
-        captureMethod: 'Automatic',
-      },
-    });
+    expect(embeddedPaymentElementViewProps(element)?.intentConfiguration).toBe(
+      createdIntent
+    );
     native.updateEmbeddedPaymentElement.mockResolvedValueOnce(null);
     await expect(
       element.update({
@@ -1730,5 +1724,37 @@ describe('createEmbeddedPaymentElement', () => {
       message: 'Android embedded update used a different client.',
     });
     expect(native.updateEmbeddedPaymentElement).not.toHaveBeenCalled();
+  });
+
+  it('returns confirm listener counts to the starting count after repeated create and destroy', async () => {
+    const events = [
+      'onConfirmHandlerCallback',
+      'onConfirmationTokenHandlerCallback',
+      'onCustomPaymentMethodConfirmHandlerCallback',
+    ];
+    const warm = await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      intent: {
+        ...ready.intent,
+        onConfirm: async () => ({ clientSecret: 'pi_warm_secret_aaa' }),
+      },
+    });
+    await warm.destroy();
+    const baseline = events.map((event) =>
+      embeddedEmitter().listenerCount(event)
+    );
+    for (let cycle = 0; cycle < 4; cycle += 1) {
+      const element = await createEmbeddedPaymentElement(client(), {
+        ...ready,
+        intent: {
+          ...ready.intent,
+          onConfirm: async () => ({ clientSecret: 'pi_cycle_secret_aaa' }),
+        },
+      });
+      await element.destroy();
+    }
+    events.forEach((event, index) => {
+      expect(embeddedEmitter().listenerCount(event)).toBe(baseline[index]);
+    });
   });
 });

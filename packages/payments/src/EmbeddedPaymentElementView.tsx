@@ -51,7 +51,18 @@ export function EmbeddedPaymentElementView({
   element: EmbeddedPaymentElementController | UseEmbeddedPaymentElementResult;
   style?: StyleProp<ViewStyle>;
 }) {
-  const props = embeddedPaymentElementViewProps(element);
+  const bound = 'controller' in element ? element.controller : element;
+  const frozenProps = useRef<{
+    owner: EmbeddedPaymentElementController | null;
+    props: ReturnType<typeof embeddedPaymentElementViewProps>;
+  } | null>(null);
+  if (frozenProps.current?.owner !== bound) {
+    frozenProps.current = {
+      owner: bound,
+      props: bound == null ? null : embeddedPaymentElementViewProps(bound),
+    };
+  }
+  const props = frozenProps.current.props;
   const [height, setHeight] = useState<number | undefined>();
   const nativeRef = useRef<React.ElementRef<
     typeof NativeEmbeddedPaymentElement
@@ -60,8 +71,6 @@ export function EmbeddedPaymentElementView({
     () => [styles.element, height == null ? null : { height }, style],
     [height, style]
   );
-
-  const bound = 'controller' in element ? element.controller : element;
 
   useEffect(() => {
     if (bound == null) {

@@ -66,6 +66,15 @@ internal object CustomerSheetAndPlatformPayRunners {
         )
       },
       "StripeSdk.customerAdapterFetchPaymentMethodsCallback" to ::fetchPaymentMethodsCallback,
+      "StripeSdk.customerAdapterCallbackFailed" to { fixture ->
+        BridgeRunners.moduleResult { module, promise ->
+          module.customerAdapterCallbackFailed(
+            requireNotNull(fixture.string("callback")),
+            requireNotNull(fixture.string("message")),
+            promise,
+          )
+        }
+      },
       "StripeSdk.customerAdapterAttachPaymentMethodCallback" to { fixture ->
         adapterCallback { module, adapter, promise ->
           val deferred = CompletableDeferred<PaymentMethod>()

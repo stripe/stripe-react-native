@@ -1,12 +1,18 @@
 import * as core from '@stripe/react-native-core';
 import * as payments from '../src';
 
+const NOT_REEXPORTED = [
+  'ANDROID_MIN_SDK',
+  'IOS_DEPLOYMENT_TARGET',
+  'rejectDisabledNewArchitecture',
+] as const;
+
 describe('@stripe/react-native-payments platform floor', () => {
-  it('binds the core platform floor', () => {
-    expect(payments.ANDROID_MIN_SDK).toBe(core.ANDROID_MIN_SDK);
-    expect(payments.IOS_DEPLOYMENT_TARGET).toBe(core.IOS_DEPLOYMENT_TARGET);
-    expect(payments.rejectDisabledNewArchitecture).toBe(
-      core.rejectDisabledNewArchitecture
-    );
+  it('does not re-export the core platform floor', () => {
+    for (const name of NOT_REEXPORTED) {
+      expect(Object.prototype.hasOwnProperty.call(payments, name)).toBe(false);
+    }
+    expect(core.ANDROID_MIN_SDK).toBe(24);
+    expect(core.IOS_DEPLOYMENT_TARGET).toBe('15.0');
   });
 });

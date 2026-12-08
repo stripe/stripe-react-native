@@ -1552,9 +1552,7 @@ type ConfirmPaymentResult_2 = {
 };
 
 // @public (undocumented)
-export const confirmPaymentSheetPayment: (options?: {
-    confirmSurfaceId?: string;
-} | null) => Promise<ConfirmPaymentSheetPaymentResult>;
+export const confirmPaymentSheetPayment: () => Promise<ConfirmPaymentSheetPaymentResult>;
 
 // @public (undocumented)
 export type ConfirmPaymentSheetPaymentResult = {

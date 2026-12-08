@@ -516,4 +516,182 @@ describe('useCustomerSheet', () => {
     expect(created[1]?.status).toBe('ready');
     expect(created[0]?.status).toBe('destroyed');
   });
+
+  it('records every render across ready, disabled, enabled, and a client swap', async () => {
+    const stripe = client('pk_render_a');
+    const next = client('pk_render_b');
+    const frames: Array<{
+      status: string;
+      stripe: StripeClient;
+      controller: CustomerSheetController | null;
+      live: boolean;
+      nativeClient: unknown;
+    }> = [];
+    const { result, rerender } = renderHook(
+      (props: { enabled: boolean; stripe: StripeClient }) => {
+        const sheet = useCustomerSheet({
+          client: props.stripe,
+          enabled: props.enabled,
+          getConfiguration: async () => ready,
+        });
+        frames.push({
+          status: sheet.status,
+          stripe: props.stripe,
+          controller: sheet.controller,
+          live:
+            sheet.controller != null && sheet.controller.status !== 'destroyed',
+          nativeClient:
+            native.initCustomerSheet.mock.calls[
+              native.initCustomerSheet.mock.calls.length - 1
+            ]?.[2],
+        });
+        return sheet;
+      },
+      { initialProps: { enabled: true, stripe } }
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    const present = result.current.present;
+    rerender({ enabled: false, stripe });
+    expect(result.current.status).toBe('idle');
+    expect(result.current.controller).toBeNull();
+    rerender({ enabled: true, stripe });
+    expect(result.current.status).not.toBe('ready');
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    const beforeSwap = frames.length;
+    rerender({ enabled: true, stripe: next });
+    expect(frames[beforeSwap]?.status).not.toBe('ready');
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.present).toBe(present);
+    for (const frame of frames) {
+      if (frame.status !== 'ready') {
+        continue;
+      }
+      expect(frame.live).toBe(true);
+      expect(frame.nativeClient).toEqual(resolveClientArgs(frame.stripe));
+    }
+  });
+
+  it('does not mark the reloaded sheet ready when present settles late', async () => {
+    const stripe = client('pk_late_present');
+    let resolveReload: (value: CreateCustomerSheetOptions) => void = () =>
+      undefined;
+    const getConfiguration = jest.fn();
+    getConfiguration.mockImplementationOnce(async () => ready);
+    getConfiguration.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveReload = resolve;
+        })
+    );
+    const { result } = renderHook(() =>
+      useCustomerSheet({ client: stripe, getConfiguration })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+
+    let releasePresent: (value: object) => void = () => undefined;
+    native.presentCustomerSheet.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releasePresent = resolve;
+        })
+    );
+    let presented: Promise<unknown> = Promise.resolve();
+    act(() => {
+      presented = result.current.present();
+    });
+    expect(result.current.status).toBe('presenting');
+    act(() => {
+      void result.current.reload();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.controller).toBeNull();
+
+    await act(async () => {
+      releasePresent({ paymentOption, paymentMethod: { id: 'pm_late' } });
+      await presented;
+    });
+    await expect(presented).resolves.toEqual({
+      status: 'selected',
+      paymentOption,
+      paymentMethod: { id: 'pm_late' },
+    });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.controller).toBeNull();
+
+    await act(async () => {
+      resolveReload(ready);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.controller).not.toBeNull();
+  });
+
+  it('does not record a present failure that settles after reload', async () => {
+    const stripe = client('pk_late_present_error');
+    let resolveReload: (value: CreateCustomerSheetOptions) => void = () =>
+      undefined;
+    const getConfiguration = jest.fn();
+    getConfiguration.mockImplementationOnce(async () => ready);
+    getConfiguration.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveReload = resolve;
+        })
+    );
+    const { result } = renderHook(() =>
+      useCustomerSheet({ client: stripe, getConfiguration })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    let rejectPresent: (reason: Error) => void = () => undefined;
+    native.presentCustomerSheet.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectPresent = reject;
+        })
+    );
+    let presented: Promise<unknown> = Promise.resolve();
+    act(() => {
+      presented = result.current.present();
+    });
+    act(() => {
+      void result.current.reload();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      rejectPresent(new Error('late failure'));
+      await expect(presented).rejects.toThrow('late failure');
+    });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.error).toBeNull();
+    await act(async () => {
+      resolveReload(ready);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.error).toBeNull();
+  });
 });

@@ -23,23 +23,35 @@ export function useLinkController(
   const getConfigurationRef = useRef(options.getConfiguration);
   getConfigurationRef.current = options.getConfiguration;
   const handleRef = useRef<LinkController | null>(null);
-  const [status, setStatus] = useState<LinkControllerHookStatus>('idle');
+  const requestKeyRef = useRef(client);
+  requestKeyRef.current = client;
+  const [committed, setCommitted] = useState(() => ({
+    client,
+    status: 'idle' as LinkControllerHookStatus,
+  }));
+  const keyMatches = committed.client === client;
+  const status: LinkControllerHookStatus = keyMatches
+    ? committed.status
+    : 'loading';
+  const statusRef = useRef(status);
+  statusRef.current = status;
   const [error, setError] = useState<Error | null>(null);
 
-  const setLiveStatus = useCallback((next: LinkControllerHookStatus) => {
-    setStatus(next);
+  const setStatus = useCallback((next: LinkControllerHookStatus) => {
+    statusRef.current = next;
+    setCommitted({ client: requestKeyRef.current, status: next });
   }, []);
 
   useEffect(() => {
     if (client == null) {
       handleRef.current = null;
       setError(new FailedError(MISSING_CLIENT));
-      setLiveStatus('error');
+      setStatus('error');
       return;
     }
     let alive = true;
     setError(null);
-    setLiveStatus('loading');
+    setStatus('loading');
     void (async () => {
       try {
         const configuration = await getConfigurationRef.current();
@@ -53,7 +65,7 @@ export function useLinkController(
         }
         handleRef.current = created;
         setError(null);
-        setLiveStatus('ready');
+        setStatus('ready');
       } catch (caught) {
         if (!alive) {
           return;
@@ -64,7 +76,7 @@ export function useLinkController(
             ? caught
             : new FailedError('The operation failed')
         );
-        setLiveStatus('error');
+        setStatus('error');
       }
     })();
     return () => {
@@ -75,11 +87,11 @@ export function useLinkController(
         void current.destroy();
       }
     };
-  }, [client, setLiveStatus]);
+  }, [client, setStatus]);
 
   const requireReady = useCallback((): LinkController => {
     const current = handleRef.current;
-    if (current == null) {
+    if (current == null || statusRef.current !== 'ready') {
       throw new FailedError(NOT_READY);
     }
     return current;

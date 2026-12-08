@@ -9,7 +9,11 @@ import fs from 'fs';
 import path from 'path';
 import { TypeScriptParser } from '@react-native/codegen/lib/parsers/typescript/parser';
 import * as ts from 'typescript';
-import { Platform, TurboModuleRegistry } from 'react-native';
+import {
+  DeviceEventEmitter,
+  Platform,
+  TurboModuleRegistry,
+} from 'react-native';
 import React from 'react';
 import {
   act,
@@ -43,10 +47,12 @@ import {
 // eslint-disable-next-line import/no-relative-packages
 import { createLinkController } from '../../../packages/payments/link';
 import { CustomerSheet } from '../../components/CustomerSheet';
+// eslint-disable-next-line import/no-relative-packages
+import { createCustomerSheet } from '../../../packages/payments/src/customerSheet';
 import { createCheckoutElements } from '../../checkout/createCheckoutElements';
 import { useOnramp } from '../../hooks/useOnramp';
 import { useEmbeddedPaymentElement } from '../EmbeddedPaymentElement';
-import { CaptureMethod } from '../PaymentSheet';
+import { CaptureMethod, type IntentConfiguration } from '../PaymentSheet';
 import pjson from '../../../package.json';
 
 const FUNCTION = '$function';
@@ -351,7 +357,7 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
       return { mock: native.presentPaymentSheet, args: [options] };
     },
     'StripeSdk.confirmPaymentSheetPayment': async ({ options }) => {
-      await stripe.confirmPaymentSheetPayment(toJs(options));
+      await NativeStripeSdk.confirmPaymentSheetPayment(toJs(options));
       return { mock: native.confirmPaymentSheetPayment, args: [options] };
     },
     'StripeSdk.intentCreationCallback': async ({ result }) => {
@@ -446,6 +452,32 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         args: [intentConfig],
       };
     },
+    'StripeSdk.confirmEmbeddedPaymentElement': async ({
+      viewTag,
+      confirmSurfaceId,
+    }) =>
+      withPlatform('ios', async () => {
+        const jsIntent: IntentConfiguration = {
+          mode: {
+            type: 'payment',
+            amount: 100,
+            currencyCode: 'usd',
+            captureMethod: CaptureMethod.Automatic,
+          },
+          confirmHandler: jest.fn(),
+        };
+        const configuration = { merchantDisplayName: 'Bridge Contracts' };
+        const { result } = renderHook(() =>
+          useEmbeddedPaymentElement(jsIntent, configuration)
+        );
+        await waitFor(async () => {
+          await result.current.confirm();
+        });
+        return {
+          mock: native.confirmEmbeddedPaymentElement,
+          args: [viewTag, confirmSurfaceId],
+        };
+      }),
     ...customerSheetAndPlatformPayAdapters(),
     ...checkoutAndVerticalAdapters(),
     ...componentAdapters(),
@@ -757,6 +789,32 @@ function customerSheetAndPlatformPayAdapters(): typeof adapters {
       'onCustomerAdapterDetachPaymentMethodCallback',
       'customerAdapterDetachPaymentMethodCallback'
     ),
+    'StripeSdk.customerAdapterCallbackFailed': async ({
+      callback,
+      message,
+    }) => {
+      await withPlatform('android', async () => {
+        const sheet = await createCustomerSheet(
+          createStripeClient({ publishableKey: 'pk_test_bridge_contracts' }),
+          {
+            customerId: 'cus_bridge_contracts',
+            customerEphemeralKeySecret: 'ek_test_bridge_contracts',
+            customerAdapter: {
+              fetchPaymentMethods: async () => {
+                throw new Error(message);
+              },
+            },
+          }
+        );
+        DeviceEventEmitter.emit('onCustomerAdapterFetchPaymentMethodsCallback');
+        await flush();
+        await sheet.destroy();
+      });
+      return {
+        mock: native.customerAdapterCallbackFailed,
+        args: [callback, message],
+      };
+    },
     'StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback':
       async ({ customerSessionClientSecret }) => {
         const { requestId, customerId, clientSecret, error } =

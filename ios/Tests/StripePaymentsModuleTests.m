@@ -69,7 +69,7 @@
 {
   Class moduleClass = NSClassFromString(@"StripePaymentsModule");
   if (moduleClass == Nil) {
-    return;
+    XCTSkip(@"StripePaymentsModule is not linked into this test host.");
   }
   id<StripePaymentsModuleAvailability> module = [[moduleClass alloc] init];
 

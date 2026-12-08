@@ -178,6 +178,10 @@ describe('useLinkController', () => {
     expect(install).not.toHaveBeenCalled();
     expect(result.current.status).toBe('ready');
     expect(result.current.error).toBeNull();
+    expect(native.initLinkController).toHaveBeenCalledWith(
+      ready,
+      resolveClientArgs(inner)
+    );
   });
 
   it('uses the provider client when the hook does not receive one', async () => {
@@ -431,5 +435,52 @@ describe('useLinkController', () => {
       },
       resolveClientArgs(stripe)
     );
+  });
+
+  it('records every render across ready and a client swap', async () => {
+    const stripe = client('pk_render_a');
+    const next = client('pk_render_b');
+    const frames: Array<{
+      status: string;
+      stripe: StripeClient;
+      nativeClient: unknown;
+    }> = [];
+    const { result, rerender } = renderHook(
+      (props: { stripe: StripeClient }) => {
+        const link = useLinkController({
+          client: props.stripe,
+          getConfiguration: async () => ready,
+        });
+        frames.push({
+          status: link.status,
+          stripe: props.stripe,
+          nativeClient:
+            native.initLinkController.mock.calls[
+              native.initLinkController.mock.calls.length - 1
+            ]?.[1],
+        });
+        return link;
+      },
+      { initialProps: { stripe } }
+    );
+    await act(async () => {
+      await flush();
+    });
+    expect(result.current.status).toBe('ready');
+    const present = result.current.present;
+    const beforeSwap = frames.length;
+    rerender({ stripe: next });
+    expect(frames[beforeSwap]?.status).not.toBe('ready');
+    await act(async () => {
+      await flush();
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.present).toBe(present);
+    for (const frame of frames) {
+      if (frame.status !== 'ready') {
+        continue;
+      }
+      expect(frame.nativeClient).toEqual(resolveClientArgs(frame.stripe));
+    }
   });
 });

@@ -76,7 +76,7 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
                 attachPaymentMethod(paymentMethodId, continuation: continuation)
             }
         } else {
-            try await super.attachPaymentMethod(paymentMethodId)
+            return try await super.attachPaymentMethod(paymentMethodId)
         }
     }
 
@@ -86,7 +86,7 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
                 detachPaymentMethod(paymentMethodId, continuation: continuation)
             }
         } else {
-            try await super.detachPaymentMethod(paymentMethodId: paymentMethodId)
+            return try await super.detachPaymentMethod(paymentMethodId: paymentMethodId)
         }
     }
 
@@ -96,7 +96,7 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
                 setSelectedPaymentOption(paymentOption, continuation: continuation)
             }
         } else {
-            try await super.setSelectedPaymentOption(paymentOption: paymentOption)
+            return try await super.setSelectedPaymentOption(paymentOption: paymentOption)
         }
     }
 

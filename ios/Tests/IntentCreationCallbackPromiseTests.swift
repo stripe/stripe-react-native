@@ -329,4 +329,142 @@ final class IntentCreationCallbackPromiseTests: XCTestCase {
         )
         XCTAssertNotNil(sdk.attachPaymentMethodFailure)
     }
+
+    func test_unknownCustomerAdapterCallbackLeavesTheAttachSlot() {
+        let sdk = StripeSdkImpl()
+        var attachRan = false
+        sdk.attachPaymentMethodCallback = { attachRan = true }
+        sdk.attachPaymentMethodFailure = { _ in attachRan = true }
+        var resolved: NSDictionary?
+        sdk.customerAdapterCallbackFailed(
+            callback: "notACustomerAdapterCallback",
+            message: "nope",
+            resolver: { resolved = $0 as? NSDictionary },
+            rejecter: { _, _, _ in XCTFail("should resolve") }
+        )
+        XCTAssertEqual((resolved?["error"] as? NSDictionary)?["code"] as? String, "Failed")
+        XCTAssertEqual(
+            (resolved?["error"] as? NSDictionary)?["message"] as? String,
+            "Unknown customer adapter callback"
+        )
+        XCTAssertFalse(attachRan)
+        XCTAssertNotNil(sdk.attachPaymentMethodCallback)
+        XCTAssertNotNil(sdk.attachPaymentMethodFailure)
+    }
+
+    func test_ownedConfirmBodyCarriesSurfaceOnlyWhenSet() {
+        let sdk = StripeSdkImpl()
+        let emitter = ConfirmBodyEmitter()
+        sdk.emitter = emitter
+        sdk.emitOwnedConfirmHandler(surfaceId: "sheet-1", payload: ["shouldSavePaymentMethod": true]) { _ in }
+        sdk.emitOwnedConfirmHandler(surfaceId: "", payload: ["shouldSavePaymentMethod": false]) { _ in }
+        sdk.emitOwnedConfirmHandler(surfaceId: nil, payload: ["shouldSavePaymentMethod": false]) { _ in }
+        XCTAssertEqual(emitter.confirms[0]["confirmSurfaceId"] as? String, "sheet-1")
+        XCTAssertEqual(emitter.confirms[0]["shouldSavePaymentMethod"] as? Bool, true)
+        XCTAssertFalse((emitter.confirms[0]["confirmRequestId"] as? String ?? "").isEmpty)
+        XCTAssertNil(emitter.confirms[1]["confirmSurfaceId"])
+        XCTAssertNil(emitter.confirms[2]["confirmSurfaceId"])
+
+        sdk.emitOwnedConfirmationToken(surfaceId: "sheet-1", payload: ["confirmationToken": "ctoken_1"]) { _ in }
+        sdk.emitOwnedConfirmationToken(surfaceId: nil, payload: ["confirmationToken": "ctoken_2"]) { _ in }
+        XCTAssertEqual(emitter.tokens[0]["confirmSurfaceId"] as? String, "sheet-1")
+        XCTAssertEqual(emitter.tokens[0]["confirmationToken"] as? String, "ctoken_1")
+        XCTAssertNil(emitter.tokens[1]["confirmSurfaceId"])
+    }
+
+    func test_intentResultWithoutASecretFailsTheWaiter() {
+        let sdk = StripeSdkImpl()
+        var message: String?
+        sdk.emitOwnedConfirmHandler(surfaceId: nil, payload: [:]) { result in
+            if case .failure(let error) = result {
+                message = error.localizedDescription
+            }
+        }
+        let declinedRequest = sdk.pendingIntentCreations.keys.first
+        sdk.intentCreationCallback(
+            result: ["confirmRequestId": declinedRequest as Any, "error": ["localizedMessage": "declined"]],
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertEqual(message, "declined")
+
+        sdk.emitOwnedConfirmHandler(surfaceId: "sheet-1", payload: [:]) { result in
+            if case .failure(let error) = result {
+                message = error.localizedDescription
+            }
+        }
+        let unknownRequest = sdk.pendingIntentCreations.keys.first
+        sdk.intentCreationCallback(
+            result: ["confirmRequestId": unknownRequest as Any],
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertEqual(message, "An unknown error occurred.")
+
+        var secret: String?
+        sdk.emitOwnedConfirmHandler(surfaceId: "", payload: [:]) { result in
+            if case .success(let value) = result {
+                secret = value
+            }
+        }
+        sdk.intentCreationCallback(
+            result: ["confirmRequestId": "", "clientSecret": "pi_empty_id_secret_empty"],
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertEqual(secret, "pi_empty_id_secret_empty")
+        XCTAssertTrue(sdk.pendingIntentCreations.isEmpty)
+    }
+
+    func test_failPendingConfirmsLeavesADifferentSurface() {
+        let sdk = StripeSdkImpl()
+        var dropped: String?
+        var kept = 0
+        sdk.emitOwnedConfirmHandler(surfaceId: "drop", payload: [:]) { result in
+            if case .failure(let error) = result {
+                dropped = error.localizedDescription
+            }
+        }
+        sdk.emitOwnedConfirmationToken(surfaceId: "keep", payload: [:]) { _ in kept += 1 }
+        sdk.failPendingConfirms(surfaceId: "drop", message: "This Payment Sheet is no longer active.")
+        XCTAssertEqual(dropped, "This Payment Sheet is no longer active.")
+        XCTAssertEqual(kept, 0)
+        XCTAssertEqual(sdk.pendingIntentCreations.count, 0)
+        XCTAssertEqual(sdk.pendingConfirmationTokenCreations.count, 1)
+        sdk.failPendingConfirms(surfaceId: nil, message: "This Payment Sheet is no longer active.")
+        XCTAssertEqual(kept, 1)
+        XCTAssertTrue(sdk.pendingConfirmationTokenCreations.isEmpty)
+    }
+}
+
+private final class ConfirmBodyEmitter: NSObject, StripeSdkEmitter {
+    var confirms: [[String: Any]] = []
+    var tokens: [[String: Any]] = []
+
+    func emitOnConfirmHandlerCallback(_ value: [String: Any]) { confirms.append(value) }
+    func emitOnConfirmationTokenHandlerCallback(_ value: [String: Any]) { tokens.append(value) }
+    func emitCheckoutServerUpdateRequested(_ value: [String: Any]) {}
+    func emitOnPlatformPayConfirmHandlerCallback(_ value: [String: Any]) {}
+    func emitOnFinancialConnectionsEvent(_ value: [String: Any]) {}
+    func emitOnOrderTrackingCallback() {}
+    func emitOnCustomerAdapterFetchPaymentMethodsCallback() {}
+    func emitOnCustomerAdapterAttachPaymentMethodCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterDetachPaymentMethodCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterSetSelectedPaymentOptionCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterFetchSelectedPaymentOptionCallback() {}
+    func emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback() {}
+    func emitOnCustomerSessionProviderSetupIntentClientSecret() {}
+    func emitOnCustomerSessionProviderCustomerSessionClientSecret(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementDidUpdateHeight(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementWillPresent() {}
+    func emitEmbeddedPaymentElementDidUpdatePaymentOption(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementFormSheetConfirmComplete(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementRowSelectionImmediateAction() {}
+    func emitEmbeddedPaymentElementLoadingFailed(_ value: [String: Any]) {}
+    func emitOnCustomPaymentMethodConfirmHandlerCallback(_ value: [String: Any]) {}
+    func emitPaymentMethodMessagingElementDidUpdateHeight(_ value: [String: Any]) {}
+    func emitPaymentMethodMessagingElementConfigureResult(_ value: [String: Any]) {}
+    func emitCheckoutControllerDidUpdate(_ value: [String: Any]) {}
+    func emitCheckoutControllerDidSelectPaymentOption(_ value: [String: Any]) {}
+    func emitCheckoutExpressCheckoutDidComplete(_ value: [String: Any]) {}
 }

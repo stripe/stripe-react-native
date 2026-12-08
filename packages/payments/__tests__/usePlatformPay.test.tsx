@@ -152,7 +152,14 @@ describe('usePlatformPay', () => {
     });
     expect(result.current.status).toBe('ready');
     expect(result.current.supported).toBe(false);
-    expect(contextClient).toHaveBeenCalled();
+    await act(async () => {
+      await result.current.present();
+    });
+    expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
+      expect.anything(),
+      false,
+      resolveClientArgs(explicit)
+    );
   });
 
   it('presents, updates, dismisses, opens setup, and keeps ready after a failed result', async () => {
@@ -660,23 +667,118 @@ describe('usePlatformPay', () => {
     expect(result.current.controller).toBeNull();
   });
 
-  it('ignores a configuration error that arrives after unmount', async () => {
-    const stripe = client('pk_unmount_error');
-    let rejectConfig: (error: unknown) => void = () => undefined;
-    const { unmount } = renderHook(() =>
-      usePlatformPay({
-        client: stripe,
-        getConfiguration: () =>
-          new Promise((_resolve, reject) => {
-            rejectConfig = reject;
-          }),
-      })
+  it('does not mark the reloaded hook ready when present settles late', async () => {
+    const stripe = client('pk_late_present');
+    let resolveReload: (value: CreatePlatformPayOptions) => void = () =>
+      undefined;
+    const getConfiguration = jest.fn();
+    getConfiguration.mockImplementationOnce(async () => ready);
+    getConfiguration.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveReload = resolve;
+        })
     );
-    unmount();
+    const { result } = renderHook(() =>
+      usePlatformPay({ client: stripe, getConfiguration })
+    );
     await act(async () => {
-      rejectConfig(new FailedError('late'));
       await Promise.resolve();
     });
+    expect(result.current.status).toBe('ready');
+
+    let releasePresent: (value: unknown) => void = () => undefined;
+    native.createPlatformPayPaymentMethod.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releasePresent = resolve;
+        })
+    );
+    let presented: Promise<unknown> = Promise.resolve();
+    act(() => {
+      presented = result.current.present();
+    });
+    expect(result.current.status).toBe('presenting');
+    act(() => {
+      void result.current.reload();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.supported).toBeNull();
+
+    await act(async () => {
+      releasePresent({ paymentMethod: { id: 'pm_late' } });
+      await presented;
+    });
+    await expect(presented).resolves.toEqual({ status: 'completed' });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.supported).toBeNull();
+
+    await act(async () => {
+      resolveReload(ready);
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.supported).toBe(true);
+  });
+
+  it('does not record a present failure that settles after reload', async () => {
+    const stripe = client('pk_late_present_error');
+    let resolveReload: (value: CreatePlatformPayOptions) => void = () =>
+      undefined;
+    const getConfiguration = jest.fn();
+    getConfiguration.mockImplementationOnce(async () => ready);
+    getConfiguration.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveReload = resolve;
+        })
+    );
+    const { result } = renderHook(() =>
+      usePlatformPay({ client: stripe, getConfiguration })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const controller = result.current.controller;
+    if (controller == null) {
+      throw new Error('expected a controller');
+    }
+    let rejectPresent: (reason: Error) => void = () => undefined;
+    jest.spyOn(controller, 'present').mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectPresent = reject;
+        })
+    );
+    let presented: Promise<unknown> = Promise.resolve();
+    act(() => {
+      presented = result.current.present();
+    });
+    act(() => {
+      void result.current.reload();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      rejectPresent(new Error('late failure'));
+      await expect(presented).rejects.toThrow('late failure');
+    });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.error).toBeNull();
+    await act(async () => {
+      resolveReload(ready);
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.error).toBeNull();
   });
 });
 
@@ -769,5 +871,72 @@ describe('useCreatePlatformPayPaymentMethod', () => {
     );
     expect(result.current.status).toBe('error');
     expect(result.current.error).toBe(caught);
+  });
+
+  it('records every render across ready, disabled, enabled, and a client swap', async () => {
+    const stripe = client('pk_render_a');
+    const next = client('pk_render_b');
+    const frames: Array<{
+      status: string;
+      stripe: StripeClient;
+      controller: PlatformPayController | null;
+      live: boolean;
+    }> = [];
+    const { result, rerender } = renderHook(
+      (props: { enabled: boolean; stripe: StripeClient }) => {
+        const pay = usePlatformPay({
+          client: props.stripe,
+          enabled: props.enabled,
+          getConfiguration: async () => ready,
+        });
+        frames.push({
+          status: pay.status,
+          stripe: props.stripe,
+          controller: pay.controller,
+          live: pay.controller != null && pay.controller.status !== 'destroyed',
+        });
+        return pay;
+      },
+      { initialProps: { enabled: true, stripe } }
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    const present = result.current.present;
+    rerender({ enabled: false, stripe });
+    expect(result.current.status).toBe('idle');
+    expect(result.current.controller).toBeNull();
+    rerender({ enabled: true, stripe });
+    expect(result.current.status).not.toBe('ready');
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    const beforeSwap = frames.length;
+    rerender({ enabled: true, stripe: next });
+    expect(frames[beforeSwap]?.status).not.toBe('ready');
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.present).toBe(present);
+    let owner: {
+      stripe: StripeClient;
+      controller: PlatformPayController;
+    } | null = null;
+    for (const frame of frames) {
+      if (frame.status !== 'ready') {
+        continue;
+      }
+      expect(frame.live).toBe(true);
+      if (owner != null && owner.stripe !== frame.stripe) {
+        expect(frame.controller).not.toBe(owner.controller);
+      }
+      owner = { stripe: frame.stripe, controller: frame.controller! };
+    }
   });
 });

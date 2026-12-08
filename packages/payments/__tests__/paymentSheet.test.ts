@@ -1770,6 +1770,46 @@ describe('createFlowController', () => {
     ).resolves.toBe('succeeded');
     expect(controller.paymentOption).toBeUndefined();
   });
+
+  it('returns confirm listener counts to the starting count after repeated create and destroy', async () => {
+    const events = [
+      'onConfirmHandlerCallback',
+      'onConfirmationTokenHandlerCallback',
+      'onCustomPaymentMethodConfirmHandlerCallback',
+    ];
+    const mode = {
+      type: 'payment' as const,
+      amount: 100,
+      currencyCode: 'usd',
+      captureMethod: 'Automatic' as const,
+    };
+    const warm = await createFlowController(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      intent: {
+        mode,
+        onConfirm: async () => ({ clientSecret: 'pi_warm_secret_aaa' }),
+      },
+    });
+    await warm.destroy();
+    const baseline = events.map((event) =>
+      DeviceEventEmitter.listenerCount(event)
+    );
+    for (let cycle = 0; cycle < 4; cycle += 1) {
+      const controller = await createFlowController(client(), {
+        merchantDisplayName: 'Example Ltd.',
+        returnURL: 'myapp://stripe-redirect',
+        intent: {
+          mode,
+          onConfirm: async () => ({ clientSecret: 'pi_cycle_secret_aaa' }),
+        },
+      });
+      await controller.destroy();
+    }
+    events.forEach((event, index) => {
+      expect(DeviceEventEmitter.listenerCount(event)).toBe(baseline[index]);
+    });
+  });
 });
 
 describe('resetPaymentSheetCustomer', () => {

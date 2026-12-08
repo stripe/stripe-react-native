@@ -413,6 +413,26 @@ class PaymentMethodMessagingElementConfigTests: XCTestCase {
         }
     }
 
+    func test_buildConfiguration_withoutAnInstall_failsClosed() {
+        let savedProcess = StripeClientHolder.process
+        StripeClientHolder.installProcess(nil)
+        defer { StripeClientHolder.installProcess(savedProcess) }
+        let params: NSDictionary = [
+            "amount": 1000,
+            "currency": "usd",
+        ]
+        let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
+            params: params,
+            client: ["publishableKey": callKey]
+        )
+        XCTAssertNil(configuration)
+        XCTAssertEqual(error?["code"] as? String, "InvalidConfiguration")
+        XCTAssertEqual(
+            error?["message"] as? String,
+            "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
+        )
+    }
+
     func test_buildConfiguration_absentClient_keepsSharedApiClient() throws {
         withProcessClientInstalled {
             let params: NSDictionary = [

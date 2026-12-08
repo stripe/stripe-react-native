@@ -244,6 +244,75 @@ function taggedCallback(
   return { ...result, confirmRequestId };
 }
 
+const retiredPaymentSurfaces = new Set<string>();
+let retiredPaymentSubs: EmitterSubscription[] = [];
+
+function payloadSurface(payload: Record<string, unknown>): string | null {
+  return typeof payload.confirmSurfaceId === 'string'
+    ? payload.confirmSurfaceId
+    : null;
+}
+
+function payloadRequest(payload: Record<string, unknown>): string | null {
+  return typeof payload.confirmRequestId === 'string'
+    ? payload.confirmRequestId
+    : null;
+}
+
+function attachRetiredPaymentResponders(): void {
+  retiredPaymentSubs.forEach((subscription) => subscription.remove());
+  const emitter = sheetEmitter();
+  retiredPaymentSubs = [
+    emitter.addListener('onConfirmHandlerCallback', (payload) => {
+      const id = payloadSurface(payload);
+      const confirmRequestId = payloadRequest(payload);
+      if (
+        id == null ||
+        confirmRequestId == null ||
+        !retiredPaymentSurfaces.has(id)
+      ) {
+        return;
+      }
+      void nativeSdk().intentCreationCallback(
+        taggedCallback(failedCallback(SHEET_INACTIVE), confirmRequestId)
+      );
+    }),
+    emitter.addListener('onConfirmationTokenHandlerCallback', (payload) => {
+      const id = payloadSurface(payload);
+      const confirmRequestId = payloadRequest(payload);
+      if (
+        id == null ||
+        confirmRequestId == null ||
+        !retiredPaymentSurfaces.has(id)
+      ) {
+        return;
+      }
+      void nativeSdk().confirmationTokenCreationCallback(
+        taggedCallback(failedCallback(SHEET_INACTIVE), confirmRequestId)
+      );
+    }),
+    emitter.addListener(
+      'onCustomPaymentMethodConfirmHandlerCallback',
+      (payload) => {
+        const id = payloadSurface(payload);
+        if (id == null || !retiredPaymentSurfaces.has(id)) {
+          return;
+        }
+        void nativeSdk().customPaymentMethodResultCallback({
+          status: 'failed',
+          error: failedCallback(SHEET_INACTIVE).error?.message,
+          confirmSurfaceId: id,
+        });
+      }
+    ),
+  ];
+}
+
+function retirePaymentSurface(confirmSurfaceId: string): void {
+  retiredPaymentSurfaces.add(confirmSurfaceId);
+  attachRetiredPaymentResponders();
+}
+
 async function deliverClientSecret(
   sdk: NativeSdk,
   pending: Promise<{ clientSecret: string }>,
@@ -606,7 +675,9 @@ function createController(
         return;
       }
       status = 'destroyed';
+      retirePaymentSurface(confirmSurfaceId);
       ephemeral = removeSubscriptions(ephemeral);
+      retained = removeSubscriptions(retained);
       if (livePaymentSheet === session) {
         livePaymentSheet = null;
       }

@@ -336,4 +336,122 @@ class CustomerSheetCallClientTests: XCTestCase {
         XCTAssertEqual(providerSecret, "seti_provider_secret")
         XCTAssertEqual(results.compactMap { $0 as? NSArray }.count, 5)
     }
+
+    func test_adapterSuccessClearsTheFailureSlot() {
+        let sdk = StripeSdkImpl()
+        var successes = 0
+        var failures = 0
+        sdk.attachPaymentMethodCallback = { successes += 1 }
+        sdk.attachPaymentMethodFailure = { _ in failures += 1 }
+        sdk.detachPaymentMethodCallback = { successes += 1 }
+        sdk.detachPaymentMethodFailure = { _ in failures += 1 }
+        sdk.setSelectedPaymentOptionCallback = { successes += 1 }
+        sdk.setSelectedPaymentOptionFailure = { _ in failures += 1 }
+        var selected: CustomerPaymentOption?
+        sdk.fetchSelectedPaymentOptionCallback = { selected = $0 }
+        sdk.fetchSelectedPaymentOptionFailure = { _ in failures += 1 }
+        var attachSecret: String?
+        sdk.setupIntentClientSecretForCustomerAttachCallback = { attachSecret = $0 }
+        sdk.setupIntentClientSecretForCustomerAttachFailure = { _ in failures += 1 }
+        var providerSecret: String?
+        sdk.clientSecretProviderSetupIntentClientSecretCallback = { providerSecret = $0 }
+        sdk.clientSecretProviderSetupIntentClientSecretFailure = { _ in failures += 1 }
+
+        let resolve: RCTPromiseResolveBlock = { value in
+            XCTAssertTrue(value is NSArray)
+        }
+        let reject: RCTPromiseRejectBlock = { _, _, _ in XCTFail("adapter callback should resolve") }
+        sdk.customerAdapterAttachPaymentMethodCallback(unusedPaymentMethod: [:], resolver: resolve, rejecter: reject)
+        sdk.customerAdapterDetachPaymentMethodCallback(unusedPaymentMethod: [:], resolver: resolve, rejecter: reject)
+        sdk.customerAdapterSetSelectedPaymentOptionCallback(resolver: resolve, rejecter: reject)
+        sdk.customerAdapterFetchSelectedPaymentOptionCallback(paymentOption: "pm_saved", resolver: resolve, rejecter: reject)
+        sdk.customerAdapterSetupIntentClientSecretForCustomerAttachCallback(clientSecret: "seti_attach_secret", resolver: resolve, rejecter: reject)
+        sdk.clientSecretProviderSetupIntentClientSecretCallback(setupIntentClientSecret: "seti_provider_secret", resolver: resolve, rejecter: reject)
+
+        XCTAssertEqual(successes, 3)
+        XCTAssertEqual(failures, 0)
+        XCTAssertEqual(selected?.value, "pm_saved")
+        XCTAssertEqual(attachSecret, "seti_attach_secret")
+        XCTAssertEqual(providerSecret, "seti_provider_secret")
+        XCTAssertNil(sdk.attachPaymentMethodFailure)
+        XCTAssertNil(sdk.detachPaymentMethodFailure)
+        XCTAssertNil(sdk.setSelectedPaymentOptionFailure)
+        XCTAssertNil(sdk.fetchSelectedPaymentOptionFailure)
+        XCTAssertNil(sdk.setupIntentClientSecretForCustomerAttachFailure)
+        XCTAssertNil(sdk.clientSecretProviderSetupIntentClientSecretFailure)
+
+        for name in [
+            "attachPaymentMethod",
+            "detachPaymentMethod",
+            "setSelectedPaymentOption",
+            "fetchSelectedPaymentOption",
+            "setupIntentClientSecretForCustomerAttach",
+            "setupIntentClientSecret",
+        ] {
+            var resolved: NSDictionary?
+            sdk.customerAdapterCallbackFailed(
+                callback: name,
+                message: "late",
+                resolver: { resolved = $0 as? NSDictionary },
+                rejecter: reject
+            )
+            XCTAssertEqual(
+                (resolved?["error"] as? NSDictionary)?["message"] as? String,
+                "Internal error: customer adapter callback is no longer active",
+                name
+            )
+        }
+        XCTAssertEqual(failures, 0)
+    }
+
+    func test_adapterFailureResumesEachNamedSlot() {
+        let names = [
+            "attachPaymentMethod",
+            "detachPaymentMethod",
+            "setSelectedPaymentOption",
+            "fetchSelectedPaymentOption",
+            "setupIntentClientSecretForCustomerAttach",
+            "setupIntentClientSecret",
+        ]
+        for name in names {
+            let sdk = StripeSdkImpl()
+            var resumed: String?
+            switch name {
+            case "attachPaymentMethod":
+                sdk.attachPaymentMethodCallback = { XCTFail("success should stay pending") }
+                sdk.attachPaymentMethodFailure = { resumed = $0.localizedDescription }
+                sdk.detachPaymentMethodFailure = { _ in XCTFail("detach should stay pending") }
+            case "detachPaymentMethod":
+                sdk.detachPaymentMethodFailure = { resumed = $0.localizedDescription }
+                sdk.attachPaymentMethodFailure = { _ in XCTFail("attach should stay pending") }
+            case "setSelectedPaymentOption":
+                sdk.setSelectedPaymentOptionFailure = { resumed = $0.localizedDescription }
+                sdk.attachPaymentMethodFailure = { _ in XCTFail("attach should stay pending") }
+            case "fetchSelectedPaymentOption":
+                sdk.fetchSelectedPaymentOptionFailure = { resumed = $0.localizedDescription }
+                sdk.attachPaymentMethodFailure = { _ in XCTFail("attach should stay pending") }
+            case "setupIntentClientSecretForCustomerAttach":
+                sdk.setupIntentClientSecretForCustomerAttachFailure = { resumed = $0.localizedDescription }
+                sdk.attachPaymentMethodFailure = { _ in XCTFail("attach should stay pending") }
+            default:
+                sdk.clientSecretProviderSetupIntentClientSecretFailure = { resumed = $0.localizedDescription }
+                sdk.attachPaymentMethodFailure = { _ in XCTFail("attach should stay pending") }
+            }
+            var resolved: Any?
+            sdk.customerAdapterCallbackFailed(
+                callback: name,
+                message: "\(name) failed",
+                resolver: { resolved = $0 },
+                rejecter: { _, _, _ in XCTFail("should resolve") }
+            )
+            XCTAssertEqual(resumed, "\(name) failed")
+            XCTAssertTrue(resolved is NSArray)
+            if name != "attachPaymentMethod" {
+                XCTAssertNotNil(sdk.attachPaymentMethodFailure)
+            } else {
+                XCTAssertNil(sdk.attachPaymentMethodCallback)
+                XCTAssertNil(sdk.attachPaymentMethodFailure)
+            }
+        }
+    }
 }

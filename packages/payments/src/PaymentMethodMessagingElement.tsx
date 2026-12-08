@@ -1,4 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, {
+  useCallback,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   LayoutAnimation,
   requireNativeComponent,
@@ -78,27 +83,35 @@ export function PaymentMethodMessagingElement({
 }: PaymentMethodMessagingElementProps): React.JSX.Element | null {
   const binding = messagingBinding(element);
   const controller = controllerFrom(element);
-  const [, setVersion] = useState(0);
-
-  useEffect(() => {
-    if (binding == null) {
-      return;
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => {
+      if (binding == null) {
+        return () => undefined;
+      }
+      return binding.subscribe(onStoreChange);
+    },
+    [binding]
+  );
+  const getSnapshot = useCallback(() => {
+    if (binding == null || controller == null) {
+      return 'absent';
     }
-    return binding.subscribe(() => {
-      setVersion((value) => value + 1);
-    });
-  }, [binding]);
+    const removed = controller.status === 'destroyed' ? 1 : 0;
+    return `${binding.generation}:${removed}`;
+  }, [binding, controller]);
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot);
 
-  if (binding == null || controller == null) {
-    return null;
-  }
-  if (controller.status === 'destroyed') {
+  if (
+    binding == null ||
+    controller == null ||
+    snapshot === 'absent' ||
+    snapshot.endsWith(':1')
+  ) {
     return null;
   }
 
   return (
     <MeasuredElement
-      key={binding.generation}
       binding={binding}
       appearance={appearance}
       style={style}
@@ -116,7 +129,13 @@ function MeasuredElement({
   binding: NonNullable<ReturnType<typeof messagingBinding>>;
   appearance?: PaymentMethodMessagingElementAppearance;
 }): React.JSX.Element {
+  const generation = binding.generation;
+  const [trackedGeneration, setTrackedGeneration] = useState(generation);
   const [height, setHeight] = useState<number | undefined>(undefined);
+  if (trackedGeneration !== generation) {
+    setTrackedGeneration(generation);
+    setHeight(undefined);
+  }
   const configuration = useMemo(
     () => nativeConfiguration(binding.options),
     [binding.options]

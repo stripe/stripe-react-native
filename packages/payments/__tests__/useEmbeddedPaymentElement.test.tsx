@@ -312,11 +312,23 @@ describe('useEmbeddedPaymentElement', () => {
       });
     });
     expect(result.current.error?.message).toBe('element failed again');
+    const failedSurface = (
+      native.createEmbeddedPaymentElement.mock.calls[
+        native.createEmbeddedPaymentElement.mock.calls.length - 1
+      ]?.[1] as {
+        confirmSurfaceId?: string;
+      }
+    ).confirmSurfaceId;
     DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+      confirmSurfaceId: failedSurface,
+      confirmRequestId: 'req-embedded',
       paymentMethod: { id: 'pm_late' },
       shouldSavePaymentMethod: false,
     });
     expect(onConfirm).not.toHaveBeenCalled();
+    expect(native.intentCreationCallback).not.toHaveBeenCalledWith(
+      expect.objectContaining({ clientSecret: expect.anything() })
+    );
   });
 
   it('keeps ready when a load failure arrives during update', async () => {
@@ -430,7 +442,14 @@ describe('useEmbeddedPaymentElement', () => {
       await Promise.resolve();
     });
     expect(native.createEmbeddedPaymentElement).toHaveBeenCalledTimes(1);
+    const lateSurface = (
+      native.createEmbeddedPaymentElement.mock.calls[0]?.[1] as {
+        confirmSurfaceId?: string;
+      }
+    ).confirmSurfaceId;
     DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+      confirmSurfaceId: lateSurface,
+      confirmRequestId: 'req-unmount',
       paymentMethod: { id: 'pm_late' },
       shouldSavePaymentMethod: false,
     });
@@ -438,6 +457,10 @@ describe('useEmbeddedPaymentElement', () => {
       await Promise.resolve();
     });
     expect(onConfirm).not.toHaveBeenCalled();
+    expect(native.intentCreationCallback).not.toHaveBeenCalledWith(
+      expect.objectContaining({ clientSecret: expect.anything() })
+    );
+    native.intentCreationCallback.mockClear();
 
     const pending: Array<(value: CreateEmbeddedPaymentElementOptions) => void> =
       [];
@@ -618,5 +641,192 @@ describe('useEmbeddedPaymentElement', () => {
     });
     expect(result.current.status).toBe('error');
     expect(result.current.error?.message).toBe('reload failed');
+  });
+
+  it('records every render across ready, disabled, enabled, and a client swap', async () => {
+    const stripe = client('pk_render_a');
+    const next = client('pk_render_b');
+    const frames: Array<{
+      status: string;
+      stripe: StripeClient;
+      controller: { status: string } | null;
+      live: boolean;
+      nativeClient: unknown;
+    }> = [];
+    const { result, rerender } = renderHook(
+      (props: { enabled: boolean; stripe: StripeClient }) => {
+        const element = useEmbeddedPaymentElement({
+          client: props.stripe,
+          enabled: props.enabled,
+          getConfiguration: async () => ready,
+        });
+        frames.push({
+          status: element.status,
+          stripe: props.stripe,
+          controller: element.controller,
+          live:
+            element.controller != null &&
+            element.controller.status !== 'destroyed',
+          nativeClient:
+            native.createEmbeddedPaymentElement.mock.calls[
+              native.createEmbeddedPaymentElement.mock.calls.length - 1
+            ]?.[2],
+        });
+        return element;
+      },
+      { initialProps: { enabled: true, stripe } }
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    const confirm = result.current.confirm;
+    rerender({ enabled: false, stripe });
+    expect(result.current.status).toBe('idle');
+    expect(result.current.controller).toBeNull();
+    rerender({ enabled: true, stripe });
+    expect(result.current.status).not.toBe('ready');
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    const beforeSwap = frames.length;
+    rerender({ enabled: true, stripe: next });
+    expect(frames[beforeSwap]?.status).not.toBe('ready');
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.confirm).toBe(confirm);
+    for (const frame of frames) {
+      if (frame.status !== 'ready') {
+        continue;
+      }
+      expect(frame.live).toBe(true);
+      expect(frame.nativeClient).toEqual(resolveClientArgs(frame.stripe));
+    }
+  });
+
+  it('does not mark the reloaded element ready when confirm settles late', async () => {
+    const stripe = client('pk_late_confirm');
+    let resolveReload: (
+      value: CreateEmbeddedPaymentElementOptions
+    ) => void = () => undefined;
+    const getConfiguration = jest.fn();
+    getConfiguration.mockImplementationOnce(async () => ready);
+    getConfiguration.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveReload = resolve;
+        })
+    );
+    const { result } = renderHook(() =>
+      useEmbeddedPaymentElement({ client: stripe, getConfiguration })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    await act(async () => {
+      DeviceEventEmitter.emit('embeddedPaymentElementDidUpdatePaymentOption', {
+        paymentOption: { label: 'Card', image: 'img' },
+      });
+    });
+    expect(result.current.paymentOption).toEqual({
+      label: 'Card',
+      image: 'img',
+    });
+
+    let releaseConfirm: (value: object) => void = () => undefined;
+    native.confirmEmbeddedPaymentElement.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseConfirm = resolve;
+        })
+    );
+    let confirming: Promise<unknown> = Promise.resolve();
+    act(() => {
+      confirming = result.current.confirm();
+    });
+    expect(result.current.status).toBe('confirming');
+    act(() => {
+      void result.current.reload();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.paymentOption).toBeUndefined();
+
+    await act(async () => {
+      releaseConfirm({ status: 'completed' });
+      await confirming;
+    });
+    await expect(confirming).resolves.toEqual({ status: 'completed' });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.paymentOption).toBeUndefined();
+
+    await act(async () => {
+      resolveReload(ready);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.paymentOption).toBeUndefined();
+  });
+
+  it('does not record a confirm failure that settles after reload', async () => {
+    const stripe = client('pk_late_confirm_error');
+    let resolveReload: (
+      value: CreateEmbeddedPaymentElementOptions
+    ) => void = () => undefined;
+    const getConfiguration = jest.fn();
+    getConfiguration.mockImplementationOnce(async () => ready);
+    getConfiguration.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveReload = resolve;
+        })
+    );
+    const { result } = renderHook(() =>
+      useEmbeddedPaymentElement({ client: stripe, getConfiguration })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    let rejectConfirm: (reason: Error) => void = () => undefined;
+    native.confirmEmbeddedPaymentElement.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectConfirm = reject;
+        })
+    );
+    let confirming: Promise<unknown> = Promise.resolve();
+    act(() => {
+      confirming = result.current.confirm();
+    });
+    act(() => {
+      void result.current.reload();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      rejectConfirm(new Error('late failure'));
+      await expect(confirming).rejects.toThrow('late failure');
+    });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.error).toBeNull();
+    expect(result.current.paymentOption).toBeUndefined();
+    await act(async () => {
+      resolveReload(ready);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.error).toBeNull();
   });
 });

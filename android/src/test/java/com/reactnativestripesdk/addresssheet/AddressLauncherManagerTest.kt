@@ -115,18 +115,33 @@ class AddressLauncherManagerTest {
     assertThat(errors.single()?.getMap("error")?.getString("message")).startsWith("No publishable key set.")
   }
 
-  private fun newManager(callPublishableKey: String? = null) =
-    AddressLauncherManager(
-      context,
-      PaymentSheet.Appearance(),
-      null,
-      emptySet(),
-      null,
-      null,
-      emptySet(),
-      null,
-      callPublishableKey,
-    ) { error, _ -> errors.add(error) }
+  private fun newManager(callPublishableKey: String? = null): AddressLauncherManager {
+    val appearance = PaymentSheet.Appearance()
+    return if (callPublishableKey == null) {
+      AddressLauncherManager(
+        context,
+        appearance,
+        null,
+        emptySet(),
+        null,
+        null,
+        emptySet(),
+        null,
+      ) { error, _ -> errors.add(error) }
+    } else {
+      AddressLauncherManager(
+        context,
+        appearance,
+        null,
+        emptySet(),
+        null,
+        null,
+        emptySet(),
+        null,
+        callPublishableKey,
+      ) { error, _ -> errors.add(error) }
+    }
+  }
 
   private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 

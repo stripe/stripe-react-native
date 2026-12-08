@@ -3,7 +3,7 @@ import {
   PaymentMethodMessagingElementStyle,
   usePaymentMethodMessaging,
 } from '@stripe/react-native-payments';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Text, View, StyleSheet, Platform } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import Button from '../components/Button';
@@ -36,7 +36,7 @@ export default function PaymentMethodMessagingElementScreen() {
   const togglePaymentMethod = (method: string) => {
     setPaymentMethodTypes((prev) =>
       prev.includes(method)
-        ? prev.filter((item) => item !== method)
+        ? prev.filter((m) => m !== method)
         : [...prev, method]
     );
   };
@@ -187,17 +187,6 @@ function MessagingPreview({
       paymentMethodTypes,
     }),
   });
-  const skipReload = useRef(true);
-
-  useEffect(() => {
-    if (skipReload.current) {
-      skipReload.current = false;
-      return;
-    }
-    void messaging.reload();
-    // reload reads the latest getConfiguration. `messaging` is a new object each render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [price, locale, paymentMethodTypes, messaging.reload]);
 
   return (
     <>

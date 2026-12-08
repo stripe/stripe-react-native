@@ -28,11 +28,6 @@ static IMP StripePaymentsYieldedModuleName(void)
   return implementation;
 }
 
-BOOL StripeLegacySdkModuleRegistersStripePayments(void)
-{
-  return YES;
-}
-
 static void StripeLegacySdkModuleClaimStripePayments(void)
 {
   Class realModule = [StripeLegacySdkModule class];
@@ -65,9 +60,6 @@ static void StripeLegacySdkModuleClaimStripePayments(void)
 
 + (void)load
 {
-  if (!StripeLegacySdkModuleRegistersStripePayments()) {
-    return;
-  }
   StripeLegacySdkModuleClaimStripePayments();
 }
 

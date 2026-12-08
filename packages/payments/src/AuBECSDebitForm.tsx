@@ -1,21 +1,7 @@
 import React from 'react';
-import {
-  AccessibilityProps,
-  requireNativeComponent,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import { AccessibilityProps } from 'react-native';
+import NativeAuBECSDebitForm from './native/NativeAuBECSDebitForm';
 import type { AuBECSDebitFormComponent } from './types/cardEntry';
-
-const NativeAuBECSDebitForm = requireNativeComponent<{
-  companyName: string;
-  formStyle?: AuBECSDebitFormComponent.Styles;
-  onCompleteAction: (value: {
-    nativeEvent: AuBECSDebitFormComponent.FormDetails;
-  }) => void;
-  style?: StyleProp<ViewStyle>;
-  testID?: string;
-}>('AuBECSDebitForm');
 
 export type AuBECSDebitFormProps = AuBECSDebitFormComponent.Props &
   AccessibilityProps;

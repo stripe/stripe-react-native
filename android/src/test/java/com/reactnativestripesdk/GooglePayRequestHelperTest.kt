@@ -179,7 +179,7 @@ class GooglePayRequestHelperTest {
   }
 
   @Test
-  fun missingAmountDoesNotDefaultTotalPriceToZero() {
+  fun missingAmountIsEstimatedZeroTotalPrice() {
     val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
     PaymentConfiguration.init(activity, "pk_test_google_pay")
     val params = JavaOnlyMap.of("merchantCountryCode", "US", "currencyCode", "USD")
@@ -187,7 +187,7 @@ class GooglePayRequestHelperTest {
       GooglePayRequestHelper
         .createPaymentDataRequestJson(GooglePayJsonFactory(activity), params)
         .getJSONObject("transactionInfo")
-    org.junit.Assert.assertFalse(transactionInfo.has("totalPrice"))
-    assertEquals("NOT_CURRENTLY_KNOWN", transactionInfo.getString("totalPriceStatus"))
+    assertEquals("0.00", transactionInfo.getString("totalPrice"))
+    assertEquals("ESTIMATED", transactionInfo.getString("totalPriceStatus"))
   }
 }

@@ -39,7 +39,6 @@ import com.stripe.android.paymentelement.EmbeddedPaymentElement
 import com.stripe.android.paymentelement.rememberEmbeddedPaymentElement
 import com.stripe.android.paymentsheet.CreateIntentResult
 import com.stripe.android.paymentsheet.PaymentSheet
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.consumeAsFlow
@@ -87,6 +86,9 @@ class EmbeddedPaymentElementView(
   val useConfirmationTokenCallback = mutableStateOf(false)
 
   private val reactContext get() = context as ThemedReactContext
+
+  /** Tests set this to zero. Production keeps the activity-init pause. */
+  internal var customPaymentMethodInitDelayMs = CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS
   private val events = Channel<Event>(Channel.UNLIMITED)
 
   fun setUseConfirmationTokenCallback(value: Boolean) {
@@ -190,7 +192,7 @@ class EmbeddedPaymentElementView(
           coroutineScope.launch {
             try {
               // Give the CustomPaymentMethodActivity a moment to fully initialize
-              delay(CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS)
+              delay(customPaymentMethodInitDelayMs)
 
               val customPayload = mapFromCustomPaymentMethod(customPaymentMethod, billingDetails)
               stampSurface(customPayload)
@@ -296,14 +298,12 @@ class EmbeddedPaymentElementView(
                   }
 
                 val tokenDeferred = stripeSdkModule.beginConfirmationTokenWaiter(requestId, surfaceId)
-                stripeSdkModule.embeddedConfirmationTokenCreationCallback = tokenDeferred
                 val resultFromJavascript =
                   try {
                     stripeSdkModule.eventEmitter.emitOnConfirmationTokenHandlerCallback(params)
                     tokenDeferred.await()
                   } finally {
                     stripeSdkModule.releaseConfirmationTokenWaiter(requestId)
-                    stripeSdkModule.embeddedConfirmationTokenCreationCallback = CompletableDeferred()
                     keepJsAwakeTask.stop()
                   }
 
@@ -351,14 +351,12 @@ class EmbeddedPaymentElementView(
                   }
 
                 val intentDeferred = stripeSdkModule.beginIntentWaiter(requestId, surfaceId)
-                stripeSdkModule.embeddedIntentCreationCallback = intentDeferred
                 val resultFromJavascript =
                   try {
                     stripeSdkModule.eventEmitter.emitOnConfirmHandlerCallback(params)
                     intentDeferred.await()
                   } finally {
                     stripeSdkModule.releaseIntentWaiter(requestId)
-                    stripeSdkModule.embeddedIntentCreationCallback = CompletableDeferred()
                     keepJsAwakeTask.stop()
                   }
 

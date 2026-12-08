@@ -297,6 +297,17 @@ enum BridgeRunners {
         },
         "StripeSdk.createEmbeddedPaymentElement": createEmbeddedPaymentElement,
         "StripeSdk.updateEmbeddedPaymentElement": updateEmbeddedPaymentElement,
+        "StripeSdk.confirmEmbeddedPaymentElement": { fixture in
+            let viewTag = try require(fixture.input["viewTag"] as? NSNumber, "viewTag").intValue
+            return moduleResult { sdk, resolution in
+                sdk.confirmEmbeddedPaymentElement(
+                    viewTag: viewTag,
+                    confirmSurfaceId: fixture.string("confirmSurfaceId"),
+                    resolve: resolution.resolve,
+                    reject: resolution.reject
+                )
+            }
+        },
     ]
 
     private static func intentConfiguration(_ sdk: StripeSdkImpl, _ params: NSDictionary?) -> Any? {

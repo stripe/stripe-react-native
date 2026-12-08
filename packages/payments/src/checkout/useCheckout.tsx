@@ -39,10 +39,25 @@ export function useCheckout(options: UseCheckoutOptions): UseCheckoutResult {
   const loadToken = useRef(0);
   const reloadWaiters = useRef<Array<() => void>>([]);
   const [generation, setGeneration] = useState(0);
-  const [status, setStatus] = useState<CheckoutHookStatus>(
-    enabled ? 'loading' : 'idle'
-  );
+  const requestKeyRef = useRef({ client, enabled, generation });
+  requestKeyRef.current = { client, enabled, generation };
+  const [committed, setCommitted] = useState(() => ({
+    client,
+    enabled,
+    generation,
+    status: (enabled ? 'loading' : 'idle') as CheckoutHookStatus,
+  }));
+  const keyMatches =
+    committed.client === client &&
+    committed.enabled === enabled &&
+    committed.generation === generation;
+  const status: CheckoutHookStatus = !enabled
+    ? 'idle'
+    : keyMatches
+      ? committed.status
+      : 'loading';
   const statusRef = useRef(status);
+  statusRef.current = status;
   const [error, setError] = useState<Error | null>(null);
   const [session, setSession] = useState<CheckoutSession | null>(null);
   const [paymentElement, setPaymentElement] =
@@ -53,7 +68,13 @@ export function useCheckout(options: UseCheckoutOptions): UseCheckoutResult {
 
   const setLiveStatus = useCallback((next: CheckoutHookStatus) => {
     statusRef.current = next;
-    setStatus(next);
+    const key = requestKeyRef.current;
+    setCommitted({
+      client: key.client,
+      enabled: key.enabled,
+      generation: key.generation,
+      status: next,
+    });
   }, []);
 
   const settleReload = () => {
@@ -65,6 +86,7 @@ export function useCheckout(options: UseCheckoutOptions): UseCheckoutResult {
   useEffect(() => {
     const token = ++loadToken.current;
     if (!enabled) {
+      setLiveStatus('idle');
       settleReload();
       return;
     }
@@ -244,10 +266,11 @@ export function useCheckout(options: UseCheckoutOptions): UseCheckoutResult {
     });
   }, []);
 
-  const live = enabled && status !== 'idle';
+  const aligned = enabled && keyMatches;
+  const live = aligned && status !== 'idle';
   return {
-    status: enabled ? status : 'idle',
-    error: enabled && status === 'error' ? error : null,
+    status,
+    error: aligned && status === 'error' ? error : null,
     session: live ? session : null,
     paymentElement: live ? paymentElement : null,
     currencySelectorElement: live ? currencySelectorElement : null,
@@ -260,6 +283,6 @@ export function useCheckout(options: UseCheckoutOptions): UseCheckoutResult {
     clearPaymentOption,
     confirm,
     destroy,
-    controller: live ? controller : null,
+    controller: live && controller?.status !== 'destroyed' ? controller : null,
   };
 }

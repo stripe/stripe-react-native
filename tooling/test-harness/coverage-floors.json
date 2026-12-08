@@ -76,15 +76,11 @@
     "ios/NewArch/StripeContainerComponentView.mm": "CI ios-native-unit run 47821515754 measured lines at 10% and functions at 14.28%, below the recorded floor",
     "android/src/main/java/com/reactnativestripesdk/PaymentMethodMessagingElementConfig.kt": "Payments restack S12 moves PMME config into payments package module; root config file shrinks and Jacoco measures 96.51% lines on this run",
     "android/src/main/java/com/reactnativestripesdk/EmbeddedPaymentElementViewManager.kt": "Jacoco on this throwaway measured 61.9% functions against an unchanged source file",
-    "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressLauncherManager.kt": "Per-call publishable key adds an AddressLauncherManager path the unit tests do not hit; functions measure 50%",
-    "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressSheetView.kt": "Per-call client on AddressSheetView adds uncovered lines and functions; Jacoco measures 78.07% lines and 54.54% functions",
-    "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressSheetViewManager.kt": "The client prop adds an uncovered setter; Jacoco on 6f05b44c measures 17.64% lines and 17.64% functions",
     "ios/StripeSdkImpl+AddressSheet.swift": "file deleted; Address Sheet presents from the view",
     "@stripe/stripe-react-native": "Address Sheet root present and dismiss methods were deleted; the remaining root Jest surface measures below the previous floor",
     "@stripe/react-native-payments": "Client-routing branches measured statements 97.52, branches 96.27, functions 99.59, and lines 97.53; these replace the older 99.72 branches figure",
     "packages/payments/ios/StripePaymentsModule.mm": "ec331229 iOS unit report: not measured. The example sets STRIPE_LEGACY_PAYMENTS_MODULE, so the unit host compiles an empty translation unit; recorded as 0/0",
     "ios/PaymentMethodFactory.swift": "ec331229 iOS unit report measured lines 33.56% and functions 26.47%",
-    "ios/PaymentMethodMessagingElementConfig.swift": "ec331229 iOS unit report measured lines 91.72%",
     "ios/StripeSdkImpl+LinkController.swift": "ec331229 iOS unit report measured lines 89.47%"
   },
   "native": {
@@ -278,7 +274,7 @@
         "functions": 26.47
       },
       "ios/PaymentMethodMessagingElementConfig.swift": {
-        "lines": 91.72,
+        "lines": 93.85,
         "functions": 83.33
       },
       "ios/PaymentMethodMessagingElementHandler.m": {
@@ -601,19 +597,19 @@
       },
       "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressLauncherManager.kt": {
         "lines": 78.37,
-        "functions": 50
+        "functions": 75
       },
       "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressSheetEvent.kt": {
         "lines": 63.63,
         "functions": 75
       },
       "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressSheetView.kt": {
-        "lines": 78.07,
-        "functions": 54.54
+        "lines": 78.18,
+        "functions": 57.89
       },
       "android/src/main/java/com/reactnativestripesdk/addresssheet/AddressSheetViewManager.kt": {
-        "lines": 17.64,
-        "functions": 17.64
+        "lines": 20.68,
+        "functions": 20
       },
       "android/src/main/java/com/reactnativestripesdk/checkout/CheckoutConfigurationMapper.kt": {
         "lines": 82.82,

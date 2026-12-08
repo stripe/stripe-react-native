@@ -4,12 +4,6 @@ import * as PlatformPay from './types/platformPay';
 import * as SetupIntent from './types/setupIntent';
 
 export {
-  ANDROID_MIN_SDK,
-  IOS_DEPLOYMENT_TARGET,
-  rejectDisabledNewArchitecture,
-} from '@stripe/react-native-core';
-
-export {
   confirmPayment,
   confirmSetupIntent,
   createPaymentMethod,

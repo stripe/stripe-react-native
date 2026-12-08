@@ -30,10 +30,25 @@ export function useEmbeddedPaymentElement(
   const loadToken = useRef(0);
   const reloadWaiters = useRef<Array<() => void>>([]);
   const [generation, setGeneration] = useState(0);
-  const [status, setStatus] = useState<EmbeddedPaymentElementHookStatus>(
-    enabled ? 'loading' : 'idle'
-  );
+  const requestKeyRef = useRef({ client, enabled, generation });
+  requestKeyRef.current = { client, enabled, generation };
+  const [committed, setCommitted] = useState(() => ({
+    client,
+    enabled,
+    generation,
+    status: (enabled ? 'loading' : 'idle') as EmbeddedPaymentElementHookStatus,
+  }));
+  const keyMatches =
+    committed.client === client &&
+    committed.enabled === enabled &&
+    committed.generation === generation;
+  const status: EmbeddedPaymentElementHookStatus = !enabled
+    ? 'idle'
+    : keyMatches
+      ? committed.status
+      : 'loading';
   const statusRef = useRef(status);
+  statusRef.current = status;
   const [error, setError] = useState<Error | null>(null);
   const [paymentOption, setPaymentOption] = useState<
     PaymentOptionDisplayData | undefined
@@ -44,8 +59,25 @@ export function useEmbeddedPaymentElement(
   const setLiveStatus = useCallback(
     (next: EmbeddedPaymentElementHookStatus) => {
       statusRef.current = next;
-      setStatus(next);
+      const key = requestKeyRef.current;
+      setCommitted({
+        client: key.client,
+        enabled: key.enabled,
+        generation: key.generation,
+        status: next,
+      });
     },
+    []
+  );
+  const stillCurrent = useCallback(
+    (
+      current: EmbeddedPaymentElementController,
+      started: typeof requestKeyRef.current
+    ) =>
+      handleRef.current === current &&
+      requestKeyRef.current.client === started.client &&
+      requestKeyRef.current.enabled === started.enabled &&
+      requestKeyRef.current.generation === started.generation,
     []
   );
 
@@ -74,12 +106,14 @@ export function useEmbeddedPaymentElement(
   useEffect(() => {
     const token = ++loadToken.current;
     if (!enabled) {
+      setLiveStatus('idle');
       settleReload();
       return;
     }
     let alive = true;
     setLiveStatus('loading');
     setError(null);
+    setPaymentOption(undefined);
     void (async () => {
       try {
         if (client == null) {
@@ -152,18 +186,23 @@ export function useEmbeddedPaymentElement(
 
   const confirm = useCallback(async () => {
     const current = requireReady();
+    const started = requestKeyRef.current;
     setLiveStatus('confirming');
     try {
       const result = await current.confirm();
-      setLiveStatus('ready');
+      if (stillCurrent(current, started)) {
+        setLiveStatus('ready');
+      }
       return result;
     } catch (caught) {
       const failure = caught as Error;
-      setError(failure);
-      setLiveStatus('error');
+      if (stillCurrent(current, started)) {
+        setError(failure);
+        setLiveStatus('error');
+      }
       throw failure;
     }
-  }, [requireReady, setLiveStatus]);
+  }, [requireReady, setLiveStatus, stillCurrent]);
 
   const update = useCallback(
     async (patch?: Partial<IntentConfiguration>) => {
@@ -189,10 +228,12 @@ export function useEmbeddedPaymentElement(
     });
   }, []);
 
-  const effectiveStatus = enabled ? status : 'idle';
-  const effectiveError = enabled && status === 'error' ? error : null;
-  const effectivePaymentOption = enabled ? paymentOption : undefined;
-  const effectiveController = enabled ? controller : null;
+  const aligned = enabled && keyMatches;
+  const effectiveStatus = status;
+  const effectiveError = aligned && status === 'error' ? error : null;
+  const effectivePaymentOption = aligned ? paymentOption : undefined;
+  const effectiveController =
+    aligned && controller?.status !== 'destroyed' ? controller : null;
 
   return {
     status: effectiveStatus,

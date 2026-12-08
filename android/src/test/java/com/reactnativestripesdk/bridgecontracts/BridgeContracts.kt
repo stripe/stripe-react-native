@@ -24,6 +24,8 @@ class BridgeFixture(
 
   fun string(param: String): String? = input.opt(param) as? String
 
+  fun double(param: String): Double = (input.get(param) as Number).toDouble()
+
   /** The parameter as JS's JSON.stringify would send it: function values are dropped. */
   fun jsonString(param: String): String = withoutFunctions(input.getJSONObject(param)).toString()
 

@@ -113,13 +113,14 @@ class StripeSdkModulePromiseTest {
             StripeSdkModule.ConfirmSurface.EMBEDDED,
           ) { emitted ->
             assertThat(emitted.getString("id")).isEqualTo("cpmt_1")
-            val pending =
-              ReflectionHelpers.getField<CompletableDeferred<ReadableMap>?>(
+            val queue =
+              ReflectionHelpers.getField<kotlin.collections.ArrayDeque<StripeSdkModule.CustomPaymentWaiter>>(
                 module,
-                "customPaymentMethodResultCallback",
+                "customPaymentResultQueue",
               )
-            assertThat(pending).isNotNull()
-            assertThat(pending!!.isCompleted).isFalse()
+            val pending = queue.single().deferred
+            assertThat(pending.isCompleted).isFalse()
+            assertThat(queue.single().surface).isEqualTo(StripeSdkModule.ConfirmSurface.EMBEDDED)
             module.customPaymentMethodResultCallback(jsResult, promise)
           }
         assertThat(result.getString("status")).isEqualTo("completed")
@@ -242,12 +243,13 @@ class StripeSdkModulePromiseTest {
   @Test
   fun intentCreationCallback_doesNotCompleteAnIdleSlot() = runTest {
     runWithModule { module ->
-      val idleEmbedded = module.embeddedIntentCreationCallback
       val idlePromise = FakePromise()
       module.intentCreationCallback(JavaOnlyMap.of("clientSecret", "pi_idle_secret_idle"), idlePromise)
       assertThat(idlePromise.resolveCalls.awaitItem().value).isNull()
       idlePromise.ensureAllEventsConsumed()
-      assertThat(idleEmbedded.isCompleted).isFalse()
+
+      val queuedAfterIdle = module.beginIntentWaiter("req-after-idle", "embedded-after")
+      assertThat(queuedAfterIdle.isCompleted).isFalse()
 
       val unmatched = FakePromise()
       module.intentCreationCallback(JavaOnlyMap.of("clientSecret", "pi_unmatched_secret_unmatched"), unmatched)
@@ -295,6 +297,7 @@ class StripeSdkModulePromiseTest {
       nextPromise.ensureAllEventsConsumed()
       assertThat((next.getCompleted() as ReadableMap).getString("clientSecret")).isEqualTo("pi_next_secret_next")
       assertThat(next).isNotSameInstanceAs(embedded)
+      assertThat(queuedAfterIdle.isCompleted).isFalse()
     }
   }
 
@@ -316,14 +319,13 @@ class StripeSdkModulePromiseTest {
   @Test
   fun confirmationTokenCreationCallback_doesNotCompleteAnIdleSlot() = runTest {
     runWithModule { module ->
-      val idleEmbedded = module.embeddedConfirmationTokenCreationCallback
-      val idleSheet = module.paymentSheetConfirmationTokenCreationCallback
       val idlePromise = FakePromise()
       module.confirmationTokenCreationCallback(JavaOnlyMap.of("clientSecret", "ct_idle_secret_idle"), idlePromise)
       assertThat(idlePromise.resolveCalls.awaitItem().value).isNull()
       idlePromise.ensureAllEventsConsumed()
-      assertThat(idleEmbedded.isCompleted).isFalse()
-      assertThat(idleSheet.isCompleted).isFalse()
+
+      val queuedAfterIdle = module.beginConfirmationTokenWaiter("req-after-idle", "embedded-after")
+      assertThat(queuedAfterIdle.isCompleted).isFalse()
 
       val embedded = module.beginConfirmationTokenWaiter("req-token-embedded", "embedded-1")
       val sheet = module.beginConfirmationTokenWaiter("req-token-sheet", "payment-sheet-1")
@@ -342,7 +344,7 @@ class StripeSdkModulePromiseTest {
       assertThat((embedded.getCompleted() as ReadableMap).getString("clientSecret"))
         .isEqualTo("ct_embedded_secret_embedded")
       assertThat(sheet.isCompleted).isFalse()
-      assertThat(idleSheet.isCompleted).isFalse()
+      assertThat(queuedAfterIdle.isCompleted).isFalse()
     }
   }
 
@@ -357,23 +359,9 @@ class StripeSdkModulePromiseTest {
         .isEqualTo("Internal error: no customer adapter fetch payment methods callback")
       missing.ensureAllEventsConsumed()
 
-      val adapter = mock(ReactNativeCustomerAdapter::class.java)
-      val manager = mock(CustomerSheetManager::class.java)
-      `when`(manager.customerAdapter).thenReturn(adapter)
-      `when`(adapter.fetchPaymentMethodsCallback).thenReturn(null)
-      ReflectionHelpers.setField(module, "customerSheetManager", manager)
-
-      val idle = FakePromise()
-      module.customerAdapterFetchPaymentMethodsCallback(JavaOnlyArray(), idle)
-      val idleResult = idle.resolveCalls.awaitItem().value as ReadableMap
-      assertThat(idleResult.getMap("error")?.getString("code")).isEqualTo("Failed")
-      assertThat(idleResult.getMap("error")?.getString("message"))
-        .isEqualTo("Internal error: no customer adapter fetch payment methods callback")
-      idle.ensureAllEventsConsumed()
-
       val completed = CompletableDeferred<List<PaymentMethod>>()
       completed.complete(emptyList())
-      `when`(adapter.fetchPaymentMethodsCallback).thenReturn(completed)
+      module.customerAdapterResults.beginFetch(Any(), completed)
       val done = FakePromise()
       module.customerAdapterFetchPaymentMethodsCallback(JavaOnlyArray(), done)
       val doneResult = done.resolveCalls.awaitItem().value as ReadableMap
@@ -388,29 +376,22 @@ class StripeSdkModulePromiseTest {
   @Test
   fun customerAdapterCallbacks_resolveOnceAfterComplete() = runTest {
     runWithModule { module ->
-      val adapter = mock(ReactNativeCustomerAdapter::class.java)
       val fetchDeferred = CompletableDeferred<List<PaymentMethod>>()
       val attachDeferred = CompletableDeferred<PaymentMethod>()
       val detachDeferred = CompletableDeferred<PaymentMethod>()
       val setSelectedDeferred = CompletableDeferred<Unit>()
       val fetchSelectedDeferred = CompletableDeferred<String?>()
       val setupIntentDeferred = CompletableDeferred<String>()
-      `when`(adapter.fetchPaymentMethodsCallback).thenReturn(fetchDeferred)
-      `when`(adapter.attachPaymentMethodCallback).thenReturn(attachDeferred)
-      `when`(adapter.detachPaymentMethodCallback).thenReturn(detachDeferred)
-      `when`(adapter.setSelectedPaymentOptionCallback).thenReturn(setSelectedDeferred)
-      `when`(adapter.fetchSelectedPaymentOptionCallback).thenReturn(fetchSelectedDeferred)
-      `when`(adapter.setupIntentClientSecretForCustomerAttachCallback).thenReturn(setupIntentDeferred)
+      val owner = Any()
 
       val manager = mock(CustomerSheetManager::class.java)
-      `when`(manager.customerAdapter).thenReturn(adapter)
       ReflectionHelpers.setField(module, "customerSheetManager", manager)
-      module.customerAdapterResults.beginFetch(adapter, fetchDeferred)
-      module.customerAdapterResults.beginAttach(adapter, attachDeferred)
-      module.customerAdapterResults.beginDetach(adapter, detachDeferred)
-      module.customerAdapterResults.beginSetSelected(adapter, setSelectedDeferred)
-      module.customerAdapterResults.beginFetchSelected(adapter, fetchSelectedDeferred)
-      module.customerAdapterResults.beginSetupIntent(adapter, setupIntentDeferred)
+      module.customerAdapterResults.beginFetch(owner, fetchDeferred)
+      module.customerAdapterResults.beginAttach(owner, attachDeferred)
+      module.customerAdapterResults.beginDetach(owner, detachDeferred)
+      module.customerAdapterResults.beginSetSelected(owner, setSelectedDeferred)
+      module.customerAdapterResults.beginFetchSelected(owner, fetchSelectedDeferred)
+      module.customerAdapterResults.beginSetupIntent(owner, setupIntentDeferred)
 
       assertSettlesOnce { promise ->
         module.customerAdapterFetchPaymentMethodsCallback(JavaOnlyArray(), promise)
@@ -477,17 +458,14 @@ class StripeSdkModulePromiseTest {
   @Test
   fun customerAdapterAttachAndDetach_decodeFailuresSettleFailed() = runTest {
     runWithModule { module ->
-      val adapter = mock(ReactNativeCustomerAdapter::class.java)
       val attachDeferred = CompletableDeferred<PaymentMethod>()
       val detachDeferred = CompletableDeferred<PaymentMethod>()
-      `when`(adapter.attachPaymentMethodCallback).thenReturn(attachDeferred)
-      `when`(adapter.detachPaymentMethodCallback).thenReturn(detachDeferred)
+      val owner = Any()
 
       val manager = mock(CustomerSheetManager::class.java)
-      `when`(manager.customerAdapter).thenReturn(adapter)
       ReflectionHelpers.setField(module, "customerSheetManager", manager)
-      module.customerAdapterResults.beginAttach(adapter, attachDeferred)
-      module.customerAdapterResults.beginDetach(adapter, detachDeferred)
+      module.customerAdapterResults.beginAttach(owner, attachDeferred)
+      module.customerAdapterResults.beginDetach(owner, detachDeferred)
 
       // Empty maps do not decode to a Stripe PaymentMethod.
       val invalidPaymentMethodJson = JavaOnlyMap()
@@ -849,6 +827,7 @@ class StripeSdkModulePromiseTest {
       val second = FakePromise()
       val next = FakePromise()
       val setup = FakePromise()
+      val setupNext = FakePromise()
       withInstalledClient(CONFIRM_CLIENT_KEY) {
         module.confirmPayment(
           "pi_1_secret_2",
@@ -865,6 +844,7 @@ class StripeSdkModulePromiseTest {
           null,
           setup,
         )
+        module.handleNextActionForSetup("seti_1_secret_2", null, null, setupNext)
       }
       val error = second.resolveCalls.awaitItem().value as ReadableMap
       assertThat(error.getMap("error")?.getString("code")).isEqualTo("Failed")
@@ -880,6 +860,10 @@ class StripeSdkModulePromiseTest {
       assertThat(setupError.getMap("error")?.getString("message"))
         .isEqualTo("A payment confirmation is already in progress.")
       setup.ensureAllEventsConsumed()
+      val setupNextError = setupNext.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(setupNextError.getMap("error")?.getString("message"))
+        .isEqualTo("A payment confirmation is already in progress.")
+      setupNext.ensureAllEventsConsumed()
 
       first.ensureAllEventsConsumed()
       assertThat(ReflectionHelpers.getField<PaymentLauncherManager?>(module, "paymentLauncherManager"))
@@ -1073,29 +1057,21 @@ class StripeSdkModulePromiseTest {
 
   @Test
   fun handleNextAction_leavesThePaymentSheetRegistered() = runTest {
-    val context = RuntimeEnvironment.getApplication()
-    val savedStripe = StripeClientHolder.stripe
-    val savedKey = StripeClientHolder.publishableKey
-    val savedAccount = StripeClientHolder.stripeAccountId
-    StripeClientHolder.clear()
-    try {
-      runWithModule { module ->
-        val sheet = mock(PaymentSheetManager::class.java)
-        ReflectionHelpers.setField(module, "paymentSheetManager", sheet)
-        val promise = FakePromise()
-        try {
-          module.handleNextAction("pi_1_secret_2", null, null, promise)
-        } catch (error: IllegalStateException) {
-          assertThat(error.message).contains("Stripe has not been initialized")
-        }
-        org.mockito.Mockito.verify(sheet, org.mockito.Mockito.never()).destroy()
+    runWithModule { module ->
+      val sheet = mock(PaymentSheetManager::class.java)
+      ReflectionHelpers.setField(module, "paymentSheetManager", sheet)
+      val promise = FakePromise()
+      withInstalledClient(CONFIRM_CLIENT_KEY) {
+        module.handleNextAction("pi_1_secret_2", null, null, promise)
+        shadowOf(Looper.getMainLooper()).idle()
       }
-    } finally {
-      if (savedStripe != null && savedKey != null) {
-        StripeClientHolder.install(context, savedStripe, savedKey, savedAccount)
-      } else {
-        StripeClientHolder.clear()
-      }
+      verify(sheet, never()).destroy()
+      assertThat(ReflectionHelpers.getField<PaymentSheetManager?>(module, "paymentSheetManager"))
+        .isSameInstanceAs(sheet)
+      val settled = promise.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(settled.getMap("error")?.getString("message"))
+        .isEqualTo("Activity doesn't exist yet. You can safely retry this method.")
+      promise.ensureAllEventsConsumed()
     }
   }
 

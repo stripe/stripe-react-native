@@ -148,6 +148,15 @@ internal object BridgeRunners {
       },
       "StripeSdk.createEmbeddedPaymentElement" to ::createEmbeddedPaymentElement,
       "StripeSdk.updateEmbeddedPaymentElement" to ::updateEmbeddedPaymentElement,
+      "StripeSdk.confirmEmbeddedPaymentElement" to { fixture ->
+        moduleResult { module, promise ->
+          module.confirmEmbeddedPaymentElement(
+            fixture.double("viewTag"),
+            fixture.string("confirmSurfaceId"),
+            promise,
+          )
+        }
+      },
     )
 
   private val intentConfigurationAliases =
