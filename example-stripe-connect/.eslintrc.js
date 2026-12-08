@@ -36,4 +36,15 @@ module.exports = {
       },
     ],
   },
+  overrides: [
+    {
+      // ConnectNotificationBanner is not on the public barrel. The relative
+      // import is the public one; the package specifier this rule suggests
+      // does not resolve from a root install.
+      files: ['src/connect/ConnectNotificationBannerView.tsx'],
+      rules: {
+        'import/no-relative-packages': 'off',
+      },
+    },
+  ],
 };
