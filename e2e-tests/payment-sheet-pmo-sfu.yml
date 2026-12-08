@@ -5,6 +5,17 @@ appId: ${APP_ID}
 - tapOn: "More payment scenarios"
 - tapOn: "PaymentSheet with PMO SFU"
 - tapOn: "Checkout"
+# Link can ask a returning Link customer to verify before the sheet shows.
+# Close that dialog to pay with a card instead.
+- runFlow:
+    optional: true
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "LinkVerificationCloseButton"
+          timeout: 10000
+      - tapOn:
+          id: "LinkVerificationCloseButton"
 - tapOn:
     text: "Card"
     optional: true
