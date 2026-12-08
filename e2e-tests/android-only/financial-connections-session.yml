@@ -9,6 +9,46 @@ appId: ${APP_ID}
 - tapOn:
     text: "Collect session"
     retryTapIfNoChange: false
+# The flow can open in Chrome straight away, so Chrome's first-run screens can
+# come before the Link terms as well as after picking the institution.
+# Chrome 109 (API 33): Accept & continue, Use without an account, No thanks.
+# Chrome 149 (API 37.1): Stay signed out. Each dismissal is its own optional
+# runFlow so a missing control does not skip the others.
+- runFlow:
+    optional: true
+    commands:
+      - extendedWaitUntil:
+          visible: "Stay signed out"
+          timeout: 10000
+      - tapOn:
+          text: "Stay signed out"
+- runFlow:
+    optional: true
+    commands:
+      - extendedWaitUntil:
+          visible: "Accept & continue"
+          timeout: 10000
+      - tapOn:
+          text: "Accept & continue"
+- runFlow:
+    optional: true
+    commands:
+      - extendedWaitUntil:
+          visible: "Use without an account"
+          timeout: 10000
+      - tapOn:
+          text: "Use without an account"
+- runFlow:
+    optional: true
+    commands:
+      - extendedWaitUntil:
+          visible: "No thanks"
+          timeout: 10000
+      - tapOn:
+          text: "No thanks"
+- extendedWaitUntil:
+    visible: "Agree and continue"
+    timeout: 30000
 - tapOn:
     # Accept Link terms
     text: "Agree and continue"
@@ -81,6 +121,12 @@ appId: ${APP_ID}
     optional: true
 - tapOn:
     text: "Back to Test Inc."
+    optional: true
+- assertVisible:
+    text: "Back to Mobile Example Account"
+    optional: true
+- tapOn:
+    text: "Back to Mobile Example Account"
     optional: true
 
 
