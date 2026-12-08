@@ -168,7 +168,7 @@ export default function PaymentsUICompleteScreen() {
         customPaymentMethodConfiguration: {
           customPaymentMethods: [
             {
-              id: 'cpmt_1RlDWcCWPdGs21gLuSlYP6FB', // The requested custom payment method ID
+              id: 'cpmt_1QpIMNLu5o3P18Zpwln1Sm6I', // The requested custom payment method ID
               subtitle: 'Demo custom payment method',
               disableBillingDetailCollection: false,
             },
