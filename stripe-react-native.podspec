@@ -1,5 +1,16 @@
 require 'json'
-require_relative 'stripe_spm'
+require 'open3'
+
+# stripe_spm.rb ships in @stripe/react-native-core, beside that package's
+# podspec. Resolve the installed package so this podspec loads the same file
+# from a registry install and from this monorepo.
+core_package_json, core_resolve_stderr, core_resolve_status = Open3.capture3(
+  'node', '-p', "require.resolve('@stripe/react-native-core/package.json')"
+)
+unless core_resolve_status.success?
+  raise "stripe-react-native could not resolve @stripe/react-native-core (#{core_resolve_stderr.strip})"
+end
+require File.join(File.dirname(core_package_json.strip), 'stripe_spm')
 
 package = JSON.parse(File.read(File.join(__dir__, 'package.json')))
 # Keep stripe_version in sync with https://github.com/stripe/stripe-identity-react-native/blob/main/stripe-identity-react-native.podspec
@@ -26,6 +37,9 @@ Pod::Spec.new do |s|
   # because current Stripe iOS releases no longer support CocoaPods.
   # stripe_spm.rb documents the full mechanism.
   # `stripe_version` pins both paths to the same stripe-ios release.
+  # This declares CORE_PRODUCTS on the umbrella. The dynamic-linkage check,
+  # package-reference check, and embed phase run once from the core pod.
+  # Onramp product linking stays here.
   stripe_spm_activate!(s, version: stripe_version) if stripe_spm_enabled?
 
   s.header_dir = 'stripe_react_native'

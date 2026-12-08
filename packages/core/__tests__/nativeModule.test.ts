@@ -1,11 +1,34 @@
 import { execFileSync } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 const repoRoot = path.join(__dirname, '..', '..', '..');
 
 function readRepo(relativePath: string): string {
   return fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
+}
+
+function loadPodspecFarEnoughToDefineStripeSPM(
+  podspecPath: string,
+  cwd: string
+): void {
+  const script = [
+    "ENV['RCT_NEW_ARCH_ENABLED'] = '0'",
+    'begin',
+    '  load ARGV[0]',
+    'rescue => e',
+    "  unless e.message.include?('requires the React Native new architecture')",
+    '    abort("load failed: #{e.class}: #{e.message}")',
+    '  end',
+    'end',
+    "abort('StripeSPM was not defined') unless defined?(StripeSPM)",
+  ].join('\n');
+  execFileSync('ruby', ['-e', script, podspecPath], {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
 }
 
 const corePackage = JSON.parse(readRepo('packages/core/package.json')) as {
@@ -27,6 +50,8 @@ describe('core native module', () => {
         'android',
         'ios',
         'stripe-react-native-core.podspec',
+        'stripe_spm.rb',
+        'stripe_spm_link.sh',
       ])
     );
     expect(corePackage.peerDependencies['react-native']).toBe('>=0.82.0');
@@ -80,7 +105,7 @@ describe('core native module', () => {
     expect(createRadarSession).toHaveBeenCalledWith(client);
   });
 
-  it('keeps the core pod on iOS 15, the new architecture, and the payments products', () => {
+  it('keeps the core pod on iOS 15, the new architecture, and StripePayments', () => {
     const podspec = readRepo('packages/core/stripe-react-native-core.podspec');
     expect(podspec).toContain("s.platforms    = { :ios => '15.0' }");
     expect(podspec).toContain("'ios/StripeCoreSdk.h'");
@@ -89,14 +114,13 @@ describe('core native module', () => {
     expect(podspec).toContain("'ios/StripeClientHolder.swift'");
     expect(podspec).toContain("'ios/ProcessClientGuard.swift'");
     expect(podspec).toContain("'ios/ThreeDSecureMapper.swift'");
-    expect(podspec).toContain(
-      "products: ['StripePayments', 'StripePaymentsUI']"
-    );
+    expect(podspec).toContain("products: ['StripePayments']");
+    expect(podspec).toContain("require_relative 'stripe_spm'");
+    expect(podspec).not.toContain('stripe_spm_activate!');
+    expect(podspec).not.toContain('CORE_PRODUCTS');
+    expect(podspec).not.toContain('StripePaymentsUI');
     expect(podspec).not.toContain("'StripeCore'");
     expect(podspec).toContain("s.dependency 'StripePayments', stripe_version");
-    expect(podspec).toContain(
-      "s.dependency 'StripePaymentsUI', stripe_version"
-    );
     for (const forbidden of [
       'StripePaymentSheet',
       'StripeFinancialConnections',
@@ -139,6 +163,119 @@ describe('core native module', () => {
     }
     expect(podspecError).toContain(
       'stripe-react-native-core requires the React Native new architecture. Use RCT_NEW_ARCH_ENABLED=1 in your Podfile.'
+    );
+  });
+
+  it('loads StripeSPM from an installed core package with no repo-root helper', () => {
+    const appRoot = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'stripe-rn-core-podspec-')
+    );
+    try {
+      const coreDir = path.join(
+        appRoot,
+        'node_modules',
+        '@stripe',
+        'react-native-core'
+      );
+      const umbrellaDir = path.join(
+        appRoot,
+        'node_modules',
+        '@stripe',
+        'stripe-react-native'
+      );
+      fs.mkdirSync(coreDir, { recursive: true });
+      fs.mkdirSync(umbrellaDir, { recursive: true });
+      fs.copyFileSync(
+        path.join(repoRoot, 'packages/core/stripe-react-native-core.podspec'),
+        path.join(coreDir, 'stripe-react-native-core.podspec')
+      );
+      fs.copyFileSync(
+        path.join(repoRoot, 'packages/core/stripe_spm.rb'),
+        path.join(coreDir, 'stripe_spm.rb')
+      );
+      fs.copyFileSync(
+        path.join(repoRoot, 'packages/core/package.json'),
+        path.join(coreDir, 'package.json')
+      );
+      fs.copyFileSync(
+        path.join(repoRoot, 'stripe-react-native.podspec'),
+        path.join(umbrellaDir, 'stripe-react-native.podspec')
+      );
+      fs.copyFileSync(
+        path.join(repoRoot, 'package.json'),
+        path.join(umbrellaDir, 'package.json')
+      );
+      const iosDir = path.join(appRoot, 'ios');
+      fs.mkdirSync(iosDir);
+
+      loadPodspecFarEnoughToDefineStripeSPM(
+        path.join(coreDir, 'stripe-react-native-core.podspec'),
+        iosDir
+      );
+      loadPodspecFarEnoughToDefineStripeSPM(
+        path.join(umbrellaDir, 'stripe-react-native.podspec'),
+        iosDir
+      );
+    } finally {
+      fs.rmSync(appRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('fails the umbrella podspec when core is not installed beside it', () => {
+    const appRoot = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'stripe-rn-umbrella-missing-core-')
+    );
+    try {
+      const umbrellaDir = path.join(
+        appRoot,
+        'node_modules',
+        '@stripe',
+        'stripe-react-native'
+      );
+      fs.mkdirSync(umbrellaDir, { recursive: true });
+      fs.copyFileSync(
+        path.join(repoRoot, 'stripe-react-native.podspec'),
+        path.join(umbrellaDir, 'stripe-react-native.podspec')
+      );
+      fs.copyFileSync(
+        path.join(repoRoot, 'package.json'),
+        path.join(umbrellaDir, 'package.json')
+      );
+      const iosDir = path.join(appRoot, 'ios');
+      fs.mkdirSync(iosDir);
+      let stderr = '';
+      try {
+        loadPodspecFarEnoughToDefineStripeSPM(
+          path.join(umbrellaDir, 'stripe-react-native.podspec'),
+          iosDir
+        );
+        throw new Error('umbrella podspec loaded without core installed');
+      } catch (error) {
+        const failed = error as { message?: string; stderr?: string };
+        if (
+          failed.message === 'umbrella podspec loaded without core installed'
+        ) {
+          throw error;
+        }
+        stderr = failed.stderr ?? failed.message ?? '';
+      }
+      expect(stderr).toContain('could not resolve @stripe/react-native-core');
+    } finally {
+      fs.rmSync(appRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('loads StripeSPM from the monorepo example install path', () => {
+    loadPodspecFarEnoughToDefineStripeSPM(
+      path.join(
+        repoRoot,
+        'example/node_modules/@stripe/react-native-core/stripe-react-native-core.podspec'
+      ),
+      path.join(repoRoot, 'example/ios')
+    );
+    loadPodspecFarEnoughToDefineStripeSPM(
+      path.join(repoRoot, 'stripe-react-native.podspec'),
+      path.join(repoRoot, 'example/ios')
     );
   });
 

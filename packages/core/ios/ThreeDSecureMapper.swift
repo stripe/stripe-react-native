@@ -1,4 +1,4 @@
-import StripePaymentsUI
+import StripePayments
 import UIKit
 
 enum ThreeDSecureMapper {

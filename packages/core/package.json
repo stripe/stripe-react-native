@@ -24,6 +24,8 @@
     "!ios/__tests__",
     "!ios/**/__tests__",
     "stripe-react-native-core.podspec",
+    "stripe_spm.rb",
+    "stripe_spm_link.sh",
     "README.md"
   ],
   "scripts": {

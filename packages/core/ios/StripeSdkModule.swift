@@ -2,7 +2,6 @@ import Foundation
 import React
 @_spi(ReactNativeSDK) import StripeCore
 import StripePayments
-import StripePaymentsUI
 import UIKit
 
 @objc(StripeSdkModule)

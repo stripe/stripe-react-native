@@ -1,4 +1,5 @@
 require 'json'
+require_relative 'stripe_spm'
 
 package = JSON.parse(File.read(File.join(__dir__, 'package.json')))
 # Keep in sync with stripe_version in stripe-react-native.podspec.
@@ -33,16 +34,20 @@ Pod::Spec.new do |s|
     'FRAMEWORK_SEARCH_PATHS' => '$(inherited) $(SYMROOT)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/PackageFrameworks',
   }
 
+  # stripe-ios 27.0.0 publishes no StripeCore product. The StripePayments
+  # product depends on the StripeCore target, and that is how core links
+  # STPAPIClient and the rest of that surface.
   if defined?(spm_dependency)
+    StripeSPM.verify_cocoapods_version!
+    StripeSPM.activate!(stripe_version) if stripe_spm_enabled?
     spm_dependency(
       s,
-      url: 'https://github.com/stripe/stripe-ios-spm.git',
-      requirement: { :kind => 'exactVersion', :version => stripe_version },
-      products: ['StripePayments', 'StripePaymentsUI']
+      url: StripeSPM.package_url,
+      requirement: StripeSPM.requirement,
+      products: ['StripePayments']
     )
   else
     s.dependency 'StripePayments', stripe_version
-    s.dependency 'StripePaymentsUI', stripe_version
   end
 
   install_modules_dependencies(s)
