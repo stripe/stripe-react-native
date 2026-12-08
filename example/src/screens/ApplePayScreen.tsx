@@ -115,6 +115,11 @@ export default function ApplePayScreen() {
     });
 
     const card = await response.json();
+    if (!card?.last4) {
+      // No card to offer: the backend answered with an error.
+      setShowAddToWalletButton(false);
+      return;
+    }
     setCardDetails(card);
 
     const { canAddCard, details, error } = await canAddCardToWallet({
