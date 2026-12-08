@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Unreleased
+## 0.87.0 - 2026-12-08
 
 **Features**
 
