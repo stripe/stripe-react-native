@@ -5,7 +5,6 @@ import { FormField } from '../FormField';
 
 export interface UserInfo {
   email: string;
-  password: string;
   phoneNumber: string;
 }
 
