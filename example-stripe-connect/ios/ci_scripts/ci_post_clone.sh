@@ -15,3 +15,6 @@ yarn install --frozen-lockfile
 npx expo prebuild --platform ios --no-install
 cd ios
 pod install
+
+# Xcode Cloud won't resolve Swift packages itself, so write the workspace's Package.resolved here.
+xcodebuild -resolvePackageDependencies -workspace StripeConnectRN.xcworkspace -scheme StripeConnectRN
