@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FailedError, useStripeClient } from '@stripe/react-native-core';
 import { createPlatformPay } from './platformPay';
 import type {
@@ -56,11 +56,21 @@ export function usePlatformPay(
   const setLiveStatus = useCallback((next: PlatformPayHookStatus) => {
     statusRef.current = next;
     const key = requestKeyRef.current;
-    setCommitted({
-      client: key.client,
-      enabled: key.enabled,
-      generation: key.generation,
-      status: next,
+    setCommitted((previous) => {
+      if (
+        previous.client === key.client &&
+        previous.enabled === key.enabled &&
+        previous.generation === key.generation &&
+        previous.status === next
+      ) {
+        return previous;
+      }
+      return {
+        client: key.client,
+        enabled: key.enabled,
+        generation: key.generation,
+        status: next,
+      };
     });
   }, []);
   const stillCurrent = useCallback(
@@ -221,17 +231,32 @@ export function usePlatformPay(
     aligned && (status === 'ready' || status === 'presenting')
       ? supported
       : null;
+  const visibleController =
+    aligned && controller?.status !== 'destroyed' ? controller : null;
 
-  return {
-    supported: visibleSupported,
-    status,
-    error: aligned && status === 'error' ? error : null,
-    reload,
-    dismiss,
-    openSetup,
-    present,
-    update,
-    controller:
-      aligned && controller?.status !== 'destroyed' ? controller : null,
-  };
+  return useMemo(
+    () => ({
+      supported: visibleSupported,
+      status,
+      error: aligned && status === 'error' ? error : null,
+      reload,
+      dismiss,
+      openSetup,
+      present,
+      update,
+      controller: visibleController,
+    }),
+    [
+      aligned,
+      dismiss,
+      error,
+      openSetup,
+      present,
+      reload,
+      status,
+      update,
+      visibleController,
+      visibleSupported,
+    ]
+  );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   FailedError,
   useStripeClient,
@@ -38,9 +38,11 @@ function useBoundCall<Args extends unknown[], Result>(
   const client = options?.client ?? contextClient;
   const [status, setStatus] = useState<HeadlessStatus>('idle');
   const [error, setError] = useState<Error | null>(null);
+  const latestCallRef = useRef(0);
 
   const call = useCallback(
     async (...args: Args) => {
+      const callId = ++latestCallRef.current;
       if (client == null) {
         const failure = new FailedError(
           `${method} requires a StripeClient. Pass { client } or mount StripeClientProvider.`
@@ -53,12 +55,16 @@ function useBoundCall<Args extends unknown[], Result>(
       setError(null);
       try {
         const result = await fn(client, ...args);
-        setStatus('idle');
+        if (callId === latestCallRef.current) {
+          setStatus('idle');
+        }
         return result;
       } catch (caught) {
         const failure = caught as Error;
-        setStatus('error');
-        setError(failure);
+        if (callId === latestCallRef.current) {
+          setStatus('error');
+          setError(failure);
+        }
         throw failure;
       }
     },

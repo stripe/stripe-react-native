@@ -124,10 +124,15 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
 extension ReactNativeCustomerAdapter {
     func fetchPaymentMethods(continuation: CheckedContinuation<[STPPaymentMethod], Error>) {
         let epoch = customerAdapterEpoch
+        let gate = AdapterResumeGate()
         DispatchQueue.main.async {
             guard self.stripeSdk.installCustomerAdapterContinuation(epoch: epoch, {
-                self.stripeSdk.fetchPaymentMethodsCallback = { continuation.resume(returning: $0) }
-                self.stripeSdk.fetchPaymentMethodsFailure = { continuation.resume(throwing: $0) }
+                self.stripeSdk.fetchPaymentMethodsCallback = { methods in
+                    gate.resume { continuation.resume(returning: methods) }
+                }
+                self.stripeSdk.fetchPaymentMethodsFailure = { error in
+                    gate.resume { continuation.resume(throwing: error) }
+                }
             }) else {
                 continuation.resume(throwing: CancellationError())
                 return
@@ -232,7 +237,7 @@ extension ReactNativeCustomerAdapter {
     }
 }
 
-/// Answers other than fetch payment methods resume their continuation once.
+/// Each customer-adapter answer resumes its continuation once.
 /// A destroyed sheet's success and failure cannot both resume, and a second
 /// answer cannot resume the same slot.
 private final class AdapterResumeGate {

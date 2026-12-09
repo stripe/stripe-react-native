@@ -91,10 +91,10 @@ afterEach(() => {
 });
 
 describe('useLinkController', () => {
-  it('starts idle, loads the configuration, and presents', async () => {
+  it('starts loading, then presents after the configuration resolves', async () => {
     const stripe = client('pk_link_hook');
     const seen: string[] = [];
-    let idlePresent: Promise<unknown> | null = null;
+    let earlyPresent: Promise<unknown> | null = null;
     let resolveConfiguration: (
       value: LinkControllerConfiguration
     ) => void = () => undefined;
@@ -107,15 +107,15 @@ describe('useLinkController', () => {
     const { result } = renderHook(() => {
       const link = useLinkController({ client: stripe, getConfiguration });
       seen.push(link.status);
-      if (link.status === 'idle' && idlePresent == null) {
-        idlePresent = link.present().catch((error: unknown) => error);
+      if (link.status === 'loading' && earlyPresent == null) {
+        earlyPresent = link.present().catch((error: unknown) => error);
       }
       return link;
     });
-    expect(seen[0]).toBe('idle');
+    expect(seen).toEqual(['loading']);
     expect(result.current.status).toBe('loading');
     expect(result.current.error).toBeNull();
-    await expect(idlePresent).resolves.toMatchObject({
+    await expect(earlyPresent).resolves.toMatchObject({
       code: 'Failed',
       message: 'Link is not ready.',
     });
@@ -205,7 +205,8 @@ describe('useLinkController', () => {
       seen.push(link.status);
       return link;
     });
-    expect(seen[0]).toBe('idle');
+    expect(seen).toEqual(['error']);
+    expect(seen).not.toContain('idle');
     expect(result.current.status).toBe('error');
     expect(result.current.error).toMatchObject({
       code: 'Failed',
@@ -482,5 +483,84 @@ describe('useLinkController', () => {
       }
       expect(frame.nativeClient).toEqual(resolveClientArgs(frame.stripe));
     }
+  });
+
+  it('stays loading when a client returns before the other create settles', async () => {
+    const stripeA = client('pk_epoch_a');
+    const stripeB = client('pk_epoch_b');
+    let resolveFirst: (value: unknown) => void = () => undefined;
+    let resolveSecond: (value: unknown) => void = () => undefined;
+    let resolveThird: (value: unknown) => void = () => undefined;
+    let initCalls = 0;
+    native.initLinkController.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          initCalls += 1;
+          if (initCalls === 1) {
+            resolveFirst = resolve;
+          } else if (initCalls === 2) {
+            resolveSecond = resolve;
+          } else {
+            resolveThird = resolve;
+          }
+        })
+    );
+    const { result, rerender } = renderHook(
+      (props: { stripe: StripeClient }) =>
+        useLinkController({
+          client: props.stripe,
+          getConfiguration: async () => ready,
+        }),
+      { initialProps: { stripe: stripeA } }
+    );
+    await act(async () => {
+      await flush();
+    });
+    expect(initCalls).toBe(1);
+    await act(async () => {
+      resolveFirst({});
+      await flush();
+    });
+    expect(result.current.status).toBe('ready');
+
+    rerender({ stripe: stripeB });
+    await act(async () => {
+      await flush();
+    });
+    expect(initCalls).toBe(2);
+    expect(result.current.status).toBe('loading');
+
+    rerender({ stripe: stripeA });
+    expect(result.current.status).toBe('loading');
+    await expect(result.current.present()).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'Link is not ready.',
+    });
+    await act(async () => {
+      await flush();
+    });
+    expect(initCalls).toBe(3);
+    expect(result.current.status).toBe('loading');
+    await expect(result.current.present()).rejects.toMatchObject({
+      message: 'Link is not ready.',
+    });
+
+    await act(async () => {
+      resolveThird({});
+      await flush();
+    });
+    expect(result.current.status).toBe('ready');
+    await act(async () => {
+      await expect(result.current.present()).resolves.toEqual({
+        status: 'completed',
+        paymentMethod,
+      });
+    });
+
+    await act(async () => {
+      resolveSecond({});
+      await flush();
+    });
+    expect(result.current.status).toBe('ready');
   });
 });

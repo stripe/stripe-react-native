@@ -222,6 +222,125 @@ describe('headless payment hooks', () => {
     expect(result.current.error).toBeNull();
   });
 
+  it('lets only the latest confirmPayment clear loading', async () => {
+    const resolvers: Array<(value: unknown) => void> = [];
+    native.confirmPayment.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve);
+        })
+    );
+    const stripe = client('pk_latest_success');
+    const { result } = renderHook(() => useConfirmPayment({ client: stripe }));
+    const firstIntent = { id: 'pi_first', status: 'Succeeded' };
+    const secondIntent = { id: 'pi_second', status: 'Succeeded' };
+    let first: Promise<unknown> = Promise.resolve();
+    let second: Promise<unknown> = Promise.resolve();
+    act(() => {
+      first = result.current.confirmPayment('pi_first_secret');
+      second = result.current.confirmPayment('pi_second_secret');
+    });
+    expect(result.current.status).toBe('loading');
+    await act(async () => {
+      resolvers[0]?.({ paymentIntent: firstIntent });
+      await expect(first).resolves.toBe(firstIntent);
+    });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.error).toBeNull();
+    await act(async () => {
+      resolvers[1]?.({ paymentIntent: secondIntent });
+      await expect(second).resolves.toBe(secondIntent);
+    });
+    expect(result.current.status).toBe('idle');
+    expect(result.current.error).toBeNull();
+  });
+
+  it('keeps the latest confirmPayment error after an earlier call succeeds', async () => {
+    let resolveFirst: (value: unknown) => void = () => undefined;
+    let rejectSecond: (error: unknown) => void = () => undefined;
+    native.confirmPayment
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectSecond = reject;
+          })
+      );
+    const stripe = client('pk_latest_error');
+    const { result } = renderHook(() => useConfirmPayment({ client: stripe }));
+    const firstIntent = { id: 'pi_first', status: 'Succeeded' };
+    const secondError = new FailedError('Second declined');
+    let first: Promise<unknown> = Promise.resolve();
+    act(() => {
+      first = result.current.confirmPayment('pi_first_secret');
+      result.current.confirmPayment('pi_second_secret').catch(() => undefined);
+    });
+    await act(async () => {
+      rejectSecond(secondError);
+    });
+    expect(result.current.status).toBe('error');
+    expect(result.current.error).toBe(secondError);
+    await act(async () => {
+      resolveFirst({ paymentIntent: firstIntent });
+      await expect(first).resolves.toBe(firstIntent);
+    });
+    expect(result.current.status).toBe('error');
+    expect(result.current.error).toBe(secondError);
+  });
+
+  it('ignores an earlier confirmPayment failure after a later call starts', async () => {
+    let rejectFirst: (error: unknown) => void = () => undefined;
+    let resolveSecond: (value: unknown) => void = () => undefined;
+    let secondStarted: () => void = () => undefined;
+    const secondNativeStarted = new Promise<void>((resolve) => {
+      secondStarted = resolve;
+    });
+    native.confirmPayment
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectFirst = reject;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve;
+            secondStarted();
+          })
+      );
+    const stripe = client('pk_stale_failure');
+    const { result } = renderHook(() => useConfirmPayment({ client: stripe }));
+    const firstError = new FailedError('First declined');
+    const secondIntent = { id: 'pi_second', status: 'Succeeded' };
+    let second: Promise<unknown> = Promise.resolve();
+    act(() => {
+      result.current.confirmPayment('pi_first_secret').catch(() => undefined);
+      second = result.current.confirmPayment('pi_second_secret');
+    });
+    await act(async () => {
+      await secondNativeStarted;
+    });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.error).toBeNull();
+    await act(async () => {
+      rejectFirst(firstError);
+    });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.error).toBeNull();
+    await act(async () => {
+      resolveSecond({ paymentIntent: secondIntent });
+      await expect(second).resolves.toBe(secondIntent);
+    });
+    expect(result.current.status).toBe('idle');
+    expect(result.current.error).toBeNull();
+  });
+
   it.each([
     [
       'confirmPayment',

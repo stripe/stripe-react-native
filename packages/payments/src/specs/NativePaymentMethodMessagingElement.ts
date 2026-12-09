@@ -5,11 +5,10 @@ import {
   type ViewProps,
 } from 'react-native';
 import type {
-  NativeCallClient,
   PaymentMethodMessagingElementAppearance,
   PaymentMethodMessagingElementConfiguration,
-  UnsafeMixed,
 } from '@stripe/stripe-react-native';
+import type { NativeCallClient, UnsafeMixed } from './codegenTypes';
 
 type ConfigureResultPayload = Readonly<{
   status?: string;

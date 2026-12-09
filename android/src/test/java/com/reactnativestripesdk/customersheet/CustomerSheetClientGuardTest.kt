@@ -157,12 +157,12 @@ class CustomerSheetClientGuardTest {
           val installedCall = async(start = CoroutineStart.UNDISPATCHED) {
             runCatching { adapter.setupIntentClientSecretForCustomerAttach() }
           }
-          val delivered = requireNotNull(adapter.setupIntentClientSecretForCustomerAttachCallback)
           val installedPromise = FakePromise()
           module.customerAdapterSetupIntentClientSecretForCustomerAttachCallback("seti_installed", installedPromise)
           assertThat((installedPromise.resolveCalls.awaitItem().value as ReadableMap).hasKey("error")).isFalse()
-          assertThat(delivered.await()).isEqualTo("seti_installed")
-          assertThat(installedCall.await().exceptionOrNull()).isNull()
+          val installed = installedCall.await().getOrNull()
+          assertThat(installed).isInstanceOf(CustomerAdapter.Result.Success::class.java)
+          assertThat((installed as CustomerAdapter.Result.Success<*>).value).isEqualTo("seti_installed")
 
           withInstalledClient(CALL_KEY) {
             for ((nativeCall, callback) in listOf<Pair<suspend () -> Any?, (FakePromise) -> Unit>>(
@@ -179,7 +179,7 @@ class CustomerSheetClientGuardTest {
               suspend { adapter.setupIntentClientSecretForCustomerAttach() } to
                 { module.customerAdapterSetupIntentClientSecretForCustomerAttachCallback("seti_later", it) },
             )) {
-              assertCallbackFailsPendingCall(nativeCall, callback)
+              assertCallbackFailsPendingCall(nativeCall, callback, expectAdapterFailure = true)
             }
           }
         } finally {
@@ -197,17 +197,23 @@ class CustomerSheetClientGuardTest {
         val provider = requireNotNull(sheet.customerSessionProvider)
         try {
           withInstalledClient(CALL_KEY) {
-            assertCallbackFailsPendingCall({ provider.provideSetupIntentClientSecret("cus_guard").getOrThrow() }) {
-              module.clientSecretProviderSetupIntentClientSecretCallback("seti_later", it)
-            }
-            assertCallbackFailsPendingCall({ provider.providesCustomerSessionClientSecret().getOrThrow() }) {
-              val requestId =
-                ReflectionHelpers.getField<Map<String, *>>(provider, "pendingCustomerSessions").keys.single()
-              module.clientSecretProviderCustomerSessionClientSecretCallback(
-                JavaOnlyMap.of("requestId", requestId, "customerId", "cus_guard", "clientSecret", "cuss_later"),
-                it,
-              )
-            }
+            assertCallbackFailsPendingCall(
+              { provider.provideSetupIntentClientSecret("cus_guard").getOrThrow() },
+              { module.clientSecretProviderSetupIntentClientSecretCallback("seti_later", it) },
+              expectAdapterFailure = false,
+            )
+            assertCallbackFailsPendingCall(
+              { provider.providesCustomerSessionClientSecret().getOrThrow() },
+              {
+                val requestId =
+                  ReflectionHelpers.getField<Map<String, *>>(provider, "pendingCustomerSessions").keys.single()
+                module.clientSecretProviderCustomerSessionClientSecretCallback(
+                  JavaOnlyMap.of("requestId", requestId, "customerId", "cus_guard", "clientSecret", "cuss_later"),
+                  it,
+                )
+              },
+              expectAdapterFailure = false,
+            )
           }
         } finally {
           sheet.destroy()
@@ -218,11 +224,12 @@ class CustomerSheetClientGuardTest {
 
   /**
    * Starts [nativeCall], answers it through [callback], and expects both to report the later
-   * install. Adapter calls fail as [CustomerAdapter.Result.Failure]; provider calls throw.
+   * install. Adapter calls return [CustomerAdapter.Result.Failure]. Provider calls throw.
    */
   private suspend fun TestScope.assertCallbackFailsPendingCall(
     nativeCall: suspend () -> Any?,
     callback: (FakePromise) -> Unit,
+    expectAdapterFailure: Boolean,
   ) {
     val pending = async(start = CoroutineStart.UNDISPATCHED) { runCatching { nativeCall() } }
     val promise = FakePromise()
@@ -232,15 +239,17 @@ class CustomerSheetClientGuardTest {
     assertThat(error.getString("message")).isEqualTo(LATER_INSTALL_MESSAGE)
     val outcome = pending.await()
     val thrown = outcome.exceptionOrNull()
-    if (thrown != null) {
-      assertThat(thrown.message).isEqualTo(LATER_INSTALL_MESSAGE)
+    if (expectAdapterFailure) {
+      assertThat(thrown).isNull()
+      val failure = outcome.getOrNull()
+      assertThat(failure).isInstanceOf(CustomerAdapter.Result.Failure::class.java)
+      val adapterFailure = failure as CustomerAdapter.Result.Failure<*>
+      assertThat(adapterFailure.displayMessage).isEqualTo(LATER_INSTALL_MESSAGE)
+      assertThat(adapterFailure.cause.message).isEqualTo(LATER_INSTALL_MESSAGE)
       return
     }
-    val failure = outcome.getOrNull()
-    assertThat(failure).isInstanceOf(CustomerAdapter.Result.Failure::class.java)
-    val adapterFailure = failure as CustomerAdapter.Result.Failure<*>
-    assertThat(adapterFailure.displayMessage).isEqualTo(LATER_INSTALL_MESSAGE)
-    assertThat(adapterFailure.cause.message).isEqualTo(LATER_INSTALL_MESSAGE)
+    val failure = checkNotNull(thrown)
+    assertThat(failure.message).isEqualTo(LATER_INSTALL_MESSAGE)
   }
 
   @Test

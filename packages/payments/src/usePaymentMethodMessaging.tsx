@@ -19,6 +19,7 @@ const LOAD_FAILED = 'The operation failed';
 /** Preview. May be removed. */
 export type UsePaymentMethodMessagingOptions = {
   getConfiguration: () => Promise<CreatePaymentMethodMessagingOptions>;
+  configurationKey?: unknown;
   client?: StripeClient;
   enabled?: boolean;
 };
@@ -99,11 +100,21 @@ export function usePaymentMethodMessaging(
 
   const setStatus = useCallback((next: PaymentMethodMessagingHookStatus) => {
     const key = requestKeyRef.current;
-    setCommitted({
-      client: key.client,
-      enabled: key.enabled,
-      generation: key.generation,
-      status: next,
+    setCommitted((previous) => {
+      if (
+        previous.client === key.client &&
+        previous.enabled === key.enabled &&
+        previous.generation === key.generation &&
+        previous.status === next
+      ) {
+        return previous;
+      }
+      return {
+        client: key.client,
+        enabled: key.enabled,
+        generation: key.generation,
+        status: next,
+      };
     });
   }, []);
 
@@ -162,7 +173,7 @@ export function usePaymentMethodMessaging(
     return () => {
       alive = false;
     };
-  }, [options.getConfiguration]);
+  }, [options.configurationKey]);
 
   useEffect(() => {
     const token = ++loadToken.current;

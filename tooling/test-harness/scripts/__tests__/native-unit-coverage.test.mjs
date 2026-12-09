@@ -343,6 +343,27 @@ test('android coverage scope lists each core source once', () => {
     ]
   );
   assert.equal(new Set(scope).size, scope.length);
+  assert.equal(
+    scope.includes(
+      'android/src/main/java/com/reactnativestripesdk/checkout/GooglePayProbeResult.kt'
+    ),
+    false
+  );
+  assert.equal(
+    scope.includes(
+      'packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutGooglePayProbe.kt'
+    ),
+    true
+  );
+  assert.equal(
+    fs.existsSync(
+      path.join(
+        repoRoot,
+        'android/src/main/java/com/reactnativestripesdk/checkout/GooglePayProbeResult.kt'
+      )
+    ),
+    true
+  );
 });
 
 test('runAndroidUnit is one gradle invocation and copies each report.xml', () => {
@@ -493,6 +514,82 @@ test('unit coverage xml must be the single report under build/reports/coverage',
     path.join(root, 'coverage/android/stripe_react-native-foo.xml')
   );
   assert.equal(fs.readFileSync(dest[0], 'utf8'), '<report/>');
+});
+
+test('payments probe-test coverage is merged with the legacy sibling report', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'android-merge-'));
+  const probe = path.join(
+    root,
+    'packages/payments/android/build/reports/coverage/test/debug/report.xml'
+  );
+  const legacy = path.join(
+    root,
+    'android/build/reports/coverage/test/debug/report.xml'
+  );
+  const sibling = path.join(
+    root,
+    'android/build/reports/coverage/test/debug/payments-report.xml'
+  );
+  fs.mkdirSync(path.dirname(probe), { recursive: true });
+  fs.mkdirSync(path.dirname(legacy), { recursive: true });
+  const source = (name, lines, methodMissed, methodCovered) =>
+    `<sourcefile name="${name}">${lines}<counter type="LINE" missed="${lines.includes('ci="0"') ? 1 : 0}" covered="1"/><counter type="METHOD" missed="${methodMissed}" covered="${methodCovered}"/></sourcefile>`;
+  const line = (nr, covered) =>
+    `<line nr="${nr}" mi="${covered ? 0 : 1}" ci="${covered ? 1 : 0}" mb="0" cb="0"/>`;
+  const method = (name, covered) =>
+    `<method name="${name}" desc="()V" line="1"><counter type="METHOD" missed="${covered ? 0 : 1}" covered="${covered ? 1 : 0}"/></method>`;
+  const klass = (sourceName, methods) =>
+    `<class name="com/reactnativestripesdk/checkout/GooglePayProbeResult" sourcefilename="${sourceName}">${methods}</class>`;
+  fs.writeFileSync(
+    probe,
+    `<report name="probe"><package name="com/reactnativestripesdk/checkout">${klass(
+      'CheckoutGooglePayProbe.kt',
+      method('outcome', true) + method('probe', false)
+    )}${source(
+      'CheckoutGooglePayProbe.kt',
+      line(1, true) + line(2, false),
+      1,
+      1
+    )}${source('OnlyProbe.kt', line(1, true), 0, 1)}</package></report>`
+  );
+  fs.writeFileSync(legacy, '<report name="legacy"/>');
+  fs.writeFileSync(
+    sibling,
+    `<report name="sibling"><package name="com/reactnativestripesdk/checkout">${klass(
+      'CheckoutGooglePayProbe.kt',
+      method('outcome', false) + method('probe', true)
+    )}${source(
+      'CheckoutGooglePayProbe.kt',
+      line(1, false) + line(2, true),
+      1,
+      1
+    )}${source('OnlySibling.kt', line(4, true), 0, 1)}</package></report>`
+  );
+  copyUnitCoverageReports(root, [
+    {
+      project: ':stripe_react-native-payments',
+      projectDir: path.join(root, 'packages/payments/android'),
+    },
+    {
+      project: ':stripe_stripe-react-native',
+      projectDir: path.join(root, 'android'),
+    },
+  ]);
+  const merged = fs.readFileSync(
+    path.join(root, 'coverage/android/stripe_react-native-payments.xml'),
+    'utf8'
+  );
+  assert.match(
+    merged,
+    /<sourcefile name="CheckoutGooglePayProbe\.kt">[\s\S]*<counter type="LINE" missed="0" covered="2"\/>/
+  );
+  assert.match(
+    merged,
+    /<sourcefile name="CheckoutGooglePayProbe\.kt">[\s\S]*<counter type="METHOD" missed="0" covered="2"\/>/
+  );
+  assert.match(merged, /<sourcefile name="OnlyProbe\.kt">/);
+  assert.match(merged, /<sourcefile name="OnlySibling\.kt">/);
+  assert.equal(merged.includes('missed="1" covered="1"'), false);
 });
 
 function escapeRegExp(value) {

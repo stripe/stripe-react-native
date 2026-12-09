@@ -1,8 +1,6 @@
 #import "StripeSdk.h"
 #import "StripeSwiftInterop.h"
 
-#import <React/RCTBridge+Private.h>
-
 @interface StripeLegacySdkModule () <StripeSdkEmitter>
 @end
 

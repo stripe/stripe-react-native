@@ -120,6 +120,23 @@ class PaymentLauncherManagerTest {
   }
 
   @Test
+  fun onHostDestroy_withNoLiveRecordedHost_settlesTheHostDestroyedErrorOnce() = runTest {
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val launcher = PaymentLauncherManager(context)
+    val promise = FakePromise()
+    ReflectionHelpers.setField(launcher, "promise", promise)
+
+    launcher.onHostDestroy()
+
+    assertFailedOnce(promise, PaymentLauncherManager.HOST_DESTROYED_MESSAGE)
+    assertThat(launcher.isAwaitingResult()).isFalse()
+
+    launcher.onHostDestroy()
+    shadowOf(Looper.getMainLooper()).idle()
+    promise.ensureAllEventsConsumed()
+  }
+
+  @Test
   fun onStop_withALiveHost_keepsThePromiseUntilDestroy() = runTest {
     val controller = Robolectric.buildActivity(FinishingHostActivity::class.java).setup()
     try {

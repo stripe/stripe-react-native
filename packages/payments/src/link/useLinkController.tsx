@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { FailedError, useStripeClient } from '@stripe/react-native-core';
 import { createLinkController } from './createLinkController';
 import type {
@@ -20,63 +27,90 @@ export function useLinkController(
 ): UseLinkControllerResult {
   const contextClient = useStripeClient();
   const client = options.client ?? contextClient;
-  const getConfigurationRef = useRef(options.getConfiguration);
-  getConfigurationRef.current = options.getConfiguration;
-  const handleRef = useRef<LinkController | null>(null);
-  const requestKeyRef = useRef(client);
-  requestKeyRef.current = client;
-  const [committed, setCommitted] = useState(() => ({
-    client,
-    status: 'idle' as LinkControllerHookStatus,
-  }));
-  const keyMatches = committed.client === client;
-  const status: LinkControllerHookStatus = keyMatches
-    ? committed.status
-    : 'loading';
-  const statusRef = useRef(status);
-  statusRef.current = status;
-  const [error, setError] = useState<Error | null>(null);
+  const missingClientError = useMemo(() => new FailedError(MISSING_CLIENT), []);
+  // Changes in render when the client identity changes, so a previous
+  // ready entry cannot match before this client's create finishes.
+  const generation = useRef({ client, epoch: 0 });
+  if (generation.current.client !== client) {
+    generation.current = {
+      client,
+      epoch: generation.current.epoch + 1,
+    };
+  }
+  const epoch = generation.current.epoch;
+  const [created, setCreated] = useState<{
+    client: NonNullable<typeof client>;
+    epoch: number;
+    status: 'ready' | 'error';
+    error: Error | null;
+  } | null>(null);
+  let status: LinkControllerHookStatus = 'loading';
+  let error: Error | null = null;
+  if (client == null) {
+    status = 'error';
+    error = missingClientError;
+  } else if (
+    created != null &&
+    created.client === client &&
+    created.epoch === epoch
+  ) {
+    status = created.status;
+    error = created.status === 'error' ? created.error : null;
+  }
 
-  const setStatus = useCallback((next: LinkControllerHookStatus) => {
-    statusRef.current = next;
-    setCommitted({ client: requestKeyRef.current, status: next });
-  }, []);
+  const getConfigurationRef = useRef(options.getConfiguration);
+  const handleRef = useRef<LinkController | null>(null);
+  const statusRef = useRef(status);
+
+  useLayoutEffect(() => {
+    getConfigurationRef.current = options.getConfiguration;
+    statusRef.current = status;
+  }, [options.getConfiguration, status]);
 
   useEffect(() => {
     if (client == null) {
       handleRef.current = null;
-      setError(new FailedError(MISSING_CLIENT));
-      setStatus('error');
+      setCreated((previous) => (previous == null ? previous : null));
       return;
     }
+    const currentClient = client;
+    const currentEpoch = epoch;
     let alive = true;
-    setError(null);
-    setStatus('loading');
     void (async () => {
       try {
         const configuration = await getConfigurationRef.current();
         if (!alive) {
           return;
         }
-        const created = await createLinkController(client, configuration);
+        const controller = await createLinkController(
+          currentClient,
+          configuration
+        );
         if (!alive) {
-          await created.destroy();
+          await controller.destroy();
           return;
         }
-        handleRef.current = created;
-        setError(null);
-        setStatus('ready');
+        handleRef.current = controller;
+        setCreated({
+          client: currentClient,
+          epoch: currentEpoch,
+          status: 'ready',
+          error: null,
+        });
       } catch (caught) {
         if (!alive) {
           return;
         }
         handleRef.current = null;
-        setError(
-          caught instanceof Error
-            ? caught
-            : new FailedError('The operation failed')
-        );
-        setStatus('error');
+        setCreated({
+          client: currentClient,
+          epoch: currentEpoch,
+          status: 'error',
+          error:
+            caught instanceof Error
+              ? caught
+              : new FailedError('The operation failed'),
+        });
       }
     })();
     return () => {
@@ -87,7 +121,7 @@ export function useLinkController(
         void current.destroy();
       }
     };
-  }, [client, setStatus]);
+  }, [client, epoch]);
 
   const requireReady = useCallback((): LinkController => {
     const current = handleRef.current;

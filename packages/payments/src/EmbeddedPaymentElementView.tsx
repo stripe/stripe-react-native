@@ -56,17 +56,10 @@ export function EmbeddedPaymentElementView({
   style?: StyleProp<ViewStyle>;
 }) {
   const bound = 'controller' in element ? element.controller : element;
-  const frozenProps = useRef<{
-    owner: EmbeddedPaymentElementController | null;
-    props: ReturnType<typeof embeddedPaymentElementViewProps>;
-  } | null>(null);
-  if (frozenProps.current?.owner !== bound) {
-    frozenProps.current = {
-      owner: bound,
-      props: bound == null ? null : embeddedPaymentElementViewProps(bound),
-    };
-  }
-  const props = frozenProps.current.props;
+  const props = useMemo(
+    () => (bound == null ? null : embeddedPaymentElementViewProps(bound)),
+    [bound]
+  );
   const [height, setHeight] = useState<number | undefined>();
   const nativeRef = useRef<React.ElementRef<
     typeof NativeEmbeddedPaymentElement

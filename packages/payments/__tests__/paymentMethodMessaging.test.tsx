@@ -499,7 +499,7 @@ describe('usePaymentMethodMessaging', () => {
     expect(latest.current?.error?.message).toBe('currency is required');
   });
 
-  it('resets the measured height when the binding generation changes', async () => {
+  it('keeps the native view and its measured height across update()', async () => {
     const configureNext = jest
       .spyOn(LayoutAnimation, 'configureNext')
       .mockImplementation(() => undefined);
@@ -517,6 +517,7 @@ describe('usePaymentMethodMessaging', () => {
       undefined,
     ]);
     expect(configureNext).toHaveBeenCalledTimes(1);
+    const nativeView = node(view);
     await act(async () => {
       await latest.current?.controller?.update({
         amount: 2500,
@@ -524,6 +525,7 @@ describe('usePaymentMethodMessaging', () => {
       });
     });
     await waitFor(() => {
+      expect(node(view)).toBe(nativeView);
       expect(node(view).props.configuration).toEqual({
         amount: 2500,
         currency: 'eur',
@@ -531,7 +533,7 @@ describe('usePaymentMethodMessaging', () => {
     });
     expect(node(view).props.style).toEqual([
       { width: '100%' },
-      null,
+      { height: 48 },
       undefined,
     ]);
     expect(configureNext).toHaveBeenCalledTimes(1);

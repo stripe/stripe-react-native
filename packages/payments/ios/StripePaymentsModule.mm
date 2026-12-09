@@ -36,6 +36,11 @@ RCT_EXTERN void RCTRegisterModule(Class);
 
 - (void)invalidate
 {
+  // A replacement module may already own the emitter. Only the current
+  // owner clears it, so a torn-down instance cannot drop the live one.
+  if (StripeSdkImpl.shared.emitter == self) {
+    StripeSdkImpl.shared.emitter = nil;
+  }
   [StripeSdkImpl.shared invalidateCustomerSessionRequests];
   [StripeSdkImpl.shared invalidateCheckoutControllers];
   [super invalidate];
@@ -652,10 +657,11 @@ RCT_EXPORT_METHOD(updateEmbeddedPaymentElement:(NSDictionary *)intentConfig
 }
 
 RCT_EXPORT_METHOD(clearEmbeddedPaymentOption:(NSInteger)viewTag
-                                     resolve:(nonnull RCTPromiseResolveBlock)resolve
-                                      reject:(nonnull RCTPromiseRejectBlock)reject)
+                                   confirmSurfaceId:(nullable NSString *)confirmSurfaceId
+                                            resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                             reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared clearEmbeddedPaymentOption];
+  [StripeSdkImpl.shared clearEmbeddedPaymentOptionWithConfirmSurfaceId:confirmSurfaceId];
   resolve(nil);
 }
 
@@ -689,13 +695,6 @@ RCT_EXPORT_METHOD(confirmLinkControllerSetupIntent:(nonnull NSDictionary *)param
   [StripeSdkImpl.shared confirmLinkControllerSetupIntent:params resolver:resolve rejecter:reject];
 }
 /* clang-format on */
-
-
-RCT_EXPORT_METHOD(isAvailable:(nonnull RCTPromiseResolveBlock)resolve
-                  reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  resolve(@YES);
-}
 
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
     (const facebook::react::ObjCTurboModule::InitParams &)params

@@ -1,19 +1,8 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  LayoutAnimation,
-  requireNativeComponent,
-  StyleSheet,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import { LayoutAnimation, StyleSheet } from 'react-native';
+import NativeCheckoutPaymentElement from '../specs/NativeCheckoutPaymentElement';
 import { checkoutPaymentElementId } from './createCheckout';
 import type { CheckoutPaymentElementViewProps } from './types';
-
-const NativeCheckoutPaymentElement = requireNativeComponent<{
-  controllerId: string;
-  onHeightChanged?: (event: { nativeEvent: { height: number } }) => void;
-  style?: StyleProp<ViewStyle>;
-}>('CheckoutPaymentElementView');
 
 /** Preview. May be removed. */
 export function CheckoutPaymentElementView({

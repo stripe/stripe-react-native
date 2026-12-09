@@ -267,6 +267,50 @@ final class ConfirmPlatformPayDeferredTests: XCTestCase {
         XCTAssertNil(sdk.confirmApplePayRetrieveApiClient)
     }
 
+    func test_confirmPlatformPay_nilContextResetsSoTheNextConfirmIsNotAlreadyInProgress() {
+        let sdk = StripeSdkImpl()
+        sdk.merchantIdentifier = "merchant.com.stripe.deferred"
+        // Empty supportedNetworks keeps merchantIdentifier set (avoids STPApplePayContext's
+        // debug assert) but makes PKPaymentAuthorizationViewController init fail → nil context.
+        let applePay: NSDictionary = [
+            "merchantCountryCode": "US",
+            "currencyCode": "USD",
+            "cartItems": [["paymentType": "Immediate", "label": "Nil context", "amount": "1.00"]],
+            "supportedNetworks": [] as [String],
+        ]
+
+        func confirm(description: String) -> NSDictionary? {
+            var resolved: Any?
+            let finished = expectation(description: description)
+            sdk.confirmPlatformPay(
+                clientSecret: "pi_nil_context_secret",
+                params: ["applePay": applePay],
+                isPaymentIntent: true,
+                client: nil,
+                resolver: { value in
+                    resolved = value
+                    finished.fulfill()
+                },
+                rejecter: { _, _, _ in XCTFail("confirmPlatformPay should resolve, not reject") }
+            )
+            wait(for: [finished], timeout: 1)
+            return (resolved as? NSDictionary)?["error"] as? NSDictionary
+        }
+
+        let first = confirm(description: "first nil context resolves")
+        XCTAssertEqual(first?["code"] as? String, "Failed")
+        XCTAssertEqual(first?["message"] as? String, "Payment not completed")
+        XCTAssertNil(sdk.confirmApplePayResolver)
+        XCTAssertNil(sdk.confirmApplePayPaymentClientSecret)
+        XCTAssertNil(sdk.confirmApplePaySetupClientSecret)
+
+        let second = confirm(description: "second nil context resolves")
+        XCTAssertNotEqual(second?["message"] as? String, "Apple Pay is already in progress")
+        XCTAssertEqual(second?["code"] as? String, "Failed")
+        XCTAssertEqual(second?["message"] as? String, "Payment not completed")
+        XCTAssertNil(sdk.confirmApplePayResolver)
+    }
+
     private static func applePayContext(on sdk: StripeSdkImpl) throws -> STPApplePayContext {
         let (_, request) = ApplePayUtils.createPaymentRequest(
             merchantIdentifier: "merchant.com.stripe.deferred",

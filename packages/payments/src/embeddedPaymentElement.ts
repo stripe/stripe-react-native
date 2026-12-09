@@ -53,7 +53,10 @@ type NativeSdk = {
   updateEmbeddedPaymentElement(
     intentConfig: Record<string, unknown>
   ): Promise<unknown>;
-  clearEmbeddedPaymentOption(viewTag: number): Promise<void>;
+  clearEmbeddedPaymentOption(
+    viewTag: number,
+    confirmSurfaceId: string | null
+  ): Promise<void>;
   intentCreationCallback(
     result: IntentCreationCallbackParams & { confirmRequestId: string }
   ): Promise<void>;
@@ -331,6 +334,7 @@ function taggedCallback(
   return { ...result, confirmRequestId };
 }
 
+const MAX_RETIRED_EMBEDDED_SURFACES = 32;
 const retiredEmbeddedSurfaces = new Set<string>();
 let retiredEmbeddedSubs: EmitterSubscription[] = [];
 
@@ -346,8 +350,16 @@ function payloadRequest(payload: Record<string, unknown>): string | null {
     : null;
 }
 
+function retiredEmbeddedRespondersLive(): boolean {
+  // Nothing clears these subscriptions. listenerCount includes every global
+  // listener, so a non-empty array is the only attachment signal.
+  return retiredEmbeddedSubs.length > 0;
+}
+
 function attachRetiredEmbeddedResponders(): void {
-  retiredEmbeddedSubs.forEach((subscription) => subscription.remove());
+  if (retiredEmbeddedSubs.length > 0) {
+    return;
+  }
   const emitter = embeddedEmitter();
   retiredEmbeddedSubs = [
     emitter.addListener('onConfirmHandlerCallback', (payload) => {
@@ -395,9 +407,24 @@ function attachRetiredEmbeddedResponders(): void {
   ];
 }
 
-function retireEmbeddedSurface(confirmSurfaceId: string): void {
+function rememberRetiredEmbeddedSurface(confirmSurfaceId: string): void {
+  retiredEmbeddedSurfaces.delete(confirmSurfaceId);
   retiredEmbeddedSurfaces.add(confirmSurfaceId);
-  attachRetiredEmbeddedResponders();
+  while (retiredEmbeddedSurfaces.size > MAX_RETIRED_EMBEDDED_SURFACES) {
+    const oldest = retiredEmbeddedSurfaces.values().next().value;
+    if (oldest == null) {
+      break;
+    }
+    retiredEmbeddedSurfaces.delete(oldest);
+  }
+}
+
+function retireEmbeddedSurface(confirmSurfaceId: string): void {
+  if (retiredEmbeddedSurfaces.size === 0 || !retiredEmbeddedRespondersLive()) {
+    retiredEmbeddedSubs = [];
+    attachRetiredEmbeddedResponders();
+  }
+  rememberRetiredEmbeddedSurface(confirmSurfaceId);
 }
 
 function failedCallback(message: string): IntentCreationCallbackParams {
@@ -583,6 +610,58 @@ function waitForCommand(
   return pending;
 }
 
+type AndroidUpdateSettlement = {
+  status: 'canceled';
+  confirmSurfaceId: string;
+};
+
+type AndroidUpdateSettler = (payload: AndroidUpdateSettlement) => void;
+
+function waitForAndroidUpdate(
+  confirmSurfaceId: string,
+  pendingAndroidUpdates: Set<AndroidUpdateSettler>,
+  run: () => void
+): Promise<unknown> {
+  let subscription!: EmitterSubscription;
+  let settled = false;
+  let settler!: AndroidUpdateSettler;
+  const pending = new Promise<unknown>((resolve) => {
+    const finish = (payload: unknown) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      subscription.remove();
+      pendingAndroidUpdates.delete(settler);
+      resolve(payload);
+    };
+    settler = (payload) => {
+      finish(payload);
+    };
+    pendingAndroidUpdates.add(settler);
+    subscription = embeddedEmitter().addListener(
+      'embeddedPaymentElementUpdateComplete',
+      (payload) => {
+        if (payload?.confirmSurfaceId !== confirmSurfaceId) {
+          return;
+        }
+        finish(payload);
+      }
+    );
+  });
+  try {
+    run();
+  } catch (error) {
+    if (!settled) {
+      settled = true;
+      subscription.remove();
+      pendingAndroidUpdates.delete(settler);
+    }
+    throw error;
+  }
+  return pending;
+}
+
 export async function createEmbeddedPaymentElement(
   client: StripeClient,
   options: CreateEmbeddedPaymentElementOptions
@@ -607,6 +686,7 @@ export async function createEmbeddedPaymentElement(
     }
   );
   let updateGeneration = 0;
+  const pendingAndroidUpdates = new Set<AndroidUpdateSettler>();
   let failure: Error | null = null;
   const stopLoadWatch = subscribeEmbeddedLoadFailure((error) => {
     failure = error;
@@ -676,6 +756,9 @@ export async function createEmbeddedPaymentElement(
       }
       acceptsCallbacks.current = false;
       status = 'destroyed';
+      for (const settle of [...pendingAndroidUpdates]) {
+        settle({ status: 'canceled', confirmSurfaceId });
+      }
       retireEmbeddedSurface(confirmSurfaceId);
       clearListeners();
       clearConfirmListeners();
@@ -704,10 +787,8 @@ export async function createEmbeddedPaymentElement(
   ): Promise<unknown> {
     if (Platform.OS === 'android') {
       const view = androidViewFor(controller);
-      return waitForCommand(
-        'embeddedPaymentElementUpdateComplete',
-        confirmSurfaceId,
-        () => view.update(JSON.stringify(intent))
+      return waitForAndroidUpdate(confirmSurfaceId, pendingAndroidUpdates, () =>
+        view.update(JSON.stringify(intent))
       );
     }
     return callNative((native) =>
@@ -796,7 +877,9 @@ export async function createEmbeddedPaymentElement(
       androidViewFor(controller).clear();
       return;
     }
-    await callNative((native) => native.clearEmbeddedPaymentOption(-1));
+    await callNative((native) =>
+      native.clearEmbeddedPaymentOption(-1, confirmSurfaceId)
+    );
   };
 
   const destroy: EmbeddedPaymentElementController['destroy'] = async () => {
@@ -1015,27 +1098,40 @@ function bindListeners(
           );
           return;
         }
-        confirmCustom(
-          (payload.customPaymentMethod ?? {}) as Record<string, unknown>,
-          (payload.billingDetails ?? null) as Record<string, unknown> | null,
-          (result) => {
-            if (!isCurrent()) {
+        let answered = false;
+        try {
+          confirmCustom(
+            (payload.customPaymentMethod ?? {}) as Record<string, unknown>,
+            (payload.billingDetails ?? null) as Record<string, unknown> | null,
+            (result) => {
+              answered = true;
+              if (!isCurrent()) {
+                void sdk.customPaymentMethodResultCallback(
+                  customPaymentResult(
+                    {
+                      status: 'failed',
+                      error: failedCallback(EMBEDDED_INACTIVE).error?.message,
+                    },
+                    payload
+                  )
+                );
+                return;
+              }
               void sdk.customPaymentMethodResultCallback(
-                customPaymentResult(
-                  {
-                    status: 'failed',
-                    error: failedCallback(EMBEDDED_INACTIVE).error?.message,
-                  },
-                  payload
-                )
+                customPaymentResult(result, payload)
               );
-              return;
             }
+          );
+        } catch (caught) {
+          if (!answered) {
             void sdk.customPaymentMethodResultCallback(
-              customPaymentResult(result, payload)
+              customPaymentResult(
+                { status: 'failed', error: failureMessage(caught) },
+                payload
+              )
             );
           }
-        );
+        }
       },
       confirms
     );

@@ -1,16 +1,12 @@
 package com.reactnativestripesdk
 
 import com.facebook.react.bridge.BridgeReactContext
-import com.facebook.react.bridge.Promise
 import com.google.common.truth.Truth.assertThat
 import com.reactnativestripe.payments.StripePaymentsPackage
 import com.reactnativestripe.payments.paymentsModule
 import com.reactnativestripe.payments.paymentsModuleInfos
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.mockito.Mockito.mock
-import org.mockito.Mockito.verify
-import org.mockito.Mockito.verifyNoMoreInteractions
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
@@ -38,16 +34,20 @@ class PaymentsModuleRegistrationTest {
   @Suppress("LongMethod")
   fun theUnextractedModuleDoesNotUseStripePayments() {
     val payments = paymentsModuleInfos().getValue("StripePayments")
-    val unextracted =
-      StripeSdkPackage()
-        .getReactModuleInfoProvider()
-        .getReactModuleInfos()
-        .getValue(StripeSdkModule.NAME)
+    val unextractedInfos = StripeSdkPackage().getReactModuleInfoProvider().getReactModuleInfos()
+    val unextracted = unextractedInfos.getValue(StripeSdkModule.NAME)
 
     assertThat(payments.name).isEqualTo("StripePayments")
     assertThat(unextracted.name).isEqualTo("StripeUnextracted")
     assertThat(unextracted.name).isNotEqualTo(payments.name)
     assertThat(payments.canOverrideExistingModule).isFalse()
+    assertThat(unextracted.canOverrideExistingModule).isTrue()
+    val onrampClass =
+      runCatching { Class.forName("com.reactnativestripesdk.OnrampSdkModule") }.getOrNull()
+    if (onrampClass != null) {
+      val onramp = unextractedInfos.values.single { it.className == onrampClass.name }
+      assertThat(onramp.canOverrideExistingModule).isFalse()
+    }
     val paymentsMethods = StripePaymentsModule::class.java.declaredMethods.map { it.name }
     assertThat(paymentsMethods)
       .containsAtLeast(
@@ -136,13 +136,5 @@ class PaymentsModuleRegistrationTest {
       .isInstanceOf(StripePaymentsModule::class.java)
     assertThat(paymentsPackage.getReactModuleInfoProvider().getReactModuleInfos().keys)
       .containsExactly("StripePayments")
-  }
-
-  @Test
-  fun isAvailableResolvesTrue() {
-    val promise = mock(Promise::class.java)
-    StripePaymentsModule(context).isAvailable(promise)
-    verify(promise).resolve(true)
-    verifyNoMoreInteractions(promise)
   }
 }

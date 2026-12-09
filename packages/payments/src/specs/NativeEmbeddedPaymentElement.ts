@@ -7,9 +7,8 @@ import {
 import type {
   EmbeddedPaymentElementConfiguration,
   IntentConfiguration,
-  NativeCallClient,
-  UnsafeMixed,
 } from '@stripe/stripe-react-native';
+import type { NativeCallClient, UnsafeMixed } from './codegenTypes';
 
 export interface NativeProps extends ViewProps {
   configuration: UnsafeMixed<EmbeddedPaymentElementConfiguration>;

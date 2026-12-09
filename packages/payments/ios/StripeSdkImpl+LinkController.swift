@@ -41,12 +41,20 @@ extension StripeSdkImpl {
             return
         }
 
+        linkControllerGeneration &+= 1
+        let generation = linkControllerGeneration
         createLinkController(CallAPIClients.client(for: client), appearance, configuration) { [weak self] result in
+            // A newer init owns the controller. Publishing this result would
+            // replace it, including email and phone captured for that newer init.
+            guard let self, generation == self.linkControllerGeneration else {
+                resolve(Errors.createError(ErrorType.Failed, "This Link controller was replaced before initialization finished."))
+                return
+            }
             switch result {
             case .success(let controller):
-                self?.linkController = controller
-                self?.linkControllerEmail = email
-                self?.linkControllerPhone = phoneNumber
+                self.linkController = controller
+                self.linkControllerEmail = email
+                self.linkControllerPhone = phoneNumber
                 resolve([:])
             case .failure(let error):
                 resolve(Errors.createError(ErrorType.Failed, error))

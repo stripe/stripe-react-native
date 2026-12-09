@@ -23,7 +23,6 @@ import type {
   InitPaymentSheetResult,
   IntentConfiguration,
   LinkController,
-  NativeCallClient,
   OpenApplePaySetupResult,
   PaymentIntent,
   PaymentMethod,
@@ -35,8 +34,8 @@ import type {
   SetupIntent,
   StripeError,
   Token,
-  UnsafeObject,
 } from '@stripe/stripe-react-native';
+import type { NativeCallClient, UnsafeObject } from './codegenTypes';
 
 type CustomerSheetInitResult = UnsafeObject<{
   error?: StripeError<CustomerSheetError>;
@@ -58,7 +57,6 @@ type CheckoutCreateResult = UnsafeObject<{
 }>;
 
 export interface Spec extends TurboModule {
-  isAvailable(): Promise<boolean>;
   createPaymentMethod(
     params: UnsafeObject<PaymentMethod.CreateParams>,
     options: UnsafeObject<PaymentMethod.CreateOptions>,
@@ -218,7 +216,10 @@ export interface Spec extends TurboModule {
       IntentConfiguration & { confirmSurfaceId?: string }
     >
   ): Promise<UnsafeObject<any> | null>;
-  clearEmbeddedPaymentOption(viewTag: CodegenTypes.Int32): Promise<void>; // LinkController - Private Preview
+  clearEmbeddedPaymentOption(
+    viewTag: CodegenTypes.Int32,
+    confirmSurfaceId: string | null
+  ): Promise<void>; // LinkController - Private Preview
 
   /** @PrivatePreview */
   initLinkController(

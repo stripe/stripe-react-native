@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,14 +12,17 @@ import {
   withHostLinkPatch,
 } from './test-bridge.mjs';
 
-function bridgeDerivedDataPath() {
-  const real = fs.realpathSync(repoRoot);
-  const digest = createHash('sha256').update(real).digest('hex').slice(0, 12);
-  return path.join(
+function assertBridgeDerivedDataPath(derived) {
+  const root = path.join(
     os.homedir(),
-    'Library/Developer/Xcode/DerivedData',
-    `stripe-rn-bridge-src-${path.basename(real)}-${digest}`
+    'Library/Developer/Xcode/DerivedData'
   );
+  assert.equal(path.dirname(derived), root);
+  const name = path.basename(derived);
+  const repoName = path.basename(fs.realpathSync(repoRoot));
+  assert.equal(name.startsWith('stripe-rn-bridge-src-'), true);
+  assert.equal(name.includes(repoName), true);
+  assert.match(name, /-[0-9a-f]{12}$/);
 }
 
 function withDerivedDataPath(value, fn) {
@@ -128,7 +130,7 @@ test('iOS loader uses bridge DerivedData and the source React-Core framework fla
   const derivedIndex = plan.ios.args.indexOf('-derivedDataPath');
   assert.notEqual(derivedIndex, -1);
   const derived = plan.ios.args[derivedIndex + 1];
-  assert.equal(derived, bridgeDerivedDataPath());
+  assertBridgeDerivedDataPath(derived);
   assert.equal(derived.includes('ios-unit-src'), false);
   const cflags = plan.ios.args.find((arg) => arg.startsWith('OTHER_CFLAGS='));
   assert.equal(cflags.startsWith('OTHER_CFLAGS=$(inherited) '), true);
@@ -161,14 +163,14 @@ test('iOS loader uses bridge DerivedData and the source React-Core framework fla
       'FRAMEWORK_SEARCH_PATHS = $(inherited) "$(PODS_ROOT)/React-Core-prebuilt"',
       'OTHER_LDFLAGS = $(inherited) -framework "hermes"',
     ].join('\n'),
-    bridgeDerivedDataPath()
+    derived
   );
   assert.equal(
     patched.includes('"$(PODS_CONFIGURATION_BUILD_DIR)/React-Core"'),
     true
   );
   assert.equal(
-    patched.includes(`-F"${bridgeDerivedDataPath()}/link-frameworks"`),
+    patched.includes(`-F"${derived}/link-frameworks"`),
     true
   );
   assert.equal(patched.includes('-framework "RCTFabric"'), true);

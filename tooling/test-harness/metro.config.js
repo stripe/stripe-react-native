@@ -16,9 +16,6 @@ const harnessEntry = path.join(harnessRoot, 'index.js');
 
 const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const isBareSpecifier = (moduleName) =>
-  !moduleName.startsWith('.') && !path.isAbsolute(moduleName);
-
 const isHarnessSingleton = (moduleName) =>
   moduleName === 'react' ||
   moduleName === 'react-native' ||
@@ -43,11 +40,7 @@ module.exports = mergeConfig(getDefaultConfig(harnessRoot), {
     resolveRequest: (context, moduleName, platform) => {
       const fromRepositorySource =
         !context.originModulePath.startsWith(harnessRoot);
-      if (
-        fromRepositorySource &&
-        isBareSpecifier(moduleName) &&
-        isHarnessSingleton(moduleName)
-      ) {
+      if (fromRepositorySource && isHarnessSingleton(moduleName)) {
         return context.resolveRequest(
           { ...context, originModulePath: harnessEntry },
           moduleName,

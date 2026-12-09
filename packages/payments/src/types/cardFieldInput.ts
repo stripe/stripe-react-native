@@ -1,4 +1,4 @@
-import type { NativeSyntheticEvent, StyleProp, ViewStyle } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
 import type { CardBrand as ReportedCardBrand } from './paymentMethod';
 import type { CardBrand } from './cardBrand';
 
@@ -47,8 +47,6 @@ export interface Placeholders {
   cvc?: string;
   postalCode?: string;
 }
-
-export type OnCardChangeEvent = NativeSyntheticEvent<{ card: Details }>;
 
 export interface Methods {
   focus(): void;

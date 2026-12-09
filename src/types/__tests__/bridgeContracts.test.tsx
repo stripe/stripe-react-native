@@ -399,10 +399,13 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
       const initParams = initCalls[initCalls.length - 1]?.[0] as {
         confirmSurfaceId?: string;
       };
+      const confirmSurfaceId = initParams?.confirmSurfaceId;
+      expect(typeof confirmSurfaceId).toBe('string');
+      expect(confirmSurfaceId).not.toBe('');
       await flow.destroy();
       return {
         mock: payments.confirmPaymentSheetPayment,
-        args: [{ confirmSurfaceId: initParams?.confirmSurfaceId }],
+        args: [{ confirmSurfaceId }],
       };
     },
     'StripePayments.intentCreationCallback': async ({ result }) => {
@@ -426,7 +429,7 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
       return { mock: payments.intentCreationCallback, args: [result] };
     },
     'StripePayments.platformPayIntentCreationCallback': async ({ result }) => {
-      await stripe.platformPayIntentCreationCallback(toJs(result));
+      await payments.platformPayIntentCreationCallback(toJs(result));
       return {
         mock: payments.platformPayIntentCreationCallback,
         args: [result],
@@ -922,11 +925,15 @@ function customerSheetAndPlatformPayAdapters(): typeof adapters {
       };
     },
     'StripePayments.confirmPlatformPayDeferred': async (input) => {
-      const { params, isPaymentIntent } = input;
-      await stripe.confirmPlatformPayDeferred(toJs(params), isPaymentIntent);
+      const { params, isPaymentIntent, client } = input;
+      await payments.confirmPlatformPayDeferred(
+        toJs(params),
+        isPaymentIntent,
+        toJs(client)
+      );
       return {
         mock: payments.confirmPlatformPayDeferred,
-        args: [params, isPaymentIntent],
+        args: [params, isPaymentIntent, client],
       };
     },
     'StripePayments.updatePlatformPaySheet': async (input) => {
@@ -1160,7 +1167,6 @@ const callClientMethods = new Set([
   'StripeSdk.collectFinancialConnectionsAccounts',
   'StripePayments.createPlatformPayPaymentMethod',
   'StripePayments.confirmPlatformPay',
-  'StripePayments.confirmPlatformPayDeferred',
   'StripePayments.initCustomerSheet',
   'StripePayments.createEmbeddedPaymentElement',
   'StripePayments.createCheckout',

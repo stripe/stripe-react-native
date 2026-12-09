@@ -244,8 +244,13 @@ function taggedCallback(
   return { ...result, confirmRequestId };
 }
 
+// Recent retired ids only. A late native confirm for one of these still
+// receives SHEET_INACTIVE; older ids are dropped so the set cannot grow
+// without limit across a process lifetime.
+const MAX_RETIRED_PAYMENT_SURFACES = 32;
+
 const retiredPaymentSurfaces = new Set<string>();
-let retiredPaymentSubs: EmitterSubscription[] = [];
+let retiredPaymentSubs: EmitterSubscription[] | null = null;
 
 function payloadSurface(payload: Record<string, unknown>): string | null {
   return typeof payload.confirmSurfaceId === 'string'
@@ -259,8 +264,16 @@ function payloadRequest(payload: Record<string, unknown>): string | null {
     : null;
 }
 
+function retiredRespondersAttached(): boolean {
+  // Nothing clears these subscriptions. listenerCount includes every global
+  // listener, so a non-null array is the only attachment signal.
+  return retiredPaymentSubs != null;
+}
+
 function attachRetiredPaymentResponders(): void {
-  retiredPaymentSubs.forEach((subscription) => subscription.remove());
+  if (retiredRespondersAttached()) {
+    return;
+  }
   const emitter = sheetEmitter();
   retiredPaymentSubs = [
     emitter.addListener('onConfirmHandlerCallback', (payload) => {
@@ -310,6 +323,13 @@ function attachRetiredPaymentResponders(): void {
 
 function retirePaymentSurface(confirmSurfaceId: string): void {
   retiredPaymentSurfaces.add(confirmSurfaceId);
+  while (retiredPaymentSurfaces.size > MAX_RETIRED_PAYMENT_SURFACES) {
+    const oldest = retiredPaymentSurfaces.values().next().value;
+    if (typeof oldest !== 'string') {
+      break;
+    }
+    retiredPaymentSurfaces.delete(oldest);
+  }
   attachRetiredPaymentResponders();
 }
 
@@ -526,24 +546,36 @@ function bindListeners(
         });
         return;
       }
-      confirmCustom(
-        (payload.customPaymentMethod ?? {}) as Record<string, unknown>,
-        (payload.billingDetails ?? null) as Record<string, unknown> | null,
-        (result) => {
-          if (!isCurrent()) {
+      let answered = false;
+      try {
+        confirmCustom(
+          (payload.customPaymentMethod ?? {}) as Record<string, unknown>,
+          (payload.billingDetails ?? null) as Record<string, unknown> | null,
+          (result) => {
+            answered = true;
+            if (!isCurrent()) {
+              void sdk.customPaymentMethodResultCallback({
+                status: 'failed',
+                error: failedCallback(SHEET_INACTIVE).error?.message,
+                confirmSurfaceId,
+              });
+              return;
+            }
             void sdk.customPaymentMethodResultCallback({
-              status: 'failed',
-              error: failedCallback(SHEET_INACTIVE).error?.message,
+              ...result,
               confirmSurfaceId,
             });
-            return;
           }
+        );
+      } catch (caught) {
+        if (!answered) {
           void sdk.customPaymentMethodResultCallback({
-            ...result,
+            status: 'failed',
+            error: failureMessage(caught),
             confirmSurfaceId,
           });
         }
-      );
+      }
     });
   }
 

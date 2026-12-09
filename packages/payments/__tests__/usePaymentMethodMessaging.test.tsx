@@ -30,44 +30,68 @@ beforeEach(() => {
 });
 
 describe('usePaymentMethodMessaging', () => {
-  it('reloads when configuration values change and keeps a stable result', async () => {
+  it('reloads when the configuration key changes and keeps a stable result', async () => {
     const stripe = client('pk_messaging');
     const create = jest.spyOn(
       paymentMethodMessaging,
       'createPaymentMethodMessaging'
     );
+    const getConfiguration = jest.fn(async () => ({
+      amount: 1000,
+      currency: 'usd',
+    }));
     const { result, rerender } = renderHook(
-      (props: { amount: number }) =>
+      (props: {
+        configurationKey: number;
+        getConfiguration: () => Promise<{ amount: number; currency: string }>;
+      }) =>
         usePaymentMethodMessaging({
           client: stripe,
-          getConfiguration: async () => ({
-            amount: props.amount,
-            currency: 'usd',
-          }),
+          configurationKey: props.configurationKey,
+          getConfiguration: props.getConfiguration,
         }),
-      { initialProps: { amount: 1000 } }
+      {
+        initialProps: {
+          configurationKey: 1000,
+          getConfiguration,
+        },
+      }
     );
     await waitFor(() => expect(result.current.controller).not.toBeNull());
+    expect(getConfiguration).toHaveBeenCalledTimes(1);
     const settled = result.current;
-    rerender({ amount: 1000 });
+    const replacement = jest.fn(async () => ({
+      amount: 1000,
+      currency: 'usd',
+    }));
+    rerender({ configurationKey: 1000, getConfiguration: replacement });
     await act(async () => {
       await Promise.resolve();
     });
+    expect(replacement).not.toHaveBeenCalled();
+    expect(getConfiguration).toHaveBeenCalledTimes(1);
     expect(create).toHaveBeenCalledTimes(1);
     expect(result.current).toBe(settled);
 
-    rerender({ amount: 2500 });
+    const next = jest.fn(async () => ({ amount: 2500, currency: 'usd' }));
+    rerender({ configurationKey: 2500, getConfiguration: next });
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(next).toHaveBeenCalled();
     expect(create.mock.calls[1]?.[1]).toMatchObject({
       amount: 2500,
       currency: 'usd',
     });
     expect(result.current.controller).not.toBe(settled.controller);
+    create.mockRestore();
   });
 
   it('records every render across ready, disabled, enabled, and a client swap', async () => {
     const stripe = client('pk_render_a');
     const next = client('pk_render_b');
+    const create = jest.spyOn(
+      paymentMethodMessaging,
+      'createPaymentMethodMessaging'
+    );
     const frames: Array<{
       status: string;
       stripe: StripeClient;
@@ -127,6 +151,12 @@ describe('usePaymentMethodMessaging', () => {
     });
     expect(result.current.status).toBe('loaded');
     expect(result.current.reload).toBe(reload);
+    expect(create.mock.calls.map((call) => call[0])).toEqual([
+      stripe,
+      stripe,
+      next,
+    ]);
+    create.mockRestore();
     let owner: {
       stripe: StripeClient;
       controller: PaymentMethodMessagingController;
@@ -166,19 +196,32 @@ describe('usePaymentMethodMessaging', () => {
     const second = jest.fn(async () => ({ amount: 2500, currency: 'usd' }));
     const { result, rerender } = renderHook(
       (props: {
+        configurationKey: string;
         getConfiguration: () => Promise<{ amount: number; currency: string }>;
       }) =>
         usePaymentMethodMessaging({
           client: stripe,
+          configurationKey: props.configurationKey,
           getConfiguration: props.getConfiguration,
         }),
-      { initialProps: { getConfiguration: first } }
+      {
+        initialProps: {
+          configurationKey: 'first',
+          getConfiguration: first,
+        },
+      }
     );
     await act(async () => {
       await Promise.resolve();
     });
     expect(first).toHaveBeenCalledTimes(1);
-    rerender({ getConfiguration: second });
+    rerender({ configurationKey: 'first', getConfiguration: second });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(second).not.toHaveBeenCalled();
+    rerender({ configurationKey: 'second', getConfiguration: second });
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
@@ -223,6 +266,7 @@ describe('usePaymentMethodMessaging', () => {
       (props: { mode: 'hold' | 'throw' }) =>
         usePaymentMethodMessaging({
           client: stripe,
+          configurationKey: props.mode,
           getConfiguration:
             props.mode === 'throw'
               ? async () => {
@@ -262,6 +306,7 @@ describe('usePaymentMethodMessaging', () => {
       (props: { phase: 'throw' | 'ready' }) =>
         usePaymentMethodMessaging({
           client: stripe,
+          configurationKey: props.phase,
           getConfiguration: async () => {
             if (props.phase === 'throw') {
               throw new Error('first failed');
@@ -309,6 +354,7 @@ describe('usePaymentMethodMessaging', () => {
       (props: { mode: 'hold' | 'first' | 'second' }) =>
         usePaymentMethodMessaging({
           client: stripe,
+          configurationKey: props.mode,
           getConfiguration:
             props.mode === 'hold'
               ? hold
@@ -358,6 +404,7 @@ describe('usePaymentMethodMessaging', () => {
       (props: { phase: 'ready' | 'throw' }) =>
         usePaymentMethodMessaging({
           client: stripe,
+          configurationKey: props.phase,
           getConfiguration: async () => {
             if (props.phase === 'throw') {
               throw new Error('refresh failed');
@@ -419,20 +466,34 @@ describe('usePaymentMethodMessaging', () => {
     const ready = jest.fn(async () => ({ amount: 2500, currency: 'usd' }));
     const { result, rerender } = renderHook(
       (props: {
+        configurationKey: string;
         getConfiguration: () => Promise<{ amount: number; currency: string }>;
       }) =>
         usePaymentMethodMessaging({
           client: stripe,
+          configurationKey: props.configurationKey,
           getConfiguration: props.getConfiguration,
         }),
-      { initialProps: { getConfiguration: first } }
+      {
+        initialProps: {
+          configurationKey: 'first',
+          getConfiguration: first,
+        },
+      }
     );
     await act(async () => {
       await Promise.resolve();
     });
     expect(first).toHaveBeenCalledTimes(1);
 
-    rerender({ getConfiguration: later });
+    rerender({ configurationKey: 'first', getConfiguration: later });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(later).not.toHaveBeenCalled();
+
+    rerender({ configurationKey: 'later', getConfiguration: later });
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
@@ -456,7 +517,7 @@ describe('usePaymentMethodMessaging', () => {
     });
     expect(later).toHaveBeenCalledTimes(2);
 
-    rerender({ getConfiguration: ready });
+    rerender({ configurationKey: 'ready', getConfiguration: ready });
     await waitFor(() => expect(result.current.controller).not.toBeNull());
     expect(result.current.error).toBeNull();
     expect(create.mock.calls.map((call) => call[1])).toEqual([
@@ -475,30 +536,50 @@ describe('usePaymentMethodMessaging', () => {
   it('drops a configuration error that arrives after unmount', async () => {
     const stripe = client('pk_unmount_config');
     let rejectConfig: (error: Error) => void = () => undefined;
-    const pending = () =>
-      new Promise<{ amount: number; currency: string }>((_resolve, reject) => {
-        rejectConfig = reject;
-      });
+    const pending = jest.fn(
+      () =>
+        new Promise<{ amount: number; currency: string }>(
+          (_resolve, reject) => {
+            rejectConfig = reject;
+          }
+        )
+    );
+    const create = jest.spyOn(
+      paymentMethodMessaging,
+      'createPaymentMethodMessaging'
+    );
     const { result, rerender, unmount } = renderHook(
       (props: {
+        configurationKey: string;
         getConfiguration: () => Promise<{ amount: number; currency: string }>;
       }) =>
         usePaymentMethodMessaging({
           client: stripe,
+          configurationKey: props.configurationKey,
           getConfiguration: props.getConfiguration,
         }),
       {
         initialProps: {
+          configurationKey: 'ready',
           getConfiguration: async () => ({ amount: 1000, currency: 'usd' }),
         },
       }
     );
     await waitFor(() => expect(result.current.controller).not.toBeNull());
-    rerender({ getConfiguration: pending });
+    const created = create.mock.calls.length;
+    rerender({ configurationKey: 'pending', getConfiguration: pending });
+    expect(pending).toHaveBeenCalledTimes(1);
+    const seen = result.current;
     unmount();
     await act(async () => {
       rejectConfig(new Error('after unmount'));
       await Promise.resolve();
     });
+    expect(pending).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledTimes(created);
+    expect(result.current).toBe(seen);
+    expect(result.current.status).not.toBe('error');
+    expect(result.current.error).toBeNull();
+    create.mockRestore();
   });
 });

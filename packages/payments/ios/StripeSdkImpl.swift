@@ -128,6 +128,8 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     var linkController: LinkControllerBridging?
     var linkControllerEmail: String?
     var linkControllerPhone: String?
+    /// Incremented at the start of each init. A completion from an older init must not publish.
+    var linkControllerGeneration: UInt = 0
     var createLinkController: (
         STPAPIClient,
         LinkAppearance?,
@@ -460,10 +462,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                     switch paymentResult {
                     case .completed:
                         resolve([])
-                        session.flowController = nil
-                        if session === self.paymentSheetSession {
-                            self.paymentSheetFlowController = nil
-                        }
+                        self.clearCompletedPaymentSheet(session, flowController: true)
                     case .canceled:
                         resolve(Errors.createError(ErrorType.Canceled, "The payment flow has been canceled"))
                     case .failed(let error):
@@ -543,10 +542,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                     switch paymentResult {
                     case .completed:
                         resolve([])
-                        session.sheet = nil
-                        if session === self.paymentSheetSession {
-                            self.paymentSheet = nil
-                        }
+                        self.clearCompletedPaymentSheet(session, flowController: false)
                     case .canceled:
                         resolve(Errors.createError(ErrorType.Canceled, "The payment has been canceled"))
                     case .failed(let error):
@@ -556,6 +552,19 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             } else {
                 resolve(Errors.createError(ErrorType.Failed, "No payment sheet has been initialized yet. You must call `initPaymentSheet` before `presentPaymentSheet`."))
             }
+        }
+    }
+
+    /// Drops the sheet that just finished. A replacement session keeps the sheet it installed.
+    func clearCompletedPaymentSheet(_ session: PaymentSheetSession, flowController: Bool) {
+        if flowController {
+            session.flowController = nil
+            guard session === paymentSheetSession else { return }
+            paymentSheetFlowController = nil
+        } else {
+            session.sheet = nil
+            guard session === paymentSheetSession else { return }
+            paymentSheet = nil
         }
     }
 
@@ -894,6 +903,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                 applePayContext.presentApplePay(completion: nil)
             }
         } else {
+            resetConfirmApplePayState()
             resolve(Errors.createError(ErrorType.Failed, "Payment not completed"))
         }
     }

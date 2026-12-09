@@ -20,13 +20,6 @@ class ReactNativeCustomerAdapter(
 ) : CustomerAdapter by adapter {
   private val stripeSdkModule = context.getNativeModule(StripePaymentsModule::class.java)
 
-  var fetchPaymentMethodsCallback: CompletableDeferred<List<PaymentMethod>>? = null
-  var attachPaymentMethodCallback: CompletableDeferred<PaymentMethod>? = null
-  var detachPaymentMethodCallback: CompletableDeferred<PaymentMethod>? = null
-  var setSelectedPaymentOptionCallback: CompletableDeferred<Unit>? = null
-  var fetchSelectedPaymentOptionCallback: CompletableDeferred<String?>? = null
-  var setupIntentClientSecretForCustomerAttachCallback: CompletableDeferred<String>? = null
-
   fun abandon() {
     stripeSdkModule?.customerAdapterResults?.drop(this)
   }
@@ -34,7 +27,6 @@ class ReactNativeCustomerAdapter(
   override suspend fun retrievePaymentMethods(): CustomerAdapter.Result<List<PaymentMethod>> {
     if (overridesFetchPaymentMethods) {
       CompletableDeferred<List<PaymentMethod>>().also {
-        fetchPaymentMethodsCallback = it
         stripeSdkModule?.customerAdapterResults?.beginFetch(this, it)
         stripeSdkModule?.eventEmitter?.emitOnCustomerAdapterFetchPaymentMethodsCallback()
         return awaitAdapterResult(it)
@@ -47,7 +39,6 @@ class ReactNativeCustomerAdapter(
   override suspend fun attachPaymentMethod(paymentMethodId: String): CustomerAdapter.Result<PaymentMethod> {
     if (overridesAttachPaymentMethod) {
       CompletableDeferred<PaymentMethod>().also {
-        attachPaymentMethodCallback = it
         stripeSdkModule?.customerAdapterResults?.beginAttach(this, it)
         val params = Arguments.createMap().also { it.putString("paymentMethodId", paymentMethodId) }
         stripeSdkModule?.eventEmitter?.emitOnCustomerAdapterAttachPaymentMethodCallback(params)
@@ -61,7 +52,6 @@ class ReactNativeCustomerAdapter(
   override suspend fun detachPaymentMethod(paymentMethodId: String): CustomerAdapter.Result<PaymentMethod> {
     if (overridesDetachPaymentMethod) {
       CompletableDeferred<PaymentMethod>().also {
-        detachPaymentMethodCallback = it
         stripeSdkModule?.customerAdapterResults?.beginDetach(this, it)
         val params = Arguments.createMap().also { it.putString("paymentMethodId", paymentMethodId) }
         stripeSdkModule?.eventEmitter?.emitOnCustomerAdapterDetachPaymentMethodCallback(params)
@@ -77,7 +67,6 @@ class ReactNativeCustomerAdapter(
   ): CustomerAdapter.Result<Unit> {
     if (overridesSetSelectedPaymentOption) {
       CompletableDeferred<Unit>().also {
-        setSelectedPaymentOptionCallback = it
         stripeSdkModule?.customerAdapterResults?.beginSetSelected(this, it)
         val params = Arguments.createMap().also { it.putString("paymentOption", paymentOption?.id) }
         stripeSdkModule?.eventEmitter?.emitOnCustomerAdapterSetSelectedPaymentOptionCallback(params)
@@ -91,7 +80,6 @@ class ReactNativeCustomerAdapter(
   override suspend fun retrieveSelectedPaymentOption(): CustomerAdapter.Result<CustomerAdapter.PaymentOption?> {
     if (overridesFetchSelectedPaymentOption) {
       CompletableDeferred<String?>().also {
-        fetchSelectedPaymentOptionCallback = it
         stripeSdkModule?.customerAdapterResults?.beginFetchSelected(this, it)
         stripeSdkModule?.eventEmitter?.emitOnCustomerAdapterFetchSelectedPaymentOptionCallback()
         val resultFromJavascript =
@@ -118,7 +106,6 @@ class ReactNativeCustomerAdapter(
   override suspend fun setupIntentClientSecretForCustomerAttach(): CustomerAdapter.Result<String> {
     if (overridesSetupIntentClientSecretForCustomerAttach) {
       CompletableDeferred<String>().also {
-        setupIntentClientSecretForCustomerAttachCallback = it
         stripeSdkModule?.customerAdapterResults?.beginSetupIntent(this, it)
         stripeSdkModule?.eventEmitter?.emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback()
         return awaitAdapterResult(it)

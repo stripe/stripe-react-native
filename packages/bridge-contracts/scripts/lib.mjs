@@ -52,13 +52,12 @@ export function readUntypedBoundaries(root = specsDir) {
   return collected;
 }
 
-function collectBoundaries(root, onlyFiles) {
+function collectBoundaries(root) {
   const ts = loadTypeScript();
   const entries = [];
   const paramNames = {};
   for (const file of fs.readdirSync(root).sort()) {
     if (!file.startsWith('Native') || !file.endsWith('.ts')) continue;
-    if (onlyFiles && !onlyFiles.includes(file)) continue;
     const fullPath = path.join(root, file);
     const text = fs.readFileSync(fullPath, 'utf8');
     const source = ts.createSourceFile(

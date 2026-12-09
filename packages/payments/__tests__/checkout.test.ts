@@ -713,6 +713,27 @@ describe('createCheckout', () => {
     expect(native.destroyCheckout).toHaveBeenCalledTimes(1);
   });
 
+  it('throws a StripeError for a null client before native create', async () => {
+    await expect(
+      createCheckout(null as unknown as StripeClient, options)
+    ).rejects.toBeInstanceOf(FailedError);
+    await expect(
+      createCheckout(null as unknown as StripeClient, options)
+    ).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'createCheckout requires a StripeClient.',
+    });
+    expect(native.createCheckout).not.toHaveBeenCalled();
+    expect(
+      DeviceEventEmitter.listenerCount('checkoutControllerDidUpdate')
+    ).toBe(0);
+    expect(
+      DeviceEventEmitter.listenerCount(
+        'checkoutControllerDidSelectPaymentOption'
+      )
+    ).toBe(0);
+  });
+
   it('throws when create does not return a session and destroys that controller', async () => {
     native.createCheckout.mockResolvedValueOnce({});
     await expect(createCheckout(client(), options)).rejects.toMatchObject({

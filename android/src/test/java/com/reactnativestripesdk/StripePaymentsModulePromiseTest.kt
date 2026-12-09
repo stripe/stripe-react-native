@@ -177,6 +177,74 @@ class StripePaymentsModulePromiseTest {
   }
 
   @Test
+  fun missingNativeSurfaces_rejectOrNoopWithoutCallingStripe() = runTest {
+    runWithModule { module ->
+      val missingCheckout = FakePromise()
+      module.destroyCheckout("missing-controller", missingCheckout)
+      shadowOf(Looper.getMainLooper()).idle()
+      val rejection = missingCheckout.rejectCalls.awaitItem()
+      assertThat(rejection.code).isEqualTo("Failed")
+      assertThat(rejection.message).isEqualTo("Checkout controller `missing-controller` does not exist.")
+      missingCheckout.ensureAllEventsConsumed()
+
+      val removeCode = FakePromise()
+      module.removeCheckoutPromotionCode("missing-controller", removeCode)
+      shadowOf(Looper.getMainLooper()).idle()
+      assertThat(removeCode.rejectCalls.awaitItem().message)
+        .isEqualTo("Checkout controller `missing-controller` does not exist.")
+      removeCode.ensureAllEventsConsumed()
+
+      val clearOption = FakePromise()
+      module.clearCheckoutPaymentOption("missing-controller", clearOption)
+      shadowOf(Looper.getMainLooper()).idle()
+      assertThat(clearOption.rejectCalls.awaitItem().message)
+        .isEqualTo("Checkout controller `missing-controller` does not exist.")
+      clearOption.ensureAllEventsConsumed()
+
+      module.addListener("onOrderTracking")
+      module.removeListeners(1.0)
+      val url = FakePromise()
+      module.handleURLCallback("myapp://return", url)
+      val applePay = FakePromise()
+      module.openApplePaySetup(applePay)
+      val order = FakePromise()
+      module.configureOrderTracking(
+        "order-type",
+        "order-1",
+        "https://example.com/orders",
+        "token",
+        order,
+      )
+      val clearEmbedded = FakePromise()
+      module.clearEmbeddedPaymentOption(1.0, null, clearEmbedded)
+      url.ensureAllEventsConsumed()
+      applePay.ensureAllEventsConsumed()
+      order.ensureAllEventsConsumed()
+      clearEmbedded.ensureAllEventsConsumed()
+
+      val selection = FakePromise()
+      module.retrieveCustomerSheetPaymentOptionSelection(selection)
+      val selected = selection.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(selected.getMap("error")?.getString("code")).isEqualTo("Failed")
+      assertThat(selected.getMap("error")?.getString("message"))
+        .isEqualTo("No customer sheet has been initialized yet.")
+      selection.ensureAllEventsConsumed()
+
+      val setup = FakePromise()
+      module.customerAdapterCallbackFailed("setupIntentClientSecret", "setup failed", setup)
+      val setupResult = setup.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(setupResult.getMap("error")?.getString("message"))
+        .isEqualTo("Internal error: customer adapter callback is no longer active")
+      setup.ensureAllEventsConsumed()
+
+      StripePaymentsModule.storeStripeConnectDeepLink("stripe-connect://pending")
+      assertThat(StripePaymentsModule.retrieveAndClearPendingUrls())
+        .containsExactly("stripe-connect://pending")
+      assertThat(StripePaymentsModule.retrieveAndClearPendingUrls()).isEmpty()
+    }
+  }
+
+  @Test
   fun intentCreationCallback_completesTheOnlyWaiterWhenTheRequestIdIsMissing() = runTest {
     runWithModule { module ->
       val sheet = module.beginIntentWaiter("req-sheet", "")

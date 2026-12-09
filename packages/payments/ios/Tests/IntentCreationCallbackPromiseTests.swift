@@ -1,5 +1,6 @@
 import Foundation
 @testable import stripe_react_native
+@_spi(ReactNativeSDK) import StripePaymentSheet
 @testable import StripeReactNativePayments
 import XCTest
 
@@ -435,6 +436,18 @@ final class IntentCreationCallbackPromiseTests: XCTestCase {
         sdk.failPendingConfirms(surfaceId: nil, message: "This Payment Sheet is no longer active.")
         XCTAssertEqual(kept, 1)
         XCTAssertTrue(sdk.pendingConfirmationTokenCreations.isEmpty)
+    }
+
+    func test_failPendingConfirmsFailsAnUntaggedCustomPaymentContinuation() {
+        let sdk = StripeSdkImpl()
+        var received: PaymentSheetResult?
+        sdk.registerCustomPaymentMethodContinuation(confirmSurfaceId: nil) { received = $0 }
+        sdk.failPendingConfirms(surfaceId: nil, message: "This Payment Sheet is no longer active.")
+        if case .failed(let error) = received {
+            XCTAssertEqual(error.localizedDescription, "This Payment Sheet is no longer active.")
+        } else {
+            XCTFail("untagged custom payment continuation should fail")
+        }
     }
 }
 

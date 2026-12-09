@@ -133,10 +133,10 @@ describe('payments native module', () => {
     }
   });
 
-  it('calls isAvailable through the StripePayments TurboModule', async () => {
-    const isAvailable = jest.fn(async () => true);
+  it('loads StripePayments through TurboModuleRegistry.getEnforcing', async () => {
+    const handleURLCallback = jest.fn(async () => true);
     let getEnforcing: jest.SpyInstance;
-    let spec: { isAvailable: () => Promise<boolean> };
+    let spec: { handleURLCallback: (url: string) => Promise<boolean> };
     jest.isolateModules(() => {
       const { TurboModuleRegistry } = require('react-native');
       getEnforcing = jest
@@ -145,18 +145,20 @@ describe('payments native module', () => {
           if (name !== 'StripePayments') {
             throw new Error(`unexpected module ${name}`);
           }
-          return { isAvailable };
+          return { handleURLCallback };
         });
       spec = require('../src/specs/NativeStripePaymentsModule').default;
     });
-    await expect(spec!.isAvailable()).resolves.toBe(true);
+    await expect(spec!.handleURLCallback('https://example.com')).resolves.toBe(
+      true
+    );
     expect(getEnforcing!).toHaveBeenCalledWith('StripePayments');
-    expect(isAvailable).toHaveBeenCalledWith();
+    expect(handleURLCallback).toHaveBeenCalledWith('https://example.com');
   });
 
   it('forwards payments module access through the lazy proxy', () => {
-    const isAvailable = jest.fn(async () => true);
-    const native = Object.defineProperty({ isAvailable }, 'fixed', {
+    const handleURLCallback = jest.fn(async () => true);
+    const native = Object.defineProperty({ handleURLCallback }, 'fixed', {
       value: 'locked',
       enumerable: true,
       configurable: false,
@@ -180,18 +182,20 @@ describe('payments native module', () => {
         });
       const { NativeStripePaymentsModule } =
         require('../src') as typeof import('../src');
-      expect(NativeStripePaymentsModule.isAvailable).toBe(isAvailable);
+      expect(NativeStripePaymentsModule.handleURLCallback).toBe(
+        handleURLCallback
+      );
       const replacement = jest.fn(async () => false);
-      NativeStripePaymentsModule.isAvailable = replacement;
-      expect(native.isAvailable).toBe(replacement);
+      NativeStripePaymentsModule.handleURLCallback = replacement;
+      expect(native.handleURLCallback).toBe(replacement);
       expect('fixed' in NativeStripePaymentsModule).toBe(true);
       expect(Object.keys(NativeStripePaymentsModule)).toEqual(
-        expect.arrayContaining(['isAvailable', 'fixed'])
+        expect.arrayContaining(['handleURLCallback', 'fixed'])
       );
       expect(
         Object.getOwnPropertyDescriptor(
           NativeStripePaymentsModule,
-          'isAvailable'
+          'handleURLCallback'
         )?.configurable
       ).toBe(true);
       expect(
@@ -560,5 +564,8 @@ describe('payments native module', () => {
         path.join(repoRoot, 'examples/expo-smoke/probes/payments.tsx')
       )
     ).toBe(true);
+    const probe = readRepo('examples/expo-smoke/probes/payments.tsx');
+    expect(probe).not.toContain('isAvailable');
+    expect(probe).toContain("getEnforcing('StripePayments')");
   });
 });

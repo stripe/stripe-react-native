@@ -131,6 +131,39 @@ describe('usePaymentSheet', () => {
     );
   });
 
+  it('renders loading once before the sheet is ready', async () => {
+    const stripe = client('pk_render_count');
+    const frames: string[] = [];
+    const { result } = renderHook(() => {
+      const sheet = usePaymentSheet({
+        client: stripe,
+        getConfiguration: async () => ready,
+      });
+      frames.push(sheet.status);
+      return sheet;
+    });
+    expect(frames).toEqual(['loading']);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    expect(frames).toEqual(['loading', 'ready']);
+  });
+
+  it('renders idle once while the sheet is disabled', () => {
+    const frames: string[] = [];
+    const { result } = renderHook(() => {
+      const sheet = usePaymentSheet({
+        enabled: false,
+        getConfiguration: async () => ready,
+      });
+      frames.push(sheet.status);
+      return sheet;
+    });
+    expect(result.current.status).toBe('idle');
+    expect(frames).toEqual(['idle']);
+  });
+
   it('prefers the client passed to the hook', async () => {
     const outer = client('pk_outer');
     const inner = client('pk_inner');
@@ -535,6 +568,25 @@ describe('usePaymentSheet', () => {
 });
 
 describe('useFlowController', () => {
+  it('renders loading once before the controller is ready', async () => {
+    const stripe = client('pk_flow_render_count');
+    const frames: string[] = [];
+    const { result } = renderHook(() => {
+      const flow = useFlowController({
+        client: stripe,
+        getConfiguration: async () => flowConfiguration(),
+      });
+      frames.push(flow.status);
+      return flow;
+    });
+    expect(frames).toEqual(['loading']);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    expect(frames).toEqual(['loading', 'ready']);
+  });
+
   it('selects a payment option, confirms, and reloads from context', async () => {
     const stripe = client('pk_flow');
     contextClient.mockReturnValue(stripe);

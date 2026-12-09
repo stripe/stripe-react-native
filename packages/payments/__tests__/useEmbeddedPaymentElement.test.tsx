@@ -269,10 +269,22 @@ describe('useEmbeddedPaymentElement', () => {
         },
       })
     ).resolves.toBe('succeeded');
+    expect(native.updateEmbeddedPaymentElement).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        mode: expect.objectContaining({ amount: 20 }),
+      })
+    );
     await act(async () => {
       await result.current.clear();
     });
-    expect(native.clearEmbeddedPaymentOption).toHaveBeenCalledWith(-1);
+    const created = native.createEmbeddedPaymentElement.mock.calls;
+    const configuration = created[created.length - 1]?.[1] as {
+      confirmSurfaceId?: string;
+    };
+    expect(native.clearEmbeddedPaymentOption).toHaveBeenCalledWith(
+      -1,
+      configuration.confirmSurfaceId
+    );
     await act(async () => {
       DeviceEventEmitter.emit('embeddedPaymentElementDidUpdatePaymentOption', {
         paymentOption: { label: 'Card', image: 'img' },

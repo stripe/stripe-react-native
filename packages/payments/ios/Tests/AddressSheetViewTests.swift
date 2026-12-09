@@ -61,6 +61,34 @@ final class AddressSheetViewTests: XCTestCase {
         XCTAssertEqual(apiClient.stripeAccount, "acct_addresssheet")
     }
 
+    func test_emptyPublishableKeyFallsBackToTheProcessClient() throws {
+        let view = AddressSheetView(frame: .zero)
+        view.client = ["publishableKey": ""]
+
+        XCTAssertTrue(view.addressSheetHasUsableClient())
+        let apiClient = try view.addressSheetConfiguration().apiClient
+        XCTAssertTrue(apiClient === STPAPIClient.shared)
+        XCTAssertEqual(apiClient.publishableKey, processKey)
+
+        StripeClientHolder.installProcess(.init(publishableKey: "", stripeAccountId: nil))
+        XCTAssertFalse(view.addressSheetHasUsableClient())
+    }
+
+    func test_realPublishableKeyIsUsableWhenTheProcessKeyIsEmpty() throws {
+        StripeClientHolder.installProcess(.init(publishableKey: "", stripeAccountId: nil))
+        let view = AddressSheetView(frame: .zero)
+        view.client = [
+            "publishableKey": callKey,
+            "stripeAccountId": "acct_addresssheet",
+        ]
+
+        XCTAssertTrue(view.addressSheetHasUsableClient())
+        let apiClient = try view.addressSheetConfiguration().apiClient
+        XCTAssertFalse(apiClient === STPAPIClient.shared)
+        XCTAssertEqual(apiClient.publishableKey, callKey)
+        XCTAssertEqual(apiClient.stripeAccount, "acct_addresssheet")
+    }
+
     func test_missingPropAndProcessClient_reportsNotInitialized() {
         StripeClientHolder.installProcess(nil)
         STPAPIClient.shared.publishableKey = nil

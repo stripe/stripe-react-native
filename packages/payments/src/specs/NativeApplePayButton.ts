@@ -4,7 +4,8 @@ import {
   type HostComponent,
   type ViewProps,
 } from 'react-native';
-import type { PlatformPay, UnsafeMixed } from '@stripe/stripe-react-native';
+import type { PlatformPay } from '@stripe/stripe-react-native';
+import type { UnsafeMixed } from './codegenTypes';
 
 type OnShippingMethodSelectedActionEvent = {
   shippingMethod: UnsafeMixed<PlatformPay.ShippingMethod>;

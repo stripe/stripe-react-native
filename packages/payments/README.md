@@ -337,8 +337,9 @@ import {
 } from '@stripe/react-native-payments';
 
 const messaging = usePaymentMethodMessaging({
+  configurationKey: amount,
   getConfiguration: async () => ({
-    amount: 5000,
+    amount,
     currency: 'usd',
     country: 'US',
     paymentMethodTypes: ['klarna', 'affirm', 'afterpay_clearpay'],
@@ -354,7 +355,7 @@ const messaging = usePaymentMethodMessaging({
 />
 ```
 
-`usePaymentMethodMessaging` reports `status` of `idle`, `loading`, `loaded`, `no_content`, or `error`. `idle` means `enabled` is false. `error` is set when `status` is `error`. `reload()` runs `getConfiguration` again. The hook destroys the native handle on unmount and on reload. Pass `{ client }`, or mount `StripeClientProvider`.
+`usePaymentMethodMessaging` reports `status` of `idle`, `loading`, `loaded`, `no_content`, or `error`. `idle` means `enabled` is false. `error` is set when `status` is `error`. `reload()` runs `getConfiguration` again. Changing `configurationKey` loads again. A new `getConfiguration` function does not. The hook destroys the native handle on unmount and on reload. Pass `{ client }`, or mount `StripeClientProvider`.
 
 Options are `amount`, `currency`, and optional `locale`, `country`, and `paymentMethodTypes`. A non-integer `amount` fails configuration. Unknown `paymentMethodTypes` entries are dropped, and that drop is logged in development. The default style is `automatic`.
 

@@ -5,7 +5,8 @@ import {
   type HostComponent,
   type ViewProps,
 } from 'react-native';
-import type { CardFormView, UnsafeMixed } from '@stripe/stripe-react-native';
+import type { CardFormView } from '@stripe/stripe-react-native';
+import type { UnsafeMixed } from './codegenTypes';
 
 interface FormCompleteEvent {
   card: UnsafeMixed<CardFormView.Details>;

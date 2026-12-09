@@ -1,17 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  requireNativeComponent,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import NativeCheckoutCurrencySelectorElement from '../specs/NativeCheckoutCurrencySelectorElement';
 import { checkoutCurrencySelectorElementId } from './createCheckout';
 import type { CheckoutCurrencySelectorElementViewProps } from './types';
-
-const NativeCheckoutCurrencySelectorElement = requireNativeComponent<{
-  controllerId: string;
-  onHeightChanged?: (event: { nativeEvent: { height: number } }) => void;
-  style?: StyleProp<ViewStyle>;
-}>('CheckoutCurrencySelectorElementView');
 
 /** Preview. May be removed. */
 export function CheckoutCurrencySelectorElementView({

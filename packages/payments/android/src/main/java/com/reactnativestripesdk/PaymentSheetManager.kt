@@ -86,8 +86,7 @@ class PaymentSheetManager(
   private val arguments: ReadableMap,
   private val initPromise: Promise,
   private val initCallClient: ProcessClientGuard.CallClient? = null,
-) : StripeUIManager(context),
-  ConfirmCustomPaymentMethodCallback {
+) : StripeUIManager(context) {
   private var hostActivityRef: WeakReference<FragmentActivity>? = null
   private var paymentSheet: PaymentSheet? = null
   private var flowController: PaymentSheet.FlowController? = null
@@ -97,14 +96,17 @@ class PaymentSheetManager(
   private lateinit var paymentSheetConfiguration: PaymentSheet.Configuration
   private var confirmPromise: Promise? = null
   private var paymentSheetTimedOut = false
-  var paymentSheetIntentCreationCallback = CompletableDeferred<ReadableMap>()
-  var paymentSheetConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
   private var keepJsAwake: KeepJsAwakeTask? = null
   private var lastConfigureWasCustomFlow: Boolean? = null
   private var paymentSheetCallbackKind: CallbackKind? = null
   private var flowControllerCallbackKind: CallbackKind? = null
   private var committedConfigureGeneration = 0L
   private var reservedConfigureGeneration = 0L
+  // Native FlowController configure writes the shared store before commitPending.
+  // Present and confirm stay on the committed generation until that commit, or until
+  // a failed configure restores it.
+  private var flowStoreGeneration = 0L
+  private var customPaymentMethodInitDelayMs = CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS
   var controllerId: String? = null
   var confirmSurfaceId: String? = null
   var boundCallClient: ProcessClientGuard.CallClient? = null
@@ -243,6 +245,7 @@ class PaymentSheetManager(
     ) {
       return false
     }
+    val retiredSurface = confirmSurfaceId
     reservedConfigureGeneration = pending.generation
     committedConfigureGeneration = pending.generation
     paymentIntentClientSecret = pending.paymentIntentClientSecret
@@ -257,7 +260,6 @@ class PaymentSheetManager(
       }
       controllerId = pending.requestedControllerId
     }
-    failOwnedConfirmWaiters("This Payment Sheet is no longer active.")
     confirmSurfaceId = pending.confirmSurfaceId
     lastConfigureWasCustomFlow = customFlow
     if (hostActivityRef?.get() !== pending.activity) {
@@ -280,6 +282,9 @@ class PaymentSheetManager(
         paymentSheetCallbackKind = callbackKind
       }
     }
+    // Publish the new sheet before notifying the old surface. A bridge that is
+    // not ready yet must not leave the controller id and the flow controller split.
+    failOwnedConfirmWaiters(retiredSurface, "This Payment Sheet is no longer active.")
     return true
   }
 
@@ -353,6 +358,7 @@ class PaymentSheetManager(
         // The failed build already reset the shared store. Put the last successful
         // configuration back when this attempt is still the newest reservation.
         if (pending.generation == reservedConfigureGeneration) {
+          flowStoreGeneration = committedConfigureGeneration
           restoreCommittedFlowController()
         }
       },
@@ -410,6 +416,10 @@ class PaymentSheetManager(
       return
     }
     val controller = flowController ?: return
+    // The failed create already published its generation into the shared store.
+    // Put the committed generation back before this configure returns, so present
+    // can run before the restore callback.
+    flowStoreGeneration = committedConfigureGeneration
     // The restore is a configure for this view model, so it takes the same job slot.
     val generation = nextFlowRestoreGeneration()
     trackFlowConfigure(controller, null, generation, hostActivityRef?.get())
@@ -452,6 +462,7 @@ class PaymentSheetManager(
         return@ConfigCallback
       }
       finishFlowConfigure(generation)
+      flowStoreGeneration = committedConfigureGeneration
     }
 
   private fun configurePaymentSheet(
@@ -515,7 +526,9 @@ class PaymentSheetManager(
       CallbackKind.None -> Unit
     }
     @SuppressLint("RestrictedApi")
-    return builder.confirmCustomPaymentMethodCallback(this).build(activity, signal)
+    return builder
+      .confirmCustomPaymentMethodCallback(buildCustomPaymentMethodCallback(surfaceId))
+      .build(activity, signal)
   }
 
   private fun buildFlowController(
@@ -540,12 +553,107 @@ class PaymentSheetManager(
       CallbackKind.IntentCreation -> builder.createIntentCallback(buildIntentCreationCallback(surfaceId))
       CallbackKind.None -> Unit
     }
-    return builder.confirmCustomPaymentMethodCallback(this).build(activity)
+    return builder
+      .confirmCustomPaymentMethodCallback(buildCustomPaymentMethodCallback(surfaceId))
+      .build(activity)
+  }
+
+  private fun buildCustomPaymentMethodCallback(surfaceId: String?): ConfirmCustomPaymentMethodCallback =
+    ConfirmCustomPaymentMethodCallback { customPaymentMethod, billingDetails ->
+      confirmCustomPaymentMethod(customPaymentMethod, billingDetails, surfaceId)
+    }
+
+  private fun confirmCustomPaymentMethod(
+    customPaymentMethod: PaymentSheet.CustomPaymentMethod,
+    billingDetails: PaymentMethod.BillingDetails,
+    surfaceId: String?,
+  ) {
+    // Launch a transparent Activity to ensure React Native UI can appear on top of the Stripe proxy activity.
+    try {
+      val intent =
+        Intent(context, CustomPaymentMethodActivity::class.java).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        }
+      context.startActivity(intent)
+    } catch (e: Exception) {
+      Log.e("StripeReactNative", "Failed to start CustomPaymentMethodActivity", e)
+    }
+
+    val stripeSdkModule =
+      try {
+        context.getNativeModule(StripePaymentsModule::class.java)
+          ?: throw IllegalArgumentException("StripePaymentsModule not found")
+      } catch (ex: IllegalArgumentException) {
+        Log.e("StripeReactNative", "StripePaymentsModule not found for CPM callback", ex)
+        CustomPaymentMethodActivity.finishCurrent()
+        return
+      }
+
+    // Keep JS awake while React Native is backgrounded by Stripe SDK.
+    val keepJsAwakeTask =
+      KeepJsAwakeTask(context).apply { start() }
+
+    // Run on main coroutine scope.
+    CoroutineScope(Dispatchers.Main).launch {
+      try {
+        // Give the CustomPaymentMethodActivity a moment to fully initialize
+        delay(customPaymentMethodInitDelayMs)
+
+        val customPayload = mapFromCustomPaymentMethod(customPaymentMethod, billingDetails)
+        surfaceId?.let { customPayload.putString("confirmSurfaceId", it) }
+        val resultFromJs =
+          stripeSdkModule.awaitCustomPaymentMethodConfirmHandlerResult(
+            customPayload,
+            StripePaymentsModule.ConfirmSurface.PAYMENT_SHEET,
+          )
+
+        keepJsAwakeTask.stop()
+
+        val status = resultFromJs.getString("status")
+
+        val nativeResult =
+          when (status) {
+            "completed" ->
+              CustomPaymentMethodResult.completed()
+            "canceled" ->
+              CustomPaymentMethodResult.canceled()
+            "failed" -> {
+              val errMsg = resultFromJs.getString("error") ?: "Custom payment failed"
+              CustomPaymentMethodResult.failed(displayMessage = errMsg)
+            }
+            else ->
+              CustomPaymentMethodResult.failed(displayMessage = "Unknown status")
+          }
+
+        // Return result to Stripe SDK.
+        CustomPaymentMethodResultHandler.handleCustomPaymentMethodResult(
+          context,
+          nativeResult,
+        )
+      } finally {
+        // Clean up the transparent activity
+        CustomPaymentMethodActivity.finishCurrent()
+      }
+    }
   }
 
   private fun failOwnedConfirmWaiters(message: String) {
-    val surfaceId = confirmSurfaceId ?: return
-    context.getNativeModule(StripePaymentsModule::class.java)?.failConfirmWaiters(surfaceId, message)
+    failOwnedConfirmWaiters(confirmSurfaceId, message)
+  }
+
+  private fun failOwnedConfirmWaiters(
+    surfaceId: String?,
+    message: String,
+  ) {
+    if (surfaceId == null) return
+    val module =
+      try {
+        context.getNativeModule(StripePaymentsModule::class.java)
+      } catch (_: RuntimeException) {
+        null
+      } ?: return
+    module.failConfirmWaiters(surfaceId, message)
   }
 
   private fun stampConfirm(
@@ -583,13 +691,11 @@ class PaymentSheetManager(
 
       val tokenDeferred =
         stripeSdkModule?.beginConfirmationTokenWaiter(requestId, surfaceId ?: "") ?: CompletableDeferred()
-      paymentSheetConfirmationTokenCreationCallback = tokenDeferred
       try {
         stripeSdkModule?.eventEmitter?.emitOnConfirmationTokenHandlerCallback(params)
         return@CreateIntentWithConfirmationTokenCallback intentResult(tokenDeferred.await())
       } finally {
         stripeSdkModule?.releaseConfirmationTokenWaiter(requestId)
-        paymentSheetConfirmationTokenCreationCallback = CompletableDeferred()
       }
     }
   }
@@ -606,13 +712,11 @@ class PaymentSheetManager(
         }
 
       val intentDeferred = stripeSdkModule?.beginIntentWaiter(requestId, surfaceId ?: "") ?: CompletableDeferred()
-      paymentSheetIntentCreationCallback = intentDeferred
       try {
         stripeSdkModule?.eventEmitter?.emitOnConfirmHandlerCallback(params)
         return@CreateIntentCallback intentResult(intentDeferred.await())
       } finally {
         stripeSdkModule?.releaseIntentWaiter(requestId)
-        paymentSheetIntentCreationCallback = CompletableDeferred()
       }
     }
   }
@@ -696,19 +800,36 @@ class PaymentSheetManager(
     promise: Promise?,
     timeout: Long?,
   ) {
-    UiThreadUtil.runOnUiThread {
-      val activity = getCurrentActivityOrResolveWithError(promise) ?: return@runOnUiThread
-      val promiseViewModel =
-        ViewModelProvider.create(
-          owner = activity,
-          factory = PromiseViewModel.Factory,
-        )[PromiseViewModel::class]
-      promiseViewModel.setPromise(promise)
-      this.promise = promise
-      this.timeout = timeout
-      onPresent()
+    if (customFlowStoreIsNotCommitted()) {
+      promise?.resolve(supersededError())
+      return
+    }
+    val task =
+      Runnable {
+        val activity = getCurrentActivityOrResolveWithError(promise) ?: return@Runnable
+        val promiseViewModel =
+          ViewModelProvider.create(
+            owner = activity,
+            factory = PromiseViewModel.Factory,
+          )[PromiseViewModel::class]
+        promiseViewModel.setPromise(promise)
+        this.promise = promise
+        this.timeout = timeout
+        onPresent()
+      }
+    // A call that is already on the UI thread has to present before it returns.
+    // Posting leaves the paused test looper, and a real caller, holding the promise.
+    if (UiThreadUtil.isOnUiThread()) {
+      task.run()
+    } else {
+      UiThreadUtil.runOnUiThread(task)
     }
   }
+
+  private fun customFlowStoreIsNotCommitted(): Boolean =
+    lastConfigureWasCustomFlow == true &&
+      flowController != null &&
+      flowStoreGeneration != committedConfigureGeneration
 
   override fun onPresent() {
     keepJsAwake = KeepJsAwakeTask(context).apply { start() }
@@ -727,6 +848,11 @@ class PaymentSheetManager(
         )
       }
     } else if (lastConfigureWasCustomFlow == true && flowController != null) {
+      if (customFlowStoreIsNotCommitted()) {
+        keepJsAwake?.stop()
+        promise?.resolve(supersededError())
+        return
+      }
       flowController?.presentPaymentOptions()
     } else {
       promise?.resolve(createMissingInitError())
@@ -786,6 +912,10 @@ class PaymentSheetManager(
   ) {
     rejectionForController(controllerId)?.let {
       promise.resolve(it)
+      return
+    }
+    if (customFlowStoreIsNotCommitted()) {
+      promise.resolve(supersededError())
       return
     }
     this.confirmPromise = promise
@@ -853,6 +983,9 @@ class PaymentSheetManager(
           return@ConfigCallback
         }
         finishFlowConfigure(pending.generation)
+        if (success) {
+          flowStoreGeneration = pending.generation
+        }
         handleFlowControllerConfigured(
           success,
           error,
@@ -898,80 +1031,6 @@ class PaymentSheetManager(
         it.resolve(map)
         confirmPromise = null
       } ?: run { resolvePromise(viewModel, map) }
-    }
-  }
-
-  override fun onConfirmCustomPaymentMethod(
-    customPaymentMethod: PaymentSheet.CustomPaymentMethod,
-    billingDetails: PaymentMethod.BillingDetails,
-  ) {
-    // Launch a transparent Activity to ensure React Native UI can appear on top of the Stripe proxy activity.
-    try {
-      val intent =
-        Intent(context, CustomPaymentMethodActivity::class.java).apply {
-          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-          addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
-        }
-      context.startActivity(intent)
-    } catch (e: Exception) {
-      Log.e("StripeReactNative", "Failed to start CustomPaymentMethodActivity", e)
-    }
-
-    val stripeSdkModule =
-      try {
-        context.getNativeModule(StripePaymentsModule::class.java)
-          ?: throw IllegalArgumentException("StripePaymentsModule not found")
-      } catch (ex: IllegalArgumentException) {
-        Log.e("StripeReactNative", "StripePaymentsModule not found for CPM callback", ex)
-        CustomPaymentMethodActivity.finishCurrent()
-        return
-      }
-
-    // Keep JS awake while React Native is backgrounded by Stripe SDK.
-    val keepJsAwakeTask =
-      KeepJsAwakeTask(context).apply { start() }
-
-    // Run on main coroutine scope.
-    CoroutineScope(Dispatchers.Main).launch {
-      try {
-        // Give the CustomPaymentMethodActivity a moment to fully initialize
-        delay(CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS)
-
-        val customPayload = mapFromCustomPaymentMethod(customPaymentMethod, billingDetails)
-        confirmSurfaceId?.let { customPayload.putString("confirmSurfaceId", it) }
-        val resultFromJs =
-          stripeSdkModule.awaitCustomPaymentMethodConfirmHandlerResult(
-            customPayload,
-            StripePaymentsModule.ConfirmSurface.PAYMENT_SHEET,
-          )
-
-        keepJsAwakeTask.stop()
-
-        val status = resultFromJs.getString("status")
-
-        val nativeResult =
-          when (status) {
-            "completed" ->
-              CustomPaymentMethodResult.completed()
-            "canceled" ->
-              CustomPaymentMethodResult.canceled()
-            "failed" -> {
-              val errMsg = resultFromJs.getString("error") ?: "Custom payment failed"
-              CustomPaymentMethodResult.failed(displayMessage = errMsg)
-            }
-            else ->
-              CustomPaymentMethodResult.failed(displayMessage = "Unknown status")
-          }
-
-        // Return result to Stripe SDK.
-        CustomPaymentMethodResultHandler.handleCustomPaymentMethodResult(
-          context,
-          nativeResult,
-        )
-      } finally {
-        // Clean up the transparent activity
-        CustomPaymentMethodActivity.finishCurrent()
-      }
     }
   }
 

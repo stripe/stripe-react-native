@@ -66,11 +66,21 @@ function useSheet(
   const setStatus = useCallback((next: FlowControllerHookStatus) => {
     statusRef.current = next;
     const key = requestKeyRef.current;
-    setCommitted({
-      client: key.client,
-      enabled: key.enabled,
-      generation: key.generation,
-      status: next,
+    setCommitted((previous) => {
+      if (
+        previous.client === key.client &&
+        previous.enabled === key.enabled &&
+        previous.generation === key.generation &&
+        previous.status === next
+      ) {
+        return previous;
+      }
+      return {
+        client: key.client,
+        enabled: key.enabled,
+        generation: key.generation,
+        status: next,
+      };
     });
   }, []);
   const stillCurrent = useCallback(

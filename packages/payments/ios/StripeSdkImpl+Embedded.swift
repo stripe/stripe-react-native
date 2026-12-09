@@ -293,9 +293,9 @@ extension StripeSdkImpl {
     }
   }
 
-  @objc(clearEmbeddedPaymentOption)
-  public func clearEmbeddedPaymentOption() {
-    guard let controller = embeddedController else { return }
+  @objc(clearEmbeddedPaymentOptionWithConfirmSurfaceId:)
+  public func clearEmbeddedPaymentOption(confirmSurfaceId: String?) {
+    guard let controller = embeddedController(matchingSurface: confirmSurfaceId) else { return }
     clearEmbedded(controller)
   }
 
@@ -649,9 +649,9 @@ extension StripeSdkImpl {
   func emitEmbeddedRowSelection(confirmSurfaceId: String?) {
     let payload = Self.payload([:], confirmSurfaceId: confirmSurfaceId)
     guard let emitter else { return }
-    let selector = #selector(StripeSdkEmitter.emitEmbeddedPaymentElementRowSelectionImmediateAction(payload:))
+    let selector = #selector(StripeSdkEmitter.emitEmbeddedPaymentElementRowSelectionImmediateActionPayload(_:))
     if !payload.isEmpty, let object = emitter as? NSObjectProtocol, object.responds(to: selector) {
-      emitter.emitEmbeddedPaymentElementRowSelectionImmediateAction?(payload: payload)
+      emitter.emitEmbeddedPaymentElementRowSelectionImmediateActionPayload?(payload)
       return
     }
     emitter.emitEmbeddedPaymentElementRowSelectionImmediateAction()

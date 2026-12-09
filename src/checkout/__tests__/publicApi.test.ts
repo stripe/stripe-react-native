@@ -14,6 +14,10 @@ import { checkoutSession as session } from '../__fixtures__/session';
 jest.mock('../../events', () => ({
   addListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
+jest.mock('../../specs/NativeStripeSdkModule', () => ({
+  __esModule: true,
+  default: {},
+}));
 jest.mock(
   '@stripe/react-native-payments/src/specs/NativeStripePaymentsModule',
   () => ({

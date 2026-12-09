@@ -586,14 +586,18 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
         view.layoutIfNeeded()
 
         XCTAssertTrue(element.uiView.superview === view)
-        XCTAssertFalse(heights.isEmpty)
+        let collapsed = try XCTUnwrap(heights.last)
+        XCTAssertGreaterThan(collapsed, 0)
+        XCTAssertEqual(collapsed, fittedCurrencyHeight(element.uiView, width: view.bounds.width))
 
         let selector = try XCTUnwrap(twoOptionSelector(in: element.uiView))
         UIView.performWithoutAnimation {
             selector.expandableDetailView.toggleExpansion()
         }
         view.layoutIfNeeded()
-        XCTAssertGreaterThanOrEqual(heights.count, 1)
+        let expanded = try XCTUnwrap(heights.last)
+        XCTAssertGreaterThan(expanded, collapsed)
+        XCTAssertEqual(expanded, fittedCurrencyHeight(element.uiView, width: view.bounds.width))
 
         view.removeFromSuperview()
         XCTAssertNil(element.uiView.superview)
@@ -606,6 +610,14 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
         XCTAssertNil(element.uiView.superview)
         view.removeFromSuperview()
         window.isHidden = true
+    }
+
+    private func fittedCurrencyHeight(_ view: UIView, width: CGFloat) -> CGFloat {
+        ceil(view.systemLayoutSizeFitting(
+            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        ).height)
     }
 
     private func twoOptionSelector(in view: UIView) -> TwoOptionSelectorView? {

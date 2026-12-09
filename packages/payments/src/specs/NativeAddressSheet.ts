@@ -7,11 +7,10 @@ import {
 import type {
   AddressDetails,
   AddressSheetError,
-  NativeCallClient,
   PaymentSheet,
   StripeError,
-  UnsafeMixed,
 } from '@stripe/stripe-react-native';
+import type { NativeCallClient, UnsafeMixed } from './codegenTypes';
 
 type CollectAddressResult = Required<AddressDetails>;
 

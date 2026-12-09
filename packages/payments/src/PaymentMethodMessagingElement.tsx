@@ -135,13 +135,7 @@ function MeasuredElement({
   binding: NonNullable<ReturnType<typeof messagingBinding>>;
   appearance?: PaymentMethodMessagingElementAppearance;
 }): React.JSX.Element {
-  const generation = binding.generation;
-  const [trackedGeneration, setTrackedGeneration] = useState(generation);
   const [height, setHeight] = useState<number | undefined>(undefined);
-  if (trackedGeneration !== generation) {
-    setTrackedGeneration(generation);
-    setHeight(undefined);
-  }
   const configuration = useMemo(
     () => nativeConfiguration(binding.options),
     [binding.options]

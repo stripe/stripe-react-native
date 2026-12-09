@@ -534,7 +534,6 @@ class PaymentSheetUtilsTests: XCTestCase {
         var surfaceB: PaymentSheetResult?
         var replaced: PaymentSheetResult?
         var untagged: PaymentSheetResult?
-        var untaggedHits = 0
 
         func deliver(_ result: NSDictionary) -> Any? {
             var resolved: Any?
@@ -593,11 +592,32 @@ class PaymentSheetUtilsTests: XCTestCase {
         }
         XCTAssertNil(surfaceB)
 
-        sdk.registerCustomPaymentMethodContinuation(confirmSurfaceId: nil) { _ in untaggedHits += 1 }
-        sdk.registerCustomPaymentMethodContinuation(confirmSurfaceId: "") { _ in untaggedHits += 1 }
-        let ambiguous = deliver(["status": "completed"])
-        XCTAssertEqual(errorMessage(ambiguous), "Internal error: no custom payment method callback")
-        XCTAssertEqual(untaggedHits, 0)
+        var displacedUntagged: PaymentSheetResult?
+        var replacedUntagged: PaymentSheetResult?
+        sdk.registerCustomPaymentMethodContinuation(confirmSurfaceId: nil) { displacedUntagged = $0 }
+        sdk.registerCustomPaymentMethodContinuation(confirmSurfaceId: "") { replacedUntagged = $0 }
+        if case .failed(let error) = displacedUntagged {
+            XCTAssertEqual(error.localizedDescription, "This Payment Sheet is no longer active.")
+        } else {
+            XCTFail("a second untagged continuation should fail the previous one")
+        }
+        XCTAssertNil(replacedUntagged)
+        XCTAssertNil(surfaceB)
+
+        XCTAssertTrue(deliver(["status": "completed"]) is NSNull)
+        if case .completed = replacedUntagged {
+        } else {
+            XCTFail("the waiting untagged continuation should complete")
+        }
+        XCTAssertNil(surfaceB)
+
+        var laterUntagged: PaymentSheetResult?
+        sdk.registerCustomPaymentMethodContinuation(confirmSurfaceId: nil) { laterUntagged = $0 }
+        XCTAssertTrue(deliver(["status": "canceled"]) is NSNull)
+        if case .canceled = laterUntagged {
+        } else {
+            XCTFail("a later untagged continuation should cancel")
+        }
         XCTAssertNil(surfaceB)
 
         XCTAssertTrue(deliver(["status": "canceled", "confirmSurfaceId": "surface-b"]) is NSNull)
@@ -605,7 +625,14 @@ class PaymentSheetUtilsTests: XCTestCase {
         } else {
             XCTFail("surface-b should still be waiting")
         }
-        XCTAssertEqual(untaggedHits, 0)
+        if case .completed = replacedUntagged {
+        } else {
+            XCTFail("a tagged result should not resume the untagged continuation")
+        }
+        if case .canceled = laterUntagged {
+        } else {
+            XCTFail("a tagged result should not resume the untagged continuation")
+        }
     }
 
     @MainActor

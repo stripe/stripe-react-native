@@ -3,8 +3,10 @@ import React
 @testable import stripe_react_native
 @_spi(STP) @_spi(ReactNativeSDK) import StripeCore
 @_spi(STP) import StripePayments
+@_spi(LinkControllerPreview) import StripePaymentSheet
 import StripeReactNativeCore
 @testable import StripeReactNativePayments
+import UIKit
 import XCTest
 
 final class CallAPIClientsTests: XCTestCase {
@@ -233,6 +235,9 @@ final class CallAPIClientsTests: XCTestCase {
             sdk.paymentAuthorizationViewController(controller, didAuthorizePayment: PKPayment(), handler: { _ in })
         })
         XCTAssertEqual(sent.map(\.host), ["call-different-applepay.test"])
+        XCTAssertEqual(sent.first?.authorization, "Bearer \(callKey)")
+        XCTAssertNotEqual(callKey, processKey)
+        XCTAssertEqual(sdk.platformPayAPIClient.publishableKey, callKey)
 
         let clientBefore = sdk.platformPayAPIClient
         var second: Any?
@@ -312,6 +317,78 @@ final class CallAPIClientsTests: XCTestCase {
         XCTAssertTrue(used[2] === STPAPIClient.shared)
     }
 
+    @MainActor
+    func test_initLinkController_aReplacedCompletionDoesNotPublish() {
+        let sdk = StripeSdkImpl()
+        let controllerA = StoredLinkController()
+        let controllerB = StoredLinkController()
+        var completions: [(Result<LinkControllerBridging, Error>) -> Void] = []
+        sdk.createLinkController = { _, _, _, completion in
+            completions.append(completion)
+        }
+        var resolvedA: NSDictionary?
+        var resolvedB: NSDictionary?
+        sdk.initLinkController(
+            ["email": "a@example.com", "phoneNumber": "+15551111"],
+            client: nil,
+            resolver: { resolvedA = $0 as? NSDictionary },
+            rejecter: { _, _, _ in }
+        )
+        sdk.initLinkController(
+            ["email": "b@example.com", "phoneNumber": "+15552222"],
+            client: nil,
+            resolver: { resolvedB = $0 as? NSDictionary },
+            rejecter: { _, _, _ in }
+        )
+
+        completions[1](.success(controllerB))
+        completions[0](.success(controllerA))
+
+        XCTAssertTrue(sdk.linkController === controllerB)
+        XCTAssertEqual(sdk.linkControllerEmail, "b@example.com")
+        XCTAssertEqual(sdk.linkControllerPhone, "+15552222")
+        XCTAssertNil(resolvedB?["error"])
+        XCTAssertEqual(
+            (resolvedA?["error"] as? NSDictionary)?["code"] as? String,
+            "Failed"
+        )
+        XCTAssertEqual(
+            (resolvedA?["error"] as? NSDictionary)?["message"] as? String,
+            "This Link controller was replaced before initialization finished."
+        )
+    }
+
+    @MainActor
+    func test_initLinkController_aFailedInitLeavesTheCurrentController() {
+        let sdk = StripeSdkImpl()
+        let current = StoredLinkController()
+        sdk.createLinkController = { _, _, _, completion in
+            completion(.success(current))
+        }
+        sdk.initLinkController(
+            ["email": "current@example.com", "phoneNumber": "+15553333"],
+            client: nil,
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        var resolved: NSDictionary?
+        sdk.createLinkController = { _, _, _, completion in
+            completion(.failure(NSError(domain: "link", code: 1, userInfo: [NSLocalizedDescriptionKey: "link failed"])))
+        }
+        sdk.initLinkController(
+            ["email": "next@example.com", "phoneNumber": "+15554444"],
+            client: nil,
+            resolver: { resolved = $0 as? NSDictionary },
+            rejecter: { _, _, _ in }
+        )
+
+        XCTAssertTrue(sdk.linkController === current)
+        XCTAssertEqual(sdk.linkControllerEmail, "current@example.com")
+        XCTAssertEqual(sdk.linkControllerPhone, "+15553333")
+        XCTAssertEqual((resolved?["error"] as? NSDictionary)?["code"] as? String, "Failed")
+        XCTAssertEqual((resolved?["error"] as? NSDictionary)?["message"] as? String, "link failed")
+    }
+
     func test_initLinkController_createsTheControllerOnTheCallClient() {
         let call = callArgs("acct_callapi_linkcreate")
         let sent = requests { sdk, resolve in
@@ -332,6 +409,44 @@ final class CallAPIClientsTests: XCTestCase {
     }
     #endif
 
+    func test_completedPaymentSheetLeavesTheReplacementSession() {
+        let sdk = StripeSdkImpl()
+        var configuration = PaymentSheet.Configuration()
+        configuration.merchantDisplayName = "First"
+        let firstSheet = PaymentSheet(paymentIntentClientSecret: "pi_first_secret_completion", configuration: configuration)
+        configuration.merchantDisplayName = "Second"
+        let secondSheet = PaymentSheet(paymentIntentClientSecret: "pi_second_secret_completion", configuration: configuration)
+
+        let first = PaymentSheetSession(generation: 1)
+        first.sheet = firstSheet
+        let second = PaymentSheetSession(generation: 2)
+        second.sheet = secondSheet
+        sdk.paymentSheetSession = second
+        sdk.paymentSheet = secondSheet
+        sdk.paymentSheetGeneration = 2
+
+        sdk.clearCompletedPaymentSheet(first, flowController: true)
+        XCTAssertNil(first.flowController)
+        XCTAssertTrue(sdk.paymentSheet === secondSheet)
+        XCTAssertNil(sdk.paymentSheetFlowController)
+
+        sdk.clearCompletedPaymentSheet(first, flowController: false)
+        XCTAssertNil(first.sheet)
+        XCTAssertNil(first.flowController)
+        XCTAssertTrue(sdk.paymentSheet === secondSheet)
+        XCTAssertTrue(sdk.paymentSheetSession === second)
+        XCTAssertTrue(second.sheet === secondSheet)
+
+        sdk.clearCompletedPaymentSheet(second, flowController: true)
+        XCTAssertTrue(sdk.paymentSheet === secondSheet)
+        XCTAssertNil(sdk.paymentSheetFlowController)
+
+        sdk.clearCompletedPaymentSheet(second, flowController: false)
+        XCTAssertNil(second.sheet)
+        XCTAssertNil(sdk.paymentSheet)
+        XCTAssertTrue(sdk.paymentSheetSession === second)
+    }
+
     /// A differing call client whose requests the stub records under `call-<account>.test`.
     private func callArgs(_ account: String) -> NSDictionary {
         let args: NSDictionary = ["publishableKey": callKey, "stripeAccountId": account]
@@ -343,6 +458,24 @@ final class CallAPIClientsTests: XCTestCase {
         let sdk = StripeSdkImpl()
         return RecordingAPI.requests { done in call(sdk) { _ in done() } }
     }
+}
+
+@MainActor
+private final class StoredLinkController: LinkControllerBridging {
+    var paymentMethodPreview: LinkController.PaymentMethodPreview? { nil }
+
+    func present(
+        email: String,
+        phoneNumber: String?,
+        from presentingViewController: UIViewController,
+        completion: @escaping (Result<LinkController.PaymentMethodResult, Error>) -> Void
+    ) {}
+
+    func confirmSetupIntent(
+        clientSecret: String,
+        from presentingViewController: UIViewController,
+        completion: @escaping (Result<LinkController.PaymentMethodResult, Error>) -> Void
+    ) {}
 }
 
 /// Process client and `STPAPIClient.shared` state the tests change, restored in tearDown.

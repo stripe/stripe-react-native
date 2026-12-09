@@ -11,7 +11,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
@@ -39,6 +38,8 @@ import com.stripe.android.paymentelement.EmbeddedPaymentElement
 import com.stripe.android.paymentelement.rememberEmbeddedPaymentElement
 import com.stripe.android.paymentsheet.CreateIntentResult
 import com.stripe.android.paymentsheet.PaymentSheet
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.consumeAsFlow
@@ -53,6 +54,12 @@ enum class RowSelectionBehaviorType {
 class EmbeddedPaymentElementView(
   context: Context,
 ) : StripeAbstractComposeView(context) {
+  private class SubmittedConfirm(
+    val confirmSurfaceId: String?,
+  ) {
+    var retired: Boolean = false
+  }
+
   private sealed interface Event {
     data class Configure(
       val configuration: EmbeddedPaymentElement.Configuration,
@@ -61,9 +68,12 @@ class EmbeddedPaymentElementView(
 
     data class Update(
       val intentConfiguration: PaymentSheet.IntentConfiguration,
+      val confirmSurfaceId: String?,
     ) : Event
 
-    data object Confirm : Event
+    data class Confirm(
+      val submitted: SubmittedConfirm,
+    ) : Event
 
     data object ClearPaymentOption : Event
   }
@@ -82,6 +92,16 @@ class EmbeddedPaymentElementView(
 
   /** JS controller that owns confirm and update events from this view. */
   var confirmSurfaceId: String? = null
+
+  /**
+   * Commands that have not finished, keyed by the surface captured at enqueue.
+   * Releasing a stale completion only removes its own key.
+   */
+  private val confirmCounts = mutableMapOf<String?, Int>()
+  private val updateCounts = mutableMapOf<String?, Int>()
+
+  /** Confirm commands in enqueue order. A result applies to the head entry only. */
+  private val submittedConfirms = ArrayDeque<SubmittedConfirm>()
   val rowSelectionBehaviorType = mutableStateOf<RowSelectionBehaviorType?>(null)
   val useConfirmationTokenCallback = mutableStateOf(false)
 
@@ -99,9 +119,10 @@ class EmbeddedPaymentElementView(
     if (next.isNullOrEmpty()) return
     val previous = confirmSurfaceId
     if (previous != null && previous != next) {
+      failInFlightEmbeddedCommands(previous)
       runCatching { requireStripePaymentsModule() }.getOrNull()?.failConfirmWaiters(
         previous,
-        "This Embedded Payment Element is no longer active.",
+        EMBEDDED_INACTIVE_MESSAGE,
       )
     }
     confirmSurfaceId = next
@@ -109,11 +130,110 @@ class EmbeddedPaymentElementView(
 
   fun abandonConfirmWaiters() {
     val surface = confirmSurfaceId ?: return
+    failInFlightEmbeddedCommands(surface)
     confirmSurfaceId = null
     runCatching { requireStripePaymentsModule() }.getOrNull()?.failConfirmWaiters(
       surface,
-      "This Embedded Payment Element is no longer active.",
+      EMBEDDED_INACTIVE_MESSAGE,
     )
+  }
+
+  private fun trackCount(
+    counts: MutableMap<String?, Int>,
+    surfaceId: String?,
+  ) {
+    counts[surfaceId] = (counts[surfaceId] ?: 0) + 1
+  }
+
+  private fun releaseCount(
+    counts: MutableMap<String?, Int>,
+    surfaceId: String?,
+  ) {
+    val count = counts[surfaceId] ?: return
+    if (count <= 1) {
+      counts.remove(surfaceId)
+    } else {
+      counts[surfaceId] = count - 1
+    }
+  }
+
+  /**
+   * A confirm already accepted by the element keeps its queue entry so the
+   * result callback can drop it. One that is still queued is removed here,
+   * because the element will not call back.
+   */
+  private fun beginConfirm(submitted: SubmittedConfirm): Boolean {
+    if (!submitted.retired && submitted.confirmSurfaceId == confirmSurfaceId) {
+      return true
+    }
+    submitted.retired = true
+    submittedConfirms.remove(submitted)
+    releaseCount(confirmCounts, submitted.confirmSurfaceId)
+    return false
+  }
+
+  private fun onEmbeddedConfirmResult(result: EmbeddedPaymentElement.Result) {
+    val submitted = submittedConfirms.removeFirstOrNull() ?: return
+    if (submitted.retired || submitted.confirmSurfaceId != confirmSurfaceId) {
+      releaseCount(confirmCounts, submitted.confirmSurfaceId)
+      return
+    }
+    releaseCount(confirmCounts, submitted.confirmSurfaceId)
+    val capturedSurfaceId = submitted.confirmSurfaceId
+    val map =
+      Arguments.createMap().apply {
+        capturedSurfaceId?.let { putString("confirmSurfaceId", it) }
+        when (result) {
+          is EmbeddedPaymentElement.Result.Completed -> {
+            putString("status", "completed")
+          }
+
+          is EmbeddedPaymentElement.Result.Canceled -> {
+            putString("status", "canceled")
+          }
+
+          is EmbeddedPaymentElement.Result.Failed -> {
+            putString("status", "failed")
+            putString("error", result.error.message ?: "Unknown error")
+          }
+        }
+      }
+    requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementFormSheetConfirmComplete(map)
+  }
+
+  /**
+   * Emits a failure for each command still waiting on a completion event.
+   * Clears every captured-surface count first, so a late completion cannot
+   * decrement a command enqueued for the next surface.
+   */
+  private fun failInFlightEmbeddedCommands(surface: String) {
+    val confirms = confirmCounts.values.sum()
+    val updates = updateCounts.values.sum()
+    confirmCounts.clear()
+    updateCounts.clear()
+    submittedConfirms.forEach { it.retired = true }
+    if (confirms == 0 && updates == 0) {
+      return
+    }
+    val module = runCatching { requireStripePaymentsModule() }.getOrNull() ?: return
+    repeat(confirms) {
+      val payload =
+        Arguments.createMap().apply {
+          putString("status", "failed")
+          putString("error", EMBEDDED_INACTIVE_MESSAGE)
+          putString("confirmSurfaceId", surface)
+        }
+      module.eventEmitter.emitEmbeddedPaymentElementFormSheetConfirmComplete(payload)
+    }
+    repeat(updates) {
+      val payload =
+        Arguments.createMap().apply {
+          putString("status", "failed")
+          putString("message", EMBEDDED_INACTIVE_MESSAGE)
+          putString("confirmSurfaceId", surface)
+        }
+      module.eventEmitter.emitEmbeddedPaymentElementUpdateComplete(payload)
+    }
   }
 
   private fun stampSurface(params: WritableMap) {
@@ -155,10 +275,12 @@ class EmbeddedPaymentElementView(
   @Composable
   override fun Content() {
     val type by remember { rowSelectionBehaviorType }
-    val coroutineScope = rememberCoroutineScope()
 
     val confirmCustomPaymentMethodCallback =
-      remember(coroutineScope) {
+      remember {
+        // The handler outlives this composition. Keep the surface from the build,
+        // and run on the main dispatcher so a dropped composition cannot swallow it.
+        val capturedSurfaceId = confirmSurfaceId
         {
           customPaymentMethod: PaymentSheet.CustomPaymentMethod,
           billingDetails: PaymentMethod.BillingDetails,
@@ -188,14 +310,13 @@ class EmbeddedPaymentElementView(
           val keepJsAwakeTask =
             KeepJsAwakeTask(reactContext.reactApplicationContext).apply { start() }
 
-          // Run on coroutine scope.
-          coroutineScope.launch {
+          CoroutineScope(Dispatchers.Main).launch {
             try {
               // Give the CustomPaymentMethodActivity a moment to fully initialize
               delay(customPaymentMethodInitDelayMs)
 
               val customPayload = mapFromCustomPaymentMethod(customPaymentMethod, billingDetails)
-              stampSurface(customPayload)
+              capturedSurfaceId?.let { customPayload.putString("confirmSurfaceId", it) }
               val resultFromJs =
                 stripeSdkModule.awaitCustomPaymentMethodConfirmHandlerResult(
                   customPayload,
@@ -242,25 +363,7 @@ class EmbeddedPaymentElementView(
     val resultCallback =
       remember {
         { result: EmbeddedPaymentElement.Result ->
-          val map =
-            Arguments.createMap().apply {
-              confirmSurfaceId?.let { putString("confirmSurfaceId", it) }
-              when (result) {
-                is EmbeddedPaymentElement.Result.Completed -> {
-                  putString("status", "completed")
-                }
-
-                is EmbeddedPaymentElement.Result.Canceled -> {
-                  putString("status", "canceled")
-                }
-
-                is EmbeddedPaymentElement.Result.Failed -> {
-                  putString("status", "failed")
-                  putString("error", result.error.message ?: "Unknown error")
-                }
-              }
-            }
-          requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementFormSheetConfirmComplete(map)
+          onEmbeddedConfirmResult(result)
         }
       }
 
@@ -400,7 +503,17 @@ class EmbeddedPaymentElementView(
           }
 
           is Event.Update -> {
-            val elemConfig = latestElementConfig ?: return@collect emitUpdateMissingConfiguration()
+            if (ev.confirmSurfaceId != confirmSurfaceId) {
+              releaseCount(updateCounts, ev.confirmSurfaceId)
+              return@collect
+            }
+
+            val elemConfig = latestElementConfig
+            if (elemConfig == null) {
+              releaseCount(updateCounts, ev.confirmSurfaceId)
+              emitUpdateMissingConfiguration(ev.confirmSurfaceId)
+              return@collect
+            }
 
             val result =
               embedded.configure(
@@ -408,7 +521,9 @@ class EmbeddedPaymentElementView(
                 configuration = elemConfig,
               )
 
-            handleUpdateResult(result)
+            if (!handleUpdateResult(ev.confirmSurfaceId, result)) {
+              return@collect
+            }
             latestIntentConfig =
               when (result) {
                 is EmbeddedPaymentElement.ConfigureResult.Succeeded -> ev.intentConfiguration
@@ -417,7 +532,9 @@ class EmbeddedPaymentElementView(
           }
 
           is Event.Confirm -> {
-            embedded.confirm()
+            if (beginConfirm(ev.submitted)) {
+              embedded.confirm()
+            }
           }
           is Event.ClearPaymentOption -> {
             embedded.clearPaymentOption()
@@ -516,24 +633,40 @@ class EmbeddedPaymentElementView(
     }
   }
 
-  private fun handleUpdateResult(result: EmbeddedPaymentElement.ConfigureResult) {
+  /**
+   * Returns false when [capturedSurfaceId] is no longer the active surface.
+   * That completion is dropped and does not change another surface's count.
+   */
+  private fun handleUpdateResult(
+    capturedSurfaceId: String?,
+    result: EmbeddedPaymentElement.ConfigureResult,
+  ): Boolean {
+    if (capturedSurfaceId != confirmSurfaceId) {
+      releaseCount(updateCounts, capturedSurfaceId)
+      return false
+    }
+    releaseCount(updateCounts, capturedSurfaceId)
     when (result) {
       is EmbeddedPaymentElement.ConfigureResult.Succeeded -> {
         val payload =
           Arguments.createMap().apply {
             putString("status", "succeeded")
-            confirmSurfaceId?.let { putString("confirmSurfaceId", it) }
+            capturedSurfaceId?.let { putString("confirmSurfaceId", it) }
           }
         requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementUpdateComplete(payload)
       }
       is EmbeddedPaymentElement.ConfigureResult.Failed -> {
-        emitUpdateFailed(result.error)
+        emitUpdateFailed(result.error, capturedSurfaceId)
       }
     }
+    return true
   }
 
-  private fun emitUpdateMissingConfiguration() {
-    emitUpdateFailed(IllegalStateException("Cannot update: no element configuration exists"))
+  private fun emitUpdateMissingConfiguration(surfaceId: String?) {
+    emitUpdateFailed(
+      IllegalStateException("Cannot update: no element configuration exists"),
+      surfaceId,
+    )
   }
 
   fun reportConfigurationLoadingFailed(error: Throwable) {
@@ -544,17 +677,23 @@ class EmbeddedPaymentElementView(
     emitUpdateFailed(error)
   }
 
-  private fun emitUpdateFailed(error: Throwable) {
+  private fun emitUpdateFailed(
+    error: Throwable,
+    surfaceId: String? = confirmSurfaceId,
+  ) {
     emitEmbeddedLoadingFailed(error)
-    emitUpdateCompleteFailed(error)
+    emitUpdateCompleteFailed(error, surfaceId)
   }
 
-  private fun emitUpdateCompleteFailed(error: Throwable) {
+  private fun emitUpdateCompleteFailed(
+    error: Throwable,
+    surfaceId: String? = confirmSurfaceId,
+  ) {
     val payload =
       Arguments.createMap().apply {
         putString("status", "failed")
         putString("message", error.localizedMessage ?: error.toString())
-        confirmSurfaceId?.let { putString("confirmSurfaceId", it) }
+        surfaceId?.let { putString("confirmSurfaceId", it) }
       }
     requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementUpdateComplete(payload)
   }
@@ -600,7 +739,9 @@ class EmbeddedPaymentElementView(
       emitUpdateCompleteFailed(IllegalStateException(MISSING_INIT_MESSAGE))
       return
     }
-    events.trySend(Event.Update(intentConfig))
+    val surface = confirmSurfaceId
+    trackCount(updateCounts, surface)
+    events.trySend(Event.Update(intentConfig, surface))
   }
 
   fun confirm() {
@@ -608,7 +749,10 @@ class EmbeddedPaymentElementView(
       emitConfirmFailed(IllegalStateException(MISSING_INIT_MESSAGE))
       return
     }
-    events.trySend(Event.Confirm)
+    val submitted = SubmittedConfirm(confirmSurfaceId)
+    trackCount(confirmCounts, submitted.confirmSurfaceId)
+    submittedConfirms.addLast(submitted)
+    events.trySend(Event.Confirm(submitted))
   }
 
   fun clearPaymentOption() {
@@ -622,5 +766,7 @@ class EmbeddedPaymentElementView(
     const val JS_MODULE_ACCESS_MESSAGE_PREFIX = "Tried to access a JS module "
     const val MISSING_INIT_MESSAGE =
       "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
+    const val EMBEDDED_INACTIVE_MESSAGE =
+      "This Embedded Payment Element is no longer active."
   }
 }

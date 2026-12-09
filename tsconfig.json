@@ -36,6 +36,7 @@
     "packages/payments/src",
     "packages/payments/checkout.ts",
     "packages/payments/link.ts",
+    "packages/payments/addressSheet.ts",
     "packages/payments/__tests__"
   ]
 }

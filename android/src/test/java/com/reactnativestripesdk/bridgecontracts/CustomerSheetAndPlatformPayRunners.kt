@@ -78,7 +78,6 @@ internal object CustomerSheetAndPlatformPayRunners {
       "StripePayments.customerAdapterAttachPaymentMethodCallback" to { fixture ->
         adapterCallback { module, adapter, promise ->
           val deferred = CompletableDeferred<PaymentMethod>()
-          adapter.attachPaymentMethodCallback = deferred
           module.customerAdapterResults.beginAttach(adapter, deferred)
           module.customerAdapterAttachPaymentMethodCallback(requireNotNull(fixture.map("paymentMethod")), promise)
           deferred
@@ -87,7 +86,6 @@ internal object CustomerSheetAndPlatformPayRunners {
       "StripePayments.customerAdapterDetachPaymentMethodCallback" to { fixture ->
         adapterCallback { module, adapter, promise ->
           val deferred = CompletableDeferred<PaymentMethod>()
-          adapter.detachPaymentMethodCallback = deferred
           module.customerAdapterResults.beginDetach(adapter, deferred)
           module.customerAdapterDetachPaymentMethodCallback(requireNotNull(fixture.map("paymentMethod")), promise)
           deferred
@@ -362,7 +360,6 @@ internal object CustomerSheetAndPlatformPayRunners {
     }
     return adapterCallback { module, adapter, promise ->
       val deferred = CompletableDeferred<List<PaymentMethod>>()
-      adapter.fetchPaymentMethodsCallback = deferred
       module.customerAdapterResults.beginFetch(adapter, deferred)
       module.customerAdapterFetchPaymentMethodsCallback(paymentMethods, promise)
       deferred

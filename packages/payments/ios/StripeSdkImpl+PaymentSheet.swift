@@ -861,7 +861,7 @@ extension StripeSdkImpl {
     }
 
     /// Completes the continuation for this result's surface.
-    /// A result with no surface id completes a continuation only when exactly one untagged continuation is waiting.
+    /// A result with no surface id completes the untagged continuation when that slot is waiting.
     /// Returns false when nothing is registered, so the legacy single callback can run.
     func deliverCustomPaymentMethodResult(
         _ result: NSDictionary,
@@ -923,7 +923,7 @@ private final class CustomPaymentContinuationRegistry: NSObject {
     }
 
     private var tagged: [String: (PaymentSheetResult) -> Void] = [:]
-    private var untagged: [(PaymentSheetResult) -> Void] = []
+    private var untagged: ((PaymentSheetResult) -> Void)?
     private let lock = NSLock()
 
     func add(
@@ -935,8 +935,8 @@ private final class CustomPaymentContinuationRegistry: NSObject {
         if let surfaceId = Self.normalized(confirmSurfaceId) {
             displaced = tagged.updateValue(resume, forKey: surfaceId)
         } else {
-            untagged.append(resume)
-            displaced = nil
+            displaced = untagged
+            untagged = resume
         }
         lock.unlock()
         return displaced
@@ -945,13 +945,14 @@ private final class CustomPaymentContinuationRegistry: NSObject {
     func take(confirmSurfaceId: String?) -> Delivery {
         lock.lock()
         defer { lock.unlock() }
-        guard !tagged.isEmpty || !untagged.isEmpty else { return .idle }
+        guard !tagged.isEmpty || untagged != nil else { return .idle }
         if let surfaceId = Self.normalized(confirmSurfaceId) {
             guard let resume = tagged.removeValue(forKey: surfaceId) else { return .unmatched }
             return .matched(resume)
         }
-        guard untagged.count == 1 else { return .unmatched }
-        return .matched(untagged.removeFirst())
+        guard let resume = untagged else { return .unmatched }
+        untagged = nil
+        return .matched(resume)
     }
 
     func remove(surfaceId: String?) -> [(PaymentSheetResult) -> Void] {
@@ -960,9 +961,13 @@ private final class CustomPaymentContinuationRegistry: NSObject {
         if let surfaceId = Self.normalized(surfaceId) {
             waiting = tagged.removeValue(forKey: surfaceId).map { [$0] } ?? []
         } else {
-            waiting = Array(tagged.values) + untagged
+            var removed = Array(tagged.values)
+            if let pending = untagged {
+                removed.append(pending)
+            }
+            waiting = removed
             tagged.removeAll()
-            untagged.removeAll()
+            untagged = nil
         }
         lock.unlock()
         return waiting

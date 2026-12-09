@@ -131,7 +131,7 @@ public class CardFormView: UIView, STPCardFormViewDelegate {
             cardForm?.tintColor = StripeHexColor.make( cursorColor)
         }
         // if let disabledBackgroundColor = cardStyle["disabledBackgroundColor"] as? String {
-        //     cardForm?.disabledBackgroundColor = StripeHexColor.make( disabledBackgroundColor)
+        //     cardForm?.disabledBackgroundColor = UIColor(hexString: disabledBackgroundColor)
         // }
     }
 

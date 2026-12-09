@@ -1,7 +1,7 @@
 import PassKit
 import React
 @testable import stripe_react_native
-@testable @_spi(ReactNativeSDK) import StripePaymentSheet
+@testable @_spi(InternalOnlyAPI) @_spi(ReactNativeSDK) import StripePaymentSheet
 import StripeReactNativeCore
 @testable import StripeReactNativePayments
 import XCTest
@@ -108,6 +108,15 @@ final class PaymentClientIsolationTests: XCTestCase {
                 staleFailures += 1
             }
         }
+        var staleTokenFailures: [String] = []
+        sdk.paymentSheetConfirmationTokenIntentCreationCallback = { result in
+            switch result {
+            case .failure(let error):
+                staleTokenFailures.append(error.localizedDescription)
+            case .success:
+                staleTokenFailures.append("success")
+            }
+        }
 
         var secondInit: Any?
         sdk.initPaymentSheet(
@@ -126,6 +135,8 @@ final class PaymentClientIsolationTests: XCTestCase {
         }
         XCTAssertEqual(staleFailures, 1)
         XCTAssertNil(sdk.paymentSheetIntentCreationCallback)
+        XCTAssertEqual(staleTokenFailures, ["This Payment Sheet is no longer active."])
+        XCTAssertNil(sdk.paymentSheetConfirmationTokenIntentCreationCallback)
 
         var staleDelivery: NSDictionary?
         sdk.intentCreationCallback(
@@ -153,6 +164,8 @@ final class PaymentClientIsolationTests: XCTestCase {
         XCTAssertEqual(activeDeliveries, 0)
         XCTAssertNotNil(sdk.paymentSheetIntentCreationCallback)
         XCTAssertEqual(staleFailures, 1)
+        XCTAssertEqual(staleTokenFailures, ["This Payment Sheet is no longer active."])
+        XCTAssertNil(sdk.paymentSheetConfirmationTokenIntentCreationCallback)
         XCTAssertTrue(sdk.paymentSheetSession === second)
         XCTAssertEqual(second.confirmSurfaceId, "payment-sheet-b")
         XCTAssertFalse(second.superseded)
@@ -271,6 +284,24 @@ final class PaymentClientIsolationTests: XCTestCase {
         XCTAssertEqual(current.confirmSurfaceId, "embedded-live")
         XCTAssertFalse(current.superseded)
         XCTAssertTrue(sdk.acceptsEmbeddedEvent(ObjectIdentifier(marker)))
+    }
+
+    func test_clearEmbeddedPaymentOptionWithAnOlderSurfaceLeavesTheReplacement() {
+        let sdk = StripeSdkImpl()
+        let first = sdk.adoptEmbeddedController(
+            apiClient: CallAPIClients.client(for: ["publishableKey": processKey])
+        )
+        first.confirmSurfaceId = "a"
+        let second = sdk.adoptEmbeddedController(
+            apiClient: CallAPIClients.client(for: ["publishableKey": otherKey])
+        )
+        second.confirmSurfaceId = "b"
+
+        sdk.clearEmbeddedPaymentOption(confirmSurfaceId: "a")
+        XCTAssertFalse(second.didClearLiveElement)
+
+        sdk.clearEmbeddedPaymentOption(confirmSurfaceId: "b")
+        XCTAssertTrue(second.didClearLiveElement)
     }
 
     func test_createPlatformPay_usesACallClientThatDiffersFromTheProcessClient() {
@@ -445,6 +476,69 @@ final class PaymentClientIsolationTests: XCTestCase {
         XCTAssertNil(sdk.confirmPaymentResolver)
     }
 
+    func test_inFlightPaymentHandlerRejectsSetupNextActionAndConfirm() {
+        let sdk = StripeSdkImpl()
+        let client = ["publishableKey": processKey] as NSDictionary
+        let params = ["paymentMethodType": "Card", "paymentMethodData": ["paymentMethodId": "pm_card_visa"]] as NSDictionary
+        XCTAssertTrue(sdk.claimPaymentHandler { _ in })
+
+        var setup: NSDictionary?
+        sdk.confirmSetupIntent(
+            setupIntentClientSecret: "seti_isolation_secret_abc",
+            params: params,
+            options: [:],
+            client: client,
+            resolver: { setup = $0 as? NSDictionary },
+            rejecter: { _, _, _ in }
+        )
+        var next: NSDictionary?
+        sdk.handleNextAction(
+            paymentIntentClientSecret: "pi_isolation_secret_abc",
+            returnURL: nil,
+            client: client,
+            resolver: { next = $0 as? NSDictionary },
+            rejecter: { _, _, _ in }
+        )
+        var setupNext: NSDictionary?
+        sdk.handleNextActionForSetup(
+            setupIntentClientSecret: "seti_isolation_secret_abc",
+            returnURL: nil,
+            client: client,
+            resolver: { setupNext = $0 as? NSDictionary },
+            rejecter: { _, _, _ in }
+        )
+        var confirm: NSDictionary?
+        sdk.confirmPayment(
+            paymentIntentClientSecret: "pi_isolation_secret_abc",
+            params: params,
+            options: [:],
+            client: client,
+            resolver: { confirm = $0 as? NSDictionary },
+            rejecter: { _, _, _ in }
+        )
+
+        XCTAssertEqual(
+            (setup?["error"] as? NSDictionary)?["message"] as? String,
+            "A confirmation is already in progress"
+        )
+        XCTAssertEqual(
+            (next?["error"] as? NSDictionary)?["message"] as? String,
+            "A confirmation is already in progress"
+        )
+        XCTAssertEqual(
+            (setupNext?["error"] as? NSDictionary)?["message"] as? String,
+            "A confirmation is already in progress"
+        )
+        XCTAssertEqual(
+            (confirm?["error"] as? NSDictionary)?["message"] as? String,
+            "A confirmation is already in progress"
+        )
+        XCTAssertNil(sdk.confirmPaymentResolver)
+
+        sdk.releasePaymentHandler()
+        XCTAssertTrue(sdk.claimPaymentHandler { _ in })
+    }
+
     func test_customerAdapterAnswerDoesNotResumeTwiceOrTheNextSheet() {
         let sdk = StripeSdkImpl()
         var old = 0
@@ -583,6 +677,56 @@ final class PaymentClientIsolationTests: XCTestCase {
         XCTAssertNil(sdk.fetchPaymentMethodsCallback)
         XCTAssertNil(sdk.fetchSelectedPaymentOptionCallback)
         XCTAssertNil(sdk.setupIntentClientSecretForCustomerAttachCallback)
+    }
+
+    @MainActor
+    func test_fetchPaymentMethodsGateIgnoresASecondResume() async {
+        let sdk = StripeSdkImpl()
+        let adapter = ReactNativeCustomerAdapter(
+            fetchPaymentMethods: true,
+            attachPaymentMethod: false,
+            detachPaymentMethod: false,
+            setSelectedPaymentOption: false,
+            fetchSelectedPaymentOption: false,
+            setupIntentClientSecretForCustomerAttach: false,
+            customerId: "cus_isolation",
+            ephemeralKeySecret: "ek_test_isolation",
+            setupIntentClientSecret: nil,
+            apiClient: CallAPIClients.client(for: ["publishableKey": processKey]),
+            stripeSdk: sdk
+        )
+
+        let finished = expectation(description: "fetch payment methods finished")
+        var fetched: [STPPaymentMethod]?
+        var thrown: Error?
+        Task {
+            do {
+                fetched = try await adapter.fetchPaymentMethods()
+            } catch {
+                thrown = error
+            }
+            finished.fulfill()
+        }
+
+        let installed = expectation(description: "fetch payment methods callback installed")
+        DispatchQueue.main.async {
+            func check() {
+                if sdk.fetchPaymentMethodsCallback != nil {
+                    installed.fulfill()
+                } else {
+                    DispatchQueue.main.async(execute: check)
+                }
+            }
+            check()
+        }
+        await fulfillment(of: [installed], timeout: 2)
+
+        sdk.fetchPaymentMethodsCallback?([STPPaymentMethod]())
+        sdk.fetchPaymentMethodsFailure?(NSError(domain: "test.fetchPaymentMethods", code: 1))
+
+        await fulfillment(of: [finished], timeout: 2)
+        XCTAssertNil(thrown)
+        XCTAssertEqual(fetched?.count, 0)
     }
 
     @MainActor
@@ -1452,6 +1596,96 @@ final class PaymentClientIsolationTests: XCTestCase {
         XCTAssertNil(resolved)
         XCTAssertNil(sdk.confirmPaymentResolver)
         XCTAssertNil(sdk.confirmPaymentClientSecret)
+    }
+
+    @MainActor
+    func test_currentCustomFlowCreateInstallsTheFlowController() {
+        let sdk = StripeSdkImpl()
+        var live: NSDictionary?
+        sdk.initPaymentSheet(
+            params: [
+                "paymentIntentClientSecret": "pi_live_secret_abc",
+                "merchantDisplayName": "Live",
+                "confirmSurfaceId": "payment-sheet-live",
+            ],
+            client: ["publishableKey": processKey],
+            resolver: { live = $0 as? NSDictionary },
+            rejecter: { _, _, _ in }
+        )
+        guard let earlier = sdk.paymentSheetSession else {
+            return XCTFail("live init did not publish a sheet: \(String(describing: live))")
+        }
+        XCTAssertNil(live?["error"])
+        XCTAssertFalse(earlier.superseded)
+
+        let generation = sdk.reservePaymentSheetGeneration()
+        let configuration = PaymentSheet.Configuration()
+        let elementsSession = STPElementsSession(
+            allResponseFields: [:],
+            sessionID: UUID().uuidString,
+            configID: nil,
+            orderedPaymentMethodTypes: [],
+            orderedPaymentMethodTypesAndWallets: [],
+            unactivatedPaymentMethodTypes: [],
+            countryCode: nil,
+            merchantCountryCode: nil,
+            merchantLogoUrl: nil,
+            accountID: nil,
+            linkSettings: nil,
+            experimentsData: nil,
+            flags: [:],
+            cardBrandChoice: nil,
+            isApplePayEnabled: true,
+            externalPaymentMethods: [],
+            customPaymentMethods: [],
+            passiveCaptchaData: nil,
+            customer: nil
+        )
+        let intentConfig = PaymentSheet.IntentConfiguration(
+            mode: .payment(amount: 1000, currency: "USD", captureMethod: .automatic),
+            confirmHandler: { _, _ in "" }
+        )
+        let loadResult = PaymentSheetLoader.LoadResult(
+            intent: .deferredIntent(intentConfig: intentConfig),
+            elementsSession: elementsSession,
+            savedPaymentMethods: [STPPaymentMethod](),
+            paymentMethodTypes: [PaymentSheet.PaymentMethodType](),
+            paymentMethodMessagingPromotionsHelper: nil,
+            stripeBalanceFinancialAccounts: nil,
+            paymentMethodOrientation: .vertical,
+            customerProvider: CustomerProvider(customer: nil),
+            featuredInstitutionsLoader: nil
+        )
+        let controller = PaymentSheet.FlowController(
+            configuration: configuration,
+            loadResult: loadResult,
+            analyticsHelper: PaymentSheetAnalyticsHelper(
+                integrationShape: .flowController,
+                configuration: configuration
+            )
+        )
+        var resolved: NSDictionary?
+        sdk.completePaymentSheetFlowControllerCreate(
+            result: .success { controller },
+            generation: generation,
+            confirmSurfaceId: "payment-sheet-custom",
+            resolve: { resolved = $0 as? NSDictionary }
+        )
+
+        XCTAssertNil(resolved?["error"])
+        let paymentOption = resolved?["paymentOption"]
+        XCTAssertTrue(paymentOption == nil || paymentOption is NSNull)
+        guard let session = sdk.paymentSheetSession else {
+            return XCTFail("custom flow create did not publish a session")
+        }
+        XCTAssertTrue(sdk.paymentSheetFlowController === controller)
+        XCTAssertTrue(session.flowController === controller)
+        XCTAssertNil(sdk.paymentSheet)
+        XCTAssertNil(session.sheet)
+        XCTAssertEqual(session.confirmSurfaceId, "payment-sheet-custom")
+        XCTAssertEqual(sdk.paymentSheetGeneration, generation)
+        XCTAssertTrue(earlier.superseded)
+        XCTAssertFalse(session === earlier)
     }
 
     func test_staleCustomFlowCreateAndOlderConfirmHandlers() async throws {

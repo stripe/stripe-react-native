@@ -1,15 +1,24 @@
 package com.reactnativestripesdk
 
 import android.app.Activity
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
 import android.os.Looper
+import androidx.activity.ComponentActivity
 import androidx.fragment.app.FragmentActivity
 import com.facebook.react.bridge.BridgeReactContext
+import com.facebook.react.bridge.JavaScriptModule
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.utils.readableArrayOf
 import com.reactnativestripesdk.utils.readableMapOf
@@ -18,12 +27,15 @@ import com.stripe.android.Stripe
 import com.stripe.android.core.ApiConfiguration
 import com.stripe.android.core.ApiConfigurationPreview
 import com.stripe.android.core.reactnative.ReactNativeSdkInternal
+import com.stripe.android.core.reactnative.UnregisterSignal
 import com.stripe.android.model.ConfirmationToken
 import com.stripe.android.model.PaymentMethod
+import com.stripe.android.paymentelement.ConfirmCustomPaymentMethodCallback
 import com.stripe.android.paymentelement.CreateIntentWithConfirmationTokenCallback
 import com.stripe.android.paymentelement.PaymentMethodOptionsSetupFutureUsagePreview
 import com.stripe.android.paymentsheet.CreateIntentCallback
 import com.stripe.android.paymentsheet.PaymentSheet
+import com.stripe.android.paymentsheet.model.PaymentOption
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -43,6 +55,7 @@ import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockConstruction
 import org.mockito.Mockito.never
+import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.withSettings
@@ -322,6 +335,137 @@ class PaymentSheetManagerTest {
       assertEquals("Failed", failedResult.getMap("error")?.getString("code"))
       assertEquals("configure failed", failedResult.getMap("error")?.getString("message"))
       assertLiveSheetUnchanged(manager, sheet)
+    } finally {
+      module.invalidate()
+      context.onHostPause()
+      host.pause().stop().destroy()
+      restoreProcessClient(context, savedStripe, savedKey, savedAccount)
+      restorePaymentConfiguration(context, savedConfiguration)
+    }
+  }
+
+  @Test
+  @OptIn(ApiConfigurationPreview::class)
+  @Suppress("LongMethod")
+  fun aMalformedPaymentIntentClientSecretLeavesTheLiveSheet() = runTest {
+    val context = SheetModuleContext()
+    val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    val savedStripe = StripeClientHolder.stripe
+    val savedKey = StripeClientHolder.publishableKey
+    val savedAccount = StripeClientHolder.stripeAccountId
+    val savedConfiguration = savedPaymentConfiguration(context)
+    installProcessClient(context)
+    PaymentConfiguration.init(context, "pk_test_installed")
+    context.onHostResume(host.get())
+    val module = StripePaymentsModule(context).also { context.module = it }
+    fun init(params: ReadableMap, client: ReadableMap, promise: Promise) {
+      module.initPaymentSheet(params, client, promise)
+      shadowOf(Looper.getMainLooper()).idle()
+    }
+    try {
+      val live = FakePromise()
+      init(
+        readableMapOf(
+          "merchantDisplayName" to "Example, Inc.",
+          "paymentIntentClientSecret" to "pi_a_secret_a",
+          "controllerId" to "controller-a",
+          "confirmSurfaceId" to "surface-a",
+        ),
+        readableMapOf("publishableKey" to "pk_test_a"),
+        live,
+      )
+      assertNull((live.resolveCalls.awaitItem().value as ReadableMap).getMap("error"))
+      val manager = ReflectionHelpers.getField<PaymentSheetManager>(module, "paymentSheetManager")
+      val sheet = ReflectionHelpers.getField<PaymentSheet>(manager, "paymentSheet")
+      assertNotNull(sheet)
+
+      val malformed = FakePromise()
+      init(
+        readableMapOf(
+          "merchantDisplayName" to "Example, Inc.",
+          "paymentIntentClientSecret" to "pi_bad",
+          "controllerId" to "controller-b",
+          "confirmSurfaceId" to "surface-b",
+        ),
+        readableMapOf("publishableKey" to "pk_test_b"),
+        malformed,
+      )
+      val malformedResult = malformed.resolveCalls.awaitItem().value as ReadableMap
+      assertEquals("Failed", malformedResult.getMap("error")?.getString("code"))
+      assertEquals(
+        "`secret` format does not match expected client secret formatting.",
+        malformedResult.getMap("error")?.getString("message"),
+      )
+      assertLiveSheetUnchanged(manager, sheet)
+
+      val wellFormed = FakePromise()
+      init(
+        readableMapOf(
+          "merchantDisplayName" to "Example, Inc.",
+          "paymentIntentClientSecret" to "pi_b_secret_b",
+          "controllerId" to "controller-a",
+          "confirmSurfaceId" to "surface-a",
+        ),
+        readableMapOf("publishableKey" to "pk_test_a"),
+        wellFormed,
+      )
+      val wellFormedResult = wellFormed.resolveCalls.awaitItem().value as ReadableMap
+      assertNull(wellFormedResult.getMap("error"))
+      assertSame(sheet, ReflectionHelpers.getField<PaymentSheet>(manager, "paymentSheet"))
+      assertEquals("pi_b_secret_b", ReflectionHelpers.getField<String>(manager, "paymentIntentClientSecret"))
+      assertEquals("controller-a", manager.controllerId)
+      assertEquals("surface-a", manager.confirmSurfaceId)
+    } finally {
+      module.invalidate()
+      context.onHostPause()
+      host.pause().stop().destroy()
+      restoreProcessClient(context, savedStripe, savedKey, savedAccount)
+      restorePaymentConfiguration(context, savedConfiguration)
+    }
+  }
+
+  @Test
+  @OptIn(ApiConfigurationPreview::class)
+  fun onDestroyFailsTheConfirmWaiterForThatSurface() = runTest {
+    val context = SheetModuleContext()
+    val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    val savedStripe = StripeClientHolder.stripe
+    val savedKey = StripeClientHolder.publishableKey
+    val savedAccount = StripeClientHolder.stripeAccountId
+    val savedConfiguration = savedPaymentConfiguration(context)
+    installProcessClient(context)
+    PaymentConfiguration.init(context, "pk_test_installed")
+    context.onHostResume(host.get())
+    val module = StripePaymentsModule(context).also { context.module = it }
+    try {
+      val live = FakePromise()
+      module.initPaymentSheet(
+        readableMapOf(
+          "merchantDisplayName" to "Example, Inc.",
+          "paymentIntentClientSecret" to "pi_a_secret_a",
+          "controllerId" to "controller-a",
+          "confirmSurfaceId" to "surface-owned",
+        ),
+        readableMapOf("publishableKey" to "pk_test_a"),
+        live,
+      )
+      shadowOf(Looper.getMainLooper()).idle()
+      assertNull((live.resolveCalls.awaitItem().value as ReadableMap).getMap("error"))
+      val manager = ReflectionHelpers.getField<PaymentSheetManager>(module, "paymentSheetManager")
+      val owned = module.beginIntentWaiter("owned-request", checkNotNull(manager.confirmSurfaceId))
+      val other = module.beginIntentWaiter("other-request", "surface-other")
+
+      manager.destroy()
+      shadowOf(Looper.getMainLooper()).idle()
+
+      assertTrue(owned.isCompleted)
+      val failed = owned.getCompleted()
+      assertEquals("Failed", failed.getMap("error")?.getString("code"))
+      assertEquals(
+        PaymentSheetManager.PAYMENT_SHEET_SUPERSEDED,
+        failed.getMap("error")?.getString("message"),
+      )
+      assertFalse(other.isCompleted)
     } finally {
       module.invalidate()
       context.onHostPause()
@@ -1339,6 +1483,264 @@ class PaymentSheetManagerTest {
     }
   }
 
+  @Test
+  @OptIn(ApiConfigurationPreview::class, ReactNativeSdkInternal::class)
+  @Suppress("LongMethod")
+  fun presentAndConfirmStayOnTheCommittedFlowWhilePaymentOptionConfigureIsInFlight() = runTest {
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    val savedStripe = StripeClientHolder.stripe
+    val savedKey = StripeClientHolder.publishableKey
+    val savedAccount = StripeClientHolder.stripeAccountId
+    val savedConfiguration = savedPaymentConfiguration(context)
+    installProcessClient(context)
+    PaymentConfiguration.init(context, "pk_test_installed")
+    context.onHostResume(host.get())
+    val module = StripePaymentsModule(context)
+    val built = mutableListOf<PaymentSheet.FlowController>()
+    val held = mutableListOf<PaymentSheet.FlowController.ConfigCallback>()
+    val gate = GateDrawable()
+    val configuring = RecordingPromise()
+    try {
+      mockCustomFlowControllers(built, held, paymentOption(gate)).use {
+        module.initPaymentSheet(
+          customFlowArguments("controller-a", "surface-a", "confirmHandler"),
+          readableMapOf("publishableKey" to "pk_test_a"),
+          FakePromise(),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        val manager = ReflectionHelpers.getField<PaymentSheetManager>(module, "paymentSheetManager")
+        val previous = built.single()
+        assertInstalledFlowController(manager, previous, "controller-a", "surface-a", "pk_test_a")
+
+        module.initPaymentSheet(
+          customFlowArguments("controller-b", "surface-b", "confirmHandler"),
+          readableMapOf("publishableKey" to "pk_test_b", "stripeAccountId" to "acct_b"),
+          configuring,
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        val replacement = built.last()
+        assertNotSame(previous, replacement)
+        assertInstalledFlowController(manager, previous, "controller-a", "surface-a", "pk_test_a")
+
+        held.single().onConfigured(true, null)
+        val deadline = System.nanoTime() + 2_000_000_000L
+        while (gate.callback == null && System.nanoTime() < deadline) {
+          Thread.yield()
+        }
+        assertNotNull(gate.callback)
+        assertInstalledFlowController(manager, previous, "controller-a", "surface-a", "pk_test_a")
+
+        val presentPromise = FakePromise()
+        module.presentPaymentSheet(
+          readableMapOf("controllerId" to "controller-a", "confirmSurfaceId" to "surface-a"),
+          presentPromise,
+        )
+        val confirmPromise = FakePromise()
+        module.confirmPaymentSheetPayment(
+          readableMapOf("confirmSurfaceId" to "surface-a"),
+          confirmPromise,
+        )
+        assertSuperseded(presentPromise)
+        assertSuperseded(confirmPromise)
+        verify(previous, never()).presentPaymentOptions()
+        verify(previous, never()).confirm()
+        verify(replacement, never()).presentPaymentOptions()
+        verify(replacement, never()).confirm()
+
+        gate.open()
+        idleMainUntil { manager.controllerId == "controller-b" }
+        assertInstalledFlowController(manager, replacement, "controller-b", "surface-b", "pk_test_b")
+        assertNull((configuring.resolveCalls.awaitItem().value as ReadableMap).getMap("error"))
+        assertSuperseded(manager.rejectionForController("controller-a"))
+        val rejectedPresent = FakePromise()
+        module.presentPaymentSheet(
+          readableMapOf("controllerId" to "controller-a", "confirmSurfaceId" to "surface-a"),
+          rejectedPresent,
+        )
+        assertSuperseded(rejectedPresent)
+        verify(previous, never()).presentPaymentOptions()
+        verify(replacement, never()).presentPaymentOptions()
+        verify(previous, never()).confirm()
+        verify(replacement, never()).confirm()
+      }
+    } finally {
+      module.invalidate()
+      context.onHostPause()
+      host.pause().stop().destroy()
+      restoreProcessClient(context, savedStripe, savedKey, savedAccount)
+      restorePaymentConfiguration(context, savedConfiguration)
+    }
+  }
+
+  @Test
+  @OptIn(ApiConfigurationPreview::class, ReactNativeSdkInternal::class)
+  @Suppress("LongMethod")
+  fun aThrowingPaymentOptionImageRestoresTheCommittedFlowController() = runTest {
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    val savedStripe = StripeClientHolder.stripe
+    val savedKey = StripeClientHolder.publishableKey
+    val savedAccount = StripeClientHolder.stripeAccountId
+    val savedConfiguration = savedPaymentConfiguration(context)
+    installProcessClient(context)
+    PaymentConfiguration.init(context, "pk_test_installed")
+    context.onHostResume(host.get())
+    val module = StripePaymentsModule(context)
+    val built = mutableListOf<PaymentSheet.FlowController>()
+    val held = mutableListOf<PaymentSheet.FlowController.ConfigCallback>()
+    val failed = RecordingPromise()
+    try {
+      mockCustomFlowControllers(built, held, paymentOption(ThrowingDrawable())).use {
+        module.initPaymentSheet(
+          customFlowArguments("controller-a", "surface-a", "confirmHandler"),
+          readableMapOf("publishableKey" to "pk_test_a"),
+          FakePromise(),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        val manager = ReflectionHelpers.getField<PaymentSheetManager>(module, "paymentSheetManager")
+        val previous = built.single()
+        assertInstalledFlowController(manager, previous, "controller-a", "surface-a", "pk_test_a")
+
+        module.initPaymentSheet(
+          customFlowArguments("controller-b", "surface-b", "confirmHandler"),
+          readableMapOf("publishableKey" to "pk_test_b", "stripeAccountId" to "acct_b"),
+          failed,
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        val replacement = built.last()
+        held.single().onConfigured(true, null)
+        idleMainUntil { failed.settled != null }
+        val failedResult = checkNotNull(failed.settled)
+        assertEquals("Failed", failedResult.getMap("error")?.getString("code"))
+        assertEquals(
+          "Failed to process payment option image: image failed",
+          failedResult.getMap("error")?.getString("message"),
+        )
+        assertInstalledFlowController(manager, previous, "controller-a", "surface-a", "pk_test_a")
+        verify(previous, times(2)).configureWithIntentConfiguration(
+          any(PaymentSheet.IntentConfiguration::class.java),
+          any(PaymentSheet.Configuration::class.java),
+          any(PaymentSheet.FlowController.ConfigCallback::class.java),
+        )
+        assertNull(manager.rejectionForController("controller-a"))
+
+        val presentPromise = FakePromise()
+        module.presentPaymentSheet(
+          readableMapOf("controllerId" to "controller-a", "confirmSurfaceId" to "surface-a"),
+          presentPromise,
+        )
+        verify(previous).presentPaymentOptions()
+        verify(replacement, never()).presentPaymentOptions()
+        verify(replacement, never()).confirm()
+        presentPromise.resolveCalls.expectNoEvents()
+      }
+    } finally {
+      module.invalidate()
+      context.onHostPause()
+      host.pause().stop().destroy()
+      restoreProcessClient(context, savedStripe, savedKey, savedAccount)
+      restorePaymentConfiguration(context, savedConfiguration)
+    }
+  }
+
+  @Test
+  @OptIn(ApiConfigurationPreview::class, ReactNativeSdkInternal::class)
+  @Suppress("LongMethod")
+  fun customPaymentMethodCallbackKeepsTheSurfaceCapturedWhenItWasBuilt() = runTest {
+    val context = EmittingSheetContext(RuntimeEnvironment.getApplication())
+    val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    val savedStripe = StripeClientHolder.stripe
+    val savedKey = StripeClientHolder.publishableKey
+    val savedAccount = StripeClientHolder.stripeAccountId
+    val savedConfiguration = savedPaymentConfiguration(context)
+    installProcessClient(context)
+    PaymentConfiguration.init(context, "pk_test_installed")
+    context.onHostResume(host.get())
+    val module = StripePaymentsModule(context).also { context.module = it }
+    val callbacks = mutableListOf<ConfirmCustomPaymentMethodCallback>()
+    try {
+      mockConstruction(
+        PaymentSheet.Builder::class.java,
+        withSettings().defaultAnswer(RETURNS_SELF),
+      ) { builder, _ ->
+        doAnswer { invocation ->
+          callbacks.add(invocation.getArgument(0))
+          invocation.mock
+        }.`when`(builder).confirmCustomPaymentMethodCallback(
+          any(ConfirmCustomPaymentMethodCallback::class.java),
+        )
+        doReturn(mock(PaymentSheet::class.java)).`when`(builder).build(
+          any(ComponentActivity::class.java),
+          any(UnregisterSignal::class.java),
+        )
+      }.use {
+        val first = FakePromise()
+        module.initPaymentSheet(
+          readableMapOf(
+            "merchantDisplayName" to "Example, Inc.",
+            "paymentIntentClientSecret" to "pi_a_secret_a",
+            "controllerId" to "controller-a",
+            "confirmSurfaceId" to "surface-a",
+          ),
+          readableMapOf("publishableKey" to "pk_test_a"),
+          first,
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull((first.resolveCalls.awaitItem().value as ReadableMap).getMap("error"))
+        val manager = ReflectionHelpers.getField<PaymentSheetManager>(module, "paymentSheetManager")
+        assertEquals("surface-a", manager.confirmSurfaceId)
+
+        val second = FakePromise()
+        module.initPaymentSheet(
+          readableMapOf(
+            "merchantDisplayName" to "Example, Inc.",
+            "paymentIntentClientSecret" to "pi_b_secret_b",
+            "controllerId" to "controller-b",
+            "confirmSurfaceId" to "surface-b",
+          ),
+          readableMapOf("publishableKey" to "pk_test_b"),
+          second,
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull((second.resolveCalls.awaitItem().value as ReadableMap).getMap("error"))
+        assertEquals("surface-b", manager.confirmSurfaceId)
+        assertEquals("controller-b", manager.controllerId)
+        ReflectionHelpers.setField(manager, "customPaymentMethodInitDelayMs", 0L)
+        callbacks.first().onConfirmCustomPaymentMethod(
+          PaymentSheet.CustomPaymentMethod("cpmt_surface_a", null as String?, false),
+          PaymentMethod.BillingDetails(),
+        )
+        idleMainUntil { context.events.isNotEmpty() }
+      }
+
+      val event = context.events.single()
+      assertEquals("onCustomPaymentMethodConfirmHandlerCallback", event.first)
+      assertEquals("surface-a", event.second.getString("confirmSurfaceId"))
+      val queue =
+        ReflectionHelpers.getField<ArrayDeque<StripePaymentsModule.CustomPaymentWaiter>>(
+          module,
+          "customPaymentResultQueue",
+        )
+      assertEquals("surface-a", queue.single().surfaceId)
+      assertFalse(queue.single().deferred.isCompleted)
+      val otherSurface = FakePromise()
+      module.customPaymentMethodResultCallback(
+        readableMapOf("status" to "completed", "confirmSurfaceId" to "surface-b"),
+        otherSurface,
+      )
+      assertFalse(queue.single().deferred.isCompleted)
+      val otherResult = otherSurface.resolveCalls.awaitItem().value as ReadableMap
+      assertEquals("Failed", otherResult.getMap("error")?.getString("code"))
+    } finally {
+      module.invalidate()
+      context.onHostPause()
+      host.pause().stop().destroy()
+      restoreProcessClient(context, savedStripe, savedKey, savedAccount)
+      restorePaymentConfiguration(context, savedConfiguration)
+    }
+  }
+
   private fun installProcessClient(context: ReactApplicationContext) {
     val installed = StripeClientHolder.stripe
     if (installed != null) {
@@ -1378,6 +1780,63 @@ class PaymentSheetManagerTest {
     } else {
       StripeClientHolder.clear()
     }
+  }
+
+  private fun mockCustomFlowControllers(
+    built: MutableList<PaymentSheet.FlowController>,
+    held: MutableList<PaymentSheet.FlowController.ConfigCallback>,
+    replacementOption: PaymentOption?,
+  ) =
+    mockConstruction(
+      PaymentSheet.FlowController.Builder::class.java,
+      withSettings().defaultAnswer(RETURNS_SELF),
+    ) { builder, _ ->
+      val controller = mock(PaymentSheet.FlowController::class.java)
+      built.add(controller)
+      doReturn(controller).`when`(builder).build(any(FragmentActivity::class.java))
+      if (replacementOption != null && built.size > 1) {
+        doReturn(replacementOption).`when`(controller).getPaymentOption()
+      }
+      doAnswer { invocation ->
+        val callback = invocation.getArgument<PaymentSheet.FlowController.ConfigCallback>(2)
+        if (controller === built.first()) {
+          callback.onConfigured(true, null)
+        } else {
+          held.add(callback)
+        }
+        null
+      }.`when`(controller).configureWithIntentConfiguration(
+        any(PaymentSheet.IntentConfiguration::class.java),
+        any(PaymentSheet.Configuration::class.java),
+        any(PaymentSheet.FlowController.ConfigCallback::class.java),
+      )
+    }
+
+  private fun paymentOption(drawable: Drawable): PaymentOption {
+    val option = mock(PaymentOption::class.java)
+    `when`(option.label).thenReturn("Card")
+    `when`(option.icon()).thenReturn(drawable)
+    return option
+  }
+
+  private fun idleMainUntil(condition: () -> Boolean) {
+    val deadline = System.nanoTime() + 2_000_000_000L
+    while (!condition() && System.nanoTime() < deadline) {
+      shadowOf(Looper.getMainLooper()).idle()
+      Thread.yield()
+    }
+  }
+
+  private suspend fun assertSuperseded(promise: FakePromise) {
+    assertSuperseded(promise.resolveCalls.awaitItem().value as ReadableMap)
+  }
+
+  private fun assertSuperseded(result: ReadableMap?) {
+    assertEquals("Failed", result?.getMap("error")?.getString("code"))
+    assertEquals(
+      PaymentSheetManager.PAYMENT_SHEET_SUPERSEDED,
+      result?.getMap("error")?.getString("message"),
+    )
   }
 
   private fun mockFlowControllersSharingActivitySlot(
@@ -2145,4 +2604,81 @@ private class SheetModuleContext : BridgeReactContext(RuntimeEnvironment.getAppl
 
   @Suppress("UNCHECKED_CAST")
   override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? = module as T?
+}
+
+private class EmittingSheetContext(
+  app: android.content.Context,
+) : BridgeReactContext(app) {
+  var module: StripePaymentsModule? = null
+  val events = mutableListOf<Pair<String, ReadableMap>>()
+
+  override fun hasActiveReactInstance(): Boolean = true
+
+  override fun startActivity(intent: Intent) {
+    throw IllegalStateException("custom payment activity is not part of this test")
+  }
+
+  override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? {
+    if (nativeModuleInterface != StripePaymentsModule::class.java) {
+      return null
+    }
+    return nativeModuleInterface.cast(module)
+  }
+
+  override fun <T : JavaScriptModule> getJSModule(jsInterface: Class<T>): T {
+    if (jsInterface == DeviceEventManagerModule.RCTDeviceEventEmitter::class.java) {
+      return jsInterface.cast(emitter)
+    }
+    return jsInterface.cast(mock(jsInterface))
+  }
+
+  private val emitter =
+    object : DeviceEventManagerModule.RCTDeviceEventEmitter {
+      override fun emit(
+        eventName: String,
+        data: Any?,
+      ) {
+        val payload = data as? ReadableMap ?: return
+        events.add(eventName to payload)
+      }
+    }
+}
+
+@Suppress("DEPRECATION")
+private class GateDrawable : Drawable() {
+  var open = false
+
+  fun open() {
+    open = true
+    invalidateSelf()
+  }
+
+  override fun draw(canvas: Canvas) {
+    canvas.drawColor(Color.RED)
+  }
+
+  override fun getIntrinsicWidth(): Int = if (open) 2 else 1
+
+  override fun getIntrinsicHeight(): Int = if (open) 2 else 1
+
+  override fun setAlpha(alpha: Int) = Unit
+
+  override fun setColorFilter(colorFilter: ColorFilter?) = Unit
+
+  override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
+@Suppress("DEPRECATION")
+private class ThrowingDrawable : Drawable() {
+  override fun draw(canvas: Canvas): Unit = throw IllegalStateException("image failed")
+
+  override fun getIntrinsicWidth(): Int = 2
+
+  override fun getIntrinsicHeight(): Int = 2
+
+  override fun setAlpha(alpha: Int) = Unit
+
+  override fun setColorFilter(colorFilter: ColorFilter?) = Unit
+
+  override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }

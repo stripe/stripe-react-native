@@ -23,6 +23,7 @@ import type {
 } from './types';
 
 const DESTROYED = 'This Checkout controller was destroyed.';
+const MISSING_CLIENT = 'createCheckout requires a StripeClient.';
 const MISSING_SESSION = 'Checkout did not return a session.';
 const PAYMENT_ELEMENT = 'Payment Element was not created by this SDK.';
 const CURRENCY_SELECTOR =
@@ -227,6 +228,9 @@ export async function createCheckoutController(
   options: CreateCheckoutOptions,
   onUpdate?: (controller: CheckoutController) => void
 ): Promise<CheckoutController> {
+  if ((client as StripeClient | null) == null) {
+    throw new FailedError(MISSING_CLIENT);
+  }
   const sdk = nativeSdk();
   const controllerId = createBridgeId();
   let status: CheckoutControllerStatus = 'ready';

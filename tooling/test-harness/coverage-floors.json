@@ -1097,6 +1097,10 @@
         "lines": 100,
         "functions": 100
       },
+      "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutGooglePayProbe.kt": {
+        "lines": 88.23,
+        "functions": 81.81
+      },
       "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutSessionSerializer.kt": {
         "lines": 80,
         "functions": 85.71

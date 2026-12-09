@@ -261,7 +261,7 @@ class EmbeddedPaymentElement {
 
   /** Clear the currently selected payment option (reset to null). */
   clearPaymentOption(): void {
-    NativeStripeSdkModule.clearEmbeddedPaymentOption(-1);
+    NativeStripeSdkModule.clearEmbeddedPaymentOption(-1, null);
   }
 }
 
@@ -612,7 +612,7 @@ export function useEmbeddedPaymentElement(
       if (tag == null) {
         return Promise.reject(new Error('Unable to find Android view handle'));
       }
-      return NativeStripeSdkModule.clearEmbeddedPaymentOption(tag);
+      return NativeStripeSdkModule.clearEmbeddedPaymentOption(tag, null);
     }
 
     // iOS: clear on the element instance

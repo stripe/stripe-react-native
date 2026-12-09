@@ -95,6 +95,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
 
 @ReactModule(name = StripePaymentsModule.NAME)
 @OptIn(ReactNativeSdkInternal::class, CheckoutSessionPreview::class)
@@ -106,10 +107,6 @@ class StripePaymentsModule(
 
   var cardFieldView: CardFieldView? = null
   var cardFormView: CardFormView? = null
-
-  override fun isAvailable(promise: Promise) {
-    promise.resolve(true)
-  }
 
   private data class InstalledCall(
     val stripe: Stripe,
@@ -160,6 +157,20 @@ class StripePaymentsModule(
   private var googlePayPaymentMethodLauncherManager: GooglePayPaymentMethodLauncherManager? = null
   private var customerSheetManager: CustomerSheetManager? = null
   private var linkControllerManager: LinkControllerManager? = null
+  private var pendingLinkControllerManager: LinkControllerManager? = null
+
+  /**
+   * Builds the manager for one init. Tests replace this to finish configuration
+   * without the network. Production passes the call client's key and account.
+   */
+  var createLinkControllerManager: (String, String?) -> LinkControllerManager =
+    { publishableKey, stripeAccountId ->
+      LinkControllerManager(
+        context = reactApplicationContext,
+        publishableKey = publishableKey,
+        stripeAccountId = stripeAccountId,
+      )
+    }
   val checkoutControllers = mutableMapOf<String, NativeCheckoutControllerInstance>()
   private val pendingCheckoutCreationScopes = mutableSetOf<CoroutineScope>()
 
@@ -371,6 +382,8 @@ class StripePaymentsModule(
     }
     linkControllerManager?.destroy()
     linkControllerManager = null
+    pendingLinkControllerManager?.destroy()
+    pendingLinkControllerManager = null
   }
 
   private fun registerStripeUIManager(uiManager: StripeUIManager) {
@@ -2063,8 +2076,10 @@ class StripePaymentsModule(
   }
 
   @ReactMethod
+  @Suppress("UnusedParameter")
   override fun clearEmbeddedPaymentOption(
     viewTag: Double,
+    confirmSurfaceId: String?,
     promise: Promise,
   ) {
     bindInstalledClient()
@@ -2250,17 +2265,50 @@ class StripePaymentsModule(
         promise.resolve(createMissingInitError())
         return
       }
-    linkControllerManager?.destroy()
     val callClient = ProcessClientGuard.callClientOrNull(client, installed)
     val publishableKey = callClient?.publishableKey ?: processKey
     val stripeAccountId =
       if (callClient != null) callClient.stripeAccountId else installed.stripeAccountId
-    linkControllerManager = LinkControllerManager(
-      context = reactApplicationContext,
-      publishableKey = publishableKey,
-      stripeAccountId = stripeAccountId,
+    // Configure into a pending manager. The previous manager stays current until
+    // this init succeeds, and a newer init destroys this one before it can publish.
+    val pending = createLinkControllerManager(publishableKey, stripeAccountId)
+    val previousPending = pendingLinkControllerManager
+    pendingLinkControllerManager = pending
+    previousPending?.destroy()
+    pending.configure(
+      params,
+      LinkControllerInitPromise { value ->
+        finishLinkControllerInit(pending, value, promise)
+      },
     )
-    linkControllerManager?.configure(params, promise)
+  }
+
+  private fun finishLinkControllerInit(
+    pending: LinkControllerManager,
+    value: Any?,
+    promise: Promise,
+  ) {
+    if (pendingLinkControllerManager === pending) {
+      if (linkControllerConfigured(value)) {
+        val previous = linkControllerManager
+        if (previous !== pending) {
+          previous?.destroy()
+        }
+        linkControllerManager = pending
+        if (pendingLinkControllerManager === pending) {
+          pendingLinkControllerManager = null
+        }
+      } else {
+        pendingLinkControllerManager = null
+        pending.destroy()
+      }
+    }
+    promise.resolve(value)
+  }
+
+  private fun linkControllerConfigured(value: Any?): Boolean {
+    val map = value as? ReadableMap ?: return false
+    return !map.hasKey("error")
   }
 
   @ReactMethod
@@ -2421,4 +2469,51 @@ class StripePaymentsModule(
       }
     }
   }
+}
+
+@Suppress("DEPRECATION")
+private class LinkControllerInitPromise(
+  private val onResolve: (Any?) -> Unit,
+) : Promise {
+  private val settled = AtomicBoolean(false)
+
+  override fun resolve(value: Any?) {
+    settle(value)
+  }
+
+  private fun settle(value: Any?) {
+    if (settled.compareAndSet(false, true)) {
+      onResolve(value)
+    }
+  }
+
+  private fun fail(message: String?) {
+    settle(createError(ErrorType.Failed.toString(), message))
+  }
+
+  override fun reject(code: String?, message: String?) = fail(message)
+
+  override fun reject(code: String?, throwable: Throwable?) = fail(throwable?.message)
+
+  override fun reject(code: String?, message: String?, throwable: Throwable?) = fail(message ?: throwable?.message)
+
+  override fun reject(throwable: Throwable) = fail(throwable.message)
+
+  override fun reject(throwable: Throwable, userInfo: WritableMap) = fail(throwable.message)
+
+  override fun reject(code: String?, userInfo: WritableMap) = fail(code)
+
+  override fun reject(code: String?, throwable: Throwable?, userInfo: WritableMap) = fail(throwable?.message)
+
+  override fun reject(code: String?, message: String?, userInfo: WritableMap) = fail(message)
+
+  override fun reject(
+    code: String?,
+    message: String?,
+    throwable: Throwable?,
+    userInfo: WritableMap?,
+  ) = fail(message ?: throwable?.message)
+
+  @Deprecated("Use reject(code, message) instead.")
+  override fun reject(message: String) = fail(message)
 }

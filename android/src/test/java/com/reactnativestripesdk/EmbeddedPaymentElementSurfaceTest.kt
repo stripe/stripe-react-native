@@ -20,6 +20,7 @@ import com.stripe.android.paymentelement.EmbeddedPaymentElement
 import com.stripe.android.paymentsheet.CreateIntentCallback
 import com.stripe.android.paymentsheet.CreateIntentResult
 import com.stripe.android.paymentsheet.PaymentSheet
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -210,6 +211,136 @@ class EmbeddedPaymentElementSurfaceTest {
     }
   }
 
+  @Test
+  fun staleConfirmCompletionDoesNotSettleTheNewSurface() = runTest {
+    val harness = surfaceHarness()
+    try {
+      harness.view.confirmSurfaceId = "surface-old"
+      harness.view.confirm()
+      val started = takeSubmittedConfirm(harness.view)
+      assertThat(confirmSurfaceOf(started)).isEqualTo("surface-old")
+      assertThat(invokeBeginConfirm(harness.view, started)).isTrue()
+
+      harness.view.adoptConfirmSurface("surface-new")
+      harness.view.confirm()
+      assertThat(confirmSurfaceOf(takeSubmittedConfirm(harness.view))).isEqualTo("surface-new")
+
+      invokeConfirmResult(harness.view, mock(EmbeddedPaymentElement.Result::class.java))
+
+      assertThat(harness.confirmCompletions.map { it.status to it.confirmSurfaceId })
+        .containsExactly("failed" to "surface-old")
+      assertThat(inFlightCounts(harness.view, "confirmCounts")["surface-new"]).isEqualTo(1)
+
+      harness.view.adoptConfirmSurface("surface-third")
+
+      assertThat(harness.confirmCompletions.map { it.status to it.confirmSurfaceId })
+        .containsExactly("failed" to "surface-old", "failed" to "surface-new")
+        .inOrder()
+      assertThat(harness.confirmCompletions.map { it.error })
+        .containsExactly(EMBEDDED_INACTIVE, EMBEDDED_INACTIVE)
+    } finally {
+      harness.close()
+    }
+  }
+
+  @Test
+  fun staleUpdateCompletionDoesNotSettleTheNewSurface() = runTest {
+    val harness = surfaceHarness()
+    try {
+      harness.view.confirmSurfaceId = "surface-old"
+      harness.view.update(paymentIntent())
+      val captured = ReflectionHelpers.getField<String>(takeEvent(harness.view), "confirmSurfaceId")
+      assertThat(captured).isEqualTo("surface-old")
+
+      harness.view.adoptConfirmSurface("surface-new")
+      harness.view.update(paymentIntent())
+
+      assertThat(
+        invokeUpdateResult(
+          harness.view,
+          captured,
+          mock(EmbeddedPaymentElement.ConfigureResult::class.java),
+        ),
+      ).isFalse()
+      assertThat(harness.updateCompletions.map { it.status to it.confirmSurfaceId })
+        .containsExactly("failed" to "surface-old")
+      assertThat(inFlightCounts(harness.view, "updateCounts")["surface-new"]).isEqualTo(1)
+
+      harness.view.adoptConfirmSurface("surface-third")
+
+      assertThat(harness.updateCompletions.map { it.status to it.confirmSurfaceId })
+        .containsExactly("failed" to "surface-old", "failed" to "surface-new")
+        .inOrder()
+      assertThat(harness.updateCompletions.map { it.message })
+        .containsExactly(EMBEDDED_INACTIVE, EMBEDDED_INACTIVE)
+    } finally {
+      harness.close()
+    }
+  }
+
+  private fun paymentIntent(): PaymentSheet.IntentConfiguration =
+    PaymentSheet.IntentConfiguration(
+      PaymentSheet.IntentConfiguration.Mode.Payment(
+        1000L,
+        "usd",
+        PaymentSheet.IntentConfiguration.CaptureMethod.Automatic,
+      ),
+    )
+
+  private fun takeEvent(view: EmbeddedPaymentElementView): Any {
+    val events = ReflectionHelpers.getField<Channel<Any>>(view, "events")
+    return events.tryReceive().getOrNull() ?: error("expected a queued embedded command")
+  }
+
+  private fun takeSubmittedConfirm(view: EmbeddedPaymentElementView): Any =
+    ReflectionHelpers.getField(takeEvent(view), "submitted")
+
+  private fun confirmSurfaceOf(submitted: Any): String? =
+    ReflectionHelpers.getField(submitted, "confirmSurfaceId")
+
+  private fun inFlightCounts(
+    view: EmbeddedPaymentElementView,
+    field: String,
+  ): Map<*, *> = ReflectionHelpers.getField(view, field)
+
+  private fun invokeBeginConfirm(
+    view: EmbeddedPaymentElementView,
+    submitted: Any,
+  ): Boolean {
+    val method =
+      EmbeddedPaymentElementView::class.java.getDeclaredMethod("beginConfirm", submitted.javaClass)
+    method.isAccessible = true
+    return method.invoke(view, submitted) as Boolean
+  }
+
+  private fun invokeConfirmResult(
+    view: EmbeddedPaymentElementView,
+    result: EmbeddedPaymentElement.Result,
+  ) {
+    val method =
+      EmbeddedPaymentElementView::class.java.getDeclaredMethod(
+        "onEmbeddedConfirmResult",
+        EmbeddedPaymentElement.Result::class.java,
+      )
+    method.isAccessible = true
+    method.invoke(view, result)
+  }
+
+  private fun invokeUpdateResult(
+    view: EmbeddedPaymentElementView,
+    capturedSurfaceId: String?,
+    result: EmbeddedPaymentElement.ConfigureResult,
+  ): Boolean {
+    val method =
+      EmbeddedPaymentElementView::class.java.getDeclaredMethod(
+        "handleUpdateResult",
+        String::class.java,
+        EmbeddedPaymentElement.ConfigureResult::class.java,
+      )
+    method.isAccessible = true
+    return method.invoke(view, capturedSurfaceId, result) as Boolean
+  }
+
   private fun <T> any(type: Class<T>): T = org.mockito.Mockito.any(type)
 
   private fun hangingPaymentOptions(): StateFlow<EmbeddedPaymentElement.PaymentOptionDisplayData> =
@@ -234,6 +365,8 @@ class EmbeddedPaymentElementSurfaceTest {
     val confirmPayloads = mutableListOf<ReadableMap>()
     val tokenPayloads = mutableListOf<ReadableMap>()
     val customPayloads = mutableListOf<ReadableMap>()
+    val confirmCompletions = mutableListOf<SurfaceCompletion>()
+    val updateCompletions = mutableListOf<SurfaceCompletion>()
     val sidePromises = mutableListOf<FakePromise>()
     val holder = arrayOfNulls<StripePaymentsModule>(1)
     val bridge =
@@ -265,6 +398,10 @@ class EmbeddedPaymentElementSurfaceTest {
                   val payload = data as? ReadableMap ?: return
                   when (eventName) {
                     "embeddedPaymentElementRowSelectionImmediateAction" -> rowPayloads.add(payload)
+                    "embeddedPaymentElementFormSheetConfirmComplete" ->
+                      confirmCompletions.add(surfaceCompletion(payload))
+                    "embeddedPaymentElementUpdateComplete" ->
+                      updateCompletions.add(surfaceCompletion(payload))
                     "onConfirmHandlerCallback" -> {
                       confirmPayloads.add(payload)
                       val promise = FakePromise()
@@ -330,9 +467,29 @@ class EmbeddedPaymentElementSurfaceTest {
       confirmPayloads,
       tokenPayloads,
       customPayloads,
+      confirmCompletions,
+      updateCompletions,
       sidePromises,
     )
   }
+
+  private fun surfaceCompletion(payload: ReadableMap): SurfaceCompletion =
+    SurfaceCompletion(
+      status = payload.textOrNull("status"),
+      confirmSurfaceId = payload.textOrNull("confirmSurfaceId"),
+      error = payload.textOrNull("error"),
+      message = payload.textOrNull("message"),
+    )
+
+  private fun ReadableMap.textOrNull(key: String): String? =
+    if (hasKey(key) && !isNull(key)) getString(key) else null
+
+  private data class SurfaceCompletion(
+    val status: String?,
+    val confirmSurfaceId: String?,
+    val error: String?,
+    val message: String?,
+  )
 
   private class SurfaceHarness(
     val bridge: BridgeReactContext,
@@ -342,6 +499,8 @@ class EmbeddedPaymentElementSurfaceTest {
     val confirmPayloads: MutableList<ReadableMap>,
     val tokenPayloads: MutableList<ReadableMap>,
     val customPayloads: MutableList<ReadableMap>,
+    val confirmCompletions: MutableList<SurfaceCompletion>,
+    val updateCompletions: MutableList<SurfaceCompletion>,
     val sidePromises: MutableList<FakePromise>,
   ) {
     fun close() {

@@ -827,29 +827,6 @@ export const confirmPlatformPaySetupIntent = async (
   }
 };
 
-export const confirmPlatformPayDeferred = async (
-  params: PlatformPay.ConfirmParams,
-  isPaymentIntent: boolean
-): Promise<
-  PlatformPay.ConfirmPaymentResult | PlatformPay.ConfirmSetupIntentResult
-> => {
-  try {
-    return await NativePayments.confirmPlatformPayDeferred(
-      params,
-      isPaymentIntent,
-      null
-    );
-  } catch (error: any) {
-    return { error };
-  }
-};
-
-export const platformPayIntentCreationCallback = (
-  result: PaymentSheet.IntentCreationCallbackParams
-): Promise<void> => {
-  return NativePayments.platformPayIntentCreationCallback(result);
-};
-
 /**
  * Launches the relevant native wallet sheet (Apple Pay on iOS, Google Pay on Android) in order to confirm a Stripe [PaymentIntent](https://stripe.com/docs/api/payment_intents).
  * @param clientSecret The client secret of the PaymentIntent.

@@ -129,11 +129,13 @@ describe('usePlatformPay', () => {
       googlePay: { testEnv: true },
     });
     expect(getConfiguration).toHaveBeenCalledTimes(1);
+    const settled = result.current;
     rerender({ enabled: true });
     await act(async () => {
       await Promise.resolve();
     });
     expect(getConfiguration).toHaveBeenCalledTimes(1);
+    expect(result.current).toBe(settled);
   });
 
   it('prefers the client passed to the hook and reports an unsupported device', async () => {

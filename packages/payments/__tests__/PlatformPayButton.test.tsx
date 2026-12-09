@@ -9,6 +9,14 @@ function pay(present: () => Promise<PlatformPayResult>) {
   return { present };
 }
 
+async function flush(): Promise<void> {
+  await act(async () => {
+    for (let step = 0; step < 8; step += 1) {
+      await Promise.resolve();
+    }
+  });
+}
+
 describe('PlatformPayButton', () => {
   beforeEach(() => {
     Platform.OS = 'android';
@@ -91,32 +99,37 @@ describe('PlatformPayButton', () => {
   });
 
   it('does not present when disabled and does not require onComplete', async () => {
-    const present = jest.fn(async () => ({ status: 'completed' as const }));
-    const view = render(
-      <PlatformPayButton testID="pay" platformPay={pay(present)} disabled />
-    );
-    expect(StyleSheet.flatten(view.getByTestId('pay').props.style)).toEqual(
-      expect.objectContaining({ opacity: 0.4 })
-    );
-    fireEvent.press(view.getByTestId('pay'));
-    expect(present).not.toHaveBeenCalled();
+    const unhandled = jest.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const present = jest.fn(async () => ({ status: 'completed' as const }));
+      const view = render(
+        <PlatformPayButton testID="pay" platformPay={pay(present)} disabled />
+      );
+      expect(StyleSheet.flatten(view.getByTestId('pay').props.style)).toEqual(
+        expect.objectContaining({ opacity: 0.4 })
+      );
+      fireEvent.press(view.getByTestId('pay'));
+      expect(present).not.toHaveBeenCalled();
 
-    const presentSilent = jest.fn(async () => ({
-      status: 'canceled' as const,
-    }));
-    const silent = render(
-      <PlatformPayButton
-        testID="silent"
-        platformPay={pay(presentSilent)}
-        type="googlePayMark"
-      />
-    );
-    expect(silent.getByTestId('platform-pay-native').props.type).toBe(1001);
-    fireEvent.press(silent.getByTestId('silent'));
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(presentSilent).toHaveBeenCalledTimes(1);
+      const presentSilent = jest.fn(async () => ({
+        status: 'canceled' as const,
+      }));
+      const silent = render(
+        <PlatformPayButton
+          testID="silent"
+          platformPay={pay(presentSilent)}
+          type="googlePayMark"
+        />
+      );
+      expect(silent.getByTestId('platform-pay-native').props.type).toBe(1001);
+      fireEvent.press(silent.getByTestId('silent'));
+      await flush();
+      expect(presentSilent).toHaveBeenCalledTimes(1);
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
   });
 
   it('reports a canceled result from present', async () => {
@@ -168,15 +181,20 @@ describe('PlatformPayButton', () => {
   });
 
   it('ignores a thrown present when onComplete is omitted', async () => {
+    const unhandled = jest.fn();
+    process.on('unhandledRejection', unhandled);
     const present = jest.fn().mockRejectedValue(new FailedError('not ready'));
     const view = render(
       <PlatformPayButton testID="pay" platformPay={pay(present)} type="buy" />
     );
     expect(view.getByTestId('platform-pay-native').props.type).toBe(1);
-    fireEvent.press(view.getByTestId('pay'));
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(present).toHaveBeenCalledTimes(1);
+    try {
+      fireEvent.press(view.getByTestId('pay'));
+      await flush();
+      expect(present).toHaveBeenCalledTimes(1);
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
   });
 });
