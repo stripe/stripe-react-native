@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Unreleased
+
+**Fixes**
+
+* [Fixed] Android: Connect's deep-link handler now only handles `stripe-connect://` links addressed to the app's own application ID, so it no longer appears in the "Open with" chooser for other apps' Connect returns. If your app registers `stripe-connect` as its own URL scheme (for example `"scheme": "stripe-connect"` in your Expo config), remove it. The JS and native parts of the SDK must be from the same version: pairing older JS (for example through an OTA update or a JS rollback) with this native code breaks Connect authentication returns.
+
 ## 0.87.0 - 2026-12-08
 
 **Features**
