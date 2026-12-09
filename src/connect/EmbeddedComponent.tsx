@@ -1111,12 +1111,15 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
   );
 
   // On Android the return link is addressed to the app's own package name.
+  const nativeApplicationId = useMemo(
+    () =>
+      Platform.OS === 'android'
+        ? NativeStripeSdk.getConstants().SYSTEM_INFO.applicationId
+        : undefined,
+    []
+  );
   const applicationId =
-    (Platform.OS === 'android'
-      ? NativeStripeSdk.getConstants().SYSTEM_INFO.applicationId
-      : undefined) ||
-    overrides?.applicationId ||
-    undefined;
+    nativeApplicationId || overrides?.applicationId || undefined;
 
   const injectedObject = useMemo(
     () => ({

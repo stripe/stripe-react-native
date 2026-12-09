@@ -25,7 +25,7 @@ import android.util.Log
  * - android:exported="true" - allows deep links from outside the app
  * - android:launchMode="singleTask" - reuses existing instance if available
  * - android:theme="@android:style/Theme.Translucent.NoTitleBar" - transparent UI
- * - Intent filter for the stripe-connect scheme with the app's ${'$'}{applicationId} as host
+ * - Intent filter for the stripe-connect scheme with the app's ${applicationId} as host
  *
  * USER IMPACT:
  * - Zero configuration required by users
@@ -47,7 +47,7 @@ class StripeConnectDeepLinkInterceptorActivity : Activity() {
       // Store in SDK's internal storage (thread-safe)
       StripeSdkModule.storeStripeConnectDeepLink(uri.toString())
     } else {
-      Log.w(TAG, "Ignoring URL not addressed to this app in StripeConnectDeepLinkInterceptor: $uri")
+      Log.w(TAG, "Ignoring stripe-connect link for host ${uri?.host}")
     }
 
     // Bring the main app back to the foreground
