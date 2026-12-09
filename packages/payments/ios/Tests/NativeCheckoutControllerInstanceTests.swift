@@ -1,14 +1,15 @@
 import Foundation
 @testable import stripe_react_native
-@testable import StripeReactNativePayments
 @_spi(ReactNativeSDK) import StripeCore
 @testable @_spi(InternalOnlyAPI) @_spi(ReactNativeSDK) import StripePaymentSheet
+@testable import StripeReactNativePayments
 import XCTest
 
 @MainActor
 final class NativeCheckoutControllerInstanceTests: XCTestCase {
     override func tearDown() async throws {
         try await super.tearDown()
+        CheckoutFixtureURLProtocol.includeAdaptivePricing = false
         StripeSdkImpl.shared.invalidateCheckoutControllers()
     }
 
@@ -518,7 +519,71 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
         window.isHidden = true
     }
 
-    private func makeCheckout(expressCheckout: Bool = false) async throws -> CheckoutElementsController {
+    func test_currencySelectorViewAttachesLaysOutAndDetaches() async throws {
+        CheckoutFixtureURLProtocol.includeAdaptivePricing = true
+        defer { CheckoutFixtureURLProtocol.includeAdaptivePricing = false }
+        let previousProtocols = URLSessionConfiguration.default.protocolClasses
+        URLSessionConfiguration.default.protocolClasses = [FlagImageURLProtocol.self] + (previousProtocols ?? [])
+        defer { URLSessionConfiguration.default.protocolClasses = previousProtocols }
+
+        let checkout = try await makeCheckout(currencySelector: true)
+        let element = try XCTUnwrap(checkout.getCurrencySelectorElement())
+        let instance = NativeCheckoutControllerInstance(
+            checkout: checkout,
+            currencySelectorElement: element,
+            emitEvent: { _ in }
+        )
+        let sdk = StripeSdkImpl.shared
+        let controllerId = "currency-selector-view"
+        sdk.checkoutControllers[controllerId] = instance
+        defer { sdk.checkoutControllers.removeValue(forKey: controllerId)?.destroy() }
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 640))
+        let view = CheckoutCurrencySelectorElementContainerView(frame: CGRect(x: 0, y: 0, width: 320, height: 80))
+        var heights: [CGFloat] = []
+        view.onHeightChanged = { event in
+            heights.append(event?["height"] as? CGFloat ?? -1)
+        }
+        view.controllerId = controllerId
+        window.addSubview(view)
+        view.layoutIfNeeded()
+
+        XCTAssertTrue(element.uiView.superview === view)
+        XCTAssertFalse(heights.isEmpty)
+
+        let selector = try XCTUnwrap(twoOptionSelector(in: element.uiView))
+        UIView.performWithoutAnimation {
+            selector.expandableDetailView.toggleExpansion()
+        }
+        view.layoutIfNeeded()
+        XCTAssertGreaterThanOrEqual(heights.count, 1)
+
+        view.removeFromSuperview()
+        XCTAssertNil(element.uiView.superview)
+        XCTAssertTrue(view.subviews.isEmpty)
+
+        window.addSubview(view)
+        view.layoutIfNeeded()
+        XCTAssertTrue(element.uiView.superview === view)
+        view.detach()
+        XCTAssertNil(element.uiView.superview)
+        view.removeFromSuperview()
+        window.isHidden = true
+    }
+
+    private func twoOptionSelector(in view: UIView) -> TwoOptionSelectorView? {
+        if let selector = view as? TwoOptionSelectorView {
+            return selector
+        }
+        for subview in view.subviews {
+            if let found = twoOptionSelector(in: subview) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    private func makeCheckout(expressCheckout: Bool = false, currencySelector: Bool = false) async throws -> CheckoutElementsController {
         let sessionConfiguration = URLSessionConfiguration.ephemeral
         sessionConfiguration.protocolClasses = [CheckoutFixtureURLProtocol.self]
         let apiClient = STPAPIClient(publishableKey: "pk_test_123")
@@ -531,6 +596,7 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
         configuration.apiClient = apiClient
         configuration.paymentElement = .init()
         if expressCheckout { configuration.expressCheckoutElement = .init(completion: { _ in }) }
+        if currencySelector { configuration.currencySelectorElement = .init() }
         return try await CheckoutElementsController(configuration: configuration)
     }
 }
@@ -549,6 +615,7 @@ private final class CheckoutFixtureURLProtocol: URLProtocol {
     private static var _stub: Stub = .success
     private static var _requestCount = 0
     private static var _allowedShippingCountries: [String]?
+    private static var _includeAdaptivePricing = false
 
     static var stub: Stub {
         get { lock.withLock { _stub } }
@@ -558,6 +625,11 @@ private final class CheckoutFixtureURLProtocol: URLProtocol {
     static var allowedShippingCountries: [String]? {
         get { lock.withLock { _allowedShippingCountries } }
         set { lock.withLock { _allowedShippingCountries = newValue } }
+    }
+
+    static var includeAdaptivePricing: Bool {
+        get { lock.withLock { _includeAdaptivePricing } }
+        set { lock.withLock { _includeAdaptivePricing = newValue } }
     }
 
     override static func canInit(with request: URLRequest) -> Bool {
@@ -581,13 +653,34 @@ private final class CheckoutFixtureURLProtocol: URLProtocol {
         } else {
             status = 200
             body = CheckoutTestFixtures.response(
-                allowedShippingCountries: Self.allowedShippingCountries
+                allowedShippingCountries: Self.allowedShippingCountries,
+                includeAdaptivePricing: Self.includeAdaptivePricing
             )
         }
         let data = try! JSONSerialization.data(withJSONObject: body)
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+/// Currency selector creation prefetches flag images on the shared URL session.
+/// Answer those hosts immediately so the unit run does not wait on the network.
+private final class FlagImageURLProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool {
+        let host = request.url?.host ?? ""
+        return host == "img.stripecdn.com" || host == "b.stripecdn.com"
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let response = HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data())
         client?.urlProtocolDidFinishLoading(self)
     }
 

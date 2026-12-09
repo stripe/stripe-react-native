@@ -730,7 +730,7 @@ test('example Podfile routes Debug Stripe pods through the coverage helper', () 
 require ${JSON.stringify(path.join(repoRoot, 'scripts/ios-unit-coverage.rb'))}
 Config = Struct.new(:name, :build_settings)
 Target = Struct.new(:name, :build_configurations)
-targets = %w[stripe-react-native stripe-react-native-core RNCAsyncStorage].map do |name|
+targets = %w[stripe-react-native stripe-react-native-core stripe-react-native-payments RNCAsyncStorage].map do |name|
   Target.new(name, [
     Config.new('Debug', { 'OTHER_SWIFT_FLAGS' => '-DORIGINAL' }),
     Config.new('Release', { 'OTHER_SWIFT_FLAGS' => '-DORIGINAL' }),
@@ -761,6 +761,7 @@ puts JSON.generate(targets.to_h { |t| [t.name, t.build_configurations.to_h { |c|
   assert.deepEqual(JSON.parse(ran.stdout), {
     'stripe-react-native': { Debug: coverage, Release: original },
     'stripe-react-native-core': { Debug: coverage, Release: original },
+    'stripe-react-native-payments': { Debug: coverage, Release: original },
     'RNCAsyncStorage': { Debug: original, Release: original },
   });
   assert.equal(

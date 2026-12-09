@@ -28,7 +28,8 @@ enum CheckoutTestFixtures {
         status: String = "open",
         paymentStatus: String = "unpaid",
         paymentMethods: [String] = ["card"],
-        allowedShippingCountries: [String]? = nil
+        allowedShippingCountries: [String]? = nil,
+        includeAdaptivePricing: Bool = false
     ) -> [String: Any] {
         var payload: [String: Any] = [
             "id": "cs_test",
@@ -80,6 +81,26 @@ enum CheckoutTestFixtures {
         ]
         if let allowedShippingCountries {
             payload["shipping_address_collection"] = ["allowed_countries": allowedShippingCountries]
+        }
+        if includeAdaptivePricing {
+            payload["adaptive_pricing_info"] = [
+                "integration_currency_option": [
+                    "currency": "usd",
+                    "amount": 2250,
+                    "disclosure": [
+                        "caption": "1 USD = 1 USD",
+                        "details": "Integration currency",
+                    ],
+                ],
+                "local_currency_options": [[
+                    "currency": "gbp",
+                    "amount": 1800,
+                    "disclosure": [
+                        "caption": "1 GBP = 1.25 USD",
+                        "details": "Includes a conversion fee.",
+                    ],
+                ]],
+            ]
         }
         return payload
     }
