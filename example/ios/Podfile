@@ -92,6 +92,7 @@ options = {
       end
     end
 
+
     stripe_ios_unit_coverage!(installer, File.expand_path('../..', __dir__))
 
     # RNKeychainManager.h imports "RNKeychainSpec.h". Dynamic frameworks copy
