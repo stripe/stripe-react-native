@@ -51,7 +51,7 @@ allprojects {
     }
 }
 
-// Add Samsung Pay package visibility to the generated test app manifest
+// Patch the generated test app manifest: Samsung Pay package visibility and MainActivity launchMode
 subprojects { subproject ->
     subproject.afterEvaluate {
         subproject.tasks.matching { task ->
@@ -74,8 +74,15 @@ subprojects { subproject ->
                         )
                     }
 
+                    // singleTask closes the Custom Tab opened in the app's task when the app is brought back,
+                    // and matches the React Native template default.
+                    manifest = manifest.replace(
+                        '<activity android:name="com.microsoft.reacttestapp.MainActivity" android:exported="true">',
+                        '<activity android:name="com.microsoft.reacttestapp.MainActivity" android:exported="true" android:launchMode="singleTask">'
+                    )
+
                     manifestFile.text = manifest
-                    println "✓ Updated generated manifest: Samsung Pay package visibility"
+                    println "✓ Updated generated manifest: Samsung Pay package visibility + MainActivity launchMode=singleTask"
                 }
             }
         }

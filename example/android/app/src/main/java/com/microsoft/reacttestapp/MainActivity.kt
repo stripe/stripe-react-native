@@ -3,7 +3,8 @@ package com.microsoft.reacttestapp
 import android.content.Intent
 
 /**
- * Custom MainActivity that extends RNTA's base to keep the latest intent current.
+ * Custom MainActivity that extends RNTA's base to handle new intents delivered to the
+ * existing activity (launchMode=singleTask).
  * This file shadows the one in node_modules/react-native-test-app.
  */
 class MainActivity : com.facebook.react.ReactActivity() {
