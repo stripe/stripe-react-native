@@ -1116,6 +1116,14 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     [contentHeight]
   );
 
+  // On Android the return link is addressed to the app's own package name.
+  const applicationId =
+    (Platform.OS === 'android'
+      ? NativeStripeSdk.getConstants().SYSTEM_INFO.applicationId
+      : undefined) ||
+    overrides?.applicationId ||
+    undefined;
+
   const injectedObject = useMemo(
     () => ({
       initParams: {
@@ -1124,9 +1132,9 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
         fonts,
       },
       initComponentProps: componentProps,
-      appInfo: { applicationId: overrides?.applicationId },
+      appInfo: { applicationId },
     }),
-    [appearance, locale, fonts, componentProps, overrides?.applicationId]
+    [appearance, locale, fonts, componentProps, applicationId]
   );
 
   const injectedObjectScript = useMemo(

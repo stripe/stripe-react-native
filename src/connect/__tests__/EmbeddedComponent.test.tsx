@@ -1,5 +1,8 @@
 // Mock dependencies BEFORE imports
-import { mockCreateNativeStripeSdkMock } from '../testUtils';
+import {
+  mockCreateNativeStripeSdkMock,
+  mockNativeConstants,
+} from '../testUtils';
 
 const mockInjectJavaScript = jest.fn();
 const mockReload = jest.fn();
@@ -1221,6 +1224,84 @@ describe('EmbeddedComponent', () => {
         initParams: { appearance, locale: 'en' },
         appInfo: {},
       });
+    });
+
+    // Makes the native module report the given application ID (or none).
+    const setNativeApplicationId = (applicationId: string | undefined) => {
+      (NativeStripeSdk.getConstants as jest.Mock).mockReturnValue({
+        ...mockNativeConstants,
+        SYSTEM_INFO: { ...mockNativeConstants.SYSTEM_INFO, applicationId },
+      });
+    };
+
+    afterEach(() => {
+      (NativeStripeSdk.getConstants as jest.Mock).mockReturnValue(
+        mockNativeConstants
+      );
+    });
+
+    const initWithOverrideApplicationId = (applicationId: string) => {
+      connectInstance = loadConnectAndInitialize({
+        ...mockInitParams,
+        overrides: { applicationId },
+      } as StripeConnectInitParams);
+    };
+
+    const injectedAppInfo = () =>
+      readInjectedObject(mockWebViewProps.injectedJavaScriptBeforeContentLoaded)
+        .appInfo;
+
+    it('injects the native application ID on android', async () => {
+      setNativeApplicationId('com.example.host');
+      await renderWithWebView('android', '13.13.0');
+
+      expect(injectedAppInfo()).toEqual({ applicationId: 'com.example.host' });
+    });
+
+    it('prefers the native application ID over the override on android', async () => {
+      setNativeApplicationId('com.example.host');
+      initWithOverrideApplicationId('com.example.other');
+      await renderWithWebView('android', '13.13.0');
+
+      expect(injectedAppInfo()).toEqual({ applicationId: 'com.example.host' });
+    });
+
+    it.each([[undefined], ['']])(
+      'falls back to the override on android when the native application ID is %p',
+      async (nativeId) => {
+        setNativeApplicationId(nativeId);
+        initWithOverrideApplicationId('com.example.other');
+        await renderWithWebView('android', '13.13.0');
+
+        expect(injectedAppInfo()).toEqual({
+          applicationId: 'com.example.other',
+        });
+      }
+    );
+
+    it.each([[undefined], ['']])(
+      'omits the application ID on android when the native one is %p and there is no override',
+      async (nativeId) => {
+        setNativeApplicationId(nativeId);
+        await renderWithWebView('android', '13.13.0');
+
+        expect(injectedAppInfo()).toEqual({});
+      }
+    );
+
+    it('keeps using the override and ignores the native ID on ios', async () => {
+      setNativeApplicationId('com.example.host');
+      initWithOverrideApplicationId('com.example.other');
+      await renderWithWebView('ios', '14.0.1');
+
+      expect(injectedAppInfo()).toEqual({ applicationId: 'com.example.other' });
+    });
+
+    it('omits the application ID on ios when there is no override', async () => {
+      setNativeApplicationId('com.example.host');
+      await renderWithWebView('ios', '14.0.1');
+
+      expect(injectedAppInfo()).toEqual({});
     });
 
     it('passes the default font family in the script too', async () => {
