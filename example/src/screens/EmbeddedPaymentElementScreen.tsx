@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import SelectedPaymentOption from '../components/SelectedPaymentOption';
-import { API_URL } from '../Config';
+import * as backend from '../api/backend';
 import {
   IntentConfiguration,
   EmbeddedPaymentElementConfiguration,
@@ -204,12 +204,7 @@ export default function EmbeddedPaymentElementScreen() {
 
   // Fetch secrets and customer ID
   const fetchPaymentSheetParams = async () => {
-    const response = await fetch(`${API_URL}/payment-sheet`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ customer_key_type: 'customer_session' }),
-    });
-    const json = await response.json();
+    const json = await backend.fetchPaymentSheetParams('customer_session');
     return {
       customer: json.customer,
       customerSessionClientSecret: json.customerSessionClientSecret,
@@ -343,7 +338,7 @@ export default function EmbeddedPaymentElementScreen() {
         customPaymentMethodConfiguration: {
           customPaymentMethods: [
             {
-              id: 'cpmt_1RlDWcCWPdGs21gLuSlYP6FB', // The requested custom payment method ID
+              id: 'cpmt_1QpIMNLu5o3P18Zpwln1Sm6I', // The requested custom payment method ID
               subtitle: 'Demo custom payment method',
               disableBillingDetailCollection: false,
             },
@@ -396,23 +391,16 @@ export default function EmbeddedPaymentElementScreen() {
           confirmationToken: ConfirmationToken.Result,
           callback: (res: IntentCreationCallbackParams) => void
         ) => {
-          const resp = await fetch(
-            `${API_URL}/payment-intent-for-payment-sheet`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                customerId: customer,
-              }),
-            }
-          );
-          const { clientSecret, error } = await resp.json();
+          const { clientSecret, error } =
+            await backend.createPaymentIntentForPaymentSheet({
+              customerId: customer,
+            });
           if (error)
             callback({
               error: {
                 code: 'Failed',
-                message: error.raw.message,
-                localizedMessage: error.raw.message,
+                message: error,
+                localizedMessage: error,
               },
             });
           else callback({ clientSecret });

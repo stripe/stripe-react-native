@@ -5,7 +5,7 @@ import { PaymentSheet } from '@stripe/stripe-react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import SelectedPaymentOption from '../components/SelectedPaymentOption';
-import { API_URL } from '../Config';
+import * as backend from '../api/backend';
 import { ExampleCustomerAdapter } from './ExampleCustomerAdapter';
 
 export default function CustomerSheetScreen() {
@@ -24,13 +24,7 @@ export default function CustomerSheetScreen() {
   const isFirstRender = useRef(true);
 
   const fetchCustomerSheetParams = async () => {
-    const response = await fetch(`${API_URL}/customer-sheet`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    });
-    const result = await response.json();
+    const result = await backend.fetchCustomerSheetParams();
 
     if (!result.setupIntent || !result.ephemeralKeySecret || !result.customer) {
       console.log('There was an error on the server.');

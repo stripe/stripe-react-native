@@ -12,7 +12,7 @@ import {
 } from '@stripe/stripe-react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
+import * as backend from '../api/backend';
 import CustomerSessionSwitch from '../components/CustomerSessionSwitch';
 import { getClientSecretParams } from '../helpers';
 
@@ -26,24 +26,16 @@ export default function PaymentSheetWithPmoSfuScreen() {
   );
 
   const fetchPaymentSheetParams = async (customer_key_type: string) => {
-    const response = await fetch(`${API_URL}/payment-sheet`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        customer_key_type,
-      }),
-    });
+    const params = await backend.fetchPaymentSheetParams(customer_key_type);
 
     if (customer_key_type === 'customer_session') {
-      const { customerSessionClientSecret, customer } = await response.json();
+      const { customerSessionClientSecret, customer } = params;
       return {
         customerSessionClientSecret,
         customer,
       };
     } else {
-      const { ephemeralKey, customer } = await response.json();
+      const { ephemeralKey, customer } = params;
       return {
         ephemeralKey,
         customer,
@@ -132,33 +124,18 @@ export default function PaymentSheetWithPmoSfuScreen() {
               result: PaymentSheet.IntentCreationCallbackParams
             ) => void
           ) => {
-            const response = await fetch(
-              `${API_URL}/payment-intent-for-payment-sheet`,
-              {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                  paymentMethodId: paymentMethod.id,
-                  customerId: customer,
-                  paymentMethodOptions: {
-                    card: {
-                      setup_future_usage: 'off_session',
-                    },
-                  },
-                }),
-              }
-            );
             const { clientSecret, error: responseError } =
-              await response.json();
+              await backend.createPaymentIntentForPaymentSheet({
+                customerId: customer,
+                setupFutureUsage: { card: 'off_session' },
+              });
 
             if (responseError) {
               intentCreationCallback({
                 error: {
                   code: 'Failed',
-                  message: responseError.raw.message,
-                  localizedMessage: responseError.raw.message,
+                  message: responseError,
+                  localizedMessage: responseError,
                 },
               });
             } else {

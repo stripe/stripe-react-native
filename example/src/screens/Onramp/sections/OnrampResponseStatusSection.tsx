@@ -8,7 +8,7 @@ type Props = {
   customerId: string | null;
   paymentDisplayData: PaymentMethodDisplayData | null;
   cryptoPaymentToken: string | null;
-  authToken: string | null;
+  sessionToken: string | null;
   walletAddress: string | null;
   walletNetwork: string | null;
   onrampSessionId: string | null;
@@ -19,7 +19,7 @@ export function OnrampResponseStatusSection({
   customerId,
   paymentDisplayData,
   cryptoPaymentToken,
-  authToken,
+  sessionToken,
   walletAddress,
   walletNetwork,
   onrampSessionId,
@@ -64,10 +64,10 @@ export function OnrampResponseStatusSection({
         </View>
       )}
 
-      {authToken && (
+      {sessionToken && (
         <View style={styles.buttonContainer}>
           <Text style={styles.responseText} selectable>
-            {`Auth Token: ${authToken.substring(0, 20)}...`}
+            {`Session Token: ${sessionToken.substring(0, 20)}...`}
           </Text>
         </View>
       )}

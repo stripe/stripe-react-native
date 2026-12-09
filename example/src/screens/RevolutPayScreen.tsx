@@ -7,7 +7,7 @@ import {
 } from '@stripe/stripe-react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
+import { createPaymentIntent, createSetupIntent } from '../api/backend';
 import { colors } from '../colors';
 
 export default function RevolutPayScreen() {
@@ -16,18 +16,13 @@ export default function RevolutPayScreen() {
   const { confirmSetupIntent, loading: loadingSetup } = useConfirmSetupIntent();
 
   const fetchClientSecret = async (intentType: 'setup' | 'payment') => {
-    const response = await fetch(`${API_URL}/create-${intentType}-intent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email,
-        currency: 'gbp',
-        payment_method_types: ['revolut_pay'],
-      }),
+    const { clientSecret, error } = await (
+      intentType === 'setup' ? createSetupIntent : createPaymentIntent
+    )({
+      email,
+      currency: 'gbp',
+      payment_method_types: ['revolut_pay'],
     });
-    const { clientSecret, error } = await response.json();
 
     return { clientSecret, error };
   };

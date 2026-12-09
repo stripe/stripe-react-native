@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 import { useStripe, PaymentSheetError } from '@stripe/stripe-react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
+import * as backend from '../api/backend';
 import { getClientSecretParams } from '../helpers';
 import CustomerSessionSwitch from '../components/CustomerSessionSwitch';
 
@@ -18,19 +18,13 @@ export default function PaymentSheetWithSetupIntent() {
   );
 
   const fetchPaymentSheetParams = async (customer_key_type: string) => {
-    const response = await fetch(`${API_URL}/payment-sheet-subscription`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        customer_key_type,
-      }),
-    });
+    const params = await backend.fetchPaymentSheetParams(
+      customer_key_type,
+      'setup'
+    );
 
     if (customer_key_type === 'customer_session') {
-      const { setupIntent, customerSessionClientSecret, customer } =
-        await response.json();
+      const { setupIntent, customerSessionClientSecret, customer } = params;
       setClientSecret(setupIntent);
       return {
         setupIntent,
@@ -38,7 +32,7 @@ export default function PaymentSheetWithSetupIntent() {
         customer,
       };
     } else {
-      const { setupIntent, ephemeralKey, customer } = await response.json();
+      const { setupIntent, ephemeralKey, customer } = params;
       setClientSecret(setupIntent);
       return {
         setupIntent,

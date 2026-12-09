@@ -12,7 +12,7 @@ import {
 import { CardForm, useConfirmPayment } from '@stripe/stripe-react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
+import { createPaymentIntent } from '../api/backend';
 import { colors } from '../colors';
 
 export default function MultilineWebhookPaymentScreen() {
@@ -25,19 +25,12 @@ export default function MultilineWebhookPaymentScreen() {
   const { confirmPayment, loading } = useConfirmPayment();
 
   const fetchPaymentIntentClientSecret = async () => {
-    const response = await fetch(`${API_URL}/create-payment-intent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email,
-        currency: 'usd',
-        items: ['id-1'],
-        // request_three_d_secure: 'any',
-      }),
+    const { clientSecret } = await createPaymentIntent({
+      email,
+      currency: 'usd',
+      items: ['id-1'],
+      // request_three_d_secure: 'any',
     });
-    const { clientSecret } = await response.json();
 
     return clientSecret;
   };

@@ -24,7 +24,7 @@ appId: ${APP_ID}
     visible: "Custom Payment Method"
     timeout: 30000
 - assertVisible:
-    text: "Processing payment with cpmt_1RlDWcCWPdGs21gLuSlYP6FB"
+    text: "Processing payment with cpmt_1QpIMNLu5o3P18Zpwln1Sm6I"
 - tapOn: "Success"
 - assertVisible:
     text: "Payment confirmed"

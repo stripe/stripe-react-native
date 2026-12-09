@@ -4,7 +4,7 @@ import { Alert, StyleSheet, TextInput } from 'react-native';
 import { useConfirmPayment } from '@stripe/stripe-react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
+import { createPaymentIntent } from '../api/backend';
 import { colors } from '../colors';
 
 export default function PayByBankScreen() {
@@ -12,18 +12,11 @@ export default function PayByBankScreen() {
   const { confirmPayment, loading: loadingPayment } = useConfirmPayment();
 
   const fetchClientSecret = async () => {
-    const response = await fetch(`${API_URL}/create-payment-intent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email,
-        currency: 'gbp',
-        payment_method_types: ['pay_by_bank'],
-      }),
+    const { clientSecret, error } = await createPaymentIntent({
+      email,
+      currency: 'gbp',
+      payment_method_types: ['pay_by_bank'],
     });
-    const { clientSecret, error } = await response.json();
 
     return { clientSecret, error };
   };
