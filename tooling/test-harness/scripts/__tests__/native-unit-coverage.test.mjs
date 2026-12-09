@@ -231,11 +231,15 @@ test('only *Test or *Tests Kotlin and Java files under src/test count as unit te
 
 test('the repo unit plan covers every SDK module that has unit tests', () => {
   const invocation = androidUnitInvocation(repoRoot);
-  // Core and the legacy root android module both have src/test.
-  // Extend this list when extract-payments / FC / issuing land unit trees.
+  // Core, payments, and the legacy root android module each have src/test.
+  // Extend this list when FC / issuing land unit trees.
   assert.deepEqual(
     invocation.modules.map((mod) => mod.project),
-    [':stripe_react-native-core', ':stripe_stripe-react-native']
+    [
+      ':stripe_react-native-core',
+      ':stripe_react-native-payments',
+      ':stripe_stripe-react-native',
+    ]
   );
   assert.ok(
     invocation.modules.every((mod) =>
@@ -276,35 +280,34 @@ test('android coverage scope includes core when legacy unit tests measure it', (
     'packages/core/android/src/main/java/com/reactnativestripe/core/StripeCoreSdkPackage.kt',
     'packages/core/android/src/main/java/com/reactnativestripe/core/ProcessClientGuard.kt',
   ];
-  const futureExcluded = [
-    'packages/payments/android/src/main/java/com/reactnativestripe/payments/StripePaymentsModule.kt',
+  const paymentsIncluded = [
+    'packages/payments/android/src/main/java/com/reactnativestripesdk/StripePaymentsModule.kt',
     'packages/payments/android/src/main/java/com/reactnativestripe/payments/StripePaymentsPackage.kt',
   ];
-  for (const file of coreIncluded) {
+  for (const file of [...coreIncluded, ...paymentsIncluded]) {
     assert.equal(fs.existsSync(path.join(repoRoot, file)), true, file);
     assert.equal(scope.includes(file), true, file);
   }
-  for (const file of futureExcluded) {
-    const full = path.join(repoRoot, file);
-    if (!fs.existsSync(full)) continue;
-    assert.equal(scope.includes(file), false, file);
-  }
   assert.equal(
     scope.includes(
-      'android/src/main/java/com/reactnativestripesdk/customersheet/ReactNativeCustomerAdapter.kt'
+      'packages/payments/android/src/main/java/com/reactnativestripesdk/customersheet/ReactNativeCustomerAdapter.kt'
     ),
     true
   );
   assert.equal(
     scope.includes(
-      'android/src/main/java/com/reactnativestripesdk/customersheet/ReactNativeCustomerSessionProvider.kt'
+      'packages/payments/android/src/main/java/com/reactnativestripesdk/customersheet/ReactNativeCustomerSessionProvider.kt'
     ),
     true
   );
   const modules = androidUnitInvocation(repoRoot).modules.map((mod) =>
     path.relative(repoRoot, mod.projectDir).split(path.sep).join('/')
   );
-  assert.deepEqual(modules, ['packages/core/android', 'android']);
+  assert.deepEqual(modules, [
+    'packages/core/android',
+    'packages/payments/android',
+    'android',
+  ]);
   for (const file of scope) {
     assert.equal(
       modules.some((mod) => file.startsWith(`${mod}/src/main/`)) ||
@@ -888,7 +891,7 @@ test('example Podfile repairs React and React-Core public headers from one react
     [
       "require 'fileutils'",
       "require 'pathname'",
-      'installer = Struct.new(:sandbox).new(Struct.new(:root).new(ARGV.fetch(0)))',
+      'installer = Struct.new(:sandbox, :pods_project).new(Struct.new(:root).new(ARGV.fetch(0)), Struct.new(:targets).new([]))',
       executable,
       '',
     ].join('\n')

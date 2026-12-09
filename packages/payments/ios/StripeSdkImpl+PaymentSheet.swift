@@ -400,7 +400,7 @@ extension StripeSdkImpl {
         paymentSheetFlowController = nil
     }
 
-    internal static func computeCardBrandAcceptance(params: NSDictionary, key: String = "cardBrandAcceptance") -> PaymentSheet.CardBrandAcceptance {
+    public static func computeCardBrandAcceptance(params: NSDictionary, key: String = "cardBrandAcceptance") -> PaymentSheet.CardBrandAcceptance {
       if let cardBrandAcceptanceParams = params[key] as? NSDictionary {
           if let filter = cardBrandAcceptanceParams["filter"] as? String {
               switch filter {

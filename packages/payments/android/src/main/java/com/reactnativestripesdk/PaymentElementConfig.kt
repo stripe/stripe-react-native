@@ -249,7 +249,7 @@ fun mapToAddressCollectionMode(
     else -> PaymentSheet.BillingDetailsCollectionConfiguration.AddressCollectionMode.Automatic
   }
 
-internal fun mapToCardBrandAcceptance(
+fun mapToCardBrandAcceptance(
   params: ReadableMap?,
   key: String = "cardBrandAcceptance",
 ): PaymentSheet.CardBrandAcceptance {
