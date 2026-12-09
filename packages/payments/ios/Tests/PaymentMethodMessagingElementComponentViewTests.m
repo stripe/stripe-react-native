@@ -1,6 +1,11 @@
 #import <XCTest/XCTest.h>
 #import <UIKit/UIKit.h>
 
+@protocol RCTComponentViewProtocol;
+// PaymentMethodMessagingElementViewComponentView.mm defines this with C++ linkage.
+extern Class<RCTComponentViewProtocol> PaymentMethodMessagingElementViewCls(void)
+    __asm("__Z36PaymentMethodMessagingElementViewClsv");
+
 /// Fabric component-view coverage without production test sinks.
 /// Pending-event enqueue/invalidate/flush behavior is unit-tested in
 /// `PMMEDirectEventQueueTests`. Direct configure failures, equal-prop
@@ -12,6 +17,34 @@
 @end
 
 @implementation PaymentMethodMessagingElementComponentViewTests
+
+- (void)testPaymentMethodMessagingElementViewClsAndComponentDescriptorProvider
+{
+  Class cls = PaymentMethodMessagingElementViewCls();
+  XCTAssertEqual(cls, NSClassFromString(@"PaymentMethodMessagingElementViewComponentView"));
+  [self assertComponentDescriptorName:@"PaymentMethodMessagingElementView" onClass:cls];
+}
+
+- (void)assertComponentDescriptorName:(NSString *)expectedName onClass:(Class)cls
+{
+  // +componentDescriptorProvider returns a C++ struct, so call it through NSInvocation.
+  SEL selector = @selector(componentDescriptorProvider);
+  NSMethodSignature *signature = [cls methodSignatureForSelector:selector];
+  XCTAssertNotNil(signature);
+  XCTAssertGreaterThanOrEqual(signature.methodReturnLength, sizeof(int64_t) + sizeof(const char *));
+
+  NSInvocation *invocation = [NSInvocation invocationWithMethodSignature:signature];
+  invocation.target = cls;
+  invocation.selector = selector;
+  [invocation invoke];
+
+  NSMutableData *storage = [NSMutableData dataWithLength:signature.methodReturnLength];
+  [invocation getReturnValue:storage.mutableBytes];
+  const char *name = NULL;
+  [storage getBytes:&name range:NSMakeRange(sizeof(int64_t), sizeof(name))];
+  XCTAssertTrue(name != NULL);
+  XCTAssertEqualObjects([NSString stringWithUTF8String:name], expectedName);
+}
 
 - (void)testPrepareForRecycleSwapsContainerAndNilsOutgoingCallbacks
 {

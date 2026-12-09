@@ -20,6 +20,10 @@ import Foundation
     func emitEmbeddedPaymentElementDidUpdatePaymentOption(_ value: [String: Any])
     func emitEmbeddedPaymentElementFormSheetConfirmComplete(_ value: [String: Any])
     func emitEmbeddedPaymentElementRowSelectionImmediateAction()
+    /// Row selection has no payload on the original emitter. The surface id has to
+    /// travel with the event or another embedded view will treat it as its own.
+    @objc(emitEmbeddedPaymentElementRowSelectionImmediateActionPayload:)
+    optional func emitEmbeddedPaymentElementRowSelectionImmediateAction(payload: [String: Any])
     func emitEmbeddedPaymentElementLoadingFailed(_ value: [String: Any])
     func emitOnCustomPaymentMethodConfirmHandlerCallback(_ value: [String: Any])
     func emitPaymentMethodMessagingElementDidUpdateHeight(_ value: [String: Any])

@@ -1,5 +1,6 @@
 package com.reactnativestripesdk
 
+import android.app.Activity
 import android.os.Looper
 import androidx.fragment.app.FragmentActivity
 import com.facebook.react.bridge.BridgeReactContext
@@ -9,6 +10,13 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
+import com.google.android.gms.common.api.Status
+import com.google.android.gms.tasks.Task
+import com.google.android.gms.wallet.PaymentData
+import com.google.android.gms.wallet.PaymentDataRequest
+import com.google.android.gms.wallet.PaymentsClient
+import com.google.android.gms.wallet.Wallet
+import com.google.android.gms.wallet.contract.ApiTaskResult
 import com.google.common.truth.Truth.assertThat
 import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.customersheet.CustomerSheetManager
@@ -21,9 +29,13 @@ import com.stripe.android.model.PaymentMethodCreateParams
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockConstruction
+import org.mockito.Mockito.mockStatic
 import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
@@ -707,6 +719,92 @@ class StripePaymentsModulePromiseTest {
   }
 
   @Test
+  fun createPlatformPayPaymentMethod_afterInstallSwitch_createsOnTheStripeCapturedAtPresent() =
+    runTest {
+      val presentStripe = mock(Stripe::class.java)
+      val laterStripe = mock(Stripe::class.java)
+      val savedStripe = StripeClientHolder.stripe
+      val savedKey = StripeClientHolder.publishableKey
+      val savedAccount = StripeClientHolder.stripeAccountId
+      val savedGeneration = StripeClientHolder.generation
+      val savedCleared = StripeClientHolder.cleared
+      val application = RuntimeEnvironment.getApplication()
+      val savedConfiguration = savedPaymentConfiguration(application)
+      StripeClientHolder.install(application, presentStripe, "pk_test_gpay_present", "acct_gpay_present")
+      val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+      try {
+        runWithModule { module ->
+          module.hostReactContext().onHostResume(host.get())
+          presentGooglePayPaymentMethod(module) {
+            StripeClientHolder.install(application, laterStripe, "pk_test_gpay_later", "acct_gpay_later")
+          }
+          assertThat(mockingDetails(presentStripe).invocations.map { it.method.name })
+            .contains("createPaymentMethod")
+          assertThat(mockingDetails(laterStripe).invocations).isEmpty()
+        }
+      } finally {
+        if (!host.get().isDestroyed) host.pause().stop().destroy()
+        setHolderFields(savedStripe, savedKey, savedAccount)
+        ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
+        ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
+        restorePaymentConfiguration(application, savedConfiguration)
+      }
+    }
+
+  private fun presentGooglePayPaymentMethod(
+    module: StripePaymentsModule,
+    beforeResult: () -> Unit,
+  ) {
+    var deliver: ((ApiTaskResult<PaymentData>) -> Unit)? = null
+    val paymentsClient = mock(PaymentsClient::class.java)
+
+    @Suppress("UNCHECKED_CAST")
+    val task = mock(Task::class.java) as Task<PaymentData>
+    `when`(paymentsClient.loadPaymentData(any(PaymentDataRequest::class.java))).thenReturn(task)
+    mockStatic(Wallet::class.java).use { wallet ->
+      wallet
+        .`when`<PaymentsClient> {
+          Wallet.getPaymentsClient(any(Activity::class.java), any(Wallet.WalletOptions::class.java))
+        }.thenReturn(paymentsClient)
+      mockConstruction(GooglePayRequestLauncher::class.java) { _, construction ->
+        @Suppress("UNCHECKED_CAST")
+        deliver = construction.arguments()[1] as (ApiTaskResult<PaymentData>) -> Unit
+      }.use {
+        module.createPlatformPayPaymentMethod(
+          JavaOnlyMap.of("googlePay", googlePayParams()),
+          false,
+          JavaOnlyMap.of(
+            "publishableKey",
+            "pk_test_gpay_present",
+            "stripeAccountId",
+            "acct_gpay_present",
+          ),
+          FakePromise(),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        beforeResult()
+        requireNotNull(deliver).invoke(
+          ApiTaskResult(PaymentData.fromJson(googlePayPaymentData().toString()), Status.RESULT_SUCCESS),
+        )
+      }
+    }
+  }
+
+  private fun googlePayParams(): JavaOnlyMap =
+    JavaOnlyMap.of(
+      "testEnv",
+      true,
+      "merchantCountryCode",
+      "US",
+      "currencyCode",
+      "USD",
+      "merchantName",
+      "Example",
+      "amount",
+      1250,
+    )
+
+  @Test
   fun initCustomerSheet_withBothSecretsResolvesOnce() = runTest {
     val activityController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
@@ -1278,6 +1376,24 @@ class StripePaymentsModulePromiseTest {
       }
       else -> value
     }
+
+  private fun googlePayPaymentData(): JSONObject {
+    val token =
+      JSONObject()
+        .put("id", "tok_google_pay")
+        .put("type", "card")
+        .put("created", 1234567890)
+        .put(
+          "card",
+          JSONObject().put("object", "card").put("last4", "4242").put("brand", "Visa"),
+        )
+    return JSONObject().put(
+      "paymentMethodData",
+      JSONObject()
+        .put("info", JSONObject())
+        .put("tokenizationData", JSONObject().put("token", token.toString())),
+    )
+  }
 
   private fun paymentMethodMap(id: String = "pm_123"): JavaOnlyMap =
     JavaOnlyMap.of(

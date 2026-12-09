@@ -212,14 +212,19 @@ final class CallAPIClientsTests: XCTestCase {
                 "cartItems": [["paymentType": "Immediate", "label": "Call client", "amount": "1.00"]],
             ],
         ]
-        let processClient: NSDictionary = ["publishableKey": processKey, "merchantIdentifier": "merchant.com.stripe.callapi"]
-        RecordingAPI.stub(CallAPIClients.client(for: processClient), host: "call-process-applepay.test")
+        let callClient: NSDictionary = ["publishableKey": callKey, "merchantIdentifier": "merchant.com.stripe.callapi"]
+        RecordingAPI.stub(CallAPIClients.client(for: callClient), host: "call-different-applepay.test")
+        var opened: NSDictionary?
         sdk.createPlatformPayPaymentMethod(
             params: params,
             usesDeprecatedTokenFlow: false,
-            client: processClient,
-            resolver: { _ in },
+            client: callClient,
+            resolver: { opened = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
+        )
+        XCTAssertNotEqual(
+            (opened?["error"] as? NSDictionary)?["stripeErrorCode"] as? String,
+            "client_mismatch"
         )
         let controller = try XCTUnwrap(sdk.applePaymentAuthorizationController)
 
@@ -227,7 +232,7 @@ final class CallAPIClientsTests: XCTestCase {
             sdk.createPlatformPayPaymentMethodResolver = { _ in done() }
             sdk.paymentAuthorizationViewController(controller, didAuthorizePayment: PKPayment(), handler: { _ in })
         })
-        XCTAssertEqual(sent.map(\.host), ["call-process-applepay.test"])
+        XCTAssertEqual(sent.map(\.host), ["call-different-applepay.test"])
 
         let clientBefore = sdk.platformPayAPIClient
         var second: Any?
@@ -236,6 +241,33 @@ final class CallAPIClientsTests: XCTestCase {
         XCTAssertFalse(clientBefore === STPAPIClient.shared)
         let error = (second as? NSDictionary)?["error"] as? NSDictionary
         XCTAssertEqual(error?["message"] as? String, "Apple Pay is already in progress")
+    }
+
+    func test_createPlatformPayPaymentMethod_rejectsADifferentClientBeforePresentingWhenConfirming() {
+        let sdk = StripeSdkImpl()
+        sdk.merchantIdentifier = "merchant.com.stripe.process"
+        let params: NSDictionary = [
+            "rejectClientMismatch": true,
+            "applePay": [
+                "merchantCountryCode": "US",
+                "currencyCode": "USD",
+                "cartItems": [["paymentType": "Immediate", "label": "Call client", "amount": "1.00"]],
+            ],
+        ]
+        var resolved: NSDictionary?
+        sdk.createPlatformPayPaymentMethod(
+            params: params,
+            usesDeprecatedTokenFlow: false,
+            client: ["publishableKey": callKey, "merchantIdentifier": "merchant.com.stripe.callapi"],
+            resolver: { resolved = $0 as? NSDictionary },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertEqual(
+            (resolved?["error"] as? NSDictionary)?["stripeErrorCode"] as? String,
+            "client_mismatch"
+        )
+        XCTAssertNil(sdk.applePaymentAuthorizationController)
+        XCTAssertNil(sdk.createPlatformPayPaymentMethodResolver)
     }
 
     func test_confirmPlatformPay_confirmsOnTheCallClientWheneverItPassesOne() throws {

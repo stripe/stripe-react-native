@@ -364,7 +364,7 @@ iOS and Android both require `amount` and `currency`, reject a non-integer, NaN,
 
 This package publishes `stripe-react-native-payments.podspec`, the Android library under `android/`, and the iOS sources under `ios/`. `npm install @stripe/react-native-payments` followed by `pod install` links that native module. The TurboModule name is `StripePayments`.
 
-The `StripePayments` module in this package only implements `isAvailable`. Payment Sheet, Flow Controller, Embedded, Address Sheet, Link, and Checkout still run in the legacy `@stripe/stripe-react-native` native module. Apps must keep the legacy package installed.
+This package runs standalone. Its TurboModule name is `StripePayments`. Financial Connections, Issuing, and Connect stay on `StripeUnextracted`.
 
 The Expo config plugin accepts `merchantIdentifier` and `enableGooglePay`. It does not change the iOS deployment target chosen by the Expo SDK.
 

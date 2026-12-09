@@ -83,6 +83,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     }
 
     var confirmPaymentResolver: RCTPromiseResolveBlock?
+    /// Confirm and next-action share one payment handler. A second call settles
+    /// on its own and leaves the first call's client result in place.
+    private var paymentHandlerInFlight = false
+    private let paymentHandlerLock = NSLock()
 
     var confirmApplePayResolver: RCTPromiseResolveBlock?
     var confirmApplePayPaymentClientSecret: String?
@@ -652,10 +656,15 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                                     client: NSDictionary?,
                                     resolver resolve: @escaping RCTPromiseResolveBlock,
                                     rejecter reject: @escaping RCTPromiseRejectBlock) {
-        if rejectNonProcessClient(client, surface: "confirmSetupIntent", resolve: resolve) { return }
+        if !claimPaymentHandler(resolve) { return }
+        if rejectNonProcessClient(client, surface: "confirmSetupIntent", resolve: resolve) {
+            releasePaymentHandler()
+            return
+        }
         let paymentMethodData = params["paymentMethodData"] as? NSDictionary
         let type = Mappers.mapToPaymentMethodType(type: params["paymentMethodType"] as? String)
         guard let paymentMethodType = type else {
+            releasePaymentHandler()
             resolve(Errors.createError(ErrorType.Failed, "You must provide paymentMethodType."))
             return
         }
@@ -668,11 +677,13 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             client: client
         )
         if err != nil {
+            releasePaymentHandler()
             resolve(err)
             return
         }
 
         STPPaymentHandler.shared().confirmSetupIntent(setupIntentParams, with: self) { status, setupIntent, error in
+            self.releasePaymentHandler()
             switch status {
             case .failed:
                 resolve(Errors.createError(ErrorType.Failed, error))
@@ -772,6 +783,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         if createPlatformPayPaymentMethodResolver != nil || applePaymentAuthorizationController != nil {
             resolve(Errors.createError(ErrorType.Failed, "Apple Pay is already in progress"))
             return
+        }
+        // The payments intent path sets this so confirmPayment's client check runs
+        // before Apple Pay is shown. Standalone creation omits it and keeps the call client.
+        // JS booleans arrive as NSNumber, including Swift dictionary literals.
+        if (params["rejectClientMismatch"] as? NSNumber)?.boolValue == true {
+            if rejectNonProcessClient(client, surface: "confirmPayment", resolve: resolve) {
+                return
+            }
         }
         let (error, paymentRequest) = ApplePayUtils.createPaymentRequest(
             merchantIdentifier: merchantIdentifier(for: client),
@@ -1113,8 +1132,13 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ){
-        if rejectNonProcessClient(client, surface: "handleNextAction", resolve: resolve) { return }
+        if !claimPaymentHandler(resolve) { return }
+        if rejectNonProcessClient(client, surface: "handleNextAction", resolve: resolve) {
+            releasePaymentHandler()
+            return
+        }
         STPPaymentHandler.shared().handleNextAction(forPayment: paymentIntentClientSecret, with: self, returnURL: returnURL) { status, paymentIntent, handleActionError in
+            self.releasePaymentHandler()
             switch status {
             case .failed:
                 resolve(Errors.createError(ErrorType.Failed, handleActionError))
@@ -1127,6 +1151,8 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             case .succeeded:
                 if let paymentIntent = paymentIntent {
                     resolve(Mappers.createResult("paymentIntent", Mappers.mapFromPaymentIntent(paymentIntent: paymentIntent)))
+                } else {
+                    resolve(Errors.createError(ErrorType.Unknown, "Cannot complete payment"))
                 }
             @unknown default:
                 resolve(Errors.createError(ErrorType.Unknown, "Cannot complete payment"))
@@ -1142,8 +1168,13 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ){
-        if rejectNonProcessClient(client, surface: "handleNextActionForSetup", resolve: resolve) { return }
+        if !claimPaymentHandler(resolve) { return }
+        if rejectNonProcessClient(client, surface: "handleNextActionForSetup", resolve: resolve) {
+            releasePaymentHandler()
+            return
+        }
         STPPaymentHandler.shared().handleNextAction(forSetupIntent: setupIntentClientSecret, with: self, returnURL: returnURL) { status, setupIntent, handleActionError in
+            self.releasePaymentHandler()
             switch status {
             case .failed:
                 resolve(Errors.createError(ErrorType.Failed, handleActionError))
@@ -1156,6 +1187,8 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             case .succeeded:
                 if let setupIntent = setupIntent {
                     resolve(Mappers.createResult("setupIntent", Mappers.mapFromSetupIntent(setupIntent: setupIntent)))
+                } else {
+                    resolve(Errors.createError(ErrorType.Unknown, "Cannot complete setup"))
                 }
             @unknown default:
                 resolve(Errors.createError(ErrorType.Unknown, "Cannot complete setup"))
@@ -1172,15 +1205,16 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        if rejectNonProcessClient(client, surface: "confirmPayment", resolve: resolve) { return }
-        if confirmPaymentResolver != nil {
-            resolve(Errors.createError(ErrorType.Failed, "A confirmation is already in progress"))
+        if !claimPaymentHandler(resolve) { return }
+        if rejectNonProcessClient(client, surface: "confirmPayment", resolve: resolve) {
+            releasePaymentHandler()
             return
         }
 
         let paymentMethodData = params?["paymentMethodData"] as? NSDictionary
         let (missingPaymentMethodError, paymentMethodType) = getPaymentMethodType(params: params)
         if missingPaymentMethodError != nil {
+            releasePaymentHandler()
             resolve(missingPaymentMethodError)
             return
         }
@@ -1194,6 +1228,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         )
 
         if error != nil {
+            releasePaymentHandler()
             resolve(error)
             return
         }
@@ -1398,10 +1433,33 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         settleConfirmPayment(Errors.createError(ErrorType.Canceled, "FPX Payment has been canceled"))
     }
 
+    func claimPaymentHandler(_ resolve: @escaping RCTPromiseResolveBlock) -> Bool {
+        paymentHandlerLock.lock()
+        let busy = paymentHandlerInFlight || confirmPaymentResolver != nil
+        if !busy {
+            paymentHandlerInFlight = true
+        }
+        paymentHandlerLock.unlock()
+        if busy {
+            resolve(Errors.createError(ErrorType.Failed, "A confirmation is already in progress"))
+            return false
+        }
+        return true
+    }
+
+    func releasePaymentHandler() {
+        paymentHandlerLock.lock()
+        paymentHandlerInFlight = false
+        paymentHandlerLock.unlock()
+    }
+
     func settleConfirmPayment(_ value: Any?) {
         let resolve = confirmPaymentResolver
         confirmPaymentResolver = nil
         confirmPaymentClientSecret = nil
+        if resolve != nil {
+            releasePaymentHandler()
+        }
         resolve?(value)
     }
 

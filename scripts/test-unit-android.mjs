@@ -98,21 +98,27 @@ export function copyUnitCoverageReports(repoRoot, modules) {
     const dest = path.join(destDir, `${mod.project.slice(1)}.xml`);
     fs.copyFileSync(xml, dest);
     copied.push(dest);
-    // Sibling report from android/build.gradle createDebugUnitTestCoverageReportWithCore.
+    // Sibling reports from android/build.gradle. The payments copy overwrites
+    // :stripe_react-native-payments/report.xml, which only counts the probe test.
     if (mod.project === LEGACY_PROJECT) {
-      const coreXml = path.join(
+      const coverageDebug = path.join(
         mod.projectDir,
         'build',
         'reports',
         'coverage',
         'test',
-        'debug',
-        'core-report.xml'
+        'debug'
       );
-      if (fs.existsSync(coreXml)) {
-        const coreDest = path.join(destDir, 'stripe_react-native-core.xml');
-        fs.copyFileSync(coreXml, coreDest);
-        copied.push(coreDest);
+      const siblings = [
+        ['core-report.xml', 'stripe_react-native-core.xml'],
+        ['payments-report.xml', 'stripe_react-native-payments.xml'],
+      ];
+      for (const [name, destName] of siblings) {
+        const xml = path.join(coverageDebug, name);
+        if (!fs.existsSync(xml)) continue;
+        const dest = path.join(destDir, destName);
+        fs.copyFileSync(xml, dest);
+        copied.push(dest);
       }
     }
   }

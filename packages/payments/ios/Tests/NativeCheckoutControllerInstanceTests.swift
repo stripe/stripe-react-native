@@ -77,6 +77,43 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
         observation.cancel()
     }
 
+    func test_destroyCheckoutReleasesTheControllerAndRejectsAMissingOne() async throws {
+        let sdk = StripeSdkImpl()
+        let controllerId = "release-checkout"
+        let instance = NativeCheckoutControllerInstance(
+            checkout: try await makeCheckout(),
+            emitEvent: { _ in }
+        )
+        sdk.checkoutControllers[controllerId] = instance
+
+        let released = expectation(description: "destroyCheckout releases the controller")
+        sdk.destroyCheckout(
+            controllerId: controllerId,
+            resolver: { _ in released.fulfill() },
+            rejecter: { _, message, _ in
+                XCTFail("Existing controller should be released, got \(message ?? "")")
+                released.fulfill()
+            }
+        )
+        await fulfillment(of: [released], timeout: 2)
+        XCTAssertNil(sdk.checkoutControllers[controllerId])
+
+        let missing = expectation(description: "destroyCheckout rejects a missing controller")
+        sdk.destroyCheckout(
+            controllerId: controllerId,
+            resolver: { _ in
+                XCTFail("Missing controller should reject")
+                missing.fulfill()
+            },
+            rejecter: { code, message, _ in
+                XCTAssertEqual(code, "Failed")
+                XCTAssertEqual(message, "Checkout controller `\(controllerId)` does not exist.")
+                missing.fulfill()
+            }
+        )
+        await fulfillment(of: [missing], timeout: 2)
+    }
+
     func test_inlineViewReleasesReplacedAndDestroyedControllers() async throws {
         let sdk = StripeSdkImpl.shared
         sdk.invalidateCheckoutControllers()

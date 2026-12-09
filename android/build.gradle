@@ -145,12 +145,14 @@ android {
     }
   }
 
-  // AGP finalizes JacocoReportTask.classFileCollection, so emit a sibling
-  // JacocoReport for :stripe_react-native-core only. coverage-check merges
+  // AGP finalizes JacocoReportTask.classFileCollection, so emit sibling
+  // JacocoReports for :stripe_react-native-core and :stripe_react-native-payments.
+  // Both use this module's unit-test execution data. coverage-check merges
   // every *.xml under coverage/android/, so leave the AGP legacy report alone.
   apply plugin: "jacoco"
   afterEvaluate {
     def coreProject = project(":stripe_react-native-core")
+    def paymentsProject = project(":stripe_react-native-payments")
     def agpCoverage = tasks.named("createDebugUnitTestCoverageReport")
     def coreReport = tasks.register("createDebugUnitTestCoverageReportWithCore", JacocoReport) {
       group = "verification"
@@ -171,7 +173,26 @@ android {
         )
       }
     }
-    agpCoverage.configure { finalizedBy(coreReport) }
+    def paymentsReport = tasks.register("createDebugUnitTestCoverageReportWithPayments", JacocoReport) {
+      group = "verification"
+      description = "Unit-test Jacoco report for :stripe_react-native-payments classes"
+      dependsOn(agpCoverage, paymentsProject.tasks.named("compileDebugKotlin"))
+
+      def paymentsClassesDir = "${paymentsProject.layout.buildDirectory.get()}/tmp/kotlin-classes/debug"
+      def paymentsSourcesDir = "${paymentsProject.projectDir}/src/main/java"
+
+      executionData.from(agpCoverage.flatMap { it.coverageFiles.elements })
+      classDirectories.from(fileTree(dir: paymentsClassesDir))
+      sourceDirectories.from(files(paymentsSourcesDir))
+      reports {
+        xml.required = true
+        html.required = false
+        xml.outputLocation.set(
+          layout.buildDirectory.file("reports/coverage/test/debug/payments-report.xml")
+        )
+      }
+    }
+    agpCoverage.configure { finalizedBy(coreReport, paymentsReport) }
   }
 
   // When running tests on bitrise we need to make sure that the test artifacts are inside

@@ -138,10 +138,15 @@ extension ReactNativeCustomerAdapter {
 
     func attachPaymentMethod(_ paymentMethodId: String, continuation: CheckedContinuation<Void, Error>) {
         let epoch = customerAdapterEpoch
+        let gate = AdapterResumeGate()
         DispatchQueue.main.async {
             guard self.stripeSdk.installCustomerAdapterContinuation(epoch: epoch, {
-                self.stripeSdk.attachPaymentMethodCallback = { continuation.resume(returning: ()) }
-                self.stripeSdk.attachPaymentMethodFailure = { continuation.resume(throwing: $0) }
+                self.stripeSdk.attachPaymentMethodCallback = {
+                    gate.resume { continuation.resume(returning: ()) }
+                }
+                self.stripeSdk.attachPaymentMethodFailure = { error in
+                    gate.resume { continuation.resume(throwing: error) }
+                }
             }) else {
                 continuation.resume(throwing: CancellationError())
                 return
@@ -152,10 +157,15 @@ extension ReactNativeCustomerAdapter {
 
     func detachPaymentMethod(_ paymentMethodId: String, continuation: CheckedContinuation<Void, Error>) {
         let epoch = customerAdapterEpoch
+        let gate = AdapterResumeGate()
         DispatchQueue.main.async {
             guard self.stripeSdk.installCustomerAdapterContinuation(epoch: epoch, {
-                self.stripeSdk.detachPaymentMethodCallback = { continuation.resume(returning: ()) }
-                self.stripeSdk.detachPaymentMethodFailure = { continuation.resume(throwing: $0) }
+                self.stripeSdk.detachPaymentMethodCallback = {
+                    gate.resume { continuation.resume(returning: ()) }
+                }
+                self.stripeSdk.detachPaymentMethodFailure = { error in
+                    gate.resume { continuation.resume(throwing: error) }
+                }
             }) else {
                 continuation.resume(throwing: CancellationError())
                 return
@@ -166,10 +176,15 @@ extension ReactNativeCustomerAdapter {
 
     func setSelectedPaymentOption(_ paymentOption: CustomerPaymentOption?, continuation: CheckedContinuation<Void, Error>) {
         let epoch = customerAdapterEpoch
+        let gate = AdapterResumeGate()
         DispatchQueue.main.async {
             guard self.stripeSdk.installCustomerAdapterContinuation(epoch: epoch, {
-                self.stripeSdk.setSelectedPaymentOptionCallback = { continuation.resume(returning: ()) }
-                self.stripeSdk.setSelectedPaymentOptionFailure = { continuation.resume(throwing: $0) }
+                self.stripeSdk.setSelectedPaymentOptionCallback = {
+                    gate.resume { continuation.resume(returning: ()) }
+                }
+                self.stripeSdk.setSelectedPaymentOptionFailure = { error in
+                    gate.resume { continuation.resume(throwing: error) }
+                }
             }) else {
                 continuation.resume(throwing: CancellationError())
                 return
@@ -180,10 +195,15 @@ extension ReactNativeCustomerAdapter {
 
     func fetchSelectedPaymentOption(continuation: CheckedContinuation<CustomerPaymentOption?, Error>) {
         let epoch = customerAdapterEpoch
+        let gate = AdapterResumeGate()
         DispatchQueue.main.async {
             guard self.stripeSdk.installCustomerAdapterContinuation(epoch: epoch, {
-                self.stripeSdk.fetchSelectedPaymentOptionCallback = { continuation.resume(returning: $0) }
-                self.stripeSdk.fetchSelectedPaymentOptionFailure = { continuation.resume(throwing: $0) }
+                self.stripeSdk.fetchSelectedPaymentOptionCallback = { option in
+                    gate.resume { continuation.resume(returning: option) }
+                }
+                self.stripeSdk.fetchSelectedPaymentOptionFailure = { error in
+                    gate.resume { continuation.resume(throwing: error) }
+                }
             }) else {
                 continuation.resume(throwing: CancellationError())
                 return
@@ -194,15 +214,40 @@ extension ReactNativeCustomerAdapter {
 
     func setupIntentClientSecretForCustomerAttach(continuation: CheckedContinuation<String, Error>) {
         let epoch = customerAdapterEpoch
+        let gate = AdapterResumeGate()
         DispatchQueue.main.async {
             guard self.stripeSdk.installCustomerAdapterContinuation(epoch: epoch, {
-                self.stripeSdk.setupIntentClientSecretForCustomerAttachCallback = { continuation.resume(returning: $0) }
-                self.stripeSdk.setupIntentClientSecretForCustomerAttachFailure = { continuation.resume(throwing: $0) }
+                self.stripeSdk.setupIntentClientSecretForCustomerAttachCallback = { secret in
+                    gate.resume { continuation.resume(returning: secret) }
+                }
+                self.stripeSdk.setupIntentClientSecretForCustomerAttachFailure = { error in
+                    gate.resume { continuation.resume(throwing: error) }
+                }
             }) else {
                 continuation.resume(throwing: CancellationError())
                 return
             }
             self.stripeSdk.emitter?.emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback()
+        }
+    }
+}
+
+/// Answers other than fetch payment methods resume their continuation once.
+/// A destroyed sheet's success and failure cannot both resume, and a second
+/// answer cannot resume the same slot.
+private final class AdapterResumeGate {
+    private var resumed = false
+    private let lock = NSLock()
+
+    func resume(_ body: () -> Void) {
+        lock.lock()
+        let alreadyResumed = resumed
+        if !alreadyResumed {
+            resumed = true
+        }
+        lock.unlock()
+        if !alreadyResumed {
+            body()
         }
     }
 }

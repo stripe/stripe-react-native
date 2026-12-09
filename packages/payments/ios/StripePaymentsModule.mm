@@ -140,6 +140,11 @@ RCT_EXTERN void RCTRegisterModule(Class);
 {
   [self sendEventWithName:@"embeddedPaymentElementRowSelectionImmediateAction" body:@{}];
 }
+
+- (void)emitEmbeddedPaymentElementRowSelectionImmediateActionPayload:(NSDictionary *)value
+{
+  [self sendEventWithName:@"embeddedPaymentElementRowSelectionImmediateAction" body:value];
+}
 - (void)emitEmbeddedPaymentElementLoadingFailed:(NSDictionary *)value
 {
   [self sendEventWithName:@"embeddedPaymentElementLoadingFailed"  body:value];

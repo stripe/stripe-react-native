@@ -160,14 +160,22 @@ class LinkControllerManager(
             promise.resolve(createError(ErrorType.Failed.toString(), LINK_CONTROLLER_NOT_INITIALIZED_ERROR))
             return
         }
-        if (confirmSetupIntentPromise != null) {
+        val accepted =
+            synchronized(this) {
+                if (confirmSetupIntentPromise != null) {
+                    false
+                } else {
+                    confirmSetupIntentPromise = promise
+                    true
+                }
+            }
+        if (!accepted) {
             promise.resolve(
                 createError(ErrorType.Failed.toString(), "A Link SetupIntent confirmation is already in progress."),
             )
             return
         }
 
-        confirmSetupIntentPromise = promise
         presenter.confirmSetupIntent(clientSecret)
     }
 
@@ -302,8 +310,12 @@ class LinkControllerManager(
         }
 
     private fun handleConfirmSetupIntentResult(result: LinkController.ConfirmSetupIntentResult) {
-        val promise = confirmSetupIntentPromise ?: return
-        confirmSetupIntentPromise = null
+        val promise =
+            synchronized(this) {
+                val current = confirmSetupIntentPromise ?: return
+                confirmSetupIntentPromise = null
+                current
+            }
         when (result) {
             is LinkController.ConfirmSetupIntentResult.Success -> {
                 promise.resolve(Arguments.createMap())

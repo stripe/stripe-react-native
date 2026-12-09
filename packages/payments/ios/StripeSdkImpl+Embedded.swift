@@ -319,13 +319,30 @@ class StripeSdkEmbeddedPaymentElementDelegate: EmbeddedPaymentElementDelegate {
   func embeddedPaymentElementDidUpdateHeight(embeddedPaymentElement: StripePaymentSheet.EmbeddedPaymentElement) {
     guard sdkImpl?.acceptsEmbeddedEvent(ObjectIdentifier(embeddedPaymentElement)) == true else { return }
     let newHeight = embeddedPaymentElement.view.systemLayoutSizeFitting(CGSize(width: embeddedPaymentElement.view.bounds.width, height: UIView.layoutFittingCompressedSize.height)).height
-    self.sdkImpl?.emitter?.emitEmbeddedPaymentElementDidUpdateHeight(["height": newHeight])
+    self.sdkImpl?.emitter?.emitEmbeddedPaymentElementDidUpdateHeight(
+      embeddedEventPayload(embeddedPaymentElement, ["height": newHeight])
+    )
   }
 
   func embeddedPaymentElementDidUpdatePaymentOption(embeddedPaymentElement: EmbeddedPaymentElement) {
     guard sdkImpl?.acceptsEmbeddedEvent(ObjectIdentifier(embeddedPaymentElement)) == true else { return }
     let displayDataDict = embeddedPaymentElement.paymentOption?.toDictionary()
-    self.sdkImpl?.emitter?.emitEmbeddedPaymentElementDidUpdatePaymentOption(["paymentOption": displayDataDict as Any])
+    self.sdkImpl?.emitter?.emitEmbeddedPaymentElementDidUpdatePaymentOption(
+      embeddedEventPayload(embeddedPaymentElement, ["paymentOption": displayDataDict as Any])
+    )
+  }
+
+  private func embeddedEventPayload(
+    _ element: EmbeddedPaymentElement,
+    _ body: [String: Any]
+  ) -> [String: Any] {
+    var payload = body
+    guard let surfaceId = sdkImpl?.embeddedController?.confirmSurfaceId, !surfaceId.isEmpty,
+          sdkImpl?.embeddedController?.eventIdentity == ObjectIdentifier(element) else {
+      return payload
+    }
+    payload["confirmSurfaceId"] = surfaceId
+    return payload
   }
 
   func embeddedPaymentElementWillPresent(embeddedPaymentElement: EmbeddedPaymentElement) {
@@ -574,7 +591,9 @@ extension StripeSdkImpl {
           }
 
           // Send the result back to JS via an event.
-          self.emitter?.emitEmbeddedPaymentElementFormSheetConfirmComplete(resultDict)
+          self.emitter?.emitEmbeddedPaymentElementFormSheetConfirmComplete(
+            Self.payload(resultDict, confirmSurfaceId: params["confirmSurfaceId"] as? String)
+          )
         }
       } else if actionType == "continue" {
         configuration.formSheetAction = .continue
@@ -586,10 +605,10 @@ extension StripeSdkImpl {
       if behaviorType == "default" {
         configuration.rowSelectionBehavior = .default
       } else if behaviorType == "immediateAction" {
+        let rowSurfaceId = params["confirmSurfaceId"] as? String
         configuration.rowSelectionBehavior = .immediateAction { [weak self] in
           // Send an event back to JS to notify that a row has been selected.
-          // Replace the event name and body details as needed.
-          self?.emitter?.emitEmbeddedPaymentElementRowSelectionImmediateAction()
+          self?.emitEmbeddedRowSelection(confirmSurfaceId: rowSurfaceId)
         }
       }
     }
@@ -618,6 +637,24 @@ extension StripeSdkImpl {
       }
 
     return (nil, configuration)
+  }
+
+  static func payload(_ body: [String: Any], confirmSurfaceId: String?) -> [String: Any] {
+    guard let confirmSurfaceId, !confirmSurfaceId.isEmpty else { return body }
+    var payload = body
+    payload["confirmSurfaceId"] = confirmSurfaceId
+    return payload
+  }
+
+  func emitEmbeddedRowSelection(confirmSurfaceId: String?) {
+    let payload = Self.payload([:], confirmSurfaceId: confirmSurfaceId)
+    guard let emitter else { return }
+    let selector = #selector(StripeSdkEmitter.emitEmbeddedPaymentElementRowSelectionImmediateAction(payload:))
+    if !payload.isEmpty, let object = emitter as? NSObjectProtocol, object.responds(to: selector) {
+      emitter.emitEmbeddedPaymentElementRowSelectionImmediateAction?(payload: payload)
+      return
+    }
+    emitter.emitEmbeddedPaymentElementRowSelectionImmediateAction()
   }
 
 }

@@ -2,6 +2,7 @@
 #import <UIKit/UIKit.h>
 
 #import <React/RCTViewComponentView.h>
+#import <react/renderer/componentregistry/ComponentDescriptorProvider.h>
 #import <hermes/hermes.h>
 #import <react/renderer/components/rnstripepayments/EventEmitters.h>
 #import <react/renderer/components/rnstripepayments/Props.h>
@@ -9,6 +10,12 @@
 #import <react/renderer/runtimescheduler/RuntimeScheduler.h>
 
 using namespace facebook::react;
+
+Class<RCTComponentViewProtocol> CardFormCls(void);
+
+@interface CardFormComponentView : NSObject
++ (ComponentDescriptorProvider)componentDescriptorProvider;
+@end
 
 /// Fabric component-view coverage without production test hooks.
 /// `clear` and the empty `onFocusChange` payload are reached through
@@ -18,6 +25,16 @@ using namespace facebook::react;
 @end
 
 @implementation CardFormComponentViewTests
+
+- (void)testCardFormClsAndComponentDescriptorProvider
+{
+  XCTAssertEqual(CardFormCls(), NSClassFromString(@"CardFormComponentView"));
+
+  ComponentDescriptorProvider provider = [CardFormComponentView componentDescriptorProvider];
+  XCTAssertTrue(provider.name != nullptr);
+  XCTAssertEqualObjects([NSString stringWithUTF8String:provider.name], @"CardForm");
+  XCTAssertTrue(provider.constructor != nullptr);
+}
 
 - (void)testClearDropsTheEmbeddedCardNumber
 {

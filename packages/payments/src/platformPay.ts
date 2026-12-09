@@ -418,9 +418,16 @@ export async function createPlatformPay(
     params: WalletParams
   ): Promise<PlatformPayResult> {
     const wallet = withPaymentIntentAmount(params, options.intent);
+    // iOS confirmPayment rejects a different client only after Apple Pay succeeds.
+    // Ask native to apply that check before the sheet is presented. Standalone
+    // createPlatformPayPaymentMethod does not set this.
+    const createParams =
+      Platform.OS === 'ios'
+        ? { ...wallet, rejectClientMismatch: true }
+        : wallet;
     const created = await callNative((sdk) =>
       sdk.createPlatformPayPaymentMethod(
-        wallet,
+        createParams,
         false,
         resolveClientArgs(client)
       )

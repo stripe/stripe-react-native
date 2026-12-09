@@ -315,6 +315,7 @@ describe('createPlatformPay', () => {
       {
         applePay: { ...apple, merchantCountryCode: 'CA' },
         googlePay: { ...addedGoogle, amount: 1099, currencyCode: 'USD' },
+        rejectClientMismatch: true,
       },
       false,
       resolveClientArgs(client())
@@ -524,7 +525,7 @@ describe('createPlatformPay', () => {
     expect(native.handleNextAction).not.toHaveBeenCalled();
   });
 
-  it('fails with client_mismatch before the wallet sheet confirms', async () => {
+  it('fails with client_mismatch before Apple Pay is presented', async () => {
     Platform.OS = 'ios';
     const mismatch = {
       code: 'Failed',
@@ -557,6 +558,11 @@ describe('createPlatformPay', () => {
       }),
     });
     expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledTimes(1);
+    expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
+      expect.objectContaining({ rejectClientMismatch: true }),
+      false,
+      resolveClientArgs(client())
+    );
     expect(onConfirm).not.toHaveBeenCalled();
     expect(native.confirmPayment).not.toHaveBeenCalled();
     expect(native.handleNextAction).not.toHaveBeenCalled();
@@ -583,7 +589,7 @@ describe('createPlatformPay', () => {
     });
     await appleOnly.present();
     expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
-      { applePay: apple },
+      { applePay: apple, rejectClientMismatch: true },
       false,
       resolveClientArgs(stripe)
     );
