@@ -1,6 +1,10 @@
+# Not run in CI (local-only): the Checkout example screens still use the us_tax
+# test merchant on the old playground backend, and "Status: ready" never
+# appears. Failing on master since the playground key leak.
+# To re-enable when MOBILESDK-5254 is done, move this file back to e2e-tests/ios-only/.
 appId: ${APP_ID}
 ---
-# Apple Pay can be hidden from the Payment Element while the Express Checkout Element still offers it.
+# Turning Apple Pay off removes it from both the Payment Element and the Express Checkout Element.
 - launchApp:
     clearState: true
 - waitForAnimationToEnd
@@ -15,10 +19,10 @@ appId: ${APP_ID}
 - tapOn: 'Reset'
 - scrollUntilVisible:
     element:
-      id: 'checkout-payment-element-apple-pay-toggle'
+      id: 'checkout-apple-pay-toggle'
     centerElement: true
 - tapOn:
-    id: 'checkout-payment-element-apple-pay-toggle'
+    id: 'checkout-apple-pay-toggle'
 - scrollUntilVisible:
     element:
       text: 'Enable Express Checkout'
@@ -31,10 +35,9 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: 'Status: ready'
     timeout: 150000
-- assertVisible:
-    id: 'checkout-express-checkout'
-# The Express button sits above Items; the Payment Element's row is below.
-- assertVisible:
+# With Apple Pay off there may be no wallet left to show, so the Express element can
+# collapse to nothing. Only assert that Apple Pay is absent.
+- assertNotVisible:
     text: '.*Apple.?Pay.*'
     above:
       text: 'Items'

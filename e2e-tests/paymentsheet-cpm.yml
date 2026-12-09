@@ -5,6 +5,8 @@ appId: ${APP_ID}
 - tapOn: "Accept a payment"
 - tapOn: "Prebuilt UI (single-step)"
 - tapOn: "Checkout"
+- runFlow:
+    file: helpers/dismiss-link-verification.yml
 - extendedWaitUntil:
     visible: "Card"
     timeout: 30000
@@ -32,7 +34,7 @@ appId: ${APP_ID}
     visible: "Custom Payment Method"
     timeout: 30000
 - assertVisible:
-    text: "Processing payment with cpmt_1RlDWcCWPdGs21gLuSlYP6FB"
+    text: "Processing payment with cpmt_1QpIMNLu5o3P18Zpwln1Sm6I"
 - tapOn: "Success"
 - assertVisible:
     text: "The payment was confirmed successfully"

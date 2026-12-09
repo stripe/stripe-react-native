@@ -8,7 +8,11 @@ import {
   createToken,
   createPaymentMethod,
 } from '@stripe/stripe-react-native';
-import { API_URL } from '../Config';
+import {
+  confirmOnServer,
+  createPaymentIntent,
+  createSetupIntent,
+} from '../api/backend';
 import Button from '../components/Button';
 import { colors } from '../colors';
 import PaymentScreen from '../components/PaymentScreen';
@@ -28,6 +32,7 @@ export default function SetupFuturePaymentScreen() {
     null
   );
   const [disabled, setDisabled] = useState(false);
+  const [customer, setCustomer] = useState<string>();
 
   // It is also possible to use `useStripe` and then `stripe.confirmSetupIntent`
   // The only difference is that this approach will not have `loading` status support
@@ -39,27 +44,29 @@ export default function SetupFuturePaymentScreen() {
   const { retrievePaymentIntent } = useStripe();
 
   const createSetupIntentOnBackend = async (customerEmail: string) => {
-    const response = await fetch(`${API_URL}/create-setup-intent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ email: customerEmail }),
+    const { clientSecret, customer: newCustomer } = await createSetupIntent({
+      email: customerEmail,
     });
-    const { clientSecret } = await response.json();
+    setCustomer(newCustomer);
 
     return clientSecret;
   };
 
   const chargeCardOffSession = async () => {
-    const response = await fetch(`${API_URL}/charge-card-off-session`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ email: email }),
+    // Charge the card that was just saved, as a server does while the customer is away.
+    const { clientSecret, error: createError } = await createPaymentIntent({
+      customer,
+      currency: 'usd',
+      items: ['id-1'],
     });
-    const { clientSecret, error } = await response.json();
+    if (createError) {
+      return { clientSecret, error: createError };
+    }
+    const { error } = await confirmOnServer({
+      clientSecret,
+      paymentMethodId: setupIntent?.paymentMethod?.id,
+      offSession: true,
+    });
 
     return { clientSecret, error };
   };

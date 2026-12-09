@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Alert, StyleSheet, TextInput, View } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { useConfirmSetupIntent } from '@stripe/stripe-react-native';
-import { API_URL } from '../Config';
+import { createSetupIntent } from '../api/backend';
 import Button from '../components/Button';
 import { colors } from '../colors';
 import PaymentScreen from '../components/PaymentScreen';
@@ -15,17 +15,10 @@ export default function IdealSetupFuturePaymentScreen() {
   const { confirmSetupIntent, loading } = useConfirmSetupIntent();
 
   const createSetupIntentOnBackend = async (customerEmail: string) => {
-    const response = await fetch(`${API_URL}/create-setup-intent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email: customerEmail,
-        payment_method_types: ['ideal'],
-      }),
+    const { clientSecret } = await createSetupIntent({
+      email: customerEmail,
+      payment_method_types: ['ideal'],
     });
-    const { clientSecret } = await response.json();
 
     return clientSecret;
   };

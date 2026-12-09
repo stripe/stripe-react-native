@@ -4,7 +4,7 @@ import { Alert, StyleSheet, TextInput } from 'react-native';
 import { useConfirmPayment } from '@stripe/stripe-react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
+import { createPaymentIntent } from '../api/backend';
 import { colors } from '../colors';
 
 export default function GrabPayPaymentScreen() {
@@ -12,20 +12,12 @@ export default function GrabPayPaymentScreen() {
   const { confirmPayment, loading } = useConfirmPayment();
 
   const fetchPaymentIntentClientSecret = async () => {
-    const response = await fetch(`${API_URL}/create-payment-intent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email,
-        currency: 'myr',
-        items: ['id-1'],
-        request_three_d_secure: 'any',
-        payment_method_types: ['grabpay'],
-      }),
+    const { clientSecret, error } = await createPaymentIntent({
+      email,
+      currency: 'sgd',
+      items: ['id-1'],
+      payment_method_types: ['grabpay'],
     });
-    const { clientSecret, error } = await response.json();
 
     return { clientSecret, error };
   };

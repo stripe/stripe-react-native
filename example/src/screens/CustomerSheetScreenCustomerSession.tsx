@@ -4,7 +4,10 @@ import { CustomerSheet } from '@stripe/stripe-react-native';
 import { PaymentSheet } from '@stripe/stripe-react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
+import {
+  createCustomerSetupIntent,
+  createCustomerSheetSession,
+} from '../api/backend';
 import {
   ClientSecretProvider,
   CustomerSessionClientSecret,
@@ -15,19 +18,7 @@ class MyClientSecretProvider implements ClientSecretProvider {
   customerId?: string | null = null;
 
   async provideSetupIntentClientSecret(): Promise<string> {
-    const response = await fetch(
-      `${API_URL}/customer-sheet-customer-session-create-setup-intent`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ customerId: this.customerId }),
-      }
-    );
-    const result = await response.json();
-
-    return result.setupIntent;
+    return await createCustomerSetupIntent(this.customerId!);
   }
 
   async provideCustomerSessionClientSecret(): Promise<CustomerSessionClientSecret> {
@@ -35,17 +26,9 @@ class MyClientSecretProvider implements ClientSecretProvider {
       'providesCustomerSessionClientSecret customerId',
       this.customerId
     );
-    const response = await fetch(
-      `${API_URL}/customer-sheet-customer-session-customer`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ customerId: this.customerId }),
-      }
+    const result = await createCustomerSheetSession(
+      this.customerId ?? undefined
     );
-    const result = await response.json();
 
     this.customerId = result.customer;
 

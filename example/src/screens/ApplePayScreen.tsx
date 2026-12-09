@@ -11,6 +11,7 @@ import {
 } from '@stripe/stripe-react-native';
 import PaymentScreen from '../components/PaymentScreen';
 import { API_URL } from '../Config';
+import { createPaymentIntent } from '../api/backend';
 import { useEffect } from 'react';
 
 const TEST_CARD_ID = 'ic_1KnngYF05jLespP6nGoB1oXn';
@@ -99,6 +100,9 @@ export default function ApplePayScreen() {
     })();
   }, [isPlatformPaySupported]);
 
+  // The demo backend has no merchant with Stripe Issuing, so the two Issuing
+  // requests below fail and the Add to Wallet button stays hidden. To try push
+  // provisioning, point them at your own server (see the Issuing docs).
   const checkIfCardInWallet = async () => {
     const response = await fetch(`${API_URL}/issuing-card-details`, {
       method: 'POST',
@@ -111,6 +115,11 @@ export default function ApplePayScreen() {
     });
 
     const card = await response.json();
+    if (!card?.last4) {
+      // No card to offer: the backend answered with an error.
+      setShowAddToWalletButton(false);
+      return;
+    }
     setCardDetails(card);
 
     const { canAddCard, details, error } = await canAddCardToWallet({
@@ -177,18 +186,10 @@ export default function ApplePayScreen() {
   ]);
 
   const fetchPaymentIntentClientSecret = async () => {
-    const response = await fetch(`${API_URL}/create-payment-intent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        currency: 'usd',
-        items: ['id-4', 'id-5'],
-        force3dSecure: true,
-      }),
+    const result = await createPaymentIntent({
+      currency: 'usd',
+      items: ['id-4', 'id-5'],
     });
-    const result = await response.json();
     if (!result.clientSecret) {
       Alert.alert('Error fetching client secret.', result.error);
     }

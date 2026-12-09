@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
+import { createPaymentIntent } from '../api/backend';
 import { colors } from '../colors';
 
 type MultibancoVoucherDetails = {
@@ -20,19 +20,12 @@ export default function MultibancoPaymentScreen() {
   const { confirmPayment, loading } = useConfirmPayment();
 
   const fetchPaymentIntentClientSecret = async () => {
-    const response = await fetch(`${API_URL}/create-payment-intent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email,
-        currency: 'eur',
-        items: ['id-1'],
-        payment_method_types: ['multibanco'],
-      }),
+    const { clientSecret, error } = await createPaymentIntent({
+      email,
+      currency: 'eur',
+      items: ['id-1'],
+      payment_method_types: ['multibanco'],
     });
-    const { clientSecret, error } = await response.json();
 
     return { clientSecret, error };
   };
