@@ -8,8 +8,11 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import {
+  CanceledError,
   FailedError,
   StripeError,
+  TimeoutError,
+  UnknownError,
   createStripeClient,
   installStripeClient,
   resolveClientArgs,
@@ -152,6 +155,24 @@ describe('createPaymentMethodMessaging', () => {
       'Failed to configure payment method messaging element'
     );
     expect(controller.error?.code).toBe('Failed');
+    binding?.applyNativeResult({
+      status: 'failed',
+      message: 'The shopper dismissed messaging',
+      code: 'Canceled',
+    });
+    expect(controller.error).toBeInstanceOf(CanceledError);
+    binding?.applyNativeResult({
+      status: 'failed',
+      message: 'Messaging timed out',
+      code: 'Timeout',
+    });
+    expect(controller.error).toBeInstanceOf(TimeoutError);
+    binding?.applyNativeResult({
+      status: 'failed',
+      message: 'Messaging failed for an unknown reason',
+      code: 'Unknown',
+    });
+    expect(controller.error).toBeInstanceOf(UnknownError);
     expect(controller.error?.stripeErrorCode).toBeUndefined();
     binding?.applyNativeResult({
       status: 'failed',

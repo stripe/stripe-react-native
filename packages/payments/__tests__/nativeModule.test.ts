@@ -154,6 +154,57 @@ describe('payments native module', () => {
     expect(isAvailable).toHaveBeenCalledWith();
   });
 
+  it('forwards payments module access through the lazy proxy', () => {
+    const isAvailable = jest.fn(async () => true);
+    const native = Object.defineProperty({ isAvailable }, 'fixed', {
+      value: 'locked',
+      enumerable: true,
+      configurable: false,
+    });
+    let getEnforcing: jest.SpyInstance;
+    jest.isolateModules(() => {
+      const { TurboModuleRegistry } = require('react-native');
+      const installed = TurboModuleRegistry.getEnforcing as jest.Mock & {
+        mockRestore?: () => void;
+      };
+      installed.mockRestore?.();
+      const original =
+        TurboModuleRegistry.getEnforcing.bind(TurboModuleRegistry);
+      getEnforcing = jest
+        .spyOn(TurboModuleRegistry, 'getEnforcing')
+        .mockImplementation((name: unknown) => {
+          if (name === 'StripePayments') {
+            return native;
+          }
+          return original(name as string);
+        });
+      const { NativeStripePaymentsModule } =
+        require('../src') as typeof import('../src');
+      expect(NativeStripePaymentsModule.isAvailable).toBe(isAvailable);
+      const replacement = jest.fn(async () => false);
+      NativeStripePaymentsModule.isAvailable = replacement;
+      expect(native.isAvailable).toBe(replacement);
+      expect('fixed' in NativeStripePaymentsModule).toBe(true);
+      expect(Object.keys(NativeStripePaymentsModule)).toEqual(
+        expect.arrayContaining(['isAvailable', 'fixed'])
+      );
+      expect(
+        Object.getOwnPropertyDescriptor(
+          NativeStripePaymentsModule,
+          'isAvailable'
+        )?.configurable
+      ).toBe(true);
+      expect(
+        Object.getOwnPropertyDescriptor(NativeStripePaymentsModule, 'missing')
+      ).toBeUndefined();
+      expect(
+        Object.getOwnPropertyDescriptor(NativeStripePaymentsModule, 'fixed')
+          ?.value
+      ).toBe('locked');
+    });
+    getEnforcing!.mockRestore();
+  });
+
   it('keeps the payments pod on iOS 15 and the new architecture', () => {
     const podspec = readRepo(
       'packages/payments/stripe-react-native-payments.podspec'
@@ -173,6 +224,10 @@ describe('payments native module', () => {
       "s.dependency 'StripePaymentSheet', stripe_version"
     );
     expect(podspec).toContain("s.dependency 'StripeApplePay', stripe_version");
+    expect(podspec).toContain('-Wl,-reexport_framework,StripePaymentsUI');
+    expect(podspec).toContain('-Wl,-reexport_framework,StripeApplePay');
+    expect(podspec).toContain('-Wl,-reexport_framework,StripePaymentSheet');
+    expect(podspec).not.toContain('-Wl,-reexport_library');
     expect(podspec).toContain("s.dependency 'stripe-react-native-core'");
     expect(podspec).toContain(
       '$(SYMROOT)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/PackageFrameworks'

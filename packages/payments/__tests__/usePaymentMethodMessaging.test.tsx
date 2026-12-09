@@ -471,4 +471,34 @@ describe('usePaymentMethodMessaging', () => {
     expect(later).toHaveBeenCalledTimes(2);
     create.mockRestore();
   });
+
+  it('drops a configuration error that arrives after unmount', async () => {
+    const stripe = client('pk_unmount_config');
+    let rejectConfig: (error: Error) => void = () => undefined;
+    const pending = () =>
+      new Promise<{ amount: number; currency: string }>((_resolve, reject) => {
+        rejectConfig = reject;
+      });
+    const { result, rerender, unmount } = renderHook(
+      (props: {
+        getConfiguration: () => Promise<{ amount: number; currency: string }>;
+      }) =>
+        usePaymentMethodMessaging({
+          client: stripe,
+          getConfiguration: props.getConfiguration,
+        }),
+      {
+        initialProps: {
+          getConfiguration: async () => ({ amount: 1000, currency: 'usd' }),
+        },
+      }
+    );
+    await waitFor(() => expect(result.current.controller).not.toBeNull());
+    rerender({ getConfiguration: pending });
+    unmount();
+    await act(async () => {
+      rejectConfig(new Error('after unmount'));
+      await Promise.resolve();
+    });
+  });
 });

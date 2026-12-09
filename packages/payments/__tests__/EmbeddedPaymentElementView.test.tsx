@@ -305,6 +305,29 @@ describe('EmbeddedPaymentElementView', () => {
     });
   });
 
+  it('skips an Android command when the mounted view has no native tag', async () => {
+    const controller = await element();
+    const view = render(<EmbeddedPaymentElementView element={controller} />);
+    const renderer =
+      require('react-native/Libraries/ReactNative/RendererProxy') as {
+        findNodeHandle: (node: unknown) => number | null;
+      };
+    const findNodeHandle = jest
+      .spyOn(renderer, 'findNodeHandle')
+      .mockReturnValue(null);
+    const pending = controller.confirm();
+    expect(dispatch).not.toHaveBeenCalled();
+    DeviceEventEmitter.emit('embeddedPaymentElementFormSheetConfirmComplete', {
+      status: 'completed',
+      confirmSurfaceId:
+        embeddedPaymentElementViewProps(controller)?.configuration
+          .confirmSurfaceId,
+    });
+    await expect(pending).resolves.toEqual({ status: 'completed' });
+    findNodeHandle.mockRestore();
+    view.unmount();
+  });
+
   it('dispatches each controller to its own Android view and client', async () => {
     const handles = new WeakMap<object, number>();
     let nextTag = 10;

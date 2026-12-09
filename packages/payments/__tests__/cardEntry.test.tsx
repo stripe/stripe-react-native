@@ -261,6 +261,17 @@ describe('CardField', () => {
     });
     expect(TextInputState.currentlyFocusedInput()).toBeNull();
   });
+
+  it('ignores focus and clear after the native view is gone', () => {
+    const ref = createRef<CardFieldInput.Methods>();
+    const view = render(<CardField ref={ref} />);
+    const methods = ref.current;
+    view.unmount();
+    methods?.focus();
+    methods?.blur();
+    methods?.clear();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
 });
 
 describe('CardForm', () => {

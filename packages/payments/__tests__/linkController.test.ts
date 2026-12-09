@@ -377,6 +377,32 @@ describe('createLinkController', () => {
     expect(native.presentLinkController).toHaveBeenCalledTimes(1);
   });
 
+  it('reports a replaced init when the older init fails', async () => {
+    let failFirst: (error: unknown) => void = () => undefined;
+    native.initLinkController.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          failFirst = reject;
+        })
+    );
+    const first = createLinkController(client(), configured);
+    const second = await createLinkController(client(), {
+      ...configured,
+      merchantDisplayName: 'Next Ltd.',
+    });
+    failFirst(new Error('late failure'));
+    await expect(first).rejects.toMatchObject({
+      code: 'Failed',
+      message:
+        'This Link controller was replaced before initialization finished.',
+    });
+    await expect(second.present()).resolves.toEqual({
+      status: 'completed',
+      paymentMethod,
+      paymentMethodPreview: preview,
+    });
+  });
+
   it('does not let a slower init replace the controller when a newer init fails', async () => {
     const current = await createLinkController(client(), configured);
     let finishOlder: (value: unknown) => void = () => undefined;

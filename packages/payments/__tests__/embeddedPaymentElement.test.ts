@@ -1119,6 +1119,25 @@ describe('createEmbeddedPaymentElement', () => {
     expect(native.clearEmbeddedPaymentOption).not.toHaveBeenCalled();
   });
 
+  it('ignores a view attachment when the hook has no controller', () => {
+    const element = {
+      status: 'loading' as const,
+      error: null,
+      confirm: async () => ({ status: 'canceled' as const }),
+      update: async () => 'failed' as const,
+      clear: async () => undefined,
+      reload: async () => undefined,
+      controller: null,
+    };
+    const detach = attachEmbeddedPaymentElementView(element, {
+      confirm: () => undefined,
+      clear: () => undefined,
+      update: () => undefined,
+    });
+    detach();
+    expect(embeddedPaymentElementViewProps(element)).toBeNull();
+  });
+
   it('keeps the newer Android view when an older mount detaches', async () => {
     Platform.OS = 'android';
     const element = await createEmbeddedPaymentElement(client(), ready);
