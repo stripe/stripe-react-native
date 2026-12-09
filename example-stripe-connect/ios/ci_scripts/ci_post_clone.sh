@@ -13,8 +13,11 @@ yarn install --frozen-lockfile
 cd example-stripe-connect
 yarn install --frozen-lockfile
 npx expo prebuild --platform ios --no-install
+# Prebuild replaces the whole ios folder, so bring these scripts back.
+git checkout -- ios/ci_scripts
 cd ios
 pod install
 
-# Xcode Cloud won't resolve Swift packages itself, so write the workspace's Package.resolved here.
-xcodebuild -resolvePackageDependencies -workspace StripeConnectRN.xcworkspace -scheme StripeConnectRN
+# Xcode Cloud only builds Swift packages pinned in the workspace's Package.resolved.
+mkdir -p StripeConnectRN.xcworkspace/xcshareddata/swiftpm
+cp ci_scripts/Package.resolved StripeConnectRN.xcworkspace/xcshareddata/swiftpm/Package.resolved
