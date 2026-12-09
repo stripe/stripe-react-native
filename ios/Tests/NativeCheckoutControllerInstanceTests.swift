@@ -253,59 +253,79 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
         sdk.checkoutPresentingViewControllerProvider = { window.rootViewController }
 
         let confirmId = "reject-confirm"
-        let confirmInstance = NativeCheckoutControllerInstance(
-            checkout: try await makeCheckout(),
-            emitEvent: { _ in }
-        )
-        sdk.checkoutControllers[confirmId] = confirmInstance
-        defer { sdk.checkoutControllers.removeValue(forKey: confirmId)?.destroy() }
-        try confirmInstance.confirm(from: window.rootViewController!) { _ in }
-
-        let confirmRejected = expectation(description: "confirmCheckout rejects concurrent attempt")
-        sdk.confirmCheckout(
-            controllerId: confirmId,
-            resolver: { _ in
-                XCTFail("Concurrent confirmCheckout should reject")
-                confirmRejected.fulfill()
-            },
-            rejecter: { code, message, _ in
-                XCTAssertEqual(code, "Failed")
-                XCTAssertEqual(
-                    message,
-                    checkoutRejectMessage(for: CheckoutBridgeError.confirmationInProgress)
-                )
-                confirmRejected.fulfill()
+        // confirm() retains the controller until native confirm returns. The next
+        // CheckoutElementsController must be created only after that retain is gone
+        // and this checkout has deinited, or the shared session transitions to
+        // failed(deinit) while its phase is still idle.
+        do {
+            let confirmInstance = NativeCheckoutControllerInstance(
+                checkout: try await makeCheckout(),
+                emitEvent: { _ in }
+            )
+            sdk.checkoutControllers[confirmId] = confirmInstance
+            defer { sdk.checkoutControllers.removeValue(forKey: confirmId)?.destroy() }
+            let confirmFinished = expectation(description: "Initial confirm finished before the next checkout")
+            try confirmInstance.confirm(from: window.rootViewController!) { _ in
+                confirmFinished.fulfill()
             }
-        )
-        await fulfillment(of: [confirmRejected], timeout: 5)
-        sdk.checkoutControllers.removeValue(forKey: confirmId)?.destroy()
+
+            let confirmRejected = expectation(description: "confirmCheckout rejects concurrent attempt")
+            sdk.confirmCheckout(
+                controllerId: confirmId,
+                resolver: { _ in
+                    XCTFail("Concurrent confirmCheckout should reject")
+                    confirmRejected.fulfill()
+                },
+                rejecter: { code, message, _ in
+                    XCTAssertEqual(code, "Failed")
+                    XCTAssertEqual(
+                        message,
+                        checkoutRejectMessage(for: CheckoutBridgeError.confirmationInProgress)
+                    )
+                    confirmRejected.fulfill()
+                }
+            )
+            await fulfillment(of: [confirmRejected, confirmFinished], timeout: 5)
+            // fulfillment can resume inside the confirm task's completion. Yield so
+            // that task can return and drop its retain before we wait on it.
+            await Task.yield()
+            sdk.checkoutControllers.removeValue(forKey: confirmId)?.destroy()
+            await confirmInstance.waitUntilNativeConfirmationFinished()
+        }
+        await Task.yield()
 
         let apiErrorMessage = "This promotion code is invalid."
         CheckoutFixtureURLProtocol.stub = .promotionAPIError(message: apiErrorMessage)
         defer { CheckoutFixtureURLProtocol.stub = .success }
         let apiMutationId = "reject-mutation-api"
-        sdk.checkoutControllers[apiMutationId] = NativeCheckoutControllerInstance(
-            checkout: try await makeCheckout(),
-            emitEvent: { _ in }
-        )
-        defer { sdk.checkoutControllers.removeValue(forKey: apiMutationId)?.destroy() }
+        do {
+            let apiInstance = NativeCheckoutControllerInstance(
+                checkout: try await makeCheckout(),
+                emitEvent: { _ in }
+            )
+            sdk.checkoutControllers[apiMutationId] = apiInstance
+            defer { sdk.checkoutControllers.removeValue(forKey: apiMutationId)?.destroy() }
 
-        let apiRejected = expectation(description: "applyCheckoutPromotionCode rejects API error")
-        sdk.applyCheckoutPromotionCode(
-            controllerId: apiMutationId,
-            promotionCode: "bad_promo",
-            resolver: { _ in
-                XCTFail("Invalid promotion code should reject")
-                apiRejected.fulfill()
-            },
-            rejecter: { code, message, _ in
-                let expected = CheckoutError.apiError(message: apiErrorMessage)
-                XCTAssertEqual(code, checkoutErrorCode(for: expected))
-                XCTAssertEqual(message, checkoutRejectMessage(for: expected))
-                apiRejected.fulfill()
-            }
-        )
-        await fulfillment(of: [apiRejected], timeout: 10)
+            let apiRejected = expectation(description: "applyCheckoutPromotionCode rejects API error")
+            sdk.applyCheckoutPromotionCode(
+                controllerId: apiMutationId,
+                promotionCode: "bad_promo",
+                resolver: { _ in
+                    XCTFail("Invalid promotion code should reject")
+                    apiRejected.fulfill()
+                },
+                rejecter: { code, message, _ in
+                    let expected = CheckoutError.apiError(message: apiErrorMessage)
+                    XCTAssertEqual(code, checkoutErrorCode(for: expected))
+                    XCTAssertEqual(message, checkoutRejectMessage(for: expected))
+                    apiRejected.fulfill()
+                }
+            )
+            await fulfillment(of: [apiRejected], timeout: 10)
+            sdk.checkoutControllers.removeValue(forKey: apiMutationId)?.destroy()
+            await apiInstance.waitUntilNativeConfirmationFinished()
+        }
+        await Task.yield()
 
         CheckoutFixtureURLProtocol.stub = .success
         CheckoutFixtureURLProtocol.allowedShippingCountries = ["US"]

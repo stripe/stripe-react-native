@@ -100,15 +100,29 @@ extension StripeSdkImpl {
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
         Task { @MainActor [weak self] in
-            guard let self,
-                  let instance = checkoutControllers.removeValue(forKey: controllerId) else {
+            guard let self else {
+                reject("Failed", "Stripe SDK is unavailable.", checkoutRejectionError())
+                return
+            }
+            guard await self.releaseCheckoutController(controllerId) else {
                 reject("Failed", "Checkout controller `\(controllerId)` does not exist.", checkoutRejectionError())
                 return
             }
-
-            instance.destroy()
             resolve(nil)
         }
+    }
+
+    /// Removes the controller and returns only after its checkout session is idle.
+    /// The instance is released before this returns, so a following create does not
+    /// overlap native confirmation or `deinit`.
+    @MainActor
+    private func releaseCheckoutController(_ controllerId: String) async -> Bool {
+        guard let instance = checkoutControllers.removeValue(forKey: controllerId) else {
+            return false
+        }
+        instance.destroy()
+        await instance.waitUntilNativeConfirmationFinished()
+        return true
     }
 
     @objc(updateCheckoutEmail:email:resolver:rejecter:)
