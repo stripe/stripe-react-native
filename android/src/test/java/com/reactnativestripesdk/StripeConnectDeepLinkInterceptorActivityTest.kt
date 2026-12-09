@@ -38,6 +38,40 @@ class StripeConnectDeepLinkInterceptorActivityTest {
   }
 
   @Test
+  fun doesNotStoreUrlsWithADifferentSchemeOrAnAmbiguousHost() {
+    launchWith("stripe-connect://$packageName@other.app/x")
+    launchWith("stripe-connect:$packageName")
+    launchWith("STRIPE-CONNECT://$packageName/x")
+    launchWith("stripe-connect://$packageName.other/x")
+    launchWith("https://$packageName/x")
+
+    assertThat(StripeSdkModule.retrieveAndClearPendingUrls()).isEmpty()
+  }
+
+  @Test
+  fun doesNotStoreAnythingWhenThereIsNoData() {
+    Robolectric
+      .buildActivity(
+        StripeConnectDeepLinkInterceptorActivity::class.java,
+        Intent(Intent.ACTION_VIEW),
+      ).create()
+
+    assertThat(StripeSdkModule.retrieveAndClearPendingUrls()).isEmpty()
+  }
+
+  // Pins current behavior: only the host is compared, so user info and port are accepted.
+  @Test
+  fun storesUrlsWithUserInfoOrAPortWhenTheHostMatches() {
+    val withUserInfo = "stripe-connect://other@$packageName/x"
+    val withPort = "stripe-connect://$packageName:1234/x"
+    launchWith(withUserInfo)
+    launchWith(withPort)
+
+    assertThat(StripeSdkModule.retrieveAndClearPendingUrls())
+      .containsExactly(withUserInfo, withPort)
+  }
+
+  @Test
   fun storesUrlsForThisAppIgnoringCase() {
     val upperCased = "stripe-connect://${packageName.uppercase()}"
     launchWith("stripe-connect://$packageName/x")

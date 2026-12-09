@@ -2049,29 +2049,6 @@ class StripeSdkModule(
         urlsArray.pushString(url)
       }
 
-      // Legacy: Support old MainActivity pattern (deprecated, will be removed in future version)
-      // This maintains backward compatibility for apps that implemented the manual pattern
-      try {
-        val mainActivityClass = Class.forName("com.stripe.examplestripeconnect.MainActivity")
-        val getPendingUrlsMethod = mainActivityClass.getMethod("getPendingUrls")
-
-        @Suppress("UNCHECKED_CAST")
-        val mainActivityUrls = getPendingUrlsMethod.invoke(null) as? List<String>
-        if (!mainActivityUrls.isNullOrEmpty()) {
-          Log.w(
-            TAG,
-            "Using deprecated MainActivity.getPendingUrls() pattern. " +
-              "This pattern is no longer needed and will be removed in a future version. " +
-              "The SDK now handles stripe-connect:// URLs automatically.",
-          )
-          mainActivityUrls.forEach { url ->
-            urlsArray.pushString(url)
-          }
-        }
-      } catch (e: Exception) {
-        // Expected when not using deprecated pattern - this is fine
-      }
-
       promise.resolve(urlsArray)
     } catch (e: Exception) {
       Log.e(TAG, "Error polling URLs", e)

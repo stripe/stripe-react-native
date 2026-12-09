@@ -47,7 +47,7 @@ class StripeConnectDeepLinkInterceptorActivity : Activity() {
       // Store in SDK's internal storage (thread-safe)
       StripeSdkModule.storeStripeConnectDeepLink(uri.toString())
     } else {
-      Log.w(TAG, "Ignoring stripe-connect link for host ${uri?.host}")
+      Log.w(TAG, "Ignoring link not addressed to this app")
     }
 
     // Bring the main app back to the foreground

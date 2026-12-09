@@ -1306,6 +1306,13 @@ describe('EmbeddedComponent', () => {
       expect(injectedAppInfo()).toEqual({});
     });
 
+    it('omits the application ID on android when getConstants has no SYSTEM_INFO', async () => {
+      (NativeStripeSdk.getConstants as jest.Mock).mockReturnValue({});
+      await renderWithWebView('android', '13.13.0');
+
+      expect(injectedAppInfo()).toEqual({});
+    });
+
     it('passes the default font family in the script too', async () => {
       await renderWithWebView('android', '13.13.0');
 
@@ -2236,6 +2243,53 @@ describe('EmbeddedComponent', () => {
       );
       expect(openUrl).not.toHaveBeenCalled();
       expect(addLinkingListener).not.toHaveBeenCalled();
+    });
+
+    it('ignores a polled URL that is not a stripe-connect link and keeps the auth pending', async () => {
+      (NativeStripeSdk.openAuthenticatedWebView as jest.Mock).mockResolvedValue(
+        undefined
+      );
+      const poll =
+        NativeStripeSdk.pollAndClearPendingStripeConnectUrls as jest.Mock;
+      poll.mockResolvedValueOnce(['https://example.com/return']);
+      poll.mockResolvedValue([]);
+      mockLoadWebView = true;
+      renderComponent();
+      await waitFor(() => expect(webViewOnMessage).toBeDefined());
+      await act(async () => {
+        sendBridgeMessage({
+          type: 'openAuthenticatedWebView',
+          data: { id: 'auth_1', url: 'https://connect.stripe.com/start' },
+        });
+      });
+      mockInjectJavaScript.mockClear();
+
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(poll).toHaveBeenCalledTimes(1);
+      expect(mockInjectJavaScript).not.toHaveBeenCalled();
+      expect(NativeStripeSdk.authWebViewDeepLinkHandled).not.toHaveBeenCalled();
+
+      poll.mockResolvedValueOnce([returnUrl]);
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(mockInjectJavaScript).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not poll when no auth is pending', async () => {
+      mockLoadWebView = true;
+      renderComponent();
+      await waitFor(() => expect(webViewOnMessage).toBeDefined());
+
+      await act(async () => {
+        jest.advanceTimersByTime(2000);
+      });
+
+      expect(
+        NativeStripeSdk.pollAndClearPendingStripeConnectUrls
+      ).not.toHaveBeenCalled();
     });
   });
 

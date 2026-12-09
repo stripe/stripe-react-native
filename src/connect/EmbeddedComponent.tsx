@@ -1114,7 +1114,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
   const nativeApplicationId = useMemo(
     () =>
       Platform.OS === 'android'
-        ? NativeStripeSdk.getConstants().SYSTEM_INFO.applicationId
+        ? NativeStripeSdk.getConstants().SYSTEM_INFO?.applicationId
         : undefined,
     []
   );
