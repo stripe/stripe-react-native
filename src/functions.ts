@@ -764,7 +764,19 @@ function unextractedConstants(): UnextractedConstants {
   return cachedConstants;
 }
 
-export const Constants: UnextractedConstants = {
+// Structural type so the public signature does not name the TurboModule spec.
+export const Constants: {
+  API_VERSIONS: { CORE: string; ISSUING: string };
+  SYSTEM_INFO: {
+    sdkVersion: string;
+    osVersion: string;
+    deviceType: string;
+    appName: string;
+    appVersion: string;
+    isNewArchitecture: boolean;
+    reactNativeVersion: string;
+  };
+} = {
   get API_VERSIONS() {
     return unextractedConstants().API_VERSIONS;
   },

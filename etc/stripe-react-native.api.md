@@ -1559,6 +1559,9 @@ export type ConfirmPaymentSheetPaymentResult = {
     error?: StripeError<PaymentSheetError>;
 };
 
+// @public (undocumented)
+export const confirmPlatformPayDeferred: (params: PlatformPay.ConfirmParams, isPaymentIntent: boolean) => Promise<PlatformPay.ConfirmPaymentResult | PlatformPay.ConfirmSetupIntentResult>;
+
 // @public
 export const confirmPlatformPayPayment: (clientSecret: string, params: PlatformPay.ConfirmParams) => Promise<PlatformPay.ConfirmPaymentResult>;
 
@@ -2543,6 +2546,9 @@ interface IdealResult {
 type IdType = 'social_security_number' | 'ca_sin' | 'co_nit' | 'ph_tin';
 
 // @public
+export type ImageSource = ImageSourcePropType;
+
+// @public
 type ImmediateCartSummaryItem = {
     paymentType: 'Immediate';
     isPending?: boolean;
@@ -2902,6 +2908,14 @@ type MultiMerchantRequest = {
         merchantDomain?: string;
         amount: string;
     }>;
+};
+
+// @public
+export type NativeCallClient = {
+    publishableKey: string;
+    stripeAccountId?: string;
+    merchantIdentifier?: string;
+    urlScheme?: string;
 };
 
 // @public (undocumented)
@@ -3661,6 +3675,9 @@ export enum PlatformPayError {
     // (undocumented)
     Unknown = "Unknown"
 }
+
+// @public (undocumented)
+export const platformPayIntentCreationCallback: (result: PaymentSheet.IntentCreationCallbackParams) => Promise<void>;
 
 // @public
 type PreCollectedConsent = {
@@ -4454,6 +4471,12 @@ type Type_2 = 'Account' | 'BankAccount' | 'Card' | 'CvcUpdate' | 'Person' | 'Pii
 type UncategorizedApiError = OnrampApiError & {
     onrampErrorType: 'UncategorizedApiError';
 };
+
+// @public
+export type UnsafeMixed<T> = T;
+
+// @public
+export type UnsafeObject<T> = T;
 
 // @public
 type UnsupportedNetworkError = OnrampApiError & {
