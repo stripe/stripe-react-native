@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigation } from '@react-navigation/native';
-import { initStripe, useOnramp, useStripe } from '@stripe/stripe-react-native';
+import { useOnramp, useStripe } from '@stripe/stripe-react-native';
 import {
   createStripeClient,
+  installStripeClient,
   StripeClientProvider,
 } from '@stripe/react-native-core';
 import { requireOnrampModule } from '@stripe/stripe-react-native/src/hooks/useOnramp';
@@ -118,10 +119,12 @@ export default function HomeScreen() {
         return;
       }
 
-      await initStripe({
-        publishableKey: result.data.publishable_key,
-        merchantIdentifier: 'merchant.com.stripe.react.native',
-      });
+      await installStripeClient(
+        createStripeClient({
+          publishableKey: result.data.publishable_key,
+          iosMerchantIdentifier: 'merchant.com.stripe.react.native',
+        })
+      );
 
       const { error } = await configure(config);
       if (error) {
@@ -148,10 +151,15 @@ export default function HomeScreen() {
         return;
       }
 
-      navigation.navigate(
-        route,
-        route === 'CryptoOnrampFlow' ? onrampConfig : undefined
-      );
+      if (route === 'CryptoOnrampFlow') {
+        if (!onrampConfig) {
+          return;
+        }
+        navigation.navigate('CryptoOnrampFlow', onrampConfig);
+        return;
+      }
+
+      navigation.navigate('RegisterCryptoUserScreen');
     },
     [navigation, onrampConfig]
   );

@@ -4,7 +4,6 @@ ws_dir = ws_dir.parent until
   ws_dir.expand_path.to_s == '/'
 require "#{ws_dir}/node_modules/react-native-test-app/test_app.rb"
 require File.expand_path('../../scripts/ios-unit-coverage', __dir__)
-require_relative 'stripe_ccache'
 
 workspace 'example.xcworkspace'
 
@@ -93,9 +92,29 @@ options = {
       end
     end
 
-    StripeCcache.apply(installer)
 
     stripe_ios_unit_coverage!(installer, File.expand_path('../..', __dir__))
+
+    # RNKeychainManager.h imports "RNKeychainSpec.h". Dynamic frameworks copy
+    # that header to ReactCodegen.framework/Headers/RNKeychainSpec/, and the
+    # target's codegen search path is only the Headers directory. The bare
+    # filename is what codegen writes under ios/build/generated.
+    keychain_spec_headers = '"$(PODS_ROOT)/../build/generated/ios/ReactCodegen/RNKeychainSpec"'
+    installer.pods_project.targets.each do |target|
+      next unless target.name == 'RNKeychain'
+
+      target.build_configurations.each do |config|
+        paths = config.build_settings['HEADER_SEARCH_PATHS']
+        paths = ['$(inherited)'] if paths.nil?
+        paths = paths.split(' ') if paths.is_a?(String)
+        paths = Array(paths)
+        next if paths.any? { |entry| entry.to_s.include?('ReactCodegen/RNKeychainSpec') }
+
+        paths << '$(inherited)' unless paths.any? { |entry| entry.to_s.include?('$(inherited)') }
+        paths << keychain_spec_headers
+        config.build_settings['HEADER_SEARCH_PATHS'] = paths
+      end
+    end
 
     # RCTAssert.h has no include guard. Building Core from source compiles
     # RCTUtils.mm against both the source and Pods/Headers/Public. Those must
@@ -254,6 +273,5 @@ post_integrate do |_installer|
     end
   end
 
-  StripeCcache.apply_to_project(project)
   project.save
 end

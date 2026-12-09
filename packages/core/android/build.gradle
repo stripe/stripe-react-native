@@ -31,7 +31,7 @@ if (configuredMinSdk < libraryMinSdk) {
   throw new GradleException("stripe-react-native-core requires Android minSdk ${libraryMinSdk} or higher (configured ${configuredMinSdk}). Raise minSdkVersion in your app.")
 }
 
-def stripeVersion = rootProject.findProperty("StripeSdk_stripeVersion") ?: "24.0.0"
+def stripeVersion = rootProject.findProperty("StripeSdk_stripeVersion") ?: "24.1.0"
 
 apply plugin: "com.android.library"
 apply plugin: "kotlin-android"

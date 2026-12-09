@@ -1,4 +1,5 @@
 import { Alert } from 'react-native';
+import { merchantFor } from './api/backend';
 import { API_URL } from './Config';
 
 export const SETUP_FETCH_ATTEMPTS = 5;
@@ -31,14 +32,16 @@ export function waitBeforeSetupRetry(attempt: number): Promise<void> {
 export async function fetchPublishableKey(
   paymentMethod?: string
 ): Promise<string | null> {
-  const url = `${API_URL}/stripe-key?paymentMethod=${paymentMethod}`;
+  const url = `${API_URL}/playground/publishable_key?merchant=${merchantFor(
+    paymentMethod
+  )}`;
 
   for (let attempt = 1; attempt <= SETUP_FETCH_ATTEMPTS; attempt++) {
     let response: Awaited<ReturnType<typeof fetch>> | undefined;
     let loggedUnparsedBody = false;
     try {
       response = await fetch(url);
-      let body: { publishableKey?: unknown };
+      let body: { publishable_key?: unknown };
       try {
         body = await response.json();
       } catch (e) {
@@ -47,14 +50,14 @@ export async function fetchPublishableKey(
         throw e;
       }
 
-      const publishableKey = body?.publishableKey;
+      const publishableKey = body?.publishable_key;
       if (
         !response.ok ||
         typeof publishableKey !== 'string' ||
         publishableKey.length === 0
       ) {
         throw new Error(
-          !response.ok ? `HTTP ${response.status}` : 'Missing publishableKey'
+          !response.ok ? `HTTP ${response.status}` : 'Missing publishable_key'
         );
       }
 

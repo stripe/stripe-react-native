@@ -262,6 +262,79 @@ class StripeSpmOnrampTraitTest < Minitest::Test
     end
   end
 
+  def test_embed_script_keeps_one_bundle_identifier
+    Dir.mktmpdir do |dir|
+      products = File.join(dir, 'Products')
+      frameworks = File.join(products, 'PackageFrameworks')
+      app = File.join(products, 'ReactTestApp.app', 'Frameworks')
+      FileUtils.mkdir_p(frameworks)
+      FileUtils.mkdir_p(app)
+
+      source = File.join(dir, 'stub.c')
+      File.write(source, "int stripe_embed_stub(void) { return 1; }\n")
+      write_dynamic = lambda do |framework_dir, bundle_id|
+        name = File.basename(framework_dir, '.framework')
+        FileUtils.mkdir_p(framework_dir)
+        binary = File.join(framework_dir, name)
+        system('clang', '-dynamiclib', '-o', binary, source, exception: true)
+        File.write(File.join(framework_dir, 'Info.plist'), <<~PLIST)
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleIdentifier</key><string>#{bundle_id}</string>
+            <key>CFBundleExecutable</key><string>#{name}</string>
+            <key>CFBundlePackageType</key><string>FMWK</string>
+          </dict></plist>
+        PLIST
+      end
+
+      write_dynamic.call(
+        File.join(frameworks, 'StripePayments.framework'),
+        'stripe-ios-spm.StripePayments'
+      )
+      write_dynamic.call(
+        File.join(frameworks, 'StripePayments_-ABC_PackageProduct.framework'),
+        'stripe-ios-spm.StripePayments'
+      )
+      write_dynamic.call(
+        File.join(frameworks, 'StripeCore.framework'),
+        'stripe-ios-spm.StripeCore'
+      )
+      # Leftover from the previous embed. The script must remove it.
+      FileUtils.mkdir_p(File.join(app, 'StripePayments.framework'))
+
+      script = File.join(dir, 'embed.sh')
+      File.write(script, StripeSPM::EMBED_SCRIPT)
+      FileUtils.chmod(0o755, script)
+      status = system(
+        {
+          'TARGET_BUILD_DIR' => products,
+          'FRAMEWORKS_FOLDER_PATH' => 'ReactTestApp.app/Frameworks',
+          'BUILT_PRODUCTS_DIR' => products,
+          'OBJROOT' => File.join(dir, 'missing-objroot'),
+          'PLATFORM_NAME' => 'iphonesimulator',
+          'CODE_SIGNING_ALLOWED' => 'NO',
+        },
+        '/bin/sh',
+        script
+      )
+      assert(status, 'embed script should succeed')
+
+      embedded = Dir.children(app).select { |name| name.end_with?('.framework') }.sort
+      assert_equal(
+        ['StripeCore.framework', 'StripePayments_-ABC_PackageProduct.framework'],
+        embedded
+      )
+      identifier = `/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' #{app}/StripePayments_-ABC_PackageProduct.framework/Info.plist`.strip
+      assert_equal('stripe-ios-spm.StripePayments', identifier)
+      payments = embedded.select do |name|
+        id = `/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' #{File.join(app, name, 'Info.plist')}`.strip
+        id == 'stripe-ios-spm.StripePayments'
+      end
+      assert_equal(['StripePayments_-ABC_PackageProduct.framework'], payments)
+    end
+  end
+
   def test_link_wrapper_leaves_a_static_only_link_unchanged
     Dir.mktmpdir do |dir|
       bindir = File.join(dir, 'usr', 'bin')

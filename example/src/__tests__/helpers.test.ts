@@ -17,7 +17,7 @@ describe('fetchPublishableKey', () => {
   const originalFetch = global.fetch;
   const originalRandom = Math.random;
 
-  const keyUrl = 'https://example.test/stripe-key?paymentMethod=card';
+  const keyUrl = 'https://example.test/playground/publishable_key?merchant=US';
 
   // The example global type has no setTimeout, so spyOn's method argument is
   // `never`. Cast the object and the spy still restores with the other mocks.
@@ -60,7 +60,7 @@ describe('fetchPublishableKey', () => {
   it('returns the publishable key on the first successful response', async () => {
     global.fetch = jest
       .fn()
-      .mockResolvedValue(jsonResponse({ publishableKey: 'pk_test_ok' }));
+      .mockResolvedValue(jsonResponse({ publishable_key: 'pk_test_ok' }));
 
     await expect(fetchPublishableKey('card')).resolves.toBe('pk_test_ok');
     expect(global.fetch).toHaveBeenCalledTimes(1);
@@ -70,30 +70,47 @@ describe('fetchPublishableKey', () => {
     expect(console.error).not.toHaveBeenCalled();
   });
 
+  it('requests the merchant the public playground route expects', async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValue(jsonResponse({ publishable_key: 'pk_test_au' }));
+
+    await expect(fetchPublishableKey('au_becs_debit')).resolves.toBe(
+      'pk_test_au'
+    );
+    expect(global.fetch).toHaveBeenCalledWith(
+      'https://example.test/playground/publishable_key?merchant=AU'
+    );
+  });
+
   it('retries after a network failure and returns the later key', async () => {
     global.fetch = jest
       .fn()
       .mockRejectedValueOnce(new TypeError('Network request failed'))
-      .mockResolvedValueOnce(jsonResponse({ publishableKey: 'pk_test_retry' }));
+      .mockResolvedValueOnce(
+        jsonResponse({ publishable_key: 'pk_test_retry' })
+      );
 
     await expect(fetchPublishableKey()).resolves.toBe('pk_test_retry');
     expect(global.fetch).toHaveBeenCalledTimes(2);
     expect(Alert.alert).not.toHaveBeenCalled();
     expect(console.warn).toHaveBeenCalledTimes(1);
     expect(console.warn).toHaveBeenCalledWith(
-      'https://example.test/stripe-key?paymentMethod=undefined',
+      'https://example.test/playground/publishable_key?merchant=US',
       1,
       'TypeError'
     );
     expect(console.error).not.toHaveBeenCalled();
   });
 
-  it('retries on HTTP errors and missing publishableKey', async () => {
+  it('retries on HTTP errors and missing publishable_key', async () => {
     global.fetch = jest
       .fn()
       .mockResolvedValueOnce(jsonResponse({ error: 'blip' }, 503))
-      .mockResolvedValueOnce(jsonResponse({ publishableKey: '' }))
-      .mockResolvedValueOnce(jsonResponse({ publishableKey: 'pk_test_third' }));
+      .mockResolvedValueOnce(jsonResponse({ publishable_key: '' }))
+      .mockResolvedValueOnce(
+        jsonResponse({ publishable_key: 'pk_test_third' })
+      );
 
     await expect(fetchPublishableKey('card')).resolves.toBe('pk_test_third');
     expect(global.fetch).toHaveBeenCalledTimes(3);
@@ -132,7 +149,7 @@ describe('fetchPublishableKey', () => {
           throw new SyntaxError('Unexpected token <');
         },
       } as unknown as Response)
-      .mockResolvedValueOnce(jsonResponse({ publishableKey: 'pk_test_json' }));
+      .mockResolvedValueOnce(jsonResponse({ publishable_key: 'pk_test_json' }));
 
     await expect(fetchPublishableKey('card')).resolves.toBe('pk_test_json');
     expect(global.fetch).toHaveBeenCalledTimes(2);
@@ -142,12 +159,12 @@ describe('fetchPublishableKey', () => {
     expect(console.error).not.toHaveBeenCalled();
   });
 
-  it('retries when publishableKey is not a string and returns the later key', async () => {
+  it('retries when publishable_key is not a string and returns the later key', async () => {
     global.fetch = jest
       .fn()
-      .mockResolvedValueOnce(jsonResponse({ publishableKey: 12345 }))
+      .mockResolvedValueOnce(jsonResponse({ publishable_key: 12345 }))
       .mockResolvedValueOnce(
-        jsonResponse({ publishableKey: 'pk_test_number' })
+        jsonResponse({ publishable_key: 'pk_test_number' })
       );
 
     await expect(fetchPublishableKey('card')).resolves.toBe('pk_test_number');
@@ -162,7 +179,9 @@ describe('fetchPublishableKey', () => {
     global.fetch = jest
       .fn()
       .mockRejectedValueOnce('{"error":"secret-body"}')
-      .mockResolvedValueOnce(jsonResponse({ publishableKey: 'pk_test_named' }));
+      .mockResolvedValueOnce(
+        jsonResponse({ publishable_key: 'pk_test_named' })
+      );
 
     await expect(fetchPublishableKey('card')).resolves.toBe('pk_test_named');
     expect(global.fetch).toHaveBeenCalledTimes(2);

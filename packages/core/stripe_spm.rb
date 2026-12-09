@@ -65,7 +65,12 @@
 #        it again when SPM resolution is turned off. The phase is installed
 #        when stripe-react-native-core is installed. A missing phase crashes
 #        at launch with `Library not loaded: @rpath/Stripe….framework` when
-#        Xcode builds those products as dynamic frameworks.
+#        Xcode builds those products as dynamic frameworks. The phase embeds
+#        one bundle per CFBundleIdentifier. Xcode can leave both
+#        StripePayments.framework and StripePayments_-HASH_PackageProduct.framework
+#        in PackageFrameworks, and both use stripe-ios-spm.StripePayments.
+#        Installing both fails with a duplicate bundle identifier. The pods
+#        link the PackageProduct image, so that is the one that is embedded.
 #
 # == Install lifecycle and ordering
 #
@@ -189,17 +194,32 @@ module StripeSPM
   # app builds fine and then crashes at launch with
   # "dyld: Library not loaded: @rpath/Stripe....framework".
   #
+  # One product, one bundle identifier. Linking StripePayments as a dynamic
+  # package product writes StripePayments_-HASH_PackageProduct.framework with
+  # CFBundleIdentifier stripe-ios-spm.StripePayments. PackageFrameworks can
+  # also still contain StripePayments.framework from an earlier dynamic
+  # target, or from Xcode emitting the target framework beside the product,
+  # and that bundle uses the same identifier. CocoaPods' embed phase does not
+  # copy either one. This script does, and installd rejects the app when both
+  # are in Frameworks. The core and umbrella pods link the PackageProduct
+  # binary, so that image is the one that stays. Any other Stripe framework
+  # with the same identifier is left out, and a copy already in the app from
+  # a previous build is removed.
+  #
   # Script details:
   #   - Filters to Stripe*.framework so we never touch others.
   #   - Uses file(1) to skip statically linked frameworks: those are already
   #     linked into their consumers, and embedding a static framework in the
   #     bundle can fail App Store validation.
+  #   - Keeps one framework per CFBundleIdentifier, preferring a
+  #     *_PackageProduct.framework when both images exist.
   #   - Strips Headers/PrivateHeaders/Modules, which don't belong in a shipped
   #     app bundle.
   #   - Re-signs with --preserve-metadata so the frameworks pick up the app's
   #     signing identity without losing their bundle identifiers/entitlements.
-  #   - Synchronizes frameworks on every build and removes obsolete files
-  #     within each framework so incremental builds pick up SDK updates.
+  #   - Synchronizes frameworks on every build, removes obsolete Stripe
+  #     frameworks from the app, and removes obsolete files within each
+  #     framework so incremental builds pick up SDK updates.
   #   - TARGET_BUILD_DIR or FRAMEWORKS_FOLDER_PATH can be unset for build types
   #     with no frameworks folder (some non-app targets); treat that as
   #     "nothing to do".
@@ -216,21 +236,84 @@ module StripeSPM
     fi
     DEST="${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
     mkdir -p "$DEST"
+    work="$(mktemp -d "${TMPDIR:-/tmp}/stripe-spm-embed.XXXXXX")"
+    trap 'rm -rf "$work"' EXIT
+    : > "$work/candidates"
+    scanned=0
     for SEARCH_DIR in "${BUILT_PRODUCTS_DIR}/PackageFrameworks" "${OBJROOT}/UninstalledProducts/${PLATFORM_NAME}"; do
       [ -d "$SEARCH_DIR" ] || continue
+      scanned=1
       for FRAMEWORK in "$SEARCH_DIR"/Stripe*.framework; do
         [ -d "$FRAMEWORK" ] || continue
         NAME="$(basename "$FRAMEWORK" .framework)"
         BINARY="$FRAMEWORK/$NAME"
         [ -f "$BINARY" ] || continue
         file -b "$BINARY" | grep -q "dynamically linked" || continue
-        # No trailing slash on the source: --delete stays inside this framework.
-        rsync -a --delete --exclude Headers --exclude PrivateHeaders --exclude Modules "$FRAMEWORK" "$DEST/"
-        if [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ] && [ "${CODE_SIGNING_ALLOWED:-NO}" = "YES" ]; then
-          codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --preserve-metadata=identifier,entitlements "$DEST/$NAME.framework"
-        fi
+        printf '%s\n' "$FRAMEWORK" >> "$work/candidates"
       done
     done
+    : > "$work/rows"
+    while IFS= read -r FRAMEWORK; do
+      [ -n "$FRAMEWORK" ] || continue
+      ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$FRAMEWORK/Info.plist" 2>/dev/null || true)"
+      if [ -z "$ID" ]; then
+        ID="path:$FRAMEWORK"
+      fi
+      NAME="$(basename "$FRAMEWORK" .framework)"
+      printf '%s\t%s\t%s\n' "$ID" "$NAME" "$FRAMEWORK" >> "$work/rows"
+    done < "$work/candidates"
+    : > "$work/product_ids"
+    while IFS="$(printf '\t')" read -r ID NAME _PATH; do
+      [ -n "$ID" ] || continue
+      case "$NAME" in
+        *_PackageProduct)
+          printf '%s\n' "$ID" >> "$work/product_ids"
+          ;;
+      esac
+    done < "$work/rows"
+    sort -u "$work/product_ids" -o "$work/product_ids"
+    : > "$work/chosen"
+    : > "$work/chosen_ids"
+    while IFS="$(printf '\t')" read -r ID NAME FRAMEWORK; do
+      [ -n "$FRAMEWORK" ] || continue
+      if grep -Fxq "$ID" "$work/product_ids"; then
+        case "$NAME" in
+          *_PackageProduct) ;;
+          *) continue ;;
+        esac
+      fi
+      if grep -Fxq "$ID" "$work/chosen_ids"; then
+        continue
+      fi
+      printf '%s\n' "$ID" >> "$work/chosen_ids"
+      printf '%s\n' "$FRAMEWORK" >> "$work/chosen"
+    done < "$work/rows"
+    if [ "$scanned" -eq 1 ]; then
+      for OLD in "$DEST"/Stripe*.framework; do
+        [ -d "$OLD" ] || continue
+        BASE="$(basename "$OLD")"
+        keep=0
+        while IFS= read -r FRAMEWORK; do
+          [ -n "$FRAMEWORK" ] || continue
+          if [ "$(basename "$FRAMEWORK")" = "$BASE" ]; then
+            keep=1
+            break
+          fi
+        done < "$work/chosen"
+        if [ "$keep" -eq 0 ]; then
+          rm -rf "$OLD"
+        fi
+      done
+    fi
+    while IFS= read -r FRAMEWORK; do
+      [ -n "$FRAMEWORK" ] || continue
+      NAME="$(basename "$FRAMEWORK" .framework)"
+      # No trailing slash on the source: --delete stays inside this framework.
+      rsync -a --delete --exclude Headers --exclude PrivateHeaders --exclude Modules "$FRAMEWORK" "$DEST/"
+      if [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ] && [ "${CODE_SIGNING_ALLOWED:-NO}" = "YES" ]; then
+        codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --preserve-metadata=identifier,entitlements "$DEST/$NAME.framework"
+      fi
+    done < "$work/chosen"
   SCRIPT
 
   class << self
