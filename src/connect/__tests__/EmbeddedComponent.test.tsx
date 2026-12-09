@@ -51,6 +51,8 @@ jest.mock('../../specs/NativeStripeSdkModule', () =>
     collectBankAccountToken: jest.fn(),
     collectFinancialConnectionsAccounts: jest.fn(),
     openAuthenticatedWebView: jest.fn(),
+    pollAndClearPendingStripeConnectUrls: jest.fn(),
+    authWebViewDeepLinkHandled: jest.fn(() => Promise.resolve()),
     downloadAndShareFile: jest.fn(),
   })
 );
@@ -2180,6 +2182,60 @@ describe('EmbeddedComponent', () => {
       expect(
         runScript(script, FOREIGN_LOCATION).callSetterWithSerializableValue
       ).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Android authenticated web view return', () => {
+    const returnUrl = 'stripe-connect://com.example.app';
+    let previousPlatform: typeof Platform.OS;
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      previousPlatform = Platform.OS;
+      Platform.OS = 'android' as any;
+    });
+
+    afterEach(() => {
+      Platform.OS = previousPlatform;
+      jest.useRealTimers();
+    });
+
+    it('completes the pending auth with a polled URL, without using Linking', async () => {
+      (NativeStripeSdk.openAuthenticatedWebView as jest.Mock).mockResolvedValue(
+        undefined
+      );
+      (
+        NativeStripeSdk.pollAndClearPendingStripeConnectUrls as jest.Mock
+      ).mockResolvedValue([returnUrl]);
+      const openUrl = jest.spyOn(Linking, 'openURL');
+      const addLinkingListener = jest.spyOn(Linking, 'addEventListener');
+      mockLoadWebView = true;
+      renderComponent();
+      await waitFor(() => expect(webViewOnMessage).toBeDefined());
+
+      await act(async () => {
+        sendBridgeMessage({
+          type: 'openAuthenticatedWebView',
+          data: { id: 'auth_1', url: 'https://connect.stripe.com/start' },
+        });
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+      });
+
+      const script =
+        mockInjectJavaScript.mock.calls[
+          mockInjectJavaScript.mock.calls.length - 1
+        ]?.[0];
+      expect(script).toContain('returnedFromAuthenticatedWebView');
+      expect(script).toContain(
+        JSON.stringify({ id: 'auth_1', url: returnUrl })
+      );
+      expect(NativeStripeSdk.authWebViewDeepLinkHandled).toHaveBeenCalledWith(
+        'auth_1'
+      );
+      expect(openUrl).not.toHaveBeenCalled();
+      expect(addLinkingListener).not.toHaveBeenCalled();
     });
   });
 
