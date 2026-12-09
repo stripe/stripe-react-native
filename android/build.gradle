@@ -128,6 +128,17 @@ android {
     }
   }
 
+  // Patch 43 leaves its post-image under this module's source roots so
+  // `git apply --reverse --check` succeeds. The Kotlin compiler walks those
+  // directories and ignores source-set excludes, so drop the two files from
+  // the compile tasks. The probe that actually runs lives in the payments module.
+  afterEvaluate {
+    tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach { task ->
+      task.exclude("**/checkout/GooglePayProbeResult.kt")
+      task.exclude("**/checkout/GooglePayProbeTest.kt")
+    }
+  }
+
   buildTypes {
     debug {
       enableUnitTestCoverage = true

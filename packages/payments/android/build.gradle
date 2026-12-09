@@ -63,6 +63,19 @@ android {
     targetCompatibility JavaVersion.VERSION_1_8
   }
 
+  buildTypes {
+    debug {
+      enableUnitTestCoverage = true
+    }
+  }
+
+  testOptions {
+    unitTests.all { Test test ->
+      test.jacoco.includeNoLocationClasses = true
+      test.jacoco.excludes = ['jdk.internal.*']
+    }
+  }
+
   sourceSets.main {
     java.srcDirs = ["src/main/java"]
   }
@@ -92,4 +105,6 @@ dependencies {
   implementation "androidx.compose.ui:ui:1.7.8"
   implementation "androidx.compose.foundation:foundation-layout:1.7.8"
   compileOnly "com.google.android.gms:play-services-wallet:20.0.0"
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "com.google.android.gms:play-services-wallet:20.0.0"
 }

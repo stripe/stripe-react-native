@@ -1704,6 +1704,11 @@ class StripePaymentsModule(
               )
             },
           )
+          com.reactnativestripesdk.checkout.logCheckoutExpressReadiness(
+            nativeSession,
+            application,
+            scope,
+          )
         } catch (error: Exception) {
           checkoutControllers.remove(controllerId)
           controller?.destroy()
