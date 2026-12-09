@@ -71,6 +71,10 @@
 #        in PackageFrameworks, and both use stripe-ios-spm.StripePayments.
 #        Installing both fails with a duplicate bundle identifier. The pods
 #        link the PackageProduct image, so that is the one that is embedded.
+#        An already-embedded framework is removed only when it is the other
+#        image of a CFBundleIdentifier this phase is about to embed. Pod
+#        frameworks such as StripeReactNativeCore.framework stay; CocoaPods
+#        copied them in the preceding "[CP] Embed Pods Frameworks" phase.
 #
 # == Install lifecycle and ordering
 #
@@ -202,12 +206,17 @@ module StripeSPM
   # and that bundle uses the same identifier. CocoaPods' embed phase does not
   # copy either one. This script does, and installd rejects the app when both
   # are in Frameworks. The core and umbrella pods link the PackageProduct
-  # binary, so that image is the one that stays. Any other Stripe framework
-  # with the same identifier is left out, and a copy already in the app from
-  # a previous build is removed.
+  # binary, so that image is the one that stays. Any other image of that
+  # identifier is left out of the copy set. A copy already in the app is
+  # removed only when its CFBundleIdentifier is one of those chosen
+  # identifiers and its basename is not the chosen image. That drops
+  # StripePayments.framework when StripePayments_-HASH_PackageProduct.framework
+  # is the image being embedded. It leaves StripeReactNativeCore.framework,
+  # which "[CP] Embed Pods Frameworks" already copied and whose identifier is
+  # not an SPM product this script selects.
   #
   # Script details:
-  #   - Filters to Stripe*.framework so we never touch others.
+  #   - Filters the scan to Stripe*.framework so we never embed other packages.
   #   - Uses file(1) to skip statically linked frameworks: those are already
   #     linked into their consumers, and embedding a static framework in the
   #     bundle can fail App Store validation.
@@ -217,9 +226,11 @@ module StripeSPM
   #     app bundle.
   #   - Re-signs with --preserve-metadata so the frameworks pick up the app's
   #     signing identity without losing their bundle identifiers/entitlements.
-  #   - Synchronizes frameworks on every build, removes obsolete Stripe
-  #     frameworks from the app, and removes obsolete files within each
-  #     framework so incremental builds pick up SDK updates.
+  #   - Synchronizes chosen frameworks on every build. Deletes an
+  #     already-embedded Stripe*.framework only when it is the non-chosen
+  #     duplicate of a CFBundleIdentifier about to be embedded. Removes
+  #     obsolete files within each chosen framework so incremental builds
+  #     pick up SDK updates.
   #   - TARGET_BUILD_DIR or FRAMEWORKS_FOLDER_PATH can be unset for build types
   #     with no frameworks folder (some non-app targets); treat that as
   #     "nothing to do".
@@ -292,15 +303,22 @@ module StripeSPM
       for OLD in "$DEST"/Stripe*.framework; do
         [ -d "$OLD" ] || continue
         BASE="$(basename "$OLD")"
-        keep=0
+        chosen_image=0
         while IFS= read -r FRAMEWORK; do
           [ -n "$FRAMEWORK" ] || continue
           if [ "$(basename "$FRAMEWORK")" = "$BASE" ]; then
-            keep=1
+            chosen_image=1
             break
           fi
         done < "$work/chosen"
-        if [ "$keep" -eq 0 ]; then
+        if [ "$chosen_image" -eq 1 ]; then
+          continue
+        fi
+        # Pod frameworks such as StripeReactNativeCore.framework share the
+        # Stripe*.framework glob but a different CFBundleIdentifier. Remove
+        # only the non-chosen image of an identifier this script embeds.
+        OLD_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$OLD/Info.plist" 2>/dev/null || true)"
+        if [ -n "$OLD_ID" ] && grep -Fxq "$OLD_ID" "$work/chosen_ids"; then
           rm -rf "$OLD"
         fi
       done

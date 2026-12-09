@@ -300,8 +300,18 @@ class StripeSpmOnrampTraitTest < Minitest::Test
         File.join(frameworks, 'StripeCore.framework'),
         'stripe-ios-spm.StripeCore'
       )
-      # Leftover from the previous embed. The script must remove it.
-      FileUtils.mkdir_p(File.join(app, 'StripePayments.framework'))
+      # Same identifier as the PackageProduct image already in the app.
+      # The script must remove this non-chosen duplicate.
+      write_dynamic.call(
+        File.join(app, 'StripePayments.framework'),
+        'stripe-ios-spm.StripePayments'
+      )
+      # CocoaPods copies this before the SPM phase. Its name matches
+      # Stripe*.framework, but its bundle id is not an SPM product.
+      write_dynamic.call(
+        File.join(app, 'StripeReactNativeCore.framework'),
+        'org.cocoapods.StripeReactNativeCore'
+      )
 
       script = File.join(dir, 'embed.sh')
       File.write(script, StripeSPM::EMBED_SCRIPT)
@@ -322,11 +332,17 @@ class StripeSpmOnrampTraitTest < Minitest::Test
 
       embedded = Dir.children(app).select { |name| name.end_with?('.framework') }.sort
       assert_equal(
-        ['StripeCore.framework', 'StripePayments_-ABC_PackageProduct.framework'],
+        [
+          'StripeCore.framework',
+          'StripePayments_-ABC_PackageProduct.framework',
+          'StripeReactNativeCore.framework',
+        ],
         embedded
       )
       identifier = `/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' #{app}/StripePayments_-ABC_PackageProduct.framework/Info.plist`.strip
       assert_equal('stripe-ios-spm.StripePayments', identifier)
+      core_identifier = `/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' #{app}/StripeReactNativeCore.framework/Info.plist`.strip
+      assert_equal('org.cocoapods.StripeReactNativeCore', core_identifier)
       payments = embedded.select do |name|
         id = `/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' #{File.join(app, name, 'Info.plist')}`.strip
         id == 'stripe-ios-spm.StripePayments'
