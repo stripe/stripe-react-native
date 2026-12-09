@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import { CanceledError } from '@stripe/react-native-core';
 import {
   Linking,
   StyleSheet,
@@ -22,6 +23,11 @@ import {
   withDefaultFontFamily,
 } from './connectPage';
 import { useConnectContext } from './context';
+import {
+  loadCollectBankAccountToken,
+  toStripeJsBankAccountToken,
+  type CollectBankAccountTokenResult,
+} from './financialConnections';
 import type { LoadError, LoaderStart } from './types';
 
 type ConnectCallbacks = {
@@ -59,6 +65,80 @@ function authenticationError(component: string): LoadError {
   };
 }
 
+type FinancialConnectionsError = {
+  code: string;
+  message: string;
+};
+
+type FinancialConnectionsReply = {
+  id: string;
+  financialConnectionsSession: { accounts: unknown } | null;
+  token: ReturnType<typeof toStripeJsBankAccountToken> | null;
+  error: FinancialConnectionsError | null;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isCanceled(error: unknown): boolean {
+  if (error instanceof CanceledError) {
+    return true;
+  }
+  return isRecord(error) && error.code === 'Canceled';
+}
+
+function financialConnectionsFailure(
+  error: unknown
+): FinancialConnectionsError {
+  if (
+    isRecord(error) &&
+    typeof error.code === 'string' &&
+    typeof error.message === 'string'
+  ) {
+    return { code: error.code, message: error.message };
+  }
+  if (error instanceof Error) {
+    return { code: 'UnexpectedError', message: error.message };
+  }
+  return {
+    code: 'UnexpectedError',
+    message: 'An unexpected error occurred during Financial Connections',
+  };
+}
+
+function financialConnectionsReply(
+  id: string,
+  result: {
+    session?: { accounts: unknown } | null;
+    token?: FinancialConnectionsReply['token'];
+    error?: FinancialConnectionsError | null;
+  }
+): FinancialConnectionsReply {
+  if (result.error) {
+    return {
+      id,
+      financialConnectionsSession: null,
+      token: null,
+      error: result.error,
+    };
+  }
+  if (result.session) {
+    return {
+      id,
+      financialConnectionsSession: { accounts: result.session.accounts },
+      token: result.token ?? null,
+      error: null,
+    };
+  }
+  return {
+    id,
+    financialConnectionsSession: null,
+    token: null,
+    error: null,
+  };
+}
+
 export function EmbeddedComponent({
   component,
   componentProps,
@@ -79,6 +159,7 @@ export function EmbeddedComponent({
   const connect = useConnectContext();
   const ref = useRef<React.ElementRef<typeof WebView>>(null);
   const pendingAuthId = useRef<string | null>(null);
+  const pendingFinancialConnections = useRef<string | null>(null);
   const pageUrl = useMemo(
     () => connectPageUrl(component, connect.publishableKey),
     [component, connect.publishableKey]
@@ -200,6 +281,101 @@ export function EmbeddedComponent({
         }
         pendingAuthId.current = id;
         return openExternalUrl(url);
+      }
+      if (message.type === 'openFinancialConnections') {
+        if (!isRecord(message.data)) {
+          return;
+        }
+        const { clientSecret, id, connectedAccountId } = message.data;
+        if (typeof id !== 'string') {
+          return;
+        }
+        const reply = (value: FinancialConnectionsReply) => {
+          ref.current?.injectJavaScript(
+            setterScript('setCollectMobileFinancialConnectionsResult', value)
+          );
+        };
+        if (typeof clientSecret !== 'string' || clientSecret.length === 0) {
+          reply(
+            financialConnectionsReply(id, {
+              error: {
+                code: 'InvalidClientSecret',
+                message: 'Invalid or missing clientSecret parameter',
+              },
+            })
+          );
+          return;
+        }
+        if (
+          connectedAccountId != null &&
+          typeof connectedAccountId !== 'string'
+        ) {
+          reply(
+            financialConnectionsReply(id, {
+              error: {
+                code: 'InvalidConnectedAccountId',
+                message: 'Invalid connectedAccountId parameter',
+              },
+            })
+          );
+          return;
+        }
+        if (pendingFinancialConnections.current) {
+          reply(
+            financialConnectionsReply(id, {
+              error: {
+                code: 'AlreadyInProgress',
+                message: 'Financial Connections flow already in progress',
+              },
+            })
+          );
+          return;
+        }
+        pendingFinancialConnections.current = id;
+        try {
+          const collect = loadCollectBankAccountToken();
+          const params =
+            typeof connectedAccountId === 'string'
+              ? { connectedAccountId }
+              : undefined;
+          const result: CollectBankAccountTokenResult = await collect(
+            connect.getClient(),
+            clientSecret,
+            params
+          );
+          if (!result.session) {
+            reply(
+              financialConnectionsReply(id, {
+                error: {
+                  code: 'UnexpectedError',
+                  message: 'Financial Connections completed without a session',
+                },
+              })
+            );
+            return;
+          }
+          reply(
+            financialConnectionsReply(id, {
+              session: result.session,
+              token: result.token
+                ? toStripeJsBankAccountToken(result.token)
+                : null,
+            })
+          );
+        } catch (error) {
+          if (isCanceled(error)) {
+            reply(financialConnectionsReply(id, {}));
+          } else {
+            reply(
+              financialConnectionsReply(id, {
+                error: financialConnectionsFailure(error),
+              })
+            );
+          }
+        } finally {
+          pendingFinancialConnections.current = null;
+        }
+        return;
       }
       if (message.type === 'onSetterFunctionCalled') {
         const data = message.data as {

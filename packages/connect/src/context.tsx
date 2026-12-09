@@ -5,6 +5,7 @@ import type { AppearanceOptions, ConnectFontSource } from './types';
 
 type ConnectContextValue = {
   publishableKey: string;
+  getClient: () => StripeClient;
   getClientSecret: () => Promise<string>;
   appearance?: AppearanceOptions;
   locale?: string;
@@ -50,6 +51,9 @@ export function StripeConnectProvider({
     () => () => getClientSecretRef.current(),
     []
   );
+  const clientRef = useRef(resolved);
+  clientRef.current = resolved;
+  const getClient = useMemo(() => () => clientRef.current as StripeClient, []);
   const publishableKey = resolved?.publishableKey;
   const value = useMemo<ConnectContextValue | null>(() => {
     if (!publishableKey) {
@@ -57,12 +61,20 @@ export function StripeConnectProvider({
     }
     return {
       publishableKey,
+      getClient,
       getClientSecret: getClientSecretStable,
       appearance,
       locale,
       fonts,
     };
-  }, [publishableKey, getClientSecretStable, appearance, locale, fonts]);
+  }, [
+    publishableKey,
+    getClient,
+    getClientSecretStable,
+    appearance,
+    locale,
+    fonts,
+  ]);
 
   if (!value) {
     throw new Error(MISSING_CLIENT);

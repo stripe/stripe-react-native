@@ -3707,9 +3707,13 @@ __metadata:
   dependencies:
     "@stripe/react-native-core": "npm:0.0.0"
   peerDependencies:
+    "@stripe/react-native-financial-connections": 0.0.0
     react: "*"
     react-native: ">=0.82.0"
     react-native-webview: ">=13.13.1"
+  peerDependenciesMeta:
+    "@stripe/react-native-financial-connections":
+      optional: true
   languageName: unknown
   linkType: soft
 

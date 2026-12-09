@@ -41,7 +41,15 @@ describe('@stripe/react-native-connect package boundary', () => {
     expect(manifest.peerDependencies?.['react-native-webview']).toBe(
       '>=13.13.1'
     );
-    expect(manifest.peerDependenciesMeta).toBeUndefined();
+    expect(
+      manifest.peerDependencies?.['@stripe/react-native-financial-connections']
+    ).toBe('0.0.0');
+    expect(manifest.peerDependenciesMeta).toEqual({
+      '@stripe/react-native-financial-connections': { optional: true },
+    });
+    expect(JSON.parse(read('package.json'))).not.toHaveProperty(
+      'devDependencies'
+    );
     expect(manifest.codegenConfig).toBeUndefined();
     expect(manifest.private).toBeUndefined();
     expect(manifest.files).toEqual([
@@ -56,9 +64,16 @@ describe('@stripe/react-native-connect package boundary', () => {
   it('does not reference the payments native SDK', () => {
     const source = sourceText();
     expect(source).not.toContain('@stripe/react-native-payments');
-    expect(source).not.toContain('TurboModule');
+    expect(source).not.toContain('TurboModuleRegistry.getEnforcing');
+    expect(source).not.toContain('NativeStripeSdk');
     expect(source).not.toContain('installStripeClient');
     expect(source).not.toContain('codegenConfig');
+    expect(source).not.toMatch(
+      /^import\s+.*@stripe\/react-native-financial-connections/m
+    );
+    expect(source).toContain(
+      "require('@stripe/react-native-financial-connections')"
+    );
     expect(fs.existsSync(path.join(packageRoot, 'android'))).toBe(false);
     expect(fs.existsSync(path.join(packageRoot, 'ios'))).toBe(false);
   });
