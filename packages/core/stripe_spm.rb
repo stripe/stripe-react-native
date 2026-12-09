@@ -664,7 +664,12 @@ module StripeSPM
     # when it is already an argument. It also drops StripePayments.o, StripeCore.o,
     # and Stripe3DS2.o from a link file list when the token is absent, so the
     # payments binary does not keep a second image. A file list with none of
-    # those objects is forwarded unchanged. The umbrella declares
+    # those objects is forwarded unchanged, unless it already lists an object
+    # the wrapper reexports. StripeApplePay and StripePaymentSheet are
+    # automatic: the wrapper keeps -reexport_framework when Name.framework is
+    # on a -F path. Otherwise it reexports Name.o from that directory or from
+    # the products directory that contains it, and drops that path from the
+    # link file list so the linker sees it once. The umbrella declares
     # StripeFinancialConnections and StripeIssuing only and is not pointed at
     # the wrapper.
     #

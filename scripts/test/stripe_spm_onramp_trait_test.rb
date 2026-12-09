@@ -451,4 +451,128 @@ class StripeSpmOnrampTraitTest < Minitest::Test
       assert_equal("/keep/App.o\n/objs/StripePaymentsUI.o\n", File.read(plain))
     end
   end
+
+  def test_link_wrapper_reexports_the_framework_when_it_exists_and_the_object_otherwise
+    Dir.mktmpdir do |dir|
+      bindir = File.join(dir, 'usr', 'bin')
+      FileUtils.mkdir_p(bindir)
+      recorded = File.join(dir, 'args')
+      File.write(File.join(bindir, 'clang++'), <<~SH)
+        #!/bin/bash
+        printf '%s\\n' "$@" > '#{recorded}'
+      SH
+      FileUtils.chmod(0o755, File.join(bindir, 'clang++'))
+      script = File.expand_path('../../packages/core/stripe_spm_link.sh', __dir__)
+
+      products = File.join(dir, 'Products', 'Release-iphonesimulator')
+      frameworks = File.join(products, 'PackageFrameworks')
+      FileUtils.mkdir_p(File.join(frameworks, 'StripeApplePay.framework'))
+      FileUtils.mkdir_p(File.join(frameworks, 'StripePaymentSheet.framework'))
+      FileUtils.mkdir_p(File.join(frameworks, 'StripePaymentsUI.framework'))
+      FileUtils.touch(File.join(products, 'StripeApplePay.o'))
+      FileUtils.touch(File.join(products, 'StripePaymentSheet.o'))
+      flags = [
+        '-F', frameworks,
+        '-Wl,-reexport_framework,StripeApplePay',
+        '-Wl,-reexport_framework,StripePaymentSheet',
+        '-Wl,-reexport_framework,StripePaymentsUI',
+        'keep.o'
+      ]
+
+      assert(system({ 'DT_TOOLCHAIN_DIR' => dir }, script, *flags))
+      assert_equal(flags, File.read(recorded).split("\n"))
+
+      FileUtils.rm_rf(File.join(frameworks, 'StripeApplePay.framework'))
+      FileUtils.rm_rf(File.join(frameworks, 'StripePaymentSheet.framework'))
+      plain = File.join(dir, 'plain.list')
+      File.write(plain, "/keep/App.o\n")
+      assert(system(
+        { 'DT_TOOLCHAIN_DIR' => dir },
+        script,
+        '-filelist', plain,
+        "-F#{frameworks}",
+        '-Wl,-reexport_framework,StripeApplePay',
+        '-Wl,-reexport_framework,StripePaymentSheet',
+        '-Wl,-reexport_framework,StripePaymentsUI'
+      ))
+      assert_equal(
+        [
+          '-filelist', plain,
+          "-F#{frameworks}",
+          "-Wl,-reexport_library,#{products}/StripeApplePay.o",
+          "-Wl,-reexport_library,#{products}/StripePaymentSheet.o",
+          '-Wl,-reexport_framework,StripePaymentsUI'
+        ],
+        File.read(recorded).split("\n")
+      )
+
+      payments = File.join(dir, 'payments.list')
+      File.write(payments, "/keep/App.o\n/objs/StripePayments.o\n")
+      assert(system(
+        { 'DT_TOOLCHAIN_DIR' => dir },
+        script,
+        '-filelist', payments,
+        "-F#{frameworks}",
+        '-Wl,-reexport_framework,StripeApplePay'
+      ))
+      filtered_args = File.read(recorded).split("\n")
+      assert_equal('-filelist', filtered_args[0])
+      refute_equal(payments, filtered_args[1])
+      assert_equal(["/keep/App.o"], File.read(filtered_args[1]).lines.map(&:strip))
+      assert_equal(
+        ["-F#{frameworks}", "-Wl,-reexport_library,#{products}/StripeApplePay.o"],
+        filtered_args[2, 2]
+      )
+    end
+  end
+
+  def test_link_wrapper_reexports_a_parent_object_once_when_the_file_list_already_contains_it
+    Dir.mktmpdir do |dir|
+      bindir = File.join(dir, 'usr', 'bin')
+      FileUtils.mkdir_p(bindir)
+      recorded = File.join(dir, 'args')
+      File.write(File.join(bindir, 'clang++'), <<~SH)
+        #!/bin/bash
+        printf '%s\\n' "$@" > '#{recorded}'
+      SH
+      FileUtils.chmod(0o755, File.join(bindir, 'clang++'))
+      script = File.expand_path('../../packages/core/stripe_spm_link.sh', __dir__)
+
+      products = File.join(dir, 'Products', 'Release-iphonesimulator')
+      frameworks = File.join(products, 'PackageFrameworks')
+      FileUtils.mkdir_p(File.join(frameworks, 'StripePaymentsUI.framework'))
+      FileUtils.touch(File.join(products, 'StripeApplePay.o'))
+      FileUtils.touch(File.join(products, 'StripePaymentSheet.o'))
+      list = File.join(dir, 'link.list')
+      File.write(list, <<~LIST)
+        /keep/App.o
+        #{products}/StripeApplePay.o
+        #{products}/StripePaymentSheet.o
+      LIST
+
+      assert(system(
+        { 'DT_TOOLCHAIN_DIR' => dir },
+        script,
+        '-filelist', list,
+        "-F#{frameworks}",
+        '-Wl,-reexport_framework,StripeApplePay',
+        '-Wl,-reexport_framework,StripePaymentSheet',
+        '-Wl,-reexport_framework,StripePaymentsUI'
+      ))
+
+      args = File.read(recorded).split("\n")
+      filtered = args[args.index('-filelist') + 1]
+      refute_equal(list, filtered)
+      listed = File.read(filtered).lines.map(&:strip)
+      assert_equal(['/keep/App.o'], listed)
+      %w[StripeApplePay StripePaymentSheet].each do |name|
+        object = "#{products}/#{name}.o"
+        assert_equal(1, args.count { |arg| arg == "-Wl,-reexport_library,#{object}" })
+        refute_includes(listed, object)
+      end
+      assert_includes(args, '-Wl,-reexport_framework,StripePaymentsUI')
+      refute_includes(args, '-Wl,-reexport_framework,StripeApplePay')
+      refute_includes(args, '-Wl,-reexport_framework,StripePaymentSheet')
+    end
+  end
 end
