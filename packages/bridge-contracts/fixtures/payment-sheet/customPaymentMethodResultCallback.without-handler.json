@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.customPaymentMethodResultCallback",
+  "method": "StripePayments.customPaymentMethodResultCallback",
   "description": "customPaymentMethodResultCallback with no custom payment method confirmation waiting. iOS and Android both resolve Failed.",
   "input": {
     "result": {

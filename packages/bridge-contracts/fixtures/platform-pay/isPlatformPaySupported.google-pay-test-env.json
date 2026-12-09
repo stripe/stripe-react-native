@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.isPlatformPaySupported",
+  "method": "StripePayments.isPlatformPaySupported",
   "description": "An availability check with Google Pay options. Android builds its availability launcher from them; iOS asks the device about Apple Pay and takes no options.",
   "input": {
     "params": {

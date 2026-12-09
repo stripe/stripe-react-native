@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.initPaymentSheet",
+  "method": "StripePayments.initPaymentSheet",
   "description": "An empty merchantDisplayName is rejected on iOS and Android.",
   "input": {
     "params": {

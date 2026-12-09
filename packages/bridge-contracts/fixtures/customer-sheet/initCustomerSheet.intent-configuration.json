@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.initCustomerSheet",
+  "method": "StripePayments.initCustomerSheet",
   "description": "A CustomerSession setup: intentConfiguration and a clientSecretProvider instead of an ephemeral key. Both platforms build the sheet around the intent configuration.",
   "input": {
     "params": {

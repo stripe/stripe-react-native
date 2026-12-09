@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.createPlatformPayPaymentMethod",
+  "method": "StripePayments.createPlatformPayPaymentMethod",
   "description": "A payment method request with both wallets configured. Each platform builds its own wallet request: an Apple Pay PKPaymentRequest on iOS, a Google Pay PaymentDataRequest JSON on Android. The sheets themselves need a device. The call also passes a client with the runners' process key (pk_test_bridge_contracts); native accepts it and the result is unchanged.",
   "input": {
     "params": {

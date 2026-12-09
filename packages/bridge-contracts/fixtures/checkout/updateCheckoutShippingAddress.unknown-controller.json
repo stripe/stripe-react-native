@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.updateCheckoutShippingAddress",
+  "method": "StripePayments.updateCheckoutShippingAddress",
   "description": "A shipping address update. Both platforms map the address with CheckoutConfigurationMapper.mapAddress; with no controller for the ID, both reject the same way. Applying the update needs a live session.",
   "input": {
     "controllerId": "bridge-contracts",

@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.initPaymentSheet",
+  "method": "StripePayments.initPaymentSheet",
   "description": "Payment Sheet init with a null client. Native builds the sheet on the process client and does not attach a call-client api configuration.",
   "input": {
     "params": {

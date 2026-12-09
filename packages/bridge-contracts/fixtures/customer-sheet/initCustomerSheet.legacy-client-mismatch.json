@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.initCustomerSheet",
+  "method": "StripePayments.initCustomerSheet",
   "description": "An ephemeral key setup called with a client other than the runners' process client (pk_test_bridge_contracts). Android CustomerSheet and CustomerAdapter read PaymentConfiguration, so it resolves the client mismatch error before it creates the adapter or the sheet. iOS gives the sheet and adapter the call's client and initializes as usual.",
   "input": {
     "params": {

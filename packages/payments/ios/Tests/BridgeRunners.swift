@@ -26,10 +26,10 @@ enum BridgeRunners {
         "StripeSdk.configure": configure,
         "StripeSdk.getConstants": getConstants,
         "StripeSdk.createRadarSession": createRadarSession,
-        "StripeSdk.createPaymentMethod": createPaymentMethod,
-        "StripeSdk.confirmPayment": confirmPayment,
-        "StripeSdk.confirmSetupIntent": confirmSetupIntent,
-        "StripeSdk.createToken": { fixture in
+        "StripePayments.createPaymentMethod": createPaymentMethod,
+        "StripePayments.confirmPayment": confirmPayment,
+        "StripePayments.confirmSetupIntent": confirmSetupIntent,
+        "StripePayments.createToken": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
             return try withInstalledStripeClient(fixture) {
                 moduleResult { sdk, resolution in
@@ -53,7 +53,7 @@ enum BridgeRunners {
                 }
             }
         },
-        "StripeSdk.handleNextAction": { fixture in
+        "StripePayments.handleNextAction": { fixture in
             let clientSecret = try require(fixture.string("paymentIntentClientSecret"), "paymentIntentClientSecret")
             return failingAPIResult { sdk, resolution in
                 sdk.handleNextAction(
@@ -65,7 +65,7 @@ enum BridgeRunners {
                 )
             }
         },
-        "StripeSdk.handleNextActionForSetup": { fixture in
+        "StripePayments.handleNextActionForSetup": { fixture in
             let clientSecret = try require(fixture.string("setupIntentClientSecret"), "setupIntentClientSecret")
             return failingAPIResult { sdk, resolution in
                 sdk.handleNextActionForSetup(
@@ -77,7 +77,7 @@ enum BridgeRunners {
                 )
             }
         },
-        "StripeSdk.retrievePaymentIntent": { fixture in
+        "StripePayments.retrievePaymentIntent": { fixture in
             let clientSecret = try require(fixture.string("clientSecret"), "clientSecret")
             return failingAPIResult { sdk, resolution in
                 sdk.retrievePaymentIntent(
@@ -88,7 +88,7 @@ enum BridgeRunners {
                 )
             }
         },
-        "StripeSdk.retrieveSetupIntent": { fixture in
+        "StripePayments.retrieveSetupIntent": { fixture in
             let clientSecret = try require(fixture.string("clientSecret"), "clientSecret")
             return failingAPIResult { sdk, resolution in
                 sdk.retrieveSetupIntent(
@@ -99,7 +99,7 @@ enum BridgeRunners {
                 )
             }
         },
-        "StripeSdk.createTokenForCVCUpdate": { fixture in
+        "StripePayments.createTokenForCVCUpdate": { fixture in
             failingAPIResult { sdk, resolution in
                 sdk.createTokenForCVCUpdate(
                     cvc: fixture.string("cvc"),
@@ -259,46 +259,46 @@ enum BridgeRunners {
     }
 
     private static let paymentSheetAndEmbeddedRunners: [String: Runner] = [
-        "StripeSdk.initPaymentSheet": initPaymentSheet,
-        "StripeSdk.presentPaymentSheet": { fixture in
+        "StripePayments.initPaymentSheet": initPaymentSheet,
+        "StripePayments.presentPaymentSheet": { fixture in
             let options = try require(fixture.dictionary("options"), "options")
             let resolution = Resolution()
             StripeSdkImpl().presentPaymentSheet(options: options, resolver: resolution.resolve, rejecter: resolution.reject)
             return BridgeObservation(roots: ["result": resolution.wait().result])
         },
-        "StripeSdk.confirmPaymentSheetPayment": { fixture in
+        "StripePayments.confirmPaymentSheetPayment": { fixture in
             let options = try require(fixture.dictionary("options"), "options")
             let resolution = Resolution()
             StripeSdkImpl().confirmPaymentSheetPayment(options: options, resolver: resolution.resolve, rejecter: resolution.reject)
             return BridgeObservation(roots: ["result": resolution.wait().result])
         },
-        "StripeSdk.intentCreationCallback": { fixture in
+        "StripePayments.intentCreationCallback": { fixture in
             let result = try require(fixture.dictionary("result"), "result")
             return moduleResult { sdk, resolution in
                 sdk.intentCreationCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
             }
         },
-        "StripeSdk.platformPayIntentCreationCallback": { fixture in
+        "StripePayments.platformPayIntentCreationCallback": { fixture in
             let result = try require(fixture.dictionary("result"), "result")
             return moduleResult { sdk, resolution in
                 sdk.platformPayIntentCreationCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
             }
         },
-        "StripeSdk.confirmationTokenCreationCallback": { fixture in
+        "StripePayments.confirmationTokenCreationCallback": { fixture in
             let result = try require(fixture.dictionary("result"), "result")
             return moduleResult { sdk, resolution in
                 sdk.confirmationTokenCreationCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
             }
         },
-        "StripeSdk.customPaymentMethodResultCallback": { fixture in
+        "StripePayments.customPaymentMethodResultCallback": { fixture in
             let result = try require(fixture.dictionary("result"), "result")
             return moduleResult { sdk, resolution in
                 sdk.customPaymentMethodResultCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
             }
         },
-        "StripeSdk.createEmbeddedPaymentElement": createEmbeddedPaymentElement,
-        "StripeSdk.updateEmbeddedPaymentElement": updateEmbeddedPaymentElement,
-        "StripeSdk.confirmEmbeddedPaymentElement": { fixture in
+        "StripePayments.createEmbeddedPaymentElement": createEmbeddedPaymentElement,
+        "StripePayments.updateEmbeddedPaymentElement": updateEmbeddedPaymentElement,
+        "StripePayments.confirmEmbeddedPaymentElement": { fixture in
             let viewTag = try require(fixture.input["viewTag"] as? NSNumber, "viewTag").intValue
             return moduleResult { sdk, resolution in
                 sdk.confirmEmbeddedPaymentElement(

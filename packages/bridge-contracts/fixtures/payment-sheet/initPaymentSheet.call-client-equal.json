@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.initPaymentSheet",
+  "method": "StripePayments.initPaymentSheet",
   "description": "Payment Sheet init with a client whose publishable key equals the runners' process key (pk_test_bridge_contracts). The sheet is built on that client.",
   "input": {
     "params": {

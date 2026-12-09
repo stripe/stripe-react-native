@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.confirmPayment",
+  "method": "StripePayments.confirmPayment",
   "description": "iDEAL with a bank name and billing details. The call also passes a null client; native accepts it and the result is unchanged.",
   "input": {
     "paymentIntentClientSecret": "pi_bridge_secret_contracts",

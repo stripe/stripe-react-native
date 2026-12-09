@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.createEmbeddedPaymentElement",
+  "method": "StripePayments.createEmbeddedPaymentElement",
   "description": "An intentConfig without mode. iOS reports it through embeddedPaymentElementLoadingFailed and resolves; Android's view manager throws while parsing the intentConfiguration prop. The call also passes a null client; native accepts it and the result is unchanged.",
   "skipTypecheck": "IntentConfiguration.mode is required by the public types; this fixture omits it to pin how each platform fails.",
   "input": {

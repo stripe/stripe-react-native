@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.createCheckout",
+  "method": "StripePayments.createCheckout",
   "description": "An unsupported paymentElement.paymentMethodLayout, called with a client other than the runners' process client (pk_test_bridge_contracts). Android Checkout reads PaymentConfiguration, so it rejects the client mismatch before it maps the configuration or builds a controller. iOS takes the call's client, maps the configuration and rejects the layout.",
   "skipTypecheck": "PaymentMethodLayout is a closed union; this fixture passes an unknown value so iOS rejects before any network call.",
   "input": {

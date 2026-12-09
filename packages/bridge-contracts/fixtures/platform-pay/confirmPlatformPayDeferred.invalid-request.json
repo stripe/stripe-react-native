@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.confirmPlatformPayDeferred",
+  "method": "StripePayments.confirmPlatformPayDeferred",
   "platforms": ["ios"],
   "description": "Deferred Platform Pay confirm with applePay missing cartItems resolves the ApplePayUtils mapping error.",
   "skipTypecheck": "ApplePayParams.cartItems is required by the public types; this fixture omits it to pin the native validation.",

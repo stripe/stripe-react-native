@@ -22,7 +22,7 @@ import org.robolectric.util.ReflectionHelpers
 internal object PaymentIntentRunners {
   val runners: Map<String, (BridgeFixture) -> BridgeObservation> =
     mapOf(
-      "StripeSdk.handleNextAction" to { fixture ->
+      "StripePayments.handleNextAction" to { fixture ->
         withFailingStripe { module, promise ->
           module.handleNextAction(
             requireNotNull(fixture.string("paymentIntentClientSecret")),
@@ -32,7 +32,7 @@ internal object PaymentIntentRunners {
           )
         }
       },
-      "StripeSdk.handleNextActionForSetup" to { fixture ->
+      "StripePayments.handleNextActionForSetup" to { fixture ->
         withFailingStripe { module, promise ->
           module.handleNextActionForSetup(
             requireNotNull(fixture.string("setupIntentClientSecret")),
@@ -42,17 +42,17 @@ internal object PaymentIntentRunners {
           )
         }
       },
-      "StripeSdk.retrievePaymentIntent" to { fixture ->
+      "StripePayments.retrievePaymentIntent" to { fixture ->
         withFailingStripe { module, promise ->
           module.retrievePaymentIntent(requireNotNull(fixture.string("clientSecret")), fixture.map("client"), promise)
         }
       },
-      "StripeSdk.retrieveSetupIntent" to { fixture ->
+      "StripePayments.retrieveSetupIntent" to { fixture ->
         withFailingStripe { module, promise ->
           module.retrieveSetupIntent(requireNotNull(fixture.string("clientSecret")), fixture.map("client"), promise)
         }
       },
-      "StripeSdk.createTokenForCVCUpdate" to { fixture ->
+      "StripePayments.createTokenForCVCUpdate" to { fixture ->
         withFailingStripe { module, promise ->
           module.createTokenForCVCUpdate(requireNotNull(fixture.string("cvc")), fixture.map("client"), promise)
         }

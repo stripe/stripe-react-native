@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.customerAdapterFetchPaymentMethodsCallback",
+  "method": "StripePayments.customerAdapterFetchPaymentMethodsCallback",
   "description": "JS answers a fetchPaymentMethods request after an ephemeral-key init with an overriding adapter. Both platforms decode the API JSON into payment methods and hand them to the waiting adapter call.",
   "input": {
     "paymentMethods": [

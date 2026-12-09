@@ -46,8 +46,8 @@ internal class ModuleReactContext : BridgeReactContext(RuntimeEnvironment.getApp
 internal object CustomerSheetAndPlatformPayRunners {
   val runners: Map<String, (BridgeFixture) -> BridgeObservation> =
     mapOf(
-      "StripeSdk.initCustomerSheet" to ::initCustomerSheet,
-      "StripeSdk.presentCustomerSheet" to { fixture ->
+      "StripePayments.initCustomerSheet" to ::initCustomerSheet,
+      "StripePayments.presentCustomerSheet" to { fixture ->
         val params = requireNotNull(fixture.map("params"))
         val looper = shadowOf(Looper.getMainLooper())
         var scheduledWithoutSheet = 0
@@ -65,8 +65,8 @@ internal object CustomerSheetAndPlatformPayRunners {
           observation.aliases,
         )
       },
-      "StripeSdk.customerAdapterFetchPaymentMethodsCallback" to ::fetchPaymentMethodsCallback,
-      "StripeSdk.customerAdapterCallbackFailed" to { fixture ->
+      "StripePayments.customerAdapterFetchPaymentMethodsCallback" to ::fetchPaymentMethodsCallback,
+      "StripePayments.customerAdapterCallbackFailed" to { fixture ->
         BridgeRunners.moduleResult { module, promise ->
           module.customerAdapterCallbackFailed(
             requireNotNull(fixture.string("callback")),
@@ -75,7 +75,7 @@ internal object CustomerSheetAndPlatformPayRunners {
           )
         }
       },
-      "StripeSdk.customerAdapterAttachPaymentMethodCallback" to { fixture ->
+      "StripePayments.customerAdapterAttachPaymentMethodCallback" to { fixture ->
         adapterCallback { module, adapter, promise ->
           val deferred = CompletableDeferred<PaymentMethod>()
           adapter.attachPaymentMethodCallback = deferred
@@ -84,7 +84,7 @@ internal object CustomerSheetAndPlatformPayRunners {
           deferred
         }
       },
-      "StripeSdk.customerAdapterDetachPaymentMethodCallback" to { fixture ->
+      "StripePayments.customerAdapterDetachPaymentMethodCallback" to { fixture ->
         adapterCallback { module, adapter, promise ->
           val deferred = CompletableDeferred<PaymentMethod>()
           adapter.detachPaymentMethodCallback = deferred
@@ -93,7 +93,7 @@ internal object CustomerSheetAndPlatformPayRunners {
           deferred
         }
       },
-      "StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback" to { fixture ->
+      "StripePayments.clientSecretProviderCustomerSessionClientSecretCallback" to { fixture ->
         BridgeRunners.moduleResult { module, promise ->
           module.clientSecretProviderCustomerSessionClientSecretCallback(
             requireNotNull(fixture.map("customerSessionClientSecret")),
@@ -101,7 +101,7 @@ internal object CustomerSheetAndPlatformPayRunners {
           )
         }
       },
-      "StripeSdk.isPlatformPaySupported" to { fixture ->
+      "StripePayments.isPlatformPaySupported" to { fixture ->
         withModule { module, _ ->
           module.isPlatformPaySupported(fixture.map("params"), FakePromise())
           idle()
@@ -110,14 +110,14 @@ internal object CustomerSheetAndPlatformPayRunners {
           )
         }
       },
-      "StripeSdk.createPlatformPayPaymentMethod" to { fixture ->
+      "StripePayments.createPlatformPayPaymentMethod" to { fixture ->
         val context = BridgeReactContext(RuntimeEnvironment.getApplication())
         PaymentConfiguration.init(context, BridgeRunners.PUBLISHABLE_KEY)
         val googlePay = requireNotNull(fixture.map("params")?.getMap("googlePay"))
         val request = GooglePayRequestHelper.createPaymentDataRequestJson(GooglePayJsonFactory(context), googlePay)
         BridgeObservation(roots = mapOf("googlePayRequest" to jsonValue(request)))
       },
-      "StripeSdk.confirmPlatformPay" to { fixture ->
+      "StripePayments.confirmPlatformPay" to { fixture ->
         fixture.map("client")?.let { confirmPlatformPayWithClient(fixture, it) } ?: googlePayLauncher(fixture)
       },
     )

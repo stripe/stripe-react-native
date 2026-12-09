@@ -57,15 +57,15 @@ import org.robolectric.Shadows.shadowOf
 internal object CheckoutAndVerticalRunners {
   val runners: Map<String, (BridgeFixture) -> BridgeObservation> =
     mapOf(
-      "StripeSdk.createCheckout" to ::createCheckout,
-      "StripeSdk.updateCheckoutShippingAddress" to { fixture ->
+      "StripePayments.createCheckout" to ::createCheckout,
+      "StripePayments.updateCheckoutShippingAddress" to { fixture ->
         val params = requireNotNull(fixture.map("params"))
         BridgeRunners
           .moduleResult { module, promise ->
             module.updateCheckoutShippingAddress(requireNotNull(fixture.string("controllerId")), params, promise)
           }.with("address" to CheckoutConfigurationMapper.mapAddress(requireNotNull(params.getMap("address"))))
       },
-      "StripeSdk.confirmCheckout" to { fixture ->
+      "StripePayments.confirmCheckout" to { fixture ->
         val controllerId = requireNotNull(fixture.string("controllerId"))
         BridgeRunners
           .moduleResult { module, promise -> module.confirmCheckout(controllerId, promise) }
@@ -139,14 +139,14 @@ internal object CheckoutAndVerticalRunners {
         val token = requireNotNull(fixture.map("token"))
         onrampResult { module, promise -> module.getCryptoTokenDisplayData(token, promise) }
       },
-      "StripeSdk.initLinkController" to ::initLinkController,
-      "StripeSdk.presentLinkController" to {
+      "StripePayments.initLinkController" to ::initLinkController,
+      "StripePayments.presentLinkController" to {
         val linked = linkedModuleResult { module, promise -> module.presentLinkController(promise) }
         BridgeRunners
           .moduleResult { module, promise -> module.presentLinkController(promise) }
           .with("completed" to linked.result)
       },
-      "StripeSdk.confirmLinkControllerSetupIntent" to { fixture ->
+      "StripePayments.confirmLinkControllerSetupIntent" to { fixture ->
         val params = requireNotNull(fixture.map("params"))
         val linked = linkedModuleResult { module, promise -> module.confirmLinkControllerSetupIntent(params, promise) }
         BridgeRunners

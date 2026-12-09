@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.initPaymentSheet",
+  "method": "StripePayments.initPaymentSheet",
   "description": "PaymentSheet from a PaymentIntent client secret with most SetupParams options. Assertions are on PaymentSheet.Configuration built by buildPaymentSheetConfiguration on each platform, and on the initPaymentSheet result.",
   "input": {
     "params": {

@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.createTokenForCVCUpdate",
+  "method": "StripePayments.createTokenForCVCUpdate",
   "description": "createTokenForCVCUpdate with a client carrying the runners' process key. The API answers with an invalid_request_error, which both platforms map to a Failed error.",
   "input": {
     "cvc": "123",

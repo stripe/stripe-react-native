@@ -10,8 +10,8 @@ import UIKit
 
 extension BridgeRunners {
     static let checkoutAndVerticalRunners: [String: Runner] = [
-        "StripeSdk.createCheckout": createCheckout,
-        "StripeSdk.updateCheckoutShippingAddress": { fixture in
+        "StripePayments.createCheckout": createCheckout,
+        "StripePayments.updateCheckoutShippingAddress": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
             let resolution = Resolution()
             StripeSdkImpl().updateCheckoutShippingAddress(
@@ -25,7 +25,7 @@ extension BridgeRunners {
                 "address": CheckoutConfigurationMapper.mapAddress(params["address"] as? NSDictionary),
             ])
         },
-        "StripeSdk.confirmCheckout": { fixture in
+        "StripePayments.confirmCheckout": { fixture in
             let controllerId = try require(fixture.string("controllerId"), "controllerId")
             let resolution = Resolution()
             StripeSdkImpl().confirmCheckout(
@@ -72,7 +72,7 @@ extension BridgeRunners {
                 sdk.isCardInWallet(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
             }
         },
-        "StripeSdk.initLinkController": { fixture in
+        "StripePayments.initLinkController": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
             // LinkController.create loads an elements session, so the module creates a recording
             // controller instead; the roots are what the module passes to create.
@@ -95,7 +95,7 @@ extension BridgeRunners {
                 "result": resolution.wait().result,
             ])
         },
-        "StripeSdk.presentLinkController": { _ in
+        "StripePayments.presentLinkController": { _ in
             let observation = moduleResult { sdk, resolution in
                 sdk.presentLinkController(resolution.resolve, rejecter: resolution.reject)
             }
@@ -110,7 +110,7 @@ extension BridgeRunners {
                 "completed": presented.wait().result,
             ]) { first, _ in first })
         },
-        "StripeSdk.confirmLinkControllerSetupIntent": { fixture in
+        "StripePayments.confirmLinkControllerSetupIntent": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
             let observation = moduleResult { sdk, resolution in
                 sdk.confirmLinkControllerSetupIntent(params, resolver: resolution.resolve, rejecter: resolution.reject)

@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.confirmPlatformPay",
+  "method": "StripePayments.confirmPlatformPay",
   "description": "Confirming a PaymentIntent with both wallets configured. iOS builds the PKPaymentRequest for STPApplePayContext; Android builds the GooglePayLauncher configuration. Presenting either sheet needs a device. The call also passes a null client; native accepts it and the result is unchanged.",
   "input": {
     "clientSecret": "pi_bridge_secret_contracts",

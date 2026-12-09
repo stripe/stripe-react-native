@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.customerAdapterAttachPaymentMethodCallback",
+  "method": "StripePayments.customerAdapterAttachPaymentMethodCallback",
   "description": "JS answers a attachPaymentMethod request after an ephemeral-key init with an overriding adapter. Android decodes the payment method and returns it to the adapter; iOS only signals completion, because its CustomerAdapter attach call returns nothing.",
   "input": {
     "paymentMethod": {

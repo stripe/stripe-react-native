@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.initCustomerSheet",
+  "method": "StripePayments.initCustomerSheet",
   "description": "An appearance font that is not bundled. Both platforms reject it while building the configuration, before creating the sheet.",
   "input": {
     "params": {

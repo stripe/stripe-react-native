@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.initPaymentSheet",
+  "method": "StripePayments.initPaymentSheet",
   "description": "IntentConfiguration with both confirmHandler and confirmationTokenConfirmHandler.",
   "input": {
     "params": {

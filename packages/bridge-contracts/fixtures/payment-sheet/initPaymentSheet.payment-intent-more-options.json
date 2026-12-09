@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.initPaymentSheet",
+  "method": "StripePayments.initPaymentSheet",
   "description": "Shipping details, preferred networks, card funding filtering, and terms display. iOS keeps shipping details behind a closure and the other three in types without readable case names, so its runner converts them before the assertions.",
   "input": {
     "params": {

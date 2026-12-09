@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.createEmbeddedPaymentElement",
+  "method": "StripePayments.createEmbeddedPaymentElement",
   "description": "An unknown captureMethod string maps to automatic on both platforms. Pins today's behaviour; if the 1.0 API changes captureMethod, update this fixture.",
   "skipTypecheck": "IntentConfiguration.mode.captureMethod is a string union; this fixture sends an unknown value on purpose to pin the native fallback.",
   "input": {

@@ -10,8 +10,8 @@ import StripeReactNativeCore
 
 extension BridgeRunners {
     static let customerSheetAndPlatformPayRunners: [String: Runner] = [
-        "StripeSdk.initCustomerSheet": initCustomerSheet,
-        "StripeSdk.presentCustomerSheet": { fixture in
+        "StripePayments.initCustomerSheet": initCustomerSheet,
+        "StripePayments.presentCustomerSheet": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
             // The styles land on the host app's presenter, so they are put back afterwards.
             let presenter = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
@@ -37,7 +37,7 @@ extension BridgeRunners {
                 ])
             }
         },
-        "StripeSdk.customerAdapterFetchPaymentMethodsCallback": { fixture in
+        "StripePayments.customerAdapterFetchPaymentMethodsCallback": { fixture in
             let paymentMethods = try require(fixture.array("paymentMethods") as? [NSDictionary], "paymentMethods")
             let sdk = StripeSdkImpl()
             var delivered: [STPPaymentMethod]?
@@ -56,7 +56,7 @@ extension BridgeRunners {
                 aliases: ["delivered.0.id": "delivered.0.stripeId"]
             )
         },
-        "StripeSdk.customerAdapterAttachPaymentMethodCallback": { fixture in
+        "StripePayments.customerAdapterAttachPaymentMethodCallback": { fixture in
             let paymentMethod = try require(fixture.dictionary("paymentMethod"), "paymentMethod")
             let sdk = StripeSdkImpl()
             var delivered = false
@@ -69,7 +69,7 @@ extension BridgeRunners {
             )
             return BridgeObservation(roots: ["result": resolution.result, "delivered": delivered])
         },
-        "StripeSdk.customerAdapterCallbackFailed": { fixture in
+        "StripePayments.customerAdapterCallbackFailed": { fixture in
             let callback = try require(fixture.string("callback"), "callback")
             let message = try require(fixture.string("message"), "message")
             return moduleResult { sdk, resolution in
@@ -81,7 +81,7 @@ extension BridgeRunners {
                 )
             }
         },
-        "StripeSdk.customerAdapterDetachPaymentMethodCallback": { fixture in
+        "StripePayments.customerAdapterDetachPaymentMethodCallback": { fixture in
             let paymentMethod = try require(fixture.dictionary("paymentMethod"), "paymentMethod")
             let sdk = StripeSdkImpl()
             var delivered = false
@@ -94,7 +94,7 @@ extension BridgeRunners {
             )
             return BridgeObservation(roots: ["result": resolution.result, "delivered": delivered])
         },
-        "StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback": { fixture in
+        "StripePayments.clientSecretProviderCustomerSessionClientSecretCallback": { fixture in
             let answer = try require(fixture.dictionary("customerSessionClientSecret"), "customerSessionClientSecret")
             return moduleResult { sdk, resolution in
                 sdk.clientSecretProviderCustomerSessionClientSecretCallback(
@@ -104,16 +104,16 @@ extension BridgeRunners {
                 )
             }
         },
-        "StripeSdk.isPlatformPaySupported": { fixture in
+        "StripePayments.isPlatformPaySupported": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
             return moduleResult { sdk, resolution in
                 sdk.isPlatformPaySupported(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
             }
         },
-        "StripeSdk.createPlatformPayPaymentMethod": applePayRequest,
-        "StripeSdk.confirmPlatformPay": applePayRequest,
-        "StripeSdk.confirmPlatformPayDeferred": confirmPlatformPayDeferredObservation,
-        "StripeSdk.updatePlatformPaySheet": updatePlatformPaySheet,
+        "StripePayments.createPlatformPayPaymentMethod": applePayRequest,
+        "StripePayments.confirmPlatformPay": applePayRequest,
+        "StripePayments.confirmPlatformPayDeferred": confirmPlatformPayDeferredObservation,
+        "StripePayments.updatePlatformPaySheet": updatePlatformPaySheet,
     ]
 
     static func withPublishableKey<T>(_ run: () throws -> T) rethrows -> T {

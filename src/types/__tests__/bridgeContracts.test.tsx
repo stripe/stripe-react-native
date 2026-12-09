@@ -287,11 +287,11 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         ],
       };
     },
-    'StripeSdk.createPaymentMethod': async ({ params, options }) => {
+    'StripePayments.createPaymentMethod': async ({ params, options }) => {
       await stripe.createPaymentMethod(toJs(params), toJs(options));
       return { mock: payments.createPaymentMethod, args: [params, options] };
     },
-    'StripeSdk.confirmPayment': async (input) => {
+    'StripePayments.confirmPayment': async (input) => {
       const { paymentIntentClientSecret, params, options } = input;
       await stripe.confirmPayment(
         paymentIntentClientSecret,
@@ -303,7 +303,7 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         args: [paymentIntentClientSecret, params, options],
       };
     },
-    'StripeSdk.confirmSetupIntent': async (input) => {
+    'StripePayments.confirmSetupIntent': async (input) => {
       const { paymentIntentClientSecret, params, options } = input;
       await stripe.confirmSetupIntent(
         paymentIntentClientSecret,
@@ -315,14 +315,16 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         args: [paymentIntentClientSecret, params, options],
       };
     },
-    'StripeSdk.handleNextAction': async ({ paymentIntentClientSecret }) => {
+    'StripePayments.handleNextAction': async ({
+      paymentIntentClientSecret,
+    }) => {
       await stripe.handleNextAction(paymentIntentClientSecret);
       return {
         mock: payments.handleNextAction,
         args: [paymentIntentClientSecret, null],
       };
     },
-    'StripeSdk.handleNextActionForSetup': async ({
+    'StripePayments.handleNextActionForSetup': async ({
       setupIntentClientSecret,
     }) => {
       await stripe.handleNextActionForSetup(setupIntentClientSecret);
@@ -331,19 +333,19 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         args: [setupIntentClientSecret, null],
       };
     },
-    'StripeSdk.retrievePaymentIntent': async ({ clientSecret }) => {
+    'StripePayments.retrievePaymentIntent': async ({ clientSecret }) => {
       await stripe.retrievePaymentIntent(clientSecret);
       return { mock: payments.retrievePaymentIntent, args: [clientSecret] };
     },
-    'StripeSdk.retrieveSetupIntent': async ({ clientSecret }) => {
+    'StripePayments.retrieveSetupIntent': async ({ clientSecret }) => {
       await stripe.retrieveSetupIntent(clientSecret);
       return { mock: payments.retrieveSetupIntent, args: [clientSecret] };
     },
-    'StripeSdk.createTokenForCVCUpdate': async ({ cvc }) => {
+    'StripePayments.createTokenForCVCUpdate': async ({ cvc }) => {
       await stripe.createTokenForCVCUpdate(cvc);
       return { mock: payments.createTokenForCVCUpdate, args: [cvc] };
     },
-    'StripeSdk.createToken': async ({ params }) => {
+    'StripePayments.createToken': async ({ params }) => {
       await stripe.createToken(toJs(params));
       return { mock: payments.createToken, args: [params] };
     },
@@ -367,15 +369,15 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         args: [isPaymentIntent, clientSecret, params],
       };
     },
-    'StripeSdk.initPaymentSheet': async ({ params }) => {
+    'StripePayments.initPaymentSheet': async ({ params }) => {
       await stripe.initPaymentSheet(toJs(params));
       return { mock: payments.initPaymentSheet, args: [params] };
     },
-    'StripeSdk.presentPaymentSheet': async ({ options }) => {
+    'StripePayments.presentPaymentSheet': async ({ options }) => {
       await stripe.presentPaymentSheet(toJs(options));
       return { mock: payments.presentPaymentSheet, args: [options] };
     },
-    'StripeSdk.confirmPaymentSheetPayment': async () => {
+    'StripePayments.confirmPaymentSheetPayment': async () => {
       await stripe.confirmPaymentSheetPayment();
       expect(payments.confirmPaymentSheetPayment).toHaveBeenCalledTimes(1);
       expect(payments.confirmPaymentSheetPayment).toHaveBeenCalledWith(null);
@@ -403,7 +405,7 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         args: [{ confirmSurfaceId: initParams?.confirmSurfaceId }],
       };
     },
-    'StripeSdk.intentCreationCallback': async ({ result }) => {
+    'StripePayments.intentCreationCallback': async ({ result }) => {
       await stripe.initPaymentSheet({
         merchantDisplayName: 'Bridge Contracts',
         intentConfiguration: {
@@ -423,14 +425,14 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
       });
       return { mock: payments.intentCreationCallback, args: [result] };
     },
-    'StripeSdk.platformPayIntentCreationCallback': async ({ result }) => {
+    'StripePayments.platformPayIntentCreationCallback': async ({ result }) => {
       await stripe.platformPayIntentCreationCallback(toJs(result));
       return {
         mock: payments.platformPayIntentCreationCallback,
         args: [result],
       };
     },
-    'StripeSdk.confirmationTokenCreationCallback': async ({ result }) => {
+    'StripePayments.confirmationTokenCreationCallback': async ({ result }) => {
       await stripe.initPaymentSheet({
         merchantDisplayName: 'Bridge Contracts',
         intentConfiguration: {
@@ -452,7 +454,7 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         args: [result],
       };
     },
-    'StripeSdk.customPaymentMethodResultCallback': async ({ result }) => {
+    'StripePayments.customPaymentMethodResultCallback': async ({ result }) => {
       await stripe.initPaymentSheet({
         merchantDisplayName: 'Bridge Contracts',
         paymentIntentClientSecret: 'pi_bridge_secret_contracts',
@@ -474,7 +476,7 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         args: [result],
       };
     },
-    'StripeSdk.createEmbeddedPaymentElement': async (input) => {
+    'StripePayments.createEmbeddedPaymentElement': async (input) => {
       const { intentConfig, configuration } = input;
       const jsIntent = toJs(intentConfig);
       const jsConfiguration = toJs(configuration);
@@ -487,7 +489,7 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         args: [intentConfig, configuration],
       };
     },
-    'StripeSdk.updateEmbeddedPaymentElement': async ({ intentConfig }) => {
+    'StripePayments.updateEmbeddedPaymentElement': async ({ intentConfig }) => {
       const jsIntent = toJs(intentConfig);
       const configuration = { merchantDisplayName: 'Bridge Contracts' };
       const { result } = renderHook(() =>
@@ -504,7 +506,7 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         args: [intentConfig],
       };
     },
-    'StripeSdk.confirmEmbeddedPaymentElement': async ({
+    'StripePayments.confirmEmbeddedPaymentElement': async ({
       viewTag,
       confirmSurfaceId,
     }) =>
@@ -663,12 +665,12 @@ function checkoutAndVerticalAdapters(): typeof adapters {
       return { mock: onramp[nativeMethod], args: params.map((p) => input[p]) };
     };
   return {
-    'StripeSdk.createCheckout': async ({ params }) => {
+    'StripePayments.createCheckout': async ({ params }) => {
       await createCheckoutElements(toJs(params)).catch(() => undefined);
       const controllerId = payments.createCheckout.mock.calls[0][1];
       return { mock: payments.createCheckout, args: [params, controllerId] };
     },
-    'StripeSdk.updateCheckoutShippingAddress': async ({ params }) => {
+    'StripePayments.updateCheckoutShippingAddress': async ({ params }) => {
       const { controller, controllerId } = await checkoutController();
       await controller.updateShippingAddress(toJs(params));
       return {
@@ -676,7 +678,7 @@ function checkoutAndVerticalAdapters(): typeof adapters {
         args: [controllerId, params],
       };
     },
-    'StripeSdk.confirmCheckout': async () => {
+    'StripePayments.confirmCheckout': async () => {
       const { controller, controllerId } = await checkoutController();
       await controller.confirm();
       return { mock: payments.confirmCheckout, args: [controllerId] };
@@ -746,7 +748,7 @@ function checkoutAndVerticalAdapters(): typeof adapters {
       'getCryptoTokenDisplayData',
       ['token']
     ),
-    'StripeSdk.initLinkController': async ({ params }) => {
+    'StripePayments.initLinkController': async ({ params }) => {
       const configuration = toJs(params);
       const linkClient = createStripeClient({
         publishableKey: 'pk_test_link_controller_bridge',
@@ -761,7 +763,7 @@ function checkoutAndVerticalAdapters(): typeof adapters {
         args: [params, { publishableKey: 'pk_test_link_controller_bridge' }],
       };
     },
-    'StripeSdk.presentLinkController': async () => {
+    'StripePayments.presentLinkController': async () => {
       const link = await createLinkController(
         createStripeClient({
           publishableKey: 'pk_test_link_controller_bridge',
@@ -771,7 +773,7 @@ function checkoutAndVerticalAdapters(): typeof adapters {
       await link.present();
       return { mock: payments.presentLinkController, args: [] };
     },
-    'StripeSdk.confirmLinkControllerSetupIntent': async ({ params }) => {
+    'StripePayments.confirmLinkControllerSetupIntent': async ({ params }) => {
       const link = await createLinkController(
         createStripeClient({
           publishableKey: 'pk_test_link_controller_bridge',
@@ -808,16 +810,16 @@ function customerSheetAndPlatformPayAdapters(): typeof adapters {
       return { mock: payments[nativeMethod], args: [paymentMethod] };
     };
   return {
-    'StripeSdk.initCustomerSheet': async ({ params }) => {
+    'StripePayments.initCustomerSheet': async ({ params }) => {
       await CustomerSheet.initialize(toJs(params));
       const overrides = payments.initCustomerSheet.mock.calls[0][1];
       return { mock: payments.initCustomerSheet, args: [params, overrides] };
     },
-    'StripeSdk.presentCustomerSheet': async ({ params }) => {
+    'StripePayments.presentCustomerSheet': async ({ params }) => {
       await CustomerSheet.present(toJs(params));
       return { mock: payments.presentCustomerSheet, args: [params] };
     },
-    'StripeSdk.customerAdapterFetchPaymentMethodsCallback': async ({
+    'StripePayments.customerAdapterFetchPaymentMethodsCallback': async ({
       paymentMethods,
     }) => {
       await CustomerSheet.initialize({
@@ -834,17 +836,19 @@ function customerSheetAndPlatformPayAdapters(): typeof adapters {
         args: [paymentMethods],
       };
     },
-    'StripeSdk.customerAdapterAttachPaymentMethodCallback': adapterCallback(
-      'attachPaymentMethod',
-      'onCustomerAdapterAttachPaymentMethodCallback',
-      'customerAdapterAttachPaymentMethodCallback'
-    ),
-    'StripeSdk.customerAdapterDetachPaymentMethodCallback': adapterCallback(
-      'detachPaymentMethod',
-      'onCustomerAdapterDetachPaymentMethodCallback',
-      'customerAdapterDetachPaymentMethodCallback'
-    ),
-    'StripeSdk.customerAdapterCallbackFailed': async ({
+    'StripePayments.customerAdapterAttachPaymentMethodCallback':
+      adapterCallback(
+        'attachPaymentMethod',
+        'onCustomerAdapterAttachPaymentMethodCallback',
+        'customerAdapterAttachPaymentMethodCallback'
+      ),
+    'StripePayments.customerAdapterDetachPaymentMethodCallback':
+      adapterCallback(
+        'detachPaymentMethod',
+        'onCustomerAdapterDetachPaymentMethodCallback',
+        'customerAdapterDetachPaymentMethodCallback'
+      ),
+    'StripePayments.customerAdapterCallbackFailed': async ({
       callback,
       message,
     }) => {
@@ -870,7 +874,7 @@ function customerSheetAndPlatformPayAdapters(): typeof adapters {
         args: [callback, message],
       };
     },
-    'StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback':
+    'StripePayments.clientSecretProviderCustomerSessionClientSecretCallback':
       async ({ customerSessionClientSecret }) => {
         const { requestId, customerId, clientSecret, error } =
           customerSessionClientSecret;
@@ -893,11 +897,11 @@ function customerSheetAndPlatformPayAdapters(): typeof adapters {
           args: [customerSessionClientSecret],
         };
       },
-    'StripeSdk.isPlatformPaySupported': async ({ params }) => {
+    'StripePayments.isPlatformPaySupported': async ({ params }) => {
       await stripe.isPlatformPaySupported(toJs(params));
       return { mock: payments.isPlatformPaySupported, args: [params] };
     },
-    'StripeSdk.createPlatformPayPaymentMethod': async (input) => {
+    'StripePayments.createPlatformPayPaymentMethod': async (input) => {
       const { params, usesDeprecatedTokenFlow } = input;
       await (usesDeprecatedTokenFlow
         ? stripe.createPlatformPayToken(toJs(params))
@@ -907,7 +911,7 @@ function customerSheetAndPlatformPayAdapters(): typeof adapters {
         args: [params, usesDeprecatedTokenFlow],
       };
     },
-    'StripeSdk.confirmPlatformPay': async (input) => {
+    'StripePayments.confirmPlatformPay': async (input) => {
       const { clientSecret, params, isPaymentIntent } = input;
       await (isPaymentIntent
         ? stripe.confirmPlatformPayPayment(clientSecret, toJs(params))
@@ -917,7 +921,7 @@ function customerSheetAndPlatformPayAdapters(): typeof adapters {
         args: [clientSecret, params, isPaymentIntent],
       };
     },
-    'StripeSdk.confirmPlatformPayDeferred': async (input) => {
+    'StripePayments.confirmPlatformPayDeferred': async (input) => {
       const { params, isPaymentIntent } = input;
       await stripe.confirmPlatformPayDeferred(toJs(params), isPaymentIntent);
       return {
@@ -925,7 +929,7 @@ function customerSheetAndPlatformPayAdapters(): typeof adapters {
         args: [params, isPaymentIntent],
       };
     },
-    'StripeSdk.updatePlatformPaySheet': async (input) => {
+    'StripePayments.updatePlatformPaySheet': async (input) => {
       const { summaryItems, shippingMethods, errors } = input;
       await stripe.updatePlatformPaySheet({
         applePay: { cartItems: summaryItems, shippingMethods, errors },
@@ -1140,26 +1144,26 @@ it('passes every spec argument at each native call site in src', () => {
 // Android TurboModules reject a call with fewer arguments than the spec
 // declares, so the root API passes these methods' trailing client as null.
 const callClientMethods = new Set([
-  'StripeSdk.createPaymentMethod',
-  'StripeSdk.handleNextAction',
-  'StripeSdk.handleNextActionForSetup',
-  'StripeSdk.confirmPayment',
-  'StripeSdk.confirmSetupIntent',
-  'StripeSdk.retrievePaymentIntent',
-  'StripeSdk.retrieveSetupIntent',
-  'StripeSdk.initPaymentSheet',
-  'StripeSdk.createTokenForCVCUpdate',
-  'StripeSdk.createToken',
+  'StripePayments.createPaymentMethod',
+  'StripePayments.handleNextAction',
+  'StripePayments.handleNextActionForSetup',
+  'StripePayments.confirmPayment',
+  'StripePayments.confirmSetupIntent',
+  'StripePayments.retrievePaymentIntent',
+  'StripePayments.retrieveSetupIntent',
+  'StripePayments.initPaymentSheet',
+  'StripePayments.createTokenForCVCUpdate',
+  'StripePayments.createToken',
   'StripeSdk.verifyMicrodeposits',
   'StripeSdk.collectBankAccount',
   'StripeSdk.collectBankAccountToken',
   'StripeSdk.collectFinancialConnectionsAccounts',
-  'StripeSdk.createPlatformPayPaymentMethod',
-  'StripeSdk.confirmPlatformPay',
-  'StripeSdk.confirmPlatformPayDeferred',
-  'StripeSdk.initCustomerSheet',
-  'StripeSdk.createEmbeddedPaymentElement',
-  'StripeSdk.createCheckout',
+  'StripePayments.createPlatformPayPaymentMethod',
+  'StripePayments.confirmPlatformPay',
+  'StripePayments.confirmPlatformPayDeferred',
+  'StripePayments.initCustomerSheet',
+  'StripePayments.createEmbeddedPaymentElement',
+  'StripePayments.createCheckout',
   'OnrampSdk.configureOnramp',
 ]);
 
@@ -1174,9 +1178,11 @@ describe.each(fixtures)('$name', ({ fixture }) => {
       ? [...args, null]
       : args;
     expect(mock).toHaveBeenCalledTimes(1);
-    const methodName = fixture.method.startsWith('StripeSdk.')
-      ? fixture.method.slice('StripeSdk.'.length)
-      : '';
+    const methodName = fixture.method.startsWith('StripePayments.')
+      ? fixture.method.slice('StripePayments.'.length)
+      : fixture.method.startsWith('StripeSdk.')
+        ? fixture.method.slice('StripeSdk.'.length)
+        : '';
     if (methodName && methodName in specArities.StripePayments) {
       expect(payments[methodName]).toHaveBeenCalledTimes(1);
       expect(native[methodName]).not.toHaveBeenCalled();

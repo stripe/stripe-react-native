@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.customerAdapterFetchPaymentMethodsCallback",
+  "method": "StripePayments.customerAdapterFetchPaymentMethodsCallback",
   "description": "The callback arrives when no fetchPaymentMethods call is waiting. iOS and Android both resolve Failed.",
   "input": {
     "paymentMethods": []

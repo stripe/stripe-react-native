@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.confirmPayment",
+  "method": "StripePayments.confirmPayment",
   "description": "Without options.returnURL: iOS falls back to iosUrlScheme://safepay; Android sends none.",
   "input": {
     "paymentIntentClientSecret": "pi_bridge_secret_contracts",

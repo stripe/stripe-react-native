@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.confirmEmbeddedPaymentElement",
+  "method": "StripePayments.confirmEmbeddedPaymentElement",
   "description": "confirm before create. iOS resolves failed. Android's module method returns without resolving; JS confirms through the view command.",
   "input": {
     "viewTag": -1,

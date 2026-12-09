@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.presentLinkController",
+  "method": "StripePayments.presentLinkController",
   "description": "presentLinkController before initLinkController. Both platforms resolve the same error. A second call on a module holding a controller double, whose customer picks a card, shows the payment method each platform resolves through its mapper.",
   "input": {},
   "expect": {

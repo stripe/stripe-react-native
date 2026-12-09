@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.customerAdapterDetachPaymentMethodCallback",
+  "method": "StripePayments.customerAdapterDetachPaymentMethodCallback",
   "description": "JS answers a detachPaymentMethod request after an ephemeral-key init with an overriding adapter. Android decodes the payment method and returns it to the adapter; iOS only signals completion, because its CustomerAdapter detach call returns nothing.",
   "input": {
     "paymentMethod": {

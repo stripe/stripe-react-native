@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.confirmPayment",
+  "method": "StripePayments.confirmPayment",
   "description": "Card token confirm with setupFutureUsage and metadata. Assertions are on the PaymentIntent confirm form parameters.",
   "input": {
     "paymentIntentClientSecret": "pi_bridge_secret_contracts",

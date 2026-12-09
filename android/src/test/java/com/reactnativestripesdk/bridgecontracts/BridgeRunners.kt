@@ -84,10 +84,10 @@ internal object BridgeRunners {
       "StripeSdk.getConstants" to { getConstants() },
       "StripeSdk.createRadarSession" to ::createRadarSession,
       "OnrampSdk.initialise" to ::onrampInitialise,
-      "StripeSdk.createPaymentMethod" to ::createPaymentMethod,
-      "StripeSdk.confirmPayment" to ::confirmPayment,
-      "StripeSdk.confirmSetupIntent" to ::confirmSetupIntent,
-      "StripeSdk.createToken" to { fixture ->
+      "StripePayments.createPaymentMethod" to ::createPaymentMethod,
+      "StripePayments.confirmPayment" to ::confirmPayment,
+      "StripePayments.confirmSetupIntent" to ::confirmSetupIntent,
+      "StripePayments.createToken" to { fixture ->
         moduleResult { module, promise ->
           module.createToken(requireNotNull(fixture.map("params")), fixture.map("client"), promise)
         }
@@ -118,38 +118,38 @@ internal object BridgeRunners {
 
   private val paymentSheetAndEmbeddedRunners: Map<String, (BridgeFixture) -> BridgeObservation> =
     mapOf(
-      "StripeSdk.initPaymentSheet" to ::initPaymentSheet,
-      "StripeSdk.presentPaymentSheet" to { fixture ->
+      "StripePayments.initPaymentSheet" to ::initPaymentSheet,
+      "StripePayments.presentPaymentSheet" to { fixture ->
         moduleResult { module, promise ->
           module.presentPaymentSheet(requireNotNull(fixture.map("options")), promise)
         }
       },
-      "StripeSdk.confirmPaymentSheetPayment" to { fixture ->
+      "StripePayments.confirmPaymentSheetPayment" to { fixture ->
         moduleResult { module, promise ->
           module.confirmPaymentSheetPayment(requireNotNull(fixture.map("options")), promise)
         }
       },
-      "StripeSdk.intentCreationCallback" to { fixture ->
+      "StripePayments.intentCreationCallback" to { fixture ->
         moduleResult { module, promise ->
           module.intentCreationCallback(requireNotNull(fixture.map("result")), promise)
         }
       },
-      "StripeSdk.platformPayIntentCreationCallback" to { fixture ->
+      "StripePayments.platformPayIntentCreationCallback" to { fixture ->
         moduleResult { module, promise ->
           module.platformPayIntentCreationCallback(requireNotNull(fixture.map("result")), promise)
         }
       },
-      "StripeSdk.confirmationTokenCreationCallback" to { fixture ->
+      "StripePayments.confirmationTokenCreationCallback" to { fixture ->
         moduleResult { module, promise ->
           module.confirmationTokenCreationCallback(requireNotNull(fixture.map("result")), promise)
         }
       },
-      "StripeSdk.customPaymentMethodResultCallback" to { fixture ->
+      "StripePayments.customPaymentMethodResultCallback" to { fixture ->
         moduleResult { module, promise -> module.customPaymentMethodResultCallback(fixture.map("result"), promise) }
       },
-      "StripeSdk.createEmbeddedPaymentElement" to ::createEmbeddedPaymentElement,
-      "StripeSdk.updateEmbeddedPaymentElement" to ::updateEmbeddedPaymentElement,
-      "StripeSdk.confirmEmbeddedPaymentElement" to { fixture ->
+      "StripePayments.createEmbeddedPaymentElement" to ::createEmbeddedPaymentElement,
+      "StripePayments.updateEmbeddedPaymentElement" to ::updateEmbeddedPaymentElement,
+      "StripePayments.confirmEmbeddedPaymentElement" to { fixture ->
         moduleResult { module, promise ->
           module.confirmEmbeddedPaymentElement(
             fixture.double("viewTag"),

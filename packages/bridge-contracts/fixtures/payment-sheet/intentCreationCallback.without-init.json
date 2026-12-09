@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.intentCreationCallback",
+  "method": "StripePayments.intentCreationCallback",
   "description": "intentCreationCallback with no PaymentSheet confirm handler waiting. Delivering a result to a waiting handler is not pinned, because Android builds those handlers in private PaymentSheetManager callback builders that a fixture runner cannot reach.",
   "input": {
     "result": {

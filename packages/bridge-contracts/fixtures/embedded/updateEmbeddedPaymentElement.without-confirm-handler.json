@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.updateEmbeddedPaymentElement",
+  "method": "StripePayments.updateEmbeddedPaymentElement",
   "description": "update(intentConfig) with neither confirm handler. On Android the update command's JSON never carries handlers (JSON.stringify drops functions), so Android cannot check this.",
   "input": {
     "intentConfig": {
