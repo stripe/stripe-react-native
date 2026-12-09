@@ -891,6 +891,7 @@ test('example Podfile repairs React and React-Core public headers from one react
     [
       "require 'fileutils'",
       "require 'pathname'",
+      'module StripeCcache; def self.apply(_installer); end; end',
       'installer = Struct.new(:sandbox, :pods_project).new(Struct.new(:root).new(ARGV.fetch(0)), Struct.new(:targets).new([]))',
       executable,
       '',
