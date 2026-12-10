@@ -3,56 +3,60 @@ import {
   type TurboModule,
   TurboModuleRegistry,
 } from 'react-native';
+import type { StripeErrorPayload } from '@stripe/react-native-core';
 import type {
-  CheckoutElements,
+  CheckoutCreateOptions,
+  CheckoutNativeResult,
+  CheckoutSession,
+  UpdateShippingAddressParams,
+} from '../checkout/types';
+import type {
+  LinkControllerConfiguration,
+  LinkControllerConfirmSetupIntentResult,
+  LinkControllerInitResult,
+  LinkControllerPresentResult,
+} from '../link/types';
+import type { CustomerAdapter } from '../types/customerSheet';
+import type { EmbeddedPaymentElementResult } from '../types/embeddedPaymentElement';
+import type {
   ConfirmPaymentResult,
-  ConfirmPaymentSheetPaymentResult,
   ConfirmSetupIntentResult,
   CreatePaymentMethodResult,
   CreateTokenForCVCUpdateResult,
   CreateTokenResult,
-  CustomerAdapter,
-  CustomerSheetError,
   CustomerSheetInitParams,
+  CustomerSheetNativeResult,
   CustomerSheetPresentParams,
-  CustomerSheetResult,
   EmbeddedPaymentElementConfiguration,
-  EmbeddedPaymentElementResult,
   HandleNextActionForSetupResult,
   HandleNextActionResult,
-  InitPaymentSheetResult,
-  IntentConfiguration,
-  LinkController,
+  NativeIntentConfiguration,
   OpenApplePaySetupResult,
-  PaymentIntent,
-  PaymentMethod,
-  PaymentSheet,
-  PlatformPay,
-  PresentPaymentSheetResult,
   RetrievePaymentIntentResult,
   RetrieveSetupIntentResult,
-  SetupIntent,
-  StripeError,
-  Token,
-} from '@stripe/stripe-react-native';
+} from '../types/nativeSpec';
+import type * as PaymentIntent from '../types/paymentIntent';
+import type * as PaymentMethod from '../types/paymentMethod';
+import type * as PaymentSheet from '../types/paymentSheetBridge';
+import type {
+  NativeEnvelope,
+  PresentPaymentSheetNativeResult,
+} from '../paymentSheet';
+import type * as PlatformPay from '../types/platformPay';
+import type * as SetupIntent from '../types/setupIntent';
+import type { Token } from '../types/token';
 import type { NativeCallClient, UnsafeObject } from './codegenTypes';
 
+export type { CheckoutCreateOptions };
+
+type SheetFailure = StripeErrorPayload<'Failed' | 'Canceled'>;
+
 type CustomerSheetInitResult = UnsafeObject<{
-  error?: StripeError<CustomerSheetError>;
+  error?: SheetFailure;
 }>;
 
-export type CheckoutCreateOptions = Omit<
-  CheckoutElements.CreateOptions,
-  'expressCheckoutElement'
-> & {
-  expressCheckoutElement?: Omit<
-    CheckoutElements.ExpressCheckoutElementConfiguration,
-    'onResult'
-  >;
-};
-
 type CheckoutCreateResult = UnsafeObject<{
-  session: CheckoutElements.Session;
+  session: CheckoutSession;
   isCurrencySelectorAvailable: boolean;
 }>;
 
@@ -95,7 +99,7 @@ export interface Spec extends TurboModule {
   initPaymentSheet(
     params: UnsafeObject<PaymentSheet.SetupParams>,
     client?: UnsafeObject<NativeCallClient> | null
-  ): Promise<InitPaymentSheetResult>;
+  ): Promise<NativeEnvelope>;
   intentCreationCallback(
     result: UnsafeObject<PaymentSheet.IntentCreationCallbackParams>
   ): Promise<void>;
@@ -107,10 +111,10 @@ export interface Spec extends TurboModule {
   ): Promise<void>;
   presentPaymentSheet(
     options: UnsafeObject<PaymentSheet.PresentOptions>
-  ): Promise<PresentPaymentSheetResult>;
+  ): Promise<PresentPaymentSheetNativeResult>;
   confirmPaymentSheetPayment(
     options?: UnsafeObject<{ confirmSurfaceId?: string }> | null
-  ): Promise<ConfirmPaymentSheetPaymentResult>;
+  ): Promise<NativeEnvelope>;
   createTokenForCVCUpdate(
     cvc: string,
     client?: UnsafeObject<NativeCallClient> | null
@@ -169,8 +173,8 @@ export interface Spec extends TurboModule {
   ): Promise<CustomerSheetInitResult>;
   presentCustomerSheet(
     params: UnsafeObject<CustomerSheetPresentParams>
-  ): Promise<CustomerSheetResult>;
-  retrieveCustomerSheetPaymentOptionSelection(): Promise<CustomerSheetResult>;
+  ): Promise<CustomerSheetNativeResult>;
+  retrieveCustomerSheetPaymentOptionSelection(): Promise<CustomerSheetNativeResult>;
   customerAdapterFetchPaymentMethodsCallback(
     paymentMethods: ReadonlyArray<Object>
   ): Promise<void>;
@@ -203,7 +207,7 @@ export interface Spec extends TurboModule {
     }>
   ): Promise<void>;
   createEmbeddedPaymentElement(
-    intentConfig: UnsafeObject<IntentConfiguration>,
+    intentConfig: UnsafeObject<NativeIntentConfiguration>,
     configuration: UnsafeObject<EmbeddedPaymentElementConfiguration>,
     client?: UnsafeObject<NativeCallClient> | null
   ): Promise<void>;
@@ -213,7 +217,7 @@ export interface Spec extends TurboModule {
   ): Promise<EmbeddedPaymentElementResult>;
   updateEmbeddedPaymentElement(
     intentConfig: UnsafeObject<
-      IntentConfiguration & { confirmSurfaceId?: string }
+      NativeIntentConfiguration & { confirmSurfaceId?: string }
     >
   ): Promise<UnsafeObject<any> | null>;
   clearEmbeddedPaymentOption(
@@ -223,15 +227,15 @@ export interface Spec extends TurboModule {
 
   /** @PrivatePreview */
   initLinkController(
-    params: UnsafeObject<LinkController.Configuration>,
+    params: UnsafeObject<LinkControllerConfiguration>,
     client?: UnsafeObject<NativeCallClient> | null
-  ): Promise<UnsafeObject<LinkController.InitResult>> /** @PrivatePreview */;
+  ): Promise<UnsafeObject<LinkControllerInitResult>> /** @PrivatePreview */;
   presentLinkController(): Promise<
-    UnsafeObject<LinkController.PresentResult>
+    UnsafeObject<LinkControllerPresentResult>
   > /** @PrivatePreview */;
   confirmLinkControllerSetupIntent(
     params: UnsafeObject<{ clientSecret: string }>
-  ): Promise<UnsafeObject<LinkController.ConfirmSetupIntentResult>>; // Checkout Session - Private Preview
+  ): Promise<UnsafeObject<LinkControllerConfirmSetupIntentResult>>; // Checkout Session - Private Preview
 
   /** @CheckoutSessionPrivatePreview */
   createCheckout(
@@ -246,7 +250,7 @@ export interface Spec extends TurboModule {
   ): Promise<void> /** @CheckoutSessionPrivatePreview */;
   updateCheckoutShippingAddress(
     controllerId: string,
-    params: UnsafeObject<CheckoutElements.UpdateShippingAddressParams>
+    params: UnsafeObject<UpdateShippingAddressParams>
   ): Promise<void> /** @CheckoutSessionPrivatePreview */;
   applyCheckoutPromotionCode(
     controllerId: string,
@@ -261,7 +265,7 @@ export interface Spec extends TurboModule {
   confirmCheckout(
     controllerId: string
   ): Promise<
-    UnsafeObject<CheckoutElements.Result>
+    UnsafeObject<CheckoutNativeResult>
   > /** @CheckoutSessionPrivatePreview */;
   presentCheckoutPaymentElement(
     controllerId: string

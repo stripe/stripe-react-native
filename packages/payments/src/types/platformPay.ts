@@ -1,3 +1,11 @@
+import type { StripeErrorPayload } from '@stripe/react-native-core';
+import type { Result as PaymentIntentResult } from './paymentIntent';
+import type { Result as PaymentMethodResultShape } from './paymentMethod';
+import type { Result as SetupIntentResult } from './setupIntent';
+import type { TokenResult as TokenResultShape } from './token';
+
+type PlatformPayFailure = StripeErrorPayload<'Canceled' | 'Failed' | 'Unknown'>;
+
 export enum ContactField {
   EmailAddress = 'emailAddress',
   Name = 'name',
@@ -294,3 +302,79 @@ export interface ShippingContact {
   phoneNumber?: string;
   postalAddress: PostalAddress;
 }
+
+export type ConfirmParams = {
+  googlePay?: GooglePayBaseParams;
+  applePay?: ApplePayBaseParams & ApplePayConfirmParams;
+};
+
+export type IsGooglePaySupportedParams = {
+  testEnv?: boolean;
+  existingPaymentMethodRequired?: boolean;
+};
+
+export type ApplePaySheetError =
+  | {
+      errorType: 'InvalidShippingAddress';
+      field:
+        | 'street'
+        | 'city'
+        | 'subAdministrativeArea'
+        | 'state'
+        | 'postalCode'
+        | 'country'
+        | 'countryCode'
+        | 'subLocality';
+      message?: string;
+    }
+  | {
+      errorType:
+        | 'UnserviceableShippingAddress'
+        | 'InvalidCouponCode'
+        | 'ExpiredCouponCode';
+      message?: string;
+    };
+
+export type PaymentMethodResult =
+  | {
+      paymentMethod: PaymentMethodResultShape;
+      shippingContact?: ShippingContact;
+      error?: undefined;
+    }
+  | {
+      paymentMethod?: undefined;
+      shippingContact?: undefined;
+      error: PlatformPayFailure;
+    };
+
+export type TokenResult =
+  | {
+      token: TokenResultShape;
+      shippingContact?: ShippingContact;
+      error?: undefined;
+    }
+  | {
+      token?: undefined;
+      shippingContact?: undefined;
+      error: PlatformPayFailure;
+    };
+
+export type ConfirmPaymentResult =
+  | {
+      paymentIntent: PaymentIntentResult;
+      error?: PlatformPayFailure;
+    }
+  | {
+      paymentIntent?: undefined;
+      error: PlatformPayFailure;
+    };
+
+export type ConfirmSetupIntentResult =
+  | {
+      setupIntent: SetupIntentResult;
+      error?: PlatformPayFailure;
+    }
+  | {
+      setupIntent?: undefined;
+      error: PlatformPayFailure;
+    };

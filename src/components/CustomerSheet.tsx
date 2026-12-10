@@ -12,6 +12,10 @@ import type {
   ClientSecretProvider,
 } from '../types';
 import { addListener } from '../events';
+import {
+  toPublicCustomerSheetResult,
+  toPublicStripeError,
+} from '../publicNativeResult';
 
 let fetchPaymentMethodsCallback: EventSubscription | null = null;
 let attachPaymentMethodCallback: EventSubscription | null = null;
@@ -49,7 +53,7 @@ const initialize = async (
       null
     );
     if (error) {
-      return { error };
+      return { error: toPublicStripeError(error) };
     }
     return {};
   } catch (error: any) {
@@ -230,7 +234,9 @@ const present = async (
   params: CustomerSheetPresentParams = {}
 ): Promise<CustomerSheetResult> => {
   try {
-    return await NativeStripeSdk.presentCustomerSheet(params);
+    return toPublicCustomerSheetResult(
+      await NativeStripeSdk.presentCustomerSheet(params)
+    );
   } catch (error: any) {
     return {
       error,
@@ -245,7 +251,9 @@ const present = async (
 const retrievePaymentOptionSelection =
   async (): Promise<CustomerSheetResult> => {
     try {
-      return await NativeStripeSdk.retrieveCustomerSheetPaymentOptionSelection();
+      return toPublicCustomerSheetResult(
+        await NativeStripeSdk.retrieveCustomerSheetPaymentOptionSelection()
+      );
     } catch (error: any) {
       return {
         error,

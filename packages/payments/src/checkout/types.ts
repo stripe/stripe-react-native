@@ -1,4 +1,7 @@
-import type { StripeClient } from '@stripe/react-native-core';
+import type {
+  StripeClient,
+  StripeErrorPayload,
+} from '@stripe/react-native-core';
 import type { EmbeddedRowSelectionBehavior } from '../types/embeddedPaymentElement';
 import type { CardBrand } from '../types/paymentMethod';
 
@@ -136,6 +139,119 @@ export type CheckoutSession = {
 };
 
 /** Preview. May be removed. */
+export type UpdateShippingAddressParams = {
+  name?: string | null;
+  address: CheckoutAddress | null;
+};
+
+export type CheckoutExpressApplePayButtonType =
+  | 'plain'
+  | 'buy'
+  | 'setUp'
+  | 'inStore'
+  | 'donate'
+  | 'checkout'
+  | 'book'
+  | 'subscribe'
+  | 'reload'
+  | 'addMoney'
+  | 'topUp'
+  | 'order'
+  | 'rent'
+  | 'support'
+  | 'contribute'
+  | 'tip'
+  | 'continue';
+
+export type CheckoutExpressGooglePayButtonType =
+  | 'buy'
+  | 'book'
+  | 'checkout'
+  | 'donate'
+  | 'order'
+  | 'pay'
+  | 'subscribe'
+  | 'plain';
+
+/** Preview. May be removed. Native express checkout has no result callback. */
+export type CheckoutExpressCheckoutElementConfiguration = {
+  applePay?: { buttonType?: CheckoutExpressApplePayButtonType };
+  googlePay?: {
+    display?: 'automatic' | 'never';
+    label?: string;
+    buttonType?: CheckoutExpressGooglePayButtonType;
+    additionalEnabledNetworks?: string[];
+  };
+  link?: { display?: 'automatic' | 'never' };
+  appearance?: {
+    buttonTheme?: 'automatic' | 'light' | 'dark';
+    buttonLayout?: { maxColumns?: number; maxRows?: number };
+    borderRadius?: number;
+  };
+};
+
+/** Preview. May be removed. */
+export type CheckoutShippingAddressElementConfiguration = {
+  title?: string;
+  buttonTitle?: string;
+  appearance?: {
+    colors?: unknown;
+    primaryButton?: unknown;
+    formInsetValues?: unknown;
+    font?: unknown;
+    shapes?: unknown;
+  };
+};
+
+export type CheckoutNativeErrorCode =
+  | 'Failed'
+  | 'InvalidClientSecret'
+  | 'SessionNotOpen'
+  | 'SheetCurrentlyPresented'
+  | 'Timeout'
+  | 'Canceled';
+
+/** Preview. May be removed. Native confirm resolves `completed`, not `succeeded`. */
+export type CheckoutNativeResult =
+  | { status: 'completed'; paymentStatus: CheckoutPaymentStatus }
+  | { status: 'canceled' }
+  | {
+      status: 'failed';
+      error: StripeErrorPayload<CheckoutNativeErrorCode>;
+    };
+
+/** Preview. May be removed. */
+export type CheckoutCreateOptions = {
+  clientSecret: string;
+  returnURL: string;
+  defaults?: {
+    billingDetails?: { name?: string; address?: Partial<CheckoutAddress> };
+    shippingDetails?: { name?: string; address?: Partial<CheckoutAddress> };
+    phone?: string;
+    email?: string;
+  };
+  merchantDisplayName?: string;
+  style?: 'alwaysLight' | 'alwaysDark' | 'automatic';
+  paymentElement?: Omit<
+    CheckoutPaymentElementConfiguration,
+    'preferredNetworks'
+  > & {
+    preferredNetworks?: number[];
+  };
+  shippingAddressElement?: CheckoutShippingAddressElementConfiguration;
+  currencySelectorElement?: {
+    appearance?: {
+      contentVerticalPadding?: number;
+      font?: unknown;
+      colors?: unknown;
+      shapes?: { cornerRadius?: number; borderWidth?: number };
+      labelContent?: 'automatic' | 'currencyCode' | 'amount';
+    };
+  };
+  expressCheckoutElement?: CheckoutExpressCheckoutElementConfiguration;
+};
+
+/** Preview. May be removed. */
 export type CheckoutResult =
   | { status: 'succeeded'; paymentStatus: CheckoutPaymentStatus }
   | { status: 'canceled' }
@@ -215,10 +331,7 @@ export type CheckoutController = {
   readonly paymentElement: CheckoutPaymentElement;
   readonly currencySelectorElement: CheckoutCurrencySelectorElement | null;
   updateEmail(email: string | null): Promise<void>;
-  updateShippingAddress(params: {
-    name?: string | null;
-    address: CheckoutAddress | null;
-  }): Promise<void>;
+  updateShippingAddress(params: UpdateShippingAddressParams): Promise<void>;
   applyPromotionCode(promotionCode: string): Promise<void>;
   removePromotionCode(): Promise<void>;
   runServerUpdate(serverUpdate: () => Promise<void>): Promise<void>;

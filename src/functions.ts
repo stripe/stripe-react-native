@@ -1,4 +1,10 @@
 import { createError } from './helpers';
+import {
+  toLinkControllerNativeParams,
+  toPublicPaymentIntent,
+  toPublicSetupIntent,
+  toPublicStripeError,
+} from './publicNativeResult';
 import { MissingRoutingNumber } from './types/Errors';
 import { NativeStripePaymentsModule as NativePayments } from '@stripe/react-native-payments';
 import type {
@@ -61,7 +67,7 @@ export const createPaymentMethod = async (
     );
     if (error) {
       return {
-        error,
+        error: toPublicStripeError(error),
       };
     }
     return {
@@ -92,7 +98,7 @@ export const createToken = async (
 
     if (error) {
       return {
-        error,
+        error: toPublicStripeError(error),
       };
     }
     return {
@@ -115,11 +121,11 @@ export const retrievePaymentIntent = async (
     );
     if (error) {
       return {
-        error,
+        error: toPublicStripeError(error),
       };
     }
     return {
-      paymentIntent: paymentIntent!,
+      paymentIntent: toPublicPaymentIntent(paymentIntent!),
     };
   } catch (error: any) {
     return {
@@ -138,11 +144,11 @@ export const retrieveSetupIntent = async (
     );
     if (error) {
       return {
-        error,
+        error: toPublicStripeError(error),
       };
     }
     return {
-      setupIntent: setupIntent!,
+      setupIntent: toPublicSetupIntent(setupIntent!),
     };
   } catch (error: any) {
     return {
@@ -173,11 +179,11 @@ export const confirmPayment = async (
     );
     if (error) {
       return {
-        error,
+        error: toPublicStripeError(error),
       };
     }
     return {
-      paymentIntent: paymentIntent!,
+      paymentIntent: toPublicPaymentIntent(paymentIntent!),
     };
   } catch (error: any) {
     return {
@@ -204,11 +210,11 @@ export const handleNextAction = async (
     );
     if (error) {
       return {
-        error,
+        error: toPublicStripeError(error),
       };
     }
     return {
-      paymentIntent: paymentIntent!,
+      paymentIntent: toPublicPaymentIntent(paymentIntent!),
     };
   } catch (error: any) {
     return {
@@ -236,11 +242,11 @@ export const handleNextActionForSetup = async (
       );
     if (error) {
       return {
-        error,
+        error: toPublicStripeError(error),
       };
     }
     return {
-      setupIntent: setupIntent!,
+      setupIntent: toPublicSetupIntent(setupIntent!),
     };
   } catch (error: any) {
     return {
@@ -263,11 +269,11 @@ export const confirmSetupIntent = async (
     );
     if (error) {
       return {
-        error,
+        error: toPublicStripeError(error),
       };
     }
     return {
-      setupIntent: setupIntent!,
+      setupIntent: toPublicSetupIntent(setupIntent!),
     };
   } catch (error: any) {
     return {
@@ -286,7 +292,7 @@ export const createTokenForCVCUpdate = async (
     );
     if (error) {
       return {
-        error,
+        error: toPublicStripeError(error),
       };
     }
     return {
@@ -459,7 +465,7 @@ export const initPaymentSheet = async (
 
     if (result.error) {
       return {
-        error: result.error,
+        error: toPublicStripeError(result.error),
       };
     }
     return {
@@ -480,7 +486,7 @@ export const presentPaymentSheet = async (
       await NativePayments.presentPaymentSheet(options);
     if (error) {
       return {
-        error,
+        error: toPublicStripeError(error),
       };
     }
     return {
@@ -500,7 +506,7 @@ export const confirmPaymentSheetPayment =
       const { error } = await NativePayments.confirmPaymentSheetPayment(null);
       if (error) {
         return {
-          error,
+          error: toPublicStripeError(error),
         };
       }
       return {};
@@ -1034,9 +1040,12 @@ export const initLinkController = async (
   params: LinkController.Configuration
 ): Promise<LinkController.InitResult> => {
   try {
-    const { error } = await NativePayments.initLinkController(params, null);
+    const { error } = await NativePayments.initLinkController(
+      toLinkControllerNativeParams(params),
+      null
+    );
     if (error) {
-      return { error };
+      return { error: toPublicStripeError(error) };
     }
     return {};
   } catch (error: any) {
@@ -1059,7 +1068,7 @@ export const presentLinkController =
       const { paymentMethod, paymentMethodPreview, error } =
         await NativePayments.presentLinkController();
       if (error) {
-        return { error };
+        return { error: toPublicStripeError(error) };
       }
       return {
         paymentMethod: paymentMethod!,
@@ -1088,7 +1097,7 @@ export const confirmLinkControllerSetupIntent = async (
       clientSecret,
     });
     if (error) {
-      return { error };
+      return { error: toPublicStripeError(error) };
     }
     return {};
   } catch (error: any) {

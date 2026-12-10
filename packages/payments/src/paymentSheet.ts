@@ -10,6 +10,7 @@ import {
   resolveClientArgs,
   stripeErrorFromNative,
   type StripeClient,
+  type StripeErrorPayload,
 } from '@stripe/react-native-core';
 import type {
   CreatePaymentSheetOptions,
@@ -87,31 +88,30 @@ function failureMessage(caught: unknown): string {
   return caught instanceof Error ? caught.message : 'The operation failed';
 }
 
-type NativeError = {
-  code?: string;
-  message?: string;
-  localizedMessage?: string;
-  declineCode?: string;
-  stripeErrorCode?: string;
-  type?: string;
+export type NativeEnvelope = {
+  error?: StripeErrorPayload<'Failed' | 'Canceled' | 'Timeout'>;
+  paymentOption?: PaymentOptionDisplayData;
 };
 
-type NativeEnvelope = {
-  error?: NativeError;
-  paymentOption?: PaymentOptionDisplayData;
-} | null;
+export type PresentPaymentSheetNativeResult = NativeEnvelope & {
+  didCancel?: boolean;
+};
+
+type NativeCallResult = NativeEnvelope | null;
+
+type PresentCallResult = PresentPaymentSheetNativeResult | null;
 
 type NativeSdk = {
   initPaymentSheet(
     params: Record<string, unknown>,
     client?: ReturnType<typeof resolveClientArgs> | null
-  ): Promise<NativeEnvelope>;
+  ): Promise<NativeCallResult>;
   presentPaymentSheet(
     options: PresentPaymentSheetOptions & { confirmSurfaceId: string }
-  ): Promise<NativeEnvelope>;
+  ): Promise<PresentCallResult>;
   confirmPaymentSheetPayment(options: {
     confirmSurfaceId: string;
-  }): Promise<NativeEnvelope>;
+  }): Promise<NativeCallResult>;
   resetPaymentSheetCustomer(): Promise<null>;
   intentCreationCallback(
     result: IntentCreationCallbackParams & { confirmRequestId: string }
@@ -630,7 +630,7 @@ async function callNative<T>(
   }
 }
 
-function toSheetResult(result: NativeEnvelope): PaymentSheetResult {
+function toSheetResult(result: NativeCallResult): PaymentSheetResult {
   if (result?.error) {
     const error = stripeErrorFromNative(result);
     if (error.code === 'Canceled') {

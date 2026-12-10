@@ -15,6 +15,8 @@ const DISABLED = 'Payment method messaging is disabled.';
 const MISSING_CLIENT =
   'usePaymentMethodMessaging requires a StripeClient. Pass { client } or mount StripeClientProvider.';
 const LOAD_FAILED = 'The operation failed';
+const MISSING_CONFIGURATION_KEY_WARNING =
+  '[@stripe/react-native-payments] usePaymentMethodMessaging received a new getConfiguration without configurationKey. Without configurationKey, the first configuration stays.';
 
 /** Preview. May be removed. */
 export type UsePaymentMethodMessagingOptions = {
@@ -67,6 +69,7 @@ export function usePaymentMethodMessaging(
   enabledRef.current = enabled;
   const getConfigurationRef = useRef(options.getConfiguration);
   getConfigurationRef.current = options.getConfiguration;
+  const previousGetConfiguration = useRef(options.getConfiguration);
   const loadToken = useRef(0);
   const reloadWaiters = useRef<Array<() => void>>([]);
   const seenConfiguration = useRef<string | null>(null);
@@ -123,6 +126,17 @@ export function usePaymentMethodMessaging(
     reloadWaiters.current = [];
     waiters.forEach((resolve) => resolve());
   };
+
+  useEffect(() => {
+    if (previousGetConfiguration.current === options.getConfiguration) {
+      return;
+    }
+    previousGetConfiguration.current = options.getConfiguration;
+    if (!__DEV__ || options.configurationKey !== undefined) {
+      return;
+    }
+    console.warn(MISSING_CONFIGURATION_KEY_WARNING);
+  }, [options.getConfiguration, options.configurationKey]);
 
   useEffect(() => {
     if (skipConfigurationWatch.current) {

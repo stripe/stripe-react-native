@@ -5,9 +5,9 @@ import {
   type ViewProps,
 } from 'react-native';
 import type {
+  CreatePaymentMethodMessagingOptions,
   PaymentMethodMessagingElementAppearance,
-  PaymentMethodMessagingElementConfiguration,
-} from '@stripe/stripe-react-native';
+} from '../paymentMethodMessaging';
 import type { NativeCallClient, UnsafeMixed } from './codegenTypes';
 
 type ConfigureResultPayload = Readonly<{
@@ -20,7 +20,7 @@ type ConfigureResultPayload = Readonly<{
 export interface NativeProps extends ViewProps {
   appearance?: UnsafeMixed<PaymentMethodMessagingElementAppearance>;
   client?: UnsafeMixed<NativeCallClient> | null;
-  configuration: UnsafeMixed<PaymentMethodMessagingElementConfiguration>;
+  configuration: UnsafeMixed<CreatePaymentMethodMessagingOptions>;
   onConfigureResult?: CodegenTypes.DirectEventHandler<
     Readonly<{
       result: UnsafeMixed<ConfigureResultPayload>;

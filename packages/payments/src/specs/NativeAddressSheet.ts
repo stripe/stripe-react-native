@@ -4,18 +4,15 @@ import {
   type HostComponent,
   type ViewProps,
 } from 'react-native';
-import type {
-  AddressDetails,
-  AddressSheetError,
-  PaymentSheet,
-  StripeError,
-} from '@stripe/stripe-react-native';
+import type { StripeErrorPayload } from '@stripe/react-native-core';
+import type { AddressDetails } from '../types/common';
+import type { AppearanceParams } from '../types/nativeSpec';
 import type { NativeCallClient, UnsafeMixed } from './codegenTypes';
 
 type CollectAddressResult = Required<AddressDetails>;
 
 type AddressSheetErrorEvent = Readonly<{
-  error: UnsafeMixed<StripeError<AddressSheetError>>;
+  error: UnsafeMixed<StripeErrorPayload<'Failed' | 'Canceled'>>;
 }>;
 
 type AdditionalFields = Readonly<{
@@ -31,7 +28,7 @@ export interface NativeProps extends ViewProps {
   visible: boolean;
   presentationStyle?: CodegenTypes.WithDefault<string, 'popover'>;
   animationStyle?: CodegenTypes.WithDefault<string, 'slide'>;
-  appearance?: UnsafeMixed<PaymentSheet.AppearanceParams>;
+  appearance?: UnsafeMixed<AppearanceParams>;
   defaultValues?: UnsafeMixed<AddressDetails>;
   additionalFields?: UnsafeMixed<AdditionalFields>;
   allowedCountries?: Array<string>;

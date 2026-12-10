@@ -1,6 +1,7 @@
 import type {
   StripeClient,
   StripeError,
+  StripeErrorPayload,
   StripeWebUnsupportedError,
 } from '@stripe/react-native-core';
 import type { LinkAppearance } from '../types/linkAppearance';
@@ -38,6 +39,31 @@ export type LinkPaymentMethodPreview = {
   label: string;
   sublabel?: string;
 };
+
+type LinkControllerFailure = StripeErrorPayload<
+  'Failed' | 'Canceled' | 'Unknown'
+>;
+
+/** Preview. May be removed. */
+export type LinkControllerInitResult =
+  | { error?: undefined }
+  | { error: LinkControllerFailure };
+
+/** Preview. May be removed. */
+export type LinkControllerConfirmSetupIntentResult = LinkControllerInitResult;
+
+/** Preview. May be removed. */
+export type LinkControllerPresentResult =
+  | {
+      paymentMethod: PaymentMethodResult;
+      paymentMethodPreview?: LinkPaymentMethodPreview;
+      error?: undefined;
+    }
+  | {
+      paymentMethod?: undefined;
+      paymentMethodPreview?: undefined;
+      error: LinkControllerFailure;
+    };
 
 /** Preview. May be removed. */
 export type LinkPresentResult =

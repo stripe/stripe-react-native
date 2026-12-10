@@ -8,6 +8,7 @@ import {
   StripeWebUnsupportedError,
   TimeoutError,
   UnknownError,
+  type StripeErrorPayload,
 } from '../src';
 
 const clientMismatchEnvelope = JSON.parse(
@@ -377,5 +378,29 @@ describe('stripeErrorFromNative', () => {
     const error = stripeErrorFromNative(envelope) as FailedError;
     expect(error.cause).toBe(envelope);
     expect(error.nativeErrorCode).toBe('java.lang.IllegalStateException');
+  });
+});
+
+describe('StripeErrorPayload', () => {
+  it('keeps the native payload as data and maps those fields onto the class', () => {
+    const payload: StripeErrorPayload = {
+      code: 'Failed',
+      message: 'card declined',
+      localizedMessage: 'Card was declined',
+      declineCode: 'do_not_honor',
+      stripeErrorCode: 'card_declined',
+      type: 'card_error',
+    };
+
+    expect(payload).not.toBeInstanceOf(StripeError);
+    expect(fields(stripeErrorFromNative(payload))).toEqual({
+      name: 'FailedError',
+      code: 'Failed',
+      message: 'card declined',
+      localizedMessage: 'Card was declined',
+      declineCode: 'do_not_honor',
+      stripeErrorCode: 'card_declined',
+      type: 'card_error',
+    });
   });
 });

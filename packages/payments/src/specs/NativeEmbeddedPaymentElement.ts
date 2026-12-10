@@ -6,13 +6,13 @@ import {
 } from 'react-native';
 import type {
   EmbeddedPaymentElementConfiguration,
-  IntentConfiguration,
-} from '@stripe/stripe-react-native';
+  NativeIntentConfiguration,
+} from '../types/nativeSpec';
 import type { NativeCallClient, UnsafeMixed } from './codegenTypes';
 
 export interface NativeProps extends ViewProps {
   configuration: UnsafeMixed<EmbeddedPaymentElementConfiguration>;
-  intentConfiguration?: UnsafeMixed<IntentConfiguration>;
+  intentConfiguration?: UnsafeMixed<NativeIntentConfiguration>;
   client?: UnsafeMixed<NativeCallClient> | null;
 }
 

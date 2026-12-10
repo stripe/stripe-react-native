@@ -582,4 +582,129 @@ describe('usePaymentMethodMessaging', () => {
     expect(result.current.error).toBeNull();
     create.mockRestore();
   });
+
+  it('warns when getConfiguration changes without configurationKey and does not reload for the same key', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const stripe = client('pk_config_key_warn');
+    const create = jest.spyOn(
+      paymentMethodMessaging,
+      'createPaymentMethodMessaging'
+    );
+    const first = jest.fn(async () => ({ amount: 1000, currency: 'usd' }));
+    const { result, rerender } = renderHook(
+      (props: {
+        configurationKey?: string;
+        getConfiguration: () => Promise<{ amount: number; currency: string }>;
+      }) =>
+        usePaymentMethodMessaging({
+          client: stripe,
+          configurationKey: props.configurationKey,
+          getConfiguration: props.getConfiguration,
+        }),
+      { initialProps: { getConfiguration: first } }
+    );
+    try {
+      await waitFor(() => expect(result.current.controller).not.toBeNull());
+      expect(warn).not.toHaveBeenCalled();
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(create.mock.calls.map((call) => call[1])).toEqual([
+        { amount: 1000, currency: 'usd' },
+      ]);
+
+      const changed = jest.fn(async () => ({ amount: 2500, currency: 'usd' }));
+      rerender({ getConfiguration: changed });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        '[@stripe/react-native-payments] usePaymentMethodMessaging received a new getConfiguration without configurationKey. Without configurationKey, the first configuration stays.'
+      );
+      expect(changed).not.toHaveBeenCalled();
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(
+        paymentMethodMessaging.messagingBinding(result.current)?.options
+      ).toEqual({
+        amount: 1000,
+        currency: 'usd',
+      });
+
+      const keyed = jest.fn(async () => ({ amount: 1800, currency: 'usd' }));
+      rerender({ configurationKey: 'price', getConfiguration: keyed });
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(create.mock.calls.map((call) => call[1])).toEqual([
+        { amount: 1000, currency: 'usd' },
+        { amount: 1800, currency: 'usd' },
+      ]);
+
+      const sameKey = jest.fn(async () => ({ amount: 9999, currency: 'usd' }));
+      rerender({ configurationKey: 'price', getConfiguration: sameKey });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(sameKey).not.toHaveBeenCalled();
+      expect(create).toHaveBeenCalledTimes(2);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(
+        paymentMethodMessaging.messagingBinding(result.current)?.options
+      ).toEqual({
+        amount: 1800,
+        currency: 'usd',
+      });
+    } finally {
+      warn.mockRestore();
+      create.mockRestore();
+    }
+  });
+
+  it('does not warn outside development when getConfiguration changes without configurationKey', async () => {
+    const globals = global as { __DEV__?: boolean };
+    const dev = globals.__DEV__;
+    globals.__DEV__ = false;
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const stripe = client('pk_config_key_prod');
+    const create = jest.spyOn(
+      paymentMethodMessaging,
+      'createPaymentMethodMessaging'
+    );
+    const first = jest.fn(async () => ({ amount: 1000, currency: 'usd' }));
+    const { result, rerender } = renderHook(
+      (props: {
+        getConfiguration: () => Promise<{ amount: number; currency: string }>;
+      }) =>
+        usePaymentMethodMessaging({
+          client: stripe,
+          getConfiguration: props.getConfiguration,
+        }),
+      { initialProps: { getConfiguration: first } }
+    );
+    try {
+      await waitFor(() => expect(result.current.controller).not.toBeNull());
+      const changed = jest.fn(async () => ({ amount: 2500, currency: 'usd' }));
+      rerender({ getConfiguration: changed });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(warn).not.toHaveBeenCalled();
+      expect(changed).not.toHaveBeenCalled();
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(create.mock.calls.map((call) => call[1])).toEqual([
+        { amount: 1000, currency: 'usd' },
+      ]);
+      expect(
+        paymentMethodMessaging.messagingBinding(result.current)?.options
+      ).toEqual({
+        amount: 1000,
+        currency: 'usd',
+      });
+    } finally {
+      globals.__DEV__ = dev;
+      warn.mockRestore();
+      create.mockRestore();
+    }
+  });
 });

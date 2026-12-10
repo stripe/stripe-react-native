@@ -18,6 +18,16 @@ export type StripeErrorDetails = {
   cause?: unknown;
 };
 
+/** Plain native error object. Distinct from the `StripeError` class. */
+export type StripeErrorPayload<Code extends string = StripeErrorCode> = {
+  code: Code;
+  message: string;
+  localizedMessage?: string;
+  declineCode?: string;
+  stripeErrorCode?: string;
+  type?: StripeApiErrorType;
+};
+
 export declare class StripeError extends Error {
   readonly code: StripeErrorCode;
   readonly localizedMessage?: string;

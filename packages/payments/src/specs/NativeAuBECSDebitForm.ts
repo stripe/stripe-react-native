@@ -4,7 +4,7 @@ import {
   type HostComponent,
   type ViewProps,
 } from 'react-native';
-import type { AuBECSDebitFormComponent } from '@stripe/stripe-react-native';
+import type * as AuBECSDebitFormComponent from '../types/auBecsDebitForm';
 import type { UnsafeMixed } from './codegenTypes';
 
 type FormDetailsEvent = Readonly<{

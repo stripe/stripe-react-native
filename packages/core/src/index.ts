@@ -29,6 +29,7 @@ export type {
   StripeApiErrorType,
   StripeErrorCode,
   StripeErrorDetails,
+  StripeErrorPayload,
 } from './errors';
 export * from './threeDSecure';
 

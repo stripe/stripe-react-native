@@ -5,7 +5,7 @@ import {
   type HostComponent,
   type ViewProps,
 } from 'react-native';
-import type { CardFieldInput } from '@stripe/stripe-react-native';
+import type * as CardFieldInput from '../types/cardFieldInput';
 import type { UnsafeMixed } from './codegenTypes';
 
 type CardChangeEvent = Readonly<{

@@ -179,6 +179,7 @@ function MessagingPreview({
   };
 }) {
   const messaging = usePaymentMethodMessaging({
+    configurationKey: `${price}:${locale}:${paymentMethodTypes.join(',')}`,
     getConfiguration: async () => ({
       amount: price,
       currency: 'usd',
