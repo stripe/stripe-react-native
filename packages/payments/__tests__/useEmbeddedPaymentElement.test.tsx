@@ -82,11 +82,16 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  DeviceEventEmitter.removeAllListeners(
-    'embeddedPaymentElementDidUpdatePaymentOption'
-  );
-  DeviceEventEmitter.removeAllListeners('embeddedPaymentElementLoadingFailed');
-  DeviceEventEmitter.removeAllListeners('onConfirmHandlerCallback');
+  // Retired embedded responders stay registered for the process lifetime.
+  // Clearing confirm events would drop them while retiredEmbeddedSubs stays set.
+  [
+    'onOrderTrackingCallback',
+    'embeddedPaymentElementFormSheetConfirmComplete',
+    'embeddedPaymentElementRowSelectionImmediateAction',
+    'embeddedPaymentElementDidUpdatePaymentOption',
+    'embeddedPaymentElementLoadingFailed',
+    'embeddedPaymentElementUpdateComplete',
+  ].forEach((event) => DeviceEventEmitter.removeAllListeners(event));
   jest.restoreAllMocks();
 });
 
@@ -469,9 +474,15 @@ describe('useEmbeddedPaymentElement', () => {
       await Promise.resolve();
     });
     expect(onConfirm).not.toHaveBeenCalled();
-    expect(native.intentCreationCallback).not.toHaveBeenCalledWith(
-      expect.objectContaining({ clientSecret: expect.anything() })
-    );
+    expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-unmount',
+      error: {
+        code: 'Failed',
+        message: 'This Embedded Payment Element is no longer active.',
+        localizedMessage: 'This Embedded Payment Element is no longer active.',
+      },
+    });
     native.intentCreationCallback.mockClear();
 
     const pending: Array<(value: CreateEmbeddedPaymentElementOptions) => void> =

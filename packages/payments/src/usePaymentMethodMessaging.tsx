@@ -70,6 +70,7 @@ export function usePaymentMethodMessaging(
   const getConfigurationRef = useRef(options.getConfiguration);
   getConfigurationRef.current = options.getConfiguration;
   const previousGetConfiguration = useRef(options.getConfiguration);
+  const warnedMissingConfigurationKey = useRef(false);
   const loadToken = useRef(0);
   const reloadWaiters = useRef<Array<() => void>>([]);
   const seenConfiguration = useRef<string | null>(null);
@@ -132,9 +133,14 @@ export function usePaymentMethodMessaging(
       return;
     }
     previousGetConfiguration.current = options.getConfiguration;
-    if (!__DEV__ || options.configurationKey !== undefined) {
+    if (
+      warnedMissingConfigurationKey.current ||
+      !__DEV__ ||
+      options.configurationKey !== undefined
+    ) {
       return;
     }
+    warnedMissingConfigurationKey.current = true;
     console.warn(MISSING_CONFIGURATION_KEY_WARNING);
   }, [options.getConfiguration, options.configurationKey]);
 

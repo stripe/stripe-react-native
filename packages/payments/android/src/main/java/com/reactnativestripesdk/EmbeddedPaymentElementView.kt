@@ -58,6 +58,7 @@ class EmbeddedPaymentElementView(
     val confirmSurfaceId: String?,
   ) {
     var retired: Boolean = false
+    var awaitingResult: Boolean = false
   }
 
   private sealed interface Event {
@@ -158,28 +159,41 @@ class EmbeddedPaymentElementView(
   }
 
   /**
-   * A confirm already accepted by the element keeps its queue entry so the
-   * result callback can drop it. One that is still queued is removed here,
-   * because the element will not call back.
+   * A confirm already handed to the element keeps its queue entry so the
+   * result callback can drop it, including after a surface change retires it.
+   * A command still queued, or a later confirm while that entry is waiting,
+   * is removed here. The element does not call back for it, and leaving it
+   * in the deque would attach the next result to the wrong command.
    */
   private fun beginConfirm(submitted: SubmittedConfirm): Boolean {
-    if (!submitted.retired && submitted.confirmSurfaceId == confirmSurfaceId) {
+    val surfaceStillCurrent =
+      !submitted.retired && submitted.confirmSurfaceId == confirmSurfaceId
+    val resultSlotTaken = submittedConfirms.any { it !== submitted && it.awaitingResult }
+    if (surfaceStillCurrent && !resultSlotTaken) {
+      submitted.awaitingResult = true
       return true
     }
     submitted.retired = true
     submittedConfirms.remove(submitted)
     releaseCount(confirmCounts, submitted.confirmSurfaceId)
+    if (surfaceStillCurrent && resultSlotTaken) {
+      emitConfirmFailed(
+        IllegalStateException(CONFIRM_ALREADY_IN_PROGRESS),
+        submitted.confirmSurfaceId,
+      )
+    }
     return false
   }
 
   private fun onEmbeddedConfirmResult(result: EmbeddedPaymentElement.Result) {
-    val submitted = submittedConfirms.removeFirstOrNull() ?: return
-    if (submitted.retired || submitted.confirmSurfaceId != confirmSurfaceId) {
+    val submitted = submittedConfirms.removeFirstOrNull()
+    if (submitted != null) {
       releaseCount(confirmCounts, submitted.confirmSurfaceId)
-      return
+      if (submitted.retired || submitted.confirmSurfaceId != confirmSurfaceId) {
+        return
+      }
     }
-    releaseCount(confirmCounts, submitted.confirmSurfaceId)
-    val capturedSurfaceId = submitted.confirmSurfaceId
+    val capturedSurfaceId = if (submitted == null) confirmSurfaceId else submitted.confirmSurfaceId
     val map =
       Arguments.createMap().apply {
         capturedSurfaceId?.let { putString("confirmSurfaceId", it) }
@@ -236,6 +250,30 @@ class EmbeddedPaymentElementView(
     }
   }
 
+  private class ConfirmCallbackTarget(
+    val surfaceId: String?,
+    val inactive: Boolean,
+  )
+
+  /**
+   * An in-flight confirm keeps the surface it was submitted with. Once that
+   * entry is retired, or the view has moved on, the callback must fail
+   * instead of emitting for the new surface. With no in-flight confirm, the
+   * view field is current.
+   */
+  private fun confirmCallbackTarget(): ConfirmCallbackTarget {
+    val inFlight = submittedConfirms.firstOrNull { it.awaitingResult }
+      ?: return ConfirmCallbackTarget(confirmSurfaceId, inactive = false)
+    val inactive = inFlight.retired || inFlight.confirmSurfaceId != confirmSurfaceId
+    return ConfirmCallbackTarget(inFlight.confirmSurfaceId, inactive = inactive)
+  }
+
+  private fun inactiveCreateIntentResult(): CreateIntentResult.Failure =
+    CreateIntentResult.Failure(
+      cause = IllegalStateException(EMBEDDED_INACTIVE_MESSAGE),
+      displayMessage = EMBEDDED_INACTIVE_MESSAGE,
+    )
+
   private fun stampSurface(params: WritableMap) {
     confirmSurfaceId?.let { params.putString("confirmSurfaceId", it) }
   }
@@ -243,9 +281,10 @@ class EmbeddedPaymentElementView(
   private fun stampConfirm(
     params: WritableMap,
     requestId: String,
+    surfaceId: String?,
   ) {
     params.putString("confirmRequestId", requestId)
-    stampSurface(params)
+    surfaceId?.let { params.putString("confirmSurfaceId", it) }
   }
 
   /**
@@ -278,9 +317,9 @@ class EmbeddedPaymentElementView(
 
     val confirmCustomPaymentMethodCallback =
       remember {
-        // The handler outlives this composition. Keep the surface from the build,
-        // and run on the main dispatcher so a dropped composition cannot swallow it.
-        val capturedSurfaceId = confirmSurfaceId
+        // The handler outlives this composition. setConfiguration does not
+        // recompose this remember, so resolve the surface on the main thread
+        // when the callback runs.
         {
           customPaymentMethod: PaymentSheet.CustomPaymentMethod,
           billingDetails: PaymentMethod.BillingDetails,
@@ -315,8 +354,18 @@ class EmbeddedPaymentElementView(
               // Give the CustomPaymentMethodActivity a moment to fully initialize
               delay(customPaymentMethodInitDelayMs)
 
+              val callbackTarget = confirmCallbackTarget()
+              if (callbackTarget.inactive) {
+                keepJsAwakeTask.stop()
+                CustomPaymentMethodResultHandler.handleCustomPaymentMethodResult(
+                  reactContext,
+                  CustomPaymentMethodResult.failed(displayMessage = EMBEDDED_INACTIVE_MESSAGE),
+                )
+                return@launch
+              }
+
               val customPayload = mapFromCustomPaymentMethod(customPaymentMethod, billingDetails)
-              capturedSurfaceId?.let { customPayload.putString("confirmSurfaceId", it) }
+              callbackTarget.surfaceId?.let { customPayload.putString("confirmSurfaceId", it) }
               val resultFromJs =
                 stripeSdkModule.awaitCustomPaymentMethodConfirmHandlerResult(
                   customPayload,
@@ -373,6 +422,10 @@ class EmbeddedPaymentElementView(
           EmbeddedPaymentElement
             .Builder(
               createIntentCallback = { confirmationToken ->
+                val callbackTarget = confirmCallbackTarget()
+                if (callbackTarget.inactive) {
+                  return@Builder inactiveCreateIntentResult()
+                }
                 val stripeSdkModule =
                   try {
                     requireStripePaymentsModule()
@@ -393,11 +446,11 @@ class EmbeddedPaymentElementView(
                   KeepJsAwakeTask(reactContext.reactApplicationContext).apply { start() }
 
                 val requestId = UUID.randomUUID().toString()
-                val surfaceId = confirmSurfaceId ?: ""
+                val surfaceId = callbackTarget.surfaceId ?: ""
                 val params =
                   Arguments.createMap().apply {
                     putMap("confirmationToken", mapFromConfirmationToken(confirmationToken))
-                    stampConfirm(this, requestId)
+                    stampConfirm(this, requestId, callbackTarget.surfaceId)
                   }
 
                 val tokenDeferred = stripeSdkModule.beginConfirmationTokenWaiter(requestId, surfaceId)
@@ -426,6 +479,10 @@ class EmbeddedPaymentElementView(
           EmbeddedPaymentElement
             .Builder(
               createIntentCallback = { paymentMethod, shouldSavePaymentMethod ->
+                val callbackTarget = confirmCallbackTarget()
+                if (callbackTarget.inactive) {
+                  return@Builder inactiveCreateIntentResult()
+                }
                 val stripeSdkModule =
                   try {
                     requireStripePaymentsModule()
@@ -445,12 +502,12 @@ class EmbeddedPaymentElementView(
                   KeepJsAwakeTask(reactContext.reactApplicationContext).apply { start() }
 
                 val requestId = UUID.randomUUID().toString()
-                val surfaceId = confirmSurfaceId ?: ""
+                val surfaceId = callbackTarget.surfaceId ?: ""
                 val params =
                   Arguments.createMap().apply {
                     putMap("paymentMethod", mapFromPaymentMethod(paymentMethod))
                     putBoolean("shouldSavePaymentMethod", shouldSavePaymentMethod)
-                    stampConfirm(this, requestId)
+                    stampConfirm(this, requestId, callbackTarget.surfaceId)
                   }
 
                 val intentDeferred = stripeSdkModule.beginIntentWaiter(requestId, surfaceId)
@@ -698,12 +755,15 @@ class EmbeddedPaymentElementView(
     requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementUpdateComplete(payload)
   }
 
-  private fun emitConfirmFailed(error: Throwable) {
+  private fun emitConfirmFailed(
+    error: Throwable,
+    surfaceId: String? = confirmSurfaceId,
+  ) {
     val payload =
       Arguments.createMap().apply {
         putString("status", "failed")
         putString("error", error.message ?: "Unknown error")
-        confirmSurfaceId?.let { putString("confirmSurfaceId", it) }
+        surfaceId?.let { putString("confirmSurfaceId", it) }
       }
     requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementFormSheetConfirmComplete(payload)
   }
@@ -768,5 +828,7 @@ class EmbeddedPaymentElementView(
       "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
     const val EMBEDDED_INACTIVE_MESSAGE =
       "This Embedded Payment Element is no longer active."
+    const val CONFIRM_ALREADY_IN_PROGRESS =
+      "A confirmation is already in progress."
   }
 }

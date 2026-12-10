@@ -630,6 +630,28 @@ describe('usePaymentMethodMessaging', () => {
         currency: 'usd',
       });
 
+      const changedAgain = jest.fn(async () => ({
+        amount: 3000,
+        currency: 'eur',
+      }));
+      rerender({ getConfiguration: changedAgain });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        '[@stripe/react-native-payments] usePaymentMethodMessaging received a new getConfiguration without configurationKey. Without configurationKey, the first configuration stays.'
+      );
+      expect(changedAgain).not.toHaveBeenCalled();
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(
+        paymentMethodMessaging.messagingBinding(result.current)?.options
+      ).toEqual({
+        amount: 1000,
+        currency: 'usd',
+      });
+
       const keyed = jest.fn(async () => ({ amount: 1800, currency: 'usd' }));
       rerender({ configurationKey: 'price', getConfiguration: keyed });
       await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
@@ -652,6 +674,49 @@ describe('usePaymentMethodMessaging', () => {
         paymentMethodMessaging.messagingBinding(result.current)?.options
       ).toEqual({
         amount: 1800,
+        currency: 'usd',
+      });
+
+      const freshFirst = jest.fn(async () => ({
+        amount: 4000,
+        currency: 'usd',
+      }));
+      const fresh = renderHook(
+        (props: {
+          getConfiguration: () => Promise<{ amount: number; currency: string }>;
+        }) =>
+          usePaymentMethodMessaging({
+            client: stripe,
+            getConfiguration: props.getConfiguration,
+          }),
+        { initialProps: { getConfiguration: freshFirst } }
+      );
+      await waitFor(() =>
+        expect(fresh.result.current.controller).not.toBeNull()
+      );
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(freshFirst).toHaveBeenCalledTimes(1);
+      const freshChanged = jest.fn(async () => ({
+        amount: 4100,
+        currency: 'usd',
+      }));
+      const createsBeforeFreshChange = create.mock.calls.length;
+      fresh.rerender({ getConfiguration: freshChanged });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(warn).toHaveBeenNthCalledWith(
+        2,
+        '[@stripe/react-native-payments] usePaymentMethodMessaging received a new getConfiguration without configurationKey. Without configurationKey, the first configuration stays.'
+      );
+      expect(freshChanged).not.toHaveBeenCalled();
+      expect(create).toHaveBeenCalledTimes(createsBeforeFreshChange);
+      expect(
+        paymentMethodMessaging.messagingBinding(fresh.result.current)?.options
+      ).toEqual({
+        amount: 4000,
         currency: 'usd',
       });
     } finally {

@@ -16,6 +16,8 @@ import com.stripe.android.model.ConfirmationToken
 import com.stripe.android.model.PaymentMethod
 import com.stripe.android.paymentelement.ConfirmCustomPaymentMethodCallback
 import com.stripe.android.paymentelement.CreateIntentWithConfirmationTokenCallback
+import com.stripe.android.paymentelement.CustomPaymentMethodResult
+import com.stripe.android.paymentelement.CustomPaymentMethodResultHandler
 import com.stripe.android.paymentelement.EmbeddedPaymentElement
 import com.stripe.android.paymentsheet.CreateIntentCallback
 import com.stripe.android.paymentsheet.CreateIntentResult
@@ -31,6 +33,7 @@ import org.mockito.Mockito.RETURNS_SELF
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockConstruction
+import org.mockito.Mockito.mockStatic
 import org.mockito.Mockito.withSettings
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -42,6 +45,7 @@ import org.robolectric.util.ReflectionHelpers
 @RunWith(RobolectricTestRunner::class)
 @LooperMode(LooperMode.Mode.PAUSED)
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass")
 class EmbeddedPaymentElementSurfaceTest {
   @Test
   fun replacingTheSurfaceFailsThePreviousWaiters() = runTest {
@@ -208,6 +212,338 @@ class EmbeddedPaymentElementSurfaceTest {
       if (!activity.get().isDestroyed) {
         activity.pause().stop().destroy()
       }
+    }
+  }
+
+  @Test
+  fun customPaymentConfirmReadsTheSurfaceWhenTheHandlerRuns() = runTest {
+    val harness = surfaceHarness()
+    val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    try {
+      harness.bridge.onHostResume(activity.get())
+      harness.view.confirmSurfaceId = "surface-at-build"
+      val element = mock(EmbeddedPaymentElement::class.java)
+      org.mockito.Mockito.`when`(element.paymentOption).thenReturn(hangingPaymentOptions())
+
+      val customCallbacks = mutableListOf<ConfirmCustomPaymentMethodCallback>()
+      EmbeddedPaymentElementKtxStub.compose(element) {
+        mockConstruction(
+          EmbeddedPaymentElement.Builder::class.java,
+          withSettings().defaultAnswer(RETURNS_SELF),
+        ) { builder, _ ->
+          doAnswer { invocation ->
+            customCallbacks.add(invocation.getArgument(0))
+            invocation.mock
+          }.`when`(builder).confirmCustomPaymentMethodCallback(
+            any(ConfirmCustomPaymentMethodCallback::class.java),
+          )
+        }.use {
+          activity.get().setContentView(harness.view)
+          shadowOf(Looper.getMainLooper()).idle()
+        }
+      }
+
+      harness.view.adoptConfirmSurface("surface-at-confirm")
+      harness.view.customPaymentMethodInitDelayMs = 0L
+      customCallbacks.single().onConfirmCustomPaymentMethod(
+        PaymentSheet.CustomPaymentMethod("cpmt_surface", null as String?, false),
+        PaymentMethod.BillingDetails(),
+      )
+      val deadline = System.nanoTime() + 2_000_000_000L
+      while (harness.customPayloads.isEmpty() && System.nanoTime() < deadline) {
+        shadowOf(Looper.getMainLooper()).idle()
+        Thread.yield()
+      }
+
+      assertThat(harness.customPayloads.single().getString("confirmSurfaceId"))
+        .isEqualTo("surface-at-confirm")
+      for (promise in harness.sidePromises) {
+        assertThat(promise.resolveCalls.awaitItem().value).isNull()
+        promise.ensureAllEventsConsumed()
+      }
+    } finally {
+      harness.close()
+      if (!activity.get().isDestroyed) {
+        activity.pause().stop().destroy()
+      }
+    }
+  }
+
+  @Test
+  fun inFlightCreateIntentAfterSurfaceHandoffFailsInactive() = runTest {
+    val harness = surfaceHarness()
+    val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    try {
+      harness.bridge.onHostResume(activity.get())
+      harness.view.confirmSurfaceId = "surface-old"
+      harness.view.confirm()
+      val submitted = takeSubmittedConfirm(harness.view)
+      assertThat(invokeBeginConfirm(harness.view, submitted)).isTrue()
+
+      val element = mock(EmbeddedPaymentElement::class.java)
+      org.mockito.Mockito.`when`(element.paymentOption).thenReturn(hangingPaymentOptions())
+      val constructorArgs = mutableListOf<List<Any?>>()
+      EmbeddedPaymentElementKtxStub.compose(element) {
+        mockConstruction(
+          EmbeddedPaymentElement.Builder::class.java,
+          withSettings().defaultAnswer(RETURNS_SELF),
+        ) { _, context ->
+          constructorArgs.add(context.arguments())
+        }.use {
+          activity.get().setContentView(harness.view)
+          shadowOf(Looper.getMainLooper()).idle()
+        }
+      }
+
+      val callback = constructorArgs.single()[0] as CreateIntentCallback
+      val paymentMethod =
+        PaymentMethod.Builder().setId("pm_after_handoff").setType(PaymentMethod.Type.Card).build()
+      val beforeHandoff = callback.onCreateIntent(paymentMethod, false)
+      assertThat(beforeHandoff).isInstanceOf(CreateIntentResult.Success::class.java)
+      assertThat(ReflectionHelpers.getField<String>(beforeHandoff, "clientSecret"))
+        .isEqualTo("pi_surface_secret_surface")
+      assertThat(harness.confirmPayloads.single().getString("confirmSurfaceId")).isEqualTo("surface-old")
+
+      harness.view.adoptConfirmSurface("surface-new")
+      val afterHandoff = callback.onCreateIntent(paymentMethod, false)
+
+      assertThat(afterHandoff).isInstanceOf(CreateIntentResult.Failure::class.java)
+      val cause = ReflectionHelpers.getField<Exception>(afterHandoff, "cause")
+      assertThat(cause.message).isEqualTo(EMBEDDED_INACTIVE)
+      assertThat(ReflectionHelpers.getField<String>(afterHandoff, "displayMessage")).isEqualTo(EMBEDDED_INACTIVE)
+      assertThat(harness.confirmPayloads).hasSize(1)
+      assertThat(harness.confirmPayloads.single().getString("confirmSurfaceId")).isEqualTo("surface-old")
+      assertThat(harness.tokenPayloads).isEmpty()
+    } finally {
+      harness.close()
+      if (!activity.get().isDestroyed) {
+        activity.pause().stop().destroy()
+      }
+    }
+  }
+
+  @Test
+  fun inFlightConfirmationTokenAfterSurfaceHandoffFailsInactive() = runTest {
+    val harness = surfaceHarness()
+    val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    try {
+      harness.bridge.onHostResume(activity.get())
+      harness.view.confirmSurfaceId = "surface-old"
+      harness.view.setUseConfirmationTokenCallback(true)
+      harness.view.confirm()
+      val submitted = takeSubmittedConfirm(harness.view)
+      assertThat(invokeBeginConfirm(harness.view, submitted)).isTrue()
+
+      val element = mock(EmbeddedPaymentElement::class.java)
+      org.mockito.Mockito.`when`(element.paymentOption).thenReturn(hangingPaymentOptions())
+      val constructorArgs = mutableListOf<List<Any?>>()
+      EmbeddedPaymentElementKtxStub.compose(element) {
+        mockConstruction(
+          EmbeddedPaymentElement.Builder::class.java,
+          withSettings().defaultAnswer(RETURNS_SELF),
+        ) { _, context ->
+          constructorArgs.add(context.arguments())
+        }.use {
+          activity.get().setContentView(harness.view)
+          shadowOf(Looper.getMainLooper()).idle()
+        }
+      }
+
+      harness.view.adoptConfirmSurface("surface-new")
+      val callback = constructorArgs.single()[0] as CreateIntentWithConfirmationTokenCallback
+      val result = callback.onCreateIntent(mock(ConfirmationToken::class.java))
+
+      assertThat(result).isInstanceOf(CreateIntentResult.Failure::class.java)
+      val cause = ReflectionHelpers.getField<Exception>(result, "cause")
+      assertThat(cause.message).isEqualTo(EMBEDDED_INACTIVE)
+      assertThat(ReflectionHelpers.getField<String>(result, "displayMessage")).isEqualTo(EMBEDDED_INACTIVE)
+      assertThat(harness.tokenPayloads).isEmpty()
+      assertThat(harness.customPayloads).isEmpty()
+      assertThat(harness.confirmPayloads).isEmpty()
+    } finally {
+      harness.close()
+      if (!activity.get().isDestroyed) {
+        activity.pause().stop().destroy()
+      }
+    }
+  }
+
+  @Test
+  @Suppress("LongMethod")
+  fun inFlightCustomPaymentAfterSurfaceHandoffFailsInactive() = runTest {
+    val harness = surfaceHarness()
+    val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    try {
+      harness.bridge.onHostResume(activity.get())
+      harness.view.confirmSurfaceId = "surface-old"
+      harness.view.confirm()
+      val submitted = takeSubmittedConfirm(harness.view)
+      assertThat(invokeBeginConfirm(harness.view, submitted)).isTrue()
+
+      val element = mock(EmbeddedPaymentElement::class.java)
+      org.mockito.Mockito.`when`(element.paymentOption).thenReturn(hangingPaymentOptions())
+      val customCallbacks = mutableListOf<ConfirmCustomPaymentMethodCallback>()
+      EmbeddedPaymentElementKtxStub.compose(element) {
+        mockConstruction(
+          EmbeddedPaymentElement.Builder::class.java,
+          withSettings().defaultAnswer(RETURNS_SELF),
+        ) { builder, _ ->
+          doAnswer { invocation ->
+            customCallbacks.add(invocation.getArgument(0))
+            invocation.mock
+          }.`when`(builder).confirmCustomPaymentMethodCallback(
+            any(ConfirmCustomPaymentMethodCallback::class.java),
+          )
+        }.use {
+          activity.get().setContentView(harness.view)
+          shadowOf(Looper.getMainLooper()).idle()
+        }
+      }
+
+      harness.view.adoptConfirmSurface("surface-new")
+      harness.view.customPaymentMethodInitDelayMs = 0L
+      val results = mutableListOf<CustomPaymentMethodResult>()
+      mockStatic(CustomPaymentMethodResultHandler::class.java).use { handler ->
+        handler
+          .`when`<Unit> {
+            CustomPaymentMethodResultHandler.handleCustomPaymentMethodResult(
+              any(android.content.Context::class.java),
+              any(CustomPaymentMethodResult::class.java),
+            )
+          }.thenAnswer { invocation ->
+            results.add(invocation.getArgument(1))
+            Unit
+          }
+        customCallbacks.single().onConfirmCustomPaymentMethod(
+          PaymentSheet.CustomPaymentMethod("cpmt_after_handoff", null as String?, false),
+          PaymentMethod.BillingDetails(),
+        )
+        repeat(8) {
+          if (results.isNotEmpty()) return@repeat
+          shadowOf(Looper.getMainLooper()).idle()
+        }
+      }
+
+      val failed = results.single()
+      assertThat(failed.javaClass.simpleName).isEqualTo("Failed")
+      assertThat(ReflectionHelpers.getField<String>(failed, "displayMessage")).isEqualTo(EMBEDDED_INACTIVE)
+      assertThat(harness.customPayloads).isEmpty()
+      assertThat(harness.tokenPayloads).isEmpty()
+      assertThat(harness.confirmPayloads).isEmpty()
+    } finally {
+      harness.close()
+      if (!activity.get().isDestroyed) {
+        activity.pause().stop().destroy()
+      }
+    }
+  }
+
+  @Test
+  fun secondConfirmDoesNotStayAheadOfTheInFlightResult() = runTest {
+    val harness = surfaceHarness()
+    try {
+      harness.view.confirmSurfaceId = "surface-live"
+      harness.view.confirm()
+      val inFlight = takeSubmittedConfirm(harness.view)
+      assertThat(invokeBeginConfirm(harness.view, inFlight)).isTrue()
+
+      harness.view.confirm()
+      val extra = takeSubmittedConfirm(harness.view)
+      assertThat(invokeBeginConfirm(harness.view, extra)).isFalse()
+
+      invokeConfirmResult(
+        harness.view,
+        mock(EmbeddedPaymentElement.Result.Completed::class.java),
+      )
+
+      assertThat(harness.confirmCompletions.map { it.status to it.confirmSurfaceId })
+        .containsExactly("failed" to "surface-live", "completed" to "surface-live")
+        .inOrder()
+      assertThat(harness.confirmCompletions.map { it.error })
+        .containsExactly(CONFIRM_ALREADY_IN_PROGRESS, null)
+      assertThat(inFlightCounts(harness.view, "confirmCounts")).isEmpty()
+
+      harness.view.adoptConfirmSurface("surface-next")
+
+      assertThat(harness.confirmCompletions.map { it.status to it.confirmSurfaceId })
+        .containsExactly("failed" to "surface-live", "completed" to "surface-live")
+        .inOrder()
+    } finally {
+      harness.close()
+    }
+  }
+
+  @Test
+  fun laterConfirmDoesNotTakeAResultStillOwedToAnEarlierConfirm() = runTest {
+    val harness = surfaceHarness()
+    try {
+      harness.view.confirmSurfaceId = "surface-old"
+      harness.view.confirm()
+      val earlier = takeSubmittedConfirm(harness.view)
+      assertThat(invokeBeginConfirm(harness.view, earlier)).isTrue()
+
+      harness.view.adoptConfirmSurface("surface-new")
+      harness.view.confirm()
+      val later = takeSubmittedConfirm(harness.view)
+      assertThat(invokeBeginConfirm(harness.view, later)).isFalse()
+
+      invokeConfirmResult(
+        harness.view,
+        mock(EmbeddedPaymentElement.Result.Completed::class.java),
+      )
+
+      assertThat(harness.confirmCompletions.map { it.status to it.confirmSurfaceId })
+        .containsExactly("failed" to "surface-old", "failed" to "surface-new")
+        .inOrder()
+      assertThat(harness.confirmCompletions.map { it.error })
+        .containsExactly(EMBEDDED_INACTIVE, CONFIRM_ALREADY_IN_PROGRESS)
+      assertThat(inFlightCounts(harness.view, "confirmCounts")).isEmpty()
+
+      harness.view.adoptConfirmSurface("surface-third")
+
+      assertThat(harness.confirmCompletions.map { it.status to it.confirmSurfaceId })
+        .containsExactly("failed" to "surface-old", "failed" to "surface-new")
+        .inOrder()
+      assertThat(harness.confirmCompletions.map { it.error })
+        .containsExactly(EMBEDDED_INACTIVE, CONFIRM_ALREADY_IN_PROGRESS)
+    } finally {
+      harness.close()
+    }
+  }
+
+  @Test
+  fun formSheetConfirmEmitsWhenNothingIsQueued() = runTest {
+    val harness = surfaceHarness()
+    try {
+      harness.view.confirmSurfaceId = "surface-sheet"
+      invokeConfirmResult(
+        harness.view,
+        mock(EmbeddedPaymentElement.Result.Completed::class.java),
+      )
+
+      assertThat(harness.confirmCompletions.map { it.status to it.confirmSurfaceId })
+        .containsExactly("completed" to "surface-sheet")
+      assertThat(inFlightCounts(harness.view, "confirmCounts")).isEmpty()
+    } finally {
+      harness.close()
+    }
+  }
+
+  @Test
+  fun formSheetConfirmFailureEmitsWhenNothingIsQueued() = runTest {
+    val harness = surfaceHarness()
+    try {
+      harness.view.confirmSurfaceId = "surface-sheet"
+      val failed = mock(EmbeddedPaymentElement.Result.Failed::class.java)
+      org.mockito.Mockito.`when`(failed.error).thenReturn(IllegalStateException("card declined"))
+      invokeConfirmResult(harness.view, failed)
+
+      assertThat(harness.confirmCompletions.map { it.status to it.confirmSurfaceId })
+        .containsExactly("failed" to "surface-sheet")
+      assertThat(harness.confirmCompletions.map { it.error }).containsExactly("card declined")
+      assertThat(inFlightCounts(harness.view, "confirmCounts")).isEmpty()
+    } finally {
+      harness.close()
     }
   }
 
@@ -512,5 +848,6 @@ class EmbeddedPaymentElementSurfaceTest {
 
   private companion object {
     const val EMBEDDED_INACTIVE = "This Embedded Payment Element is no longer active."
+    const val CONFIRM_ALREADY_IN_PROGRESS = "A confirmation is already in progress."
   }
 }
