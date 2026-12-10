@@ -1099,44 +1099,52 @@ suspend fun waitForDrawableToLoad(
   }
 
   // Use callback to be notified when drawable finishes loading
-  return withTimeoutOrNull(timeoutMs) {
-    suspendCancellableCoroutine { continuation ->
-      val callback =
-        object : Drawable.Callback {
-          override fun invalidateDrawable(who: Drawable) {
-            // Drawable has changed/loaded - check if it's ready now
-            if (who.intrinsicWidth > 1 && who.intrinsicHeight > 1) {
-              who.callback = null // Remove callback
-              if (continuation.isActive) {
-                continuation.resume(who)
+  // Drawable.setCallback stores a WeakReference, so `retained` is the strong
+  // reference until the wait resumes or times out.
+  var retained: Drawable.Callback? = null
+  try {
+    return withTimeoutOrNull(timeoutMs) {
+      suspendCancellableCoroutine { continuation ->
+        val callback =
+          object : Drawable.Callback {
+            override fun invalidateDrawable(who: Drawable) {
+              // Drawable has changed/loaded - check if it's ready now
+              if (who.intrinsicWidth > 1 && who.intrinsicHeight > 1) {
+                who.callback = null // Remove callback
+                if (continuation.isActive) {
+                  continuation.resume(who)
+                }
               }
+            }
+
+            override fun scheduleDrawable(
+              who: Drawable,
+              what: Runnable,
+              `when`: Long,
+            ) {
+              // NO-OP
+            }
+
+            override fun unscheduleDrawable(
+              who: Drawable,
+              what: Runnable,
+            ) {
+              // NO-OP
             }
           }
 
-          override fun scheduleDrawable(
-            who: Drawable,
-            what: Runnable,
-            `when`: Long,
-          ) {
-            // NO-OP
-          }
+        retained = callback
+        drawable.callback = callback
 
-          override fun unscheduleDrawable(
-            who: Drawable,
-            what: Runnable,
-          ) {
-            // NO-OP
-          }
-        }
+        // Trigger an invalidation to check if it loads immediately
+        drawable.invalidateSelf()
 
-      drawable.callback = callback
-
-      // Trigger an invalidation to check if it loads immediately
-      drawable.invalidateSelf()
-
-      continuation.invokeOnCancellation { drawable.callback = null }
-    }
-  } ?: drawable // Return drawable even if timeout (best effort)
+        continuation.invokeOnCancellation { drawable.callback = null }
+      }
+    } ?: drawable // Return drawable even if timeout (best effort)
+  } finally {
+    retained = null
+  }
 }
 
 suspend fun convertDrawableToBase64(drawable: Drawable): String? {
