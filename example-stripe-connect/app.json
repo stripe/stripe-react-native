@@ -18,6 +18,9 @@
       "bundleIdentifier": "com.stripe.StripeConnect-Example.rn",
       "infoPlist": {
         "NSCameraUsageDescription": "This app uses the camera to take a picture of your identity documents"
+      },
+      "config": {
+        "usesNonExemptEncryption": false
       }
     },
     "android": {
