@@ -41,5 +41,6 @@ yarn-error.*
 *.tsbuildinfo
 
 # generated native folders
-/ios
+/ios/*
+!/ios/ci_scripts/
 /android
