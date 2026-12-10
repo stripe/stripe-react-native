@@ -132,6 +132,24 @@ class ProcessClientGuardTest {
   }
 
   @Test
+  fun mismatchReportsAnExpectedClientThatDiffersFromTheHolder() {
+    install(KEY, "acct_process")
+    assertThat(
+      ProcessClientGuard.mismatch(
+        context,
+        "Google Pay confirm",
+        call = null,
+        expected = CallClient(KEY, "acct_other"),
+      )?.message,
+    ).isEqualTo(
+      "Google Pay confirm on Android can only use the installed Stripe client. " +
+        "This call's client is pk_test_…1234 (stripeAccountId: acct_other). " +
+        "The installed client is pk_test_…1234 (stripeAccountId: acct_process). " +
+        "Use the root StripeClientProvider client for this call.",
+    )
+  }
+
+  @Test
   fun mismatchReportsADifferentAccount() {
     install(KEY, "acct_process")
     assertThat(ProcessClientGuard.mismatch(context, "CustomerSheet", CallClient(KEY, "acct_call"))?.message)

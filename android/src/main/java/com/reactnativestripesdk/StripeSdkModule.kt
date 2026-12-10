@@ -30,15 +30,8 @@ import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.modules.systeminfo.ReactNativeVersion
 import com.reactnativestripe.core.ProcessClientGuard
 import com.reactnativestripe.core.StripeClientHolder
-import com.reactnativestripesdk.checkout.CheckoutOperationException
-import com.reactnativestripesdk.checkout.NativeCheckoutControllerInstance
-import com.reactnativestripesdk.checkout.rejectCheckout
-import com.reactnativestripesdk.customersheet.CustomerSheetManager
 import com.reactnativestripesdk.pushprovisioning.PushProvisioningProxy
 import com.reactnativestripesdk.pushprovisioning.TapAndPayProxy
-import com.reactnativestripesdk.utils.CLIENT_MISMATCH_ERROR_CODE
-import com.reactnativestripesdk.utils.ConfirmPaymentErrorType
-import com.reactnativestripesdk.utils.CreateTokenErrorType
 import com.reactnativestripesdk.utils.DefaultActivityLifecycleCallbacks
 import com.reactnativestripesdk.utils.ErrorType
 import com.reactnativestripesdk.utils.StripeUIManager
@@ -51,39 +44,27 @@ import com.reactnativestripesdk.utils.getBooleanOr
 import com.reactnativestripesdk.utils.getValOr
 import com.reactnativestripesdk.utils.mapFromPaymentIntentResult
 import com.reactnativestripesdk.utils.mapFromSetupIntentResult
-import com.reactnativestripesdk.utils.mapFromToken
-import com.reactnativestripesdk.utils.mapToAddress
-import com.reactnativestripesdk.utils.mapToBankAccountType
 import com.reactnativestripesdk.utils.mapToPaymentMethodType
 import com.reactnativestripesdk.utils.mapToPreCollectedConsent
 import com.stripe.android.ApiResultCallback
 import com.stripe.android.Stripe
-import com.stripe.android.checkout.CheckoutElementsController
-import com.stripe.android.checkout.CheckoutSessionPreview
 import com.stripe.android.core.ApiVersion
 import com.stripe.android.core.reactnative.ReactNativeSdkInternal
-import com.stripe.android.model.BankAccountTokenParams
-import com.stripe.android.model.CardParams
 import com.stripe.android.model.PaymentIntent
 import com.stripe.android.model.PaymentMethod
 import com.stripe.android.model.SetupIntent
 import com.stripe.android.payments.bankaccount.CollectBankAccountConfiguration
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 @ReactModule(name = StripeSdkModule.NAME)
-@OptIn(ReactNativeSdkInternal::class, CheckoutSessionPreview::class)
+@OptIn(ReactNativeSdkInternal::class)
 class StripeSdkModule(
   reactContext: ReactApplicationContext,
 ) : NativeStripeSdkModuleSpec(reactContext) {
 
   private val application = reactContext.applicationContext as Application
-
-  var cardFieldView: CardFieldView? = null
-  var cardFormView: CardFormView? = null
 
   private data class InstalledCall(
     val stripe: Stripe,
@@ -124,197 +105,9 @@ class StripeSdkModule(
 
   private var boundClientGeneration = -1
 
-  private var createPlatformPayPaymentMethodPromise: Promise? = null
-  private var platformPayLauncher: GooglePayRequestLauncher? = null
-
   private val stripeUIManagers = mutableListOf<StripeUIManager>()
-  private var paymentSheetManager: PaymentSheetManager? = null
-  private var paymentLauncherManager: PaymentLauncherManager? = null
   private var collectBankAccountLauncherManager: CollectBankAccountLauncherManager? = null
   private var financialConnectionsSheetManager: FinancialConnectionsSheetManager? = null
-  private var googlePayLauncherManager: GooglePayLauncherManager? = null
-  private var googlePayPaymentMethodLauncherManager: GooglePayPaymentMethodLauncherManager? = null
-  private var customerSheetManager: CustomerSheetManager? = null
-  private var linkControllerManager: LinkControllerManager? = null
-  internal val checkoutControllers = mutableMapOf<String, NativeCheckoutControllerInstance>()
-  private val pendingCheckoutCreationScopes = mutableSetOf<CoroutineScope>()
-
-  @Volatile private var checkoutControllersInvalidated = false
-
-  private val removeCheckoutInstallListener = StripeClientHolder.addInstallListener {
-    UiThreadUtil.runOnUiThread {
-      checkoutControllers.values.filter { it.hasClientMismatch() }.forEach { it.detachElements() }
-    }
-  }
-
-  internal class ConfirmWaiter(
-    val requestId: String,
-    val surfaceId: String,
-    val deferred: CompletableDeferred<ReadableMap>,
-  )
-
-  internal class CustomPaymentWaiter(
-    val requestId: String?,
-    val surfaceId: String?,
-    val surface: ConfirmSurface,
-    val deferred: CompletableDeferred<ReadableMap>,
-  )
-
-  private val confirmWaitersLock = Any()
-  private val intentWaiters = ArrayDeque<ConfirmWaiter>()
-  private val confirmationTokenWaiters = ArrayDeque<ConfirmWaiter>()
-  private val customPaymentResultQueue = ArrayDeque<CustomPaymentWaiter>()
-  private val customPaymentSlots = mutableMapOf<ConfirmSurface, CompletableDeferred<ReadableMap>>()
-  internal val customerAdapterResults = CustomerAdapterResults()
-
-  internal enum class ConfirmSurface { EMBEDDED, PAYMENT_SHEET }
-
-  internal fun beginIntentWaiter(
-    requestId: String,
-    surfaceId: String,
-  ): CompletableDeferred<ReadableMap> = beginWaiter(intentWaiters, requestId, surfaceId)
-
-  internal fun beginConfirmationTokenWaiter(
-    requestId: String,
-    surfaceId: String,
-  ): CompletableDeferred<ReadableMap> = beginWaiter(confirmationTokenWaiters, requestId, surfaceId)
-
-  internal fun releaseIntentWaiter(requestId: String) {
-    releaseWaiter(intentWaiters, requestId)
-  }
-
-  internal fun releaseConfirmationTokenWaiter(requestId: String) {
-    releaseWaiter(confirmationTokenWaiters, requestId)
-  }
-
-  internal fun failConfirmWaiters(
-    surfaceId: String?,
-    message: String,
-  ) {
-    failWaiters(intentWaiters, surfaceId, message)
-    failWaiters(confirmationTokenWaiters, surfaceId, message)
-  }
-
-  private fun beginWaiter(
-    waiters: ArrayDeque<ConfirmWaiter>,
-    requestId: String,
-    surfaceId: String,
-  ): CompletableDeferred<ReadableMap> {
-    val deferred = CompletableDeferred<ReadableMap>()
-    synchronized(confirmWaitersLock) {
-      waiters.add(ConfirmWaiter(requestId, surfaceId, deferred))
-    }
-    return deferred
-  }
-
-  private fun completeWaiter(
-    waiters: ArrayDeque<ConfirmWaiter>,
-    params: ReadableMap,
-  ) {
-    val requestId = if (params.hasKey("confirmRequestId")) params.getString("confirmRequestId") else null
-    val waiter =
-      synchronized(confirmWaitersLock) {
-        if (requestId.isNullOrEmpty()) {
-          val only = waiters.singleOrNull()
-          if (only != null && only.surfaceId.isEmpty()) {
-            waiters.removeFirst()
-          } else {
-            null
-          }
-        } else {
-          val found = waiters.firstOrNull { it.requestId == requestId }
-          if (found == null) {
-            null
-          } else {
-            waiters.remove(found)
-            found
-          }
-        }
-      } ?: return
-    if (!waiter.deferred.isCompleted) waiter.deferred.complete(params)
-  }
-
-  private fun releaseWaiter(
-    waiters: ArrayDeque<ConfirmWaiter>,
-    requestId: String,
-  ) {
-    val waiter =
-      synchronized(confirmWaitersLock) {
-        val found = waiters.firstOrNull { it.requestId == requestId } ?: return
-        waiters.remove(found)
-        found
-      }
-    if (!waiter.deferred.isCompleted) {
-      waiter.deferred.complete(confirmFailure("The confirm request is no longer active."))
-    }
-  }
-
-  private fun failWaiters(
-    waiters: ArrayDeque<ConfirmWaiter>,
-    surfaceId: String?,
-    message: String,
-  ) {
-    val matching =
-      synchronized(confirmWaitersLock) {
-        val found = waiters.filter { surfaceId == null || it.surfaceId == surfaceId }
-        found.forEach { waiters.remove(it) }
-        found
-      }
-    matching.forEach { waiter ->
-      if (!waiter.deferred.isCompleted) waiter.deferred.complete(confirmFailure(message))
-    }
-  }
-
-  private fun confirmFailure(message: String): ReadableMap =
-    Arguments.createMap().apply {
-      val error = Arguments.createMap()
-      error.putString("code", "Failed")
-      error.putString("message", message)
-      error.putString("localizedMessage", message)
-      putMap("error", error)
-    }
-
-  internal fun prepareCustomPaymentMethodResult(
-    surface: ConfirmSurface,
-    requestId: String? = null,
-    surfaceId: String? = null,
-  ): CompletableDeferred<ReadableMap> =
-    synchronized(confirmWaitersLock) {
-      if (!requestId.isNullOrEmpty()) {
-        val existing =
-          customPaymentResultQueue.firstOrNull {
-            it.requestId == requestId && !it.deferred.isCompleted
-          }
-        if (existing != null) return@synchronized existing.deferred
-      }
-      val current = customPaymentSlots[surface]
-      if (
-        current != null &&
-        !current.isCompleted &&
-        requestId.isNullOrEmpty() &&
-        surfaceId.isNullOrEmpty()
-      ) {
-        return@synchronized current
-      }
-      val deferred = CompletableDeferred<ReadableMap>()
-      customPaymentSlots[surface] = deferred
-      customPaymentResultQueue.add(CustomPaymentWaiter(requestId, surfaceId, surface, deferred))
-      deferred
-    }
-
-  internal suspend fun awaitCustomPaymentMethodConfirmHandlerResult(
-    payload: ReadableMap,
-    surface: ConfirmSurface,
-    emit: (ReadableMap) -> Unit = { value ->
-      eventEmitter.emitOnCustomPaymentMethodConfirmHandlerCallback(value)
-    },
-  ): ReadableMap {
-    val requestId = if (payload.hasKey("confirmRequestId")) payload.getString("confirmRequestId") else null
-    val surfaceId = if (payload.hasKey("confirmSurfaceId")) payload.getString("confirmSurfaceId") else null
-    val pendingResult = prepareCustomPaymentMethodResult(surface, requestId, surfaceId)
-    emit(payload)
-    return pendingResult.await()
-  }
 
   internal var composeCompatView: StripeAbstractComposeView.CompatView? = null
 
@@ -325,28 +118,11 @@ class StripeSdkModule(
   val eventEmitter: EventEmitterCompat by lazy { EventEmitterCompat(reactApplicationContext) }
 
   override fun invalidate() {
-    failConfirmWaiters(null, PaymentLauncherManager.MODULE_TORN_DOWN_MESSAGE)
-    abandonPaymentLauncher(PaymentLauncherManager.MODULE_TORN_DOWN_MESSAGE)
     application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
-    checkoutControllersInvalidated = true
-    removeCheckoutInstallListener()
     super.invalidate()
 
     stripeUIManagers.forEach { it.destroy() }
     stripeUIManagers.clear()
-    UiThreadUtil.runOnUiThread {
-      platformPayLauncher?.destroy()
-      platformPayLauncher = null
-      createPlatformPayPaymentMethodPromise = null
-      val pendingScopes = pendingCheckoutCreationScopes.toList()
-      pendingCheckoutCreationScopes.clear()
-      pendingScopes.forEach { it.cancel() }
-      val controllers = checkoutControllers.values.toList()
-      checkoutControllers.clear()
-      controllers.forEach { it.destroy() }
-    }
-    linkControllerManager?.destroy()
-    linkControllerManager = null
   }
 
   private fun registerStripeUIManager(uiManager: StripeUIManager) {
@@ -358,28 +134,6 @@ class StripeSdkModule(
     val uiManager = uiManager ?: return
     uiManager.destroy()
     stripeUIManagers.remove(uiManager)
-  }
-
-  private fun abandonPaymentLauncher(message: String) {
-    val launcher = paymentLauncherManager ?: return
-    paymentLauncherManager = null
-    launcher.abandon(message)
-    unregisterStripeUIManager(launcher)
-  }
-
-  private fun replacePaymentLauncher(promise: Promise): Boolean {
-    if (paymentLauncherManager?.isAwaitingResult() == true) {
-      promise.resolve(
-        createError(
-          ConfirmPaymentErrorType.Failed.toString(),
-          "A payment confirmation is already in progress.",
-        ),
-      )
-      return false
-    }
-    unregisterStripeUIManager(paymentLauncherManager)
-    paymentLauncherManager = null
-    return true
   }
 
   @SuppressLint("RestrictedApi")
@@ -419,193 +173,6 @@ class StripeSdkModule(
             },
         ),
     )
-  }
-
-  internal fun rejectionForPaymentSheetSurface(requestedSurfaceId: String?): WritableMap? {
-    if (requestedSurfaceId.isNullOrEmpty()) return null
-    if (requestedSurfaceId != paymentSheetManager?.confirmSurfaceId) {
-      return createError(
-        ErrorType.Failed.toString(),
-        PaymentSheetManager.PAYMENT_SHEET_SUPERSEDED,
-      )
-    }
-    return null
-  }
-
-  private fun takeCustomPaymentWaiter(result: ReadableMap?): CustomPaymentWaiter? {
-    val requestId = result?.optionalString("confirmRequestId")
-    val surfaceId = result?.optionalString("confirmSurfaceId")
-    return synchronized(confirmWaitersLock) {
-      val waiter =
-        when {
-          !requestId.isNullOrEmpty() ->
-            customPaymentResultQueue.firstOrNull { it.requestId == requestId }
-          !surfaceId.isNullOrEmpty() ->
-            customPaymentResultQueue.firstOrNull { it.surfaceId == surfaceId }
-          else ->
-            customPaymentResultQueue.firstOrNull {
-              it.requestId.isNullOrEmpty() && it.surfaceId.isNullOrEmpty()
-            }
-        } ?: return@synchronized null
-      customPaymentResultQueue.remove(waiter)
-      if (customPaymentSlots[waiter.surface] === waiter.deferred) {
-        customPaymentSlots.remove(waiter.surface)
-      }
-      waiter
-    }
-  }
-
-  private fun ReadableMap.optionalString(key: String): String? = if (hasKey(key)) getString(key) else null
-
-  private fun createTokenFromPii(
-    params: ReadableMap,
-    callClient: ProcessClientGuard.CallClient?,
-    installed: StripeClientHolder.Installed,
-    promise: Promise,
-  ) {
-    getValOr(params, "personalId", null)?.let { personalId ->
-      val (tokenStripe, tokenAccount) =
-        tokenStripeAndAccount(callClient, installed) ?: run {
-          promise.resolve(createMissingInitError())
-          return
-        }
-      CoroutineScope(Dispatchers.IO).launch {
-        runCatching {
-          val token = tokenStripe.createPiiTokenSynchronous(personalId, null, tokenAccount)
-          promise.resolve(createResult("token", mapFromToken(token)))
-        }.onFailure {
-          promise.resolve(createError(CreateTokenErrorType.Failed.toString(), it.message))
-        }
-      }
-    } ?: run {
-      promise.resolve(
-        createError(
-          CreateTokenErrorType.Failed.toString(),
-          "personalId parameter is required",
-        ),
-      )
-    }
-  }
-
-  private fun createTokenFromBankAccount(
-    params: ReadableMap,
-    callClient: ProcessClientGuard.CallClient?,
-    installed: StripeClientHolder.Installed,
-    promise: Promise,
-  ) {
-    val accountHolderName = getValOr(params, "accountHolderName", null)
-    val accountHolderType = getValOr(params, "accountHolderType", null)
-    val accountNumber = getValOr(params, "accountNumber", null)
-    val country = getValOr(params, "country", null)
-    val currency = getValOr(params, "currency", null)
-    val routingNumber = getValOr(params, "routingNumber", null)
-
-    val bankAccountParams =
-      BankAccountTokenParams(
-        country = country!!,
-        currency = currency!!,
-        accountNumber = accountNumber!!,
-        accountHolderName = accountHolderName,
-        routingNumber = routingNumber,
-        accountHolderType = mapToBankAccountType(accountHolderType),
-      )
-    val (tokenStripe, tokenAccount) =
-      tokenStripeAndAccount(callClient, installed) ?: run {
-        promise.resolve(createMissingInitError())
-        return
-      }
-    CoroutineScope(Dispatchers.IO).launch {
-      runCatching {
-        val token =
-          tokenStripe.createBankAccountTokenSynchronous(
-            bankAccountParams,
-            null,
-            tokenAccount,
-          )
-        promise.resolve(createResult("token", mapFromToken(token)))
-      }.onFailure {
-        promise.resolve(createError(CreateTokenErrorType.Failed.toString(), it.message))
-      }
-    }
-  }
-
-  private fun createTokenFromCard(
-    params: ReadableMap,
-    callClient: ProcessClientGuard.CallClient?,
-    installed: StripeClientHolder.Installed,
-    promise: Promise,
-  ) {
-    val cardParamsMap =
-      (cardFieldView?.cardParams ?: cardFormView?.cardParams)?.toParamMap()
-        ?: run {
-          promise.resolve(
-            createError(
-              CreateTokenErrorType.Failed.toString(),
-              "Card details not complete",
-            ),
-          )
-          return
-        }
-
-    val cardAddress = cardFieldView?.cardAddress ?: cardFormView?.cardAddress
-    val address = params.getMap("address")
-    val cardParams =
-      CardParams(
-        number = cardParamsMap["number"] as String,
-        expMonth = cardParamsMap["exp_month"] as Int,
-        expYear = cardParamsMap["exp_year"] as Int,
-        cvc = cardParamsMap["cvc"] as String,
-        address = mapToAddress(address, cardAddress),
-        name = getValOr(params, "name", null),
-        currency = getValOr(params, "currency", null),
-      )
-
-    val (tokenStripe, tokenAccount) =
-      tokenStripeAndAccount(callClient, installed) ?: run {
-        promise.resolve(createMissingInitError())
-        return
-      }
-    CoroutineScope(Dispatchers.IO).launch {
-      try {
-        val token =
-          tokenStripe.createCardTokenSynchronous(
-            cardParams = cardParams,
-            stripeAccountId = tokenAccount,
-          )
-        promise.resolve(createResult("token", mapFromToken(token)))
-      } catch (e: Exception) {
-        promise.resolve(createError(CreateTokenErrorType.Failed.toString(), e.message))
-      }
-    }
-  }
-
-// TODO: Uncomment when WeChat is re-enabled in stripe-ios
-//  private fun payWithWeChatPay(paymentIntentClientSecret: String, appId: String) {
-//    val activity = currentActivity as ComponentActivity
-//
-//    activity.lifecycleScope.launch {
-//      stripe.createPaymentMethod(PaymentMethodCreateParams.createWeChatPay()).id?.let { paymentMethodId ->
-//        val confirmPaymentIntentParams =
-//          ConfirmPaymentIntentParams.createWithPaymentMethodId(
-//            paymentMethodId = paymentMethodId,
-//            clientSecret = paymentIntentClientSecret,
-//            paymentMethodOptions = PaymentMethodOptionsParams.WeChatPay(
-//              appId
-//            )
-//          )
-//        paymentLauncherFragment.paymentLauncher.confirm(confirmPaymentIntentParams)
-//      }
-//    }
-//  }
-
-  private fun <T : Any> valueOrMissingInit(
-    value: T?,
-    promise: Promise,
-  ): T? {
-    if (value == null) {
-      promise.resolve(createMissingInitError())
-    }
-    return value
   }
 
   @ReactMethod
@@ -890,115 +457,6 @@ class StripeSdkModule(
         it.present(promise)
       }
   }
-
-  private fun <T> adapterSlotIsWaiting(
-    slot: CustomerAdapterResults.Slot<T>?,
-    promise: Promise,
-  ): Boolean {
-    if (slot != null && !slot.dropped && !slot.deferred.isCompleted) return true
-    promise.resolve(
-      createError(
-        ErrorType.Failed.toString(),
-        "Internal error: customer adapter callback is no longer active",
-      ),
-    )
-    return false
-  }
-
-  private fun <T> failAdapterSlot(
-    slot: CustomerAdapterResults.Slot<T>?,
-    error: Exception,
-  ): Boolean {
-    if (slot == null || slot.dropped || slot.deferred.isCompleted) return false
-    slot.deferred.completeExceptionally(error)
-    return true
-  }
-
-  private fun failSetupIntentProvider(error: Exception): Boolean {
-    val callback = customerSheetManager?.customerSessionProvider?.provideSetupIntentClientSecretCallback
-    if (callback == null || callback.isCompleted) return false
-    callback.completeExceptionally(error)
-    return true
-  }
-
-  // Runs at create, and again before every follow-on call that reaches Stripe for a controller
-  // created with a client, because the controller reads PaymentConfiguration and a later install would move it. Remove
-  // when CheckoutElementsController takes ApiConfiguration in the pinned stripe-android.
-  private fun rejectedCheckoutClientMismatch(
-    callClient: ProcessClientGuard.CallClient?,
-    promise: Promise,
-  ): Boolean {
-    val mismatch = ProcessClientGuard.mismatch(reactApplicationContext, "Checkout", callClient) ?: return false
-    promise.rejectCheckout(
-      "Failed",
-      mismatch.message,
-      reactApplicationContext,
-      stripeErrorCode = CLIENT_MISMATCH_ERROR_CODE.takeUnless { mismatch.notInitialized },
-    )
-    return true
-  }
-
-  private fun emitCheckoutPaymentOptionSelection(controllerId: String) {
-    if (checkoutControllers[controllerId] != null) {
-      eventEmitter.emitCheckoutControllerDidSelectPaymentOption(
-        Arguments.createMap().apply { putString("controllerId", controllerId) },
-      )
-    }
-  }
-
-  private fun CheckoutElementsController.OperationResult.getOrThrow() {
-    when (this) {
-      is CheckoutElementsController.OperationResult.Succeeded -> Unit
-      // Keep the customer-facing message for the bridge rejection.
-      is CheckoutElementsController.OperationResult.Failed -> throw CheckoutOperationException(error, displayMessage)
-    }
-  }
-
-  @Suppress("TooGenericExceptionCaught")
-  private fun performCheckoutMutation(
-    controllerId: String,
-    promise: Promise,
-    operation: suspend (CheckoutElementsController) -> CheckoutElementsController.OperationResult,
-  ) {
-    UiThreadUtil.runOnUiThread {
-      val instance = checkoutControllers[controllerId]
-      if (instance == null) {
-        promise.rejectCheckout(
-          "Failed",
-          "Checkout controller `$controllerId` does not exist.",
-          reactApplicationContext,
-        )
-        return@runOnUiThread
-      }
-      val callClient = instance.callClient
-      if (callClient != null && rejectedCheckoutClientMismatch(callClient, promise)) return@runOnUiThread
-      instance.launchMutation {
-        try {
-          operation(instance.controller).getOrThrow()
-          instance.publishCurrentState()
-          if (checkoutControllers[controllerId] !== instance) {
-            promise.rejectCheckout(
-              "Canceled",
-              "The Checkout controller was destroyed before the operation completed.",
-              reactApplicationContext,
-            )
-            return@launchMutation
-          }
-          promise.resolve(null)
-        } catch (error: Exception) {
-          promise.rejectCheckout(error, reactApplicationContext)
-        }
-      }
-    }
-  }
-
-  // Android owns EmbeddedPaymentElement through its native view. Configuration,
-  // update, confirm, and clear commands are handled by EmbeddedPaymentElementViewManager
-  // so they can target the mounted Compose view instance. iOS stores its
-  // EmbeddedPaymentElement on StripeSdkImpl instead, so the shared TurboModule
-  // spec includes these module methods for the iOS implementation. iOS applies
-  // the client argument here. Android does not keep it: the view's `client`
-  // prop sets that view's apiConfiguration. A passed client is not an install.
 
   @ReactMethod
   override fun setFinancialConnectionsForceNativeFlow(
@@ -1382,10 +840,6 @@ class StripeSdkModule(
     private const val AUTH_WEBVIEW_FALLBACK_TIMEOUT_MS = 60_000L
 
     private const val FILE_CLEANUP_DELAY_MS = 3_000L
-
-    private const val GOOGLE_PAY_CONFIRM_REMEDY =
-      "Use the root StripeClientProvider client, or pass an `intent` configuration with `onConfirm` " +
-        "instead of a client secret."
 
     // SDK-managed storage for pending stripe-connect:// URLs
     // This is static because deep links can arrive before ReactContext is available

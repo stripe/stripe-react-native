@@ -70,14 +70,23 @@ android {
   }
 
   testOptions {
+    unitTests.includeAndroidResources = true
     unitTests.all { Test test ->
       test.jacoco.includeNoLocationClasses = true
       test.jacoco.excludes = ['jdk.internal.*']
+      def bridgeContractFixtures = file("${projectDir}/../../../packages/bridge-contracts/fixtures")
+      test.systemProperty "bridgeContracts.fixturesDir", bridgeContractFixtures.absolutePath
     }
   }
 
   sourceSets.main {
     java.srcDirs = ["src/main/java"]
+  }
+
+  sourceSets.test {
+    java.srcDir "${projectDir}/../../../android/src/sharedTest/java"
+    resources.srcDir "${projectDir}/../../../android/src/test/resources"
+    res.srcDir "${projectDir}/../../../android/src/test/res"
   }
 }
 
@@ -103,6 +112,12 @@ dependencies {
   implementation "androidx.compose.ui:ui:1.7.8"
   implementation "androidx.compose.foundation:foundation-layout:1.7.8"
   compileOnly "com.google.android.gms:play-services-wallet:20.0.0"
-  testImplementation "junit:junit:4.13.2"
   testImplementation "com.google.android.gms:play-services-wallet:20.0.0"
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "com.google.truth:truth:1.4.5"
+  testImplementation "app.cash.turbine:turbine:1.2.1"
+  testImplementation "org.mockito:mockito-inline:3.+"
+  testImplementation "org.robolectric:robolectric:4.10"
+  testImplementation "androidx.test:core:1.4.0"
+  testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.6.0"
 }

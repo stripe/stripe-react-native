@@ -4,7 +4,6 @@ import android.app.Activity
 import android.os.Looper
 import androidx.fragment.app.FragmentActivity
 import com.facebook.react.bridge.BridgeReactContext
-import com.facebook.react.bridge.JavaOnlyArray
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.ReadableMap
 import com.google.android.gms.common.api.Status
@@ -47,7 +46,6 @@ import org.robolectric.util.ReflectionHelpers
 class CallStripeInstancesTest {
   private val context = BridgeReactContext(RuntimeEnvironment.getApplication())
   private lateinit var module: StripePaymentsModule
-  private lateinit var bank: StripeSdkModule
   private lateinit var processStripe: Stripe
   private var savedStripe: Stripe? = null
   private var savedKey: String? = null
@@ -67,13 +65,11 @@ class CallStripeInstancesTest {
     processStripe = mock(Stripe::class.java, withSettings().defaultAnswer { failCallback(it.arguments) })
     StripeClientHolder.install(context, processStripe, PROCESS_KEY, PROCESS_ACCOUNT)
     module = StripePaymentsModule(context)
-    bank = StripeSdkModule(context)
   }
 
   @After
   fun restoreHolder() {
     module.invalidate()
-    bank.invalidate()
     setHolderFields(savedStripe, savedKey, savedAccount)
     ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
     ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
@@ -192,8 +188,6 @@ class CallStripeInstancesTest {
         )
       }
     val cardPaymentMethod = JavaOnlyMap.of("paymentMethodType", "Card", "paymentMethodData", cardToken())
-    val amounts = { JavaOnlyMap.of("amounts", JavaOnlyArray.of(32, 45)) }
-    val descriptorCode = { JavaOnlyMap.of("descriptorCode", "SM11AA") }
     val cases: List<Pair<String, (ReadableMap, FakePromise) -> Unit>> =
       listOf(
         "createPaymentMethod" to { c, p -> module.createPaymentMethod(cardPaymentMethod, JavaOnlyMap(), c, p) },
@@ -204,18 +198,6 @@ class CallStripeInstancesTest {
         "createCardTokenSynchronous" to { c, p -> module.createToken(JavaOnlyMap.of("type", "Card"), c, p) },
         "retrievePaymentIntentSynchronous" to { c, p -> module.retrievePaymentIntent("pi_call_secret", c, p) },
         "retrieveSetupIntentSynchronous" to { c, p -> module.retrieveSetupIntent("seti_call_secret", c, p) },
-        "verifyPaymentIntentWithMicrodeposits" to { c, p ->
-          bank.verifyMicrodeposits(true, "pi_secret", amounts(), c, p)
-        },
-        "verifyPaymentIntentWithMicrodeposits" to { c, p ->
-          bank.verifyMicrodeposits(true, "pi_secret", descriptorCode(), c, p)
-        },
-        "verifySetupIntentWithMicrodeposits" to { c, p ->
-          bank.verifyMicrodeposits(false, "seti_secret", amounts(), c, p)
-        },
-        "verifySetupIntentWithMicrodeposits" to { c, p ->
-          bank.verifyMicrodeposits(false, "seti_secret", descriptorCode(), c, p)
-        },
       )
 
     cases.forEachIndexed { index, (method, call) ->

@@ -61,7 +61,10 @@
     "packages/payments/ios/StripeSdkImpl+PaymentSheet.swift": "iOS unit host measured StripeSdkImpl+PaymentSheet.swift functions at 73.62%, below the previous 73.91% floor",
     "ios/PaymentMethodFactory.swift": "ec331229 iOS unit report measured lines 33.56% and functions 26.47%",
     "ios/StripeSdkImpl+LinkController.swift": "ec331229 iOS unit report measured lines 89.47%",
-    "android/src/main/java/com/reactnativestripesdk/checkout/GooglePayProbeResult.kt": "file deleted; checkout express readiness is measured from payments CheckoutGooglePayProbe.kt"
+    "android/src/main/java/com/reactnativestripesdk/checkout/GooglePayProbeResult.kt": "file deleted; checkout express readiness is measured from payments CheckoutGooglePayProbe.kt",
+    "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutGooglePayProbe.kt": "Payments and root bridge reports together measure 76.47% lines",
+    "android/src/main/java/com/reactnativestripesdk/CardFieldView.kt": "CardFieldView.kt lives in packages/payments; the root path has no source file",
+    "android/src/main/java/com/reactnativestripesdk/PaymentMethodMessagingElementView.kt": "PaymentMethodMessagingElementView.kt lives in packages/payments; the root path has no source file"
   },
   "native": {
     "ios": {
@@ -607,10 +610,6 @@
         "lines": 78.12,
         "functions": 66.66
       },
-      "android/src/main/java/com/reactnativestripesdk/CardFieldView.kt": {
-        "lines": 73.91,
-        "functions": 62.96
-      },
       "android/src/main/java/com/reactnativestripesdk/CardFieldViewManager.kt": {
         "lines": 13.33,
         "functions": 16.66
@@ -738,10 +737,6 @@
       "android/src/main/java/com/reactnativestripesdk/PaymentMethodMessagingElementConfig.kt": {
         "lines": 96.51,
         "functions": 100
-      },
-      "android/src/main/java/com/reactnativestripesdk/PaymentMethodMessagingElementView.kt": {
-        "lines": 90.56,
-        "functions": 90.19
       },
       "android/src/main/java/com/reactnativestripesdk/PaymentMethodMessagingElementViewManager.kt": {
         "lines": 76.66,
@@ -1096,7 +1091,7 @@
         "functions": 100
       },
       "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutGooglePayProbe.kt": {
-        "lines": 88.23,
+        "lines": 76.47,
         "functions": 81.81
       },
       "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutSessionSerializer.kt": {

@@ -5,7 +5,6 @@ import android.os.SystemClock
 import androidx.fragment.app.FragmentActivity
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
-import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReadableMap
 import com.reactnativestripe.core.ProcessClientGuard
 import com.reactnativestripe.core.StripeClientHolder
@@ -34,14 +33,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.util.ReflectionHelpers
 import java.util.concurrent.TimeUnit
-
-/** ReactNativeCustomerAdapter looks StripePaymentsModule up from its context, which needs a CatalystInstance. */
-internal class ModuleReactContext : BridgeReactContext(RuntimeEnvironment.getApplication()) {
-  var module: NativeModule? = null
-
-  @Suppress("UNCHECKED_CAST")
-  override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? = module as T?
-}
 
 internal object CustomerSheetAndPlatformPayRunners {
   val runners: Map<String, (BridgeFixture) -> BridgeObservation> =

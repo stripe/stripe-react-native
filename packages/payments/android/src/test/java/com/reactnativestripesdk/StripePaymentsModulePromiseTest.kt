@@ -397,6 +397,18 @@ class StripePaymentsModulePromiseTest {
   }
 
   @Test
+  fun releaseConfirmationTokenWaiter_completesWithTheInactiveError() = runTest {
+    runWithModule { module ->
+      val token = module.beginConfirmationTokenWaiter("req-token", "embedded-1")
+      assertThat(token.isCompleted).isFalse()
+
+      module.releaseConfirmationTokenWaiter("req-token")
+      assertThat((token.getCompleted() as ReadableMap).getMap("error")?.getString("message"))
+        .isEqualTo("The confirm request is no longer active.")
+    }
+  }
+
+  @Test
   fun confirmationTokenCreationCallback_doesNotCompleteAnIdleSlot() = runTest {
     runWithModule { module ->
       val idlePromise = FakePromise()
@@ -626,34 +638,6 @@ class StripePaymentsModulePromiseTest {
   fun handleNextActionForSetup_withNothingInstalled_resolvesFailed() = runTest {
     assertNothingInstalledResolvesFailed { module, promise ->
       module.handleNextActionForSetup("seti_secret", null, null, promise)
-    }
-  }
-
-  @Test
-  fun verifyMicrodeposits_withNothingInstalled_resolvesFailed() = runTest {
-    assertUnextractedResolvesFailed { module, promise ->
-      module.verifyMicrodeposits(true, "pi_secret", JavaOnlyMap(), null, promise)
-    }
-  }
-
-  @Test
-  fun collectBankAccount_withNothingInstalled_resolvesFailed() = runTest {
-    assertUnextractedResolvesFailed { module, promise ->
-      module.collectBankAccount(true, "pi_secret", JavaOnlyMap(), null, promise)
-    }
-  }
-
-  @Test
-  fun collectBankAccountToken_withNothingInstalled_resolvesFailed() = runTest {
-    assertUnextractedResolvesFailed { module, promise ->
-      module.collectBankAccountToken("fcsess_secret", JavaOnlyMap(), null, promise)
-    }
-  }
-
-  @Test
-  fun collectFinancialConnectionsAccounts_withNothingInstalled_resolvesFailed() = runTest {
-    assertUnextractedResolvesFailed { module, promise ->
-      module.collectFinancialConnectionsAccounts("fcsess_secret", JavaOnlyMap(), null, promise)
     }
   }
 
@@ -1358,36 +1342,6 @@ class StripePaymentsModulePromiseTest {
     assertThat(value).isInstanceOf(WritableMap::class.java)
     assertThat((value as ReadableMap).hasKey("error")).isFalse()
     promise.ensureAllEventsConsumed()
-  }
-
-  private suspend fun assertUnextractedResolvesFailed(
-    call: suspend (StripeSdkModule, FakePromise) -> Unit,
-  ) {
-    val savedStripe = StripeClientHolder.stripe
-    val savedKey = StripeClientHolder.publishableKey
-    val savedAccount = StripeClientHolder.stripeAccountId
-    val savedCleared = StripeClientHolder.cleared
-    setHolderFields(stripe = null, publishableKey = null, stripeAccountId = null)
-    ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
-    try {
-      val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-      val module = StripeSdkModule(context)
-      try {
-        val promise = FakePromise()
-        call(module, promise)
-        val error = (promise.resolveCalls.awaitItem().value as ReadableMap).getMap("error")
-        assertThat(error?.getString("code")).isEqualTo("Failed")
-        assertThat(error?.getString("message")).isEqualTo(MISSING_INIT_MESSAGE)
-        promise.ensureAllEventsConsumed()
-      } finally {
-        module.invalidate()
-        shadowOf(Looper.getMainLooper()).idle()
-        context.destroy()
-      }
-    } finally {
-      setHolderFields(savedStripe, savedKey, savedAccount)
-      ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
-    }
   }
 
   private suspend fun runWithModule(block: suspend (StripePaymentsModule) -> Unit) {

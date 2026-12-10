@@ -8,17 +8,10 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
-import com.facebook.react.uimanager.ThemedReactContext
 import com.google.common.truth.Truth.assertThat
 import com.reactnativestripe.core.StripeClientHolder
-import com.reactnativestripesdk.checkout.CheckoutPaymentElementView
-import com.reactnativestripesdk.utils.mapCaptureMethod
-import com.reactnativestripesdk.utils.mapConfirmationMethod
-import com.reactnativestripesdk.utils.mapIntentStatus
 import com.reactnativestripesdk.utils.readableMapOf
 import com.stripe.android.Stripe
-import com.stripe.android.model.PaymentIntent
-import com.stripe.android.model.StripeIntent
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -33,7 +26,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Legacy unit coverage for Financial Connections, Connect, issuing, and token
+ * Legacy unit coverage for Financial Connections, Connect, and issuing
  * methods that stayed on [StripeSdkModule] after payments moved.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -80,8 +73,6 @@ class StripeSdkModuleKeptMethodsTest {
         .apply { isAccessible = true }
         .invoke(module) as Map<*, *>
     assertThat(constants).containsKey("API_VERSIONS")
-    assertThat(module.rejectionForPaymentSheetSurface(null)).isNull()
-    assertThat(module.rejectionForPaymentSheetSurface("missing-surface")?.getMap("error")).isNotNull()
   }
 
   @Test
@@ -118,28 +109,6 @@ class StripeSdkModuleKeptMethodsTest {
     module.openAuthenticatedWebView("auth-2", "https://example.com/connect", promise)
     await(promise)
     shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(61))
-  }
-
-  @Test
-  fun confirmWaitersAndCustomPaymentResultsStillOnTheUnextractedModule() {
-    val intent = module.beginIntentWaiter("intent-1", "")
-    invoke("completeWaiter", moduleIntentWaiters(), JavaOnlyMap.of("clientSecret", "pi_secret"))
-    assertThat(intent.isCompleted).isTrue()
-    val token = module.beginConfirmationTokenWaiter("ct-1", "sheet")
-    module.releaseConfirmationTokenWaiter("ct-1")
-    assertThat(token.isCompleted).isTrue()
-    module.beginIntentWaiter("intent-2", "sheet")
-    module.failConfirmWaiters("sheet", "The sheet closed.")
-    val first = module.prepareCustomPaymentMethodResult(StripeSdkModule.ConfirmSurface.PAYMENT_SHEET)
-    val again = module.prepareCustomPaymentMethodResult(StripeSdkModule.ConfirmSurface.PAYMENT_SHEET)
-    assertThat(again).isSameInstanceAs(first)
-    val embedded =
-      module.prepareCustomPaymentMethodResult(
-        StripeSdkModule.ConfirmSurface.EMBEDDED,
-        "req-embedded",
-        "embedded-1",
-      )
-    assertThat(embedded.isCompleted).isFalse()
   }
 
   @Test
@@ -209,123 +178,6 @@ class StripeSdkModuleKeptMethodsTest {
       server.close()
       responder.join(1000)
     }
-  }
-
-  @Test
-  fun tokenHelpersCreatePiiAndBankAccountTokensAndRejectAnIncompleteCard() {
-    val installed = StripeClientHolder.installed()
-    val pii = latchPromise()
-    invoke(
-      "createTokenFromPii",
-      JavaOnlyMap.of("personalId", "000000000"),
-      null,
-      installed,
-      pii,
-    )
-    assertThat(await(pii)).isInstanceOf(ReadableMap::class.java)
-
-    val missingPii = latchPromise()
-    invoke("createTokenFromPii", JavaOnlyMap(), null, installed, missingPii)
-    assertThat((await(missingPii) as ReadableMap).getMap("error")).isNotNull()
-
-    val bank = latchPromise()
-    invoke(
-      "createTokenFromBankAccount",
-      readableMapOf(
-        "accountHolderName" to "Ada Lovelace",
-        "accountHolderType" to "Individual",
-        "accountNumber" to "000123456789",
-        "country" to "US",
-        "currency" to "usd",
-        "routingNumber" to "110000000",
-      ),
-      null,
-      installed,
-      bank,
-    )
-    assertThat(await(bank)).isInstanceOf(ReadableMap::class.java)
-
-    val card = latchPromise()
-    invoke("createTokenFromCard", JavaOnlyMap(), null, installed, card)
-    assertThat((await(card) as ReadableMap).getMap("error")?.getString("message"))
-      .isEqualTo("Card details not complete")
-  }
-
-  @Test
-  fun movedSurfacesExecuteARealMethod() {
-    val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-    val themed = ThemedReactContext(context, activity.get(), null, -1)
-    val button = GooglePayButtonView(themed)
-    button.setType(1)
-    button.setAppearance(1)
-    button.setBorderRadius(8)
-    assertThat(button).isNotNull()
-
-    val container = StripeContainerView(themed)
-    container.setKeyboardShouldPersistTaps(false)
-    assertThat(container).isNotNull()
-
-    val form = FormCompleteEvent(
-      1,
-      2,
-      mutableMapOf(
-        "accountNumber" to "000123",
-        "bsbNumber" to "000000",
-        "email" to "ada@example.com",
-        "name" to "Ada",
-      ),
-    )
-    assertThat(form.eventName).isEqualTo("topCompleteAction")
-    assertThat(eventData(form).getString("name")).isEqualTo("Ada")
-
-    val focus = CardFocusChangeEvent(1, 2, "CardNumber")
-    assertThat(focus.eventName).isEqualTo("topFocusChange")
-    assertThat(eventData(focus).getString("focusedField")).isEqualTo("CardNumber")
-
-    val payment = CheckoutPaymentElementView(themed)
-    payment.setControllerId(null)
-    payment.detach()
-    assertThat(payment).isNotNull()
-  }
-
-  @Test
-  fun intentAndCaptureMappersCoverEachBranch() {
-    for (status in StripeIntent.Status.entries) {
-      assertThat(mapIntentStatus(status)).isNotEmpty()
-    }
-    assertThat(mapIntentStatus(null)).isEqualTo("Unknown")
-    for (method in PaymentIntent.CaptureMethod.entries) {
-      assertThat(mapCaptureMethod(method)).isNotEmpty()
-    }
-    assertThat(mapCaptureMethod(null)).isEqualTo("Unknown")
-    for (method in PaymentIntent.ConfirmationMethod.entries) {
-      assertThat(mapConfirmationMethod(method)).isNotEmpty()
-    }
-    assertThat(mapConfirmationMethod(null)).isEqualTo("Unknown")
-  }
-
-  private fun moduleIntentWaiters(): Any {
-    val field = StripeSdkModule::class.java.getDeclaredField("intentWaiters")
-    field.isAccessible = true
-    return checkNotNull(field.get(module))
-  }
-
-  private fun eventData(event: Any): ReadableMap {
-    val method = event.javaClass.getDeclaredMethod("getEventData")
-    method.isAccessible = true
-    return method.invoke(event) as ReadableMap
-  }
-
-  private fun invoke(
-    name: String,
-    vararg args: Any?,
-  ) {
-    val method =
-      StripeSdkModule::class.java.declaredMethods.first { candidate ->
-        candidate.name == name && candidate.parameterTypes.size == args.size
-      }
-    method.isAccessible = true
-    method.invoke(module, *args)
   }
 
   private fun latchPromise(): LatchPromise = LatchPromise()

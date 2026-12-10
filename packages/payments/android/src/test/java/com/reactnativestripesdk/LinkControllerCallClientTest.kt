@@ -11,7 +11,6 @@ import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.utils.readableMapOf
 import com.stripe.android.PaymentConfiguration
 import com.stripe.android.Stripe
-import com.stripe.android.financialconnections.FinancialConnectionsSheet
 import com.stripe.android.link.LinkController
 import com.stripe.android.link.LinkControllerPreview
 import kotlinx.coroutines.runBlocking
@@ -34,9 +33,8 @@ import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.resume
 
 @RunWith(RobolectricTestRunner::class)
-class BankAndLinkCallClientTest {
+class LinkControllerCallClientTest {
   private val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-  private lateinit var module: StripeSdkModule
   private lateinit var payments: StripePaymentsModule
   private var savedStripe: Stripe? = null
   private var savedKey: String? = null
@@ -54,66 +52,16 @@ class BankAndLinkCallClientTest {
     savedCleared = StripeClientHolder.cleared
     savedConfiguration = savedPaymentConfiguration(context)
     StripeClientHolder.install(context, mock(Stripe::class.java), PROCESS_KEY, PROCESS_ACCOUNT)
-    module = StripeSdkModule(context)
     payments = StripePaymentsModule(context)
   }
 
   @After
   fun restoreHolder() {
-    module.invalidate()
     payments.invalidate()
     setHolderFields(savedStripe, savedKey, savedAccount)
     ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
     ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
     restorePaymentConfiguration(context, savedConfiguration)
-  }
-
-  @Test
-  fun collectBankAccountUsesTheCallClientOnlyWhenItDiffers() {
-    fun launcherClient(client: ReadableMap?): Pair<String?, String?> {
-      module.collectBankAccount(true, "pi_secret", bankAccountParams(), client, FakePromise())
-      idle()
-      val manager =
-        ReflectionHelpers.getField<CollectBankAccountLauncherManager>(module, "collectBankAccountLauncherManager")
-      return ReflectionHelpers.getField<String>(manager, "publishableKey") to
-        ReflectionHelpers.getField<String?>(manager, "stripeAccountId")
-    }
-
-    assertThat(launcherClient(null)).isEqualTo(PROCESS_KEY to PROCESS_ACCOUNT)
-    assertThat(launcherClient(client(PROCESS_KEY, PROCESS_ACCOUNT))).isEqualTo(PROCESS_KEY to PROCESS_ACCOUNT)
-    assertThat(launcherClient(client(CALL_KEY, CALL_ACCOUNT))).isEqualTo(CALL_KEY to CALL_ACCOUNT)
-  }
-
-  @Test
-  fun collectBankAccountTokenUsesTheCallClientOnlyWhenItDiffers() {
-    fun sheetClient(
-      client: ReadableMap?,
-      params: ReadableMap = readableMapOf(),
-    ): Pair<String, String?> {
-      module.collectBankAccountToken("fcsess_secret", params, client, FakePromise())
-      idle()
-      return financialConnectionsClient()
-    }
-
-    assertThat(sheetClient(null)).isEqualTo(PROCESS_KEY to PROCESS_ACCOUNT)
-    assertThat(sheetClient(client(PROCESS_KEY, PROCESS_ACCOUNT))).isEqualTo(PROCESS_KEY to PROCESS_ACCOUNT)
-    assertThat(sheetClient(client(CALL_KEY, CALL_ACCOUNT))).isEqualTo(CALL_KEY to CALL_ACCOUNT)
-    assertThat(sheetClient(client(CALL_KEY, null))).isEqualTo(CALL_KEY to null)
-    assertThat(sheetClient(client(CALL_KEY, CALL_ACCOUNT), readableMapOf("connectedAccountId" to "acct_connected")))
-      .isEqualTo(CALL_KEY to "acct_connected")
-  }
-
-  @Test
-  fun collectFinancialConnectionsAccountsUsesTheCallClientOnlyWhenItDiffers() {
-    fun sheetClient(client: ReadableMap?): Pair<String, String?> {
-      module.collectFinancialConnectionsAccounts("fcsess_secret", readableMapOf(), client, FakePromise())
-      idle()
-      return financialConnectionsClient()
-    }
-
-    assertThat(sheetClient(null)).isEqualTo(PROCESS_KEY to PROCESS_ACCOUNT)
-    assertThat(sheetClient(client(PROCESS_KEY, PROCESS_ACCOUNT))).isEqualTo(PROCESS_KEY to PROCESS_ACCOUNT)
-    assertThat(sheetClient(client(CALL_KEY, CALL_ACCOUNT))).isEqualTo(CALL_KEY to CALL_ACCOUNT)
   }
 
   @Test
@@ -254,18 +202,6 @@ class BankAndLinkCallClientTest {
     return continuation as Continuation<Result<Unit>>
   }
 
-  private fun financialConnectionsClient(): Pair<String, String?> {
-    val manager =
-      ReflectionHelpers.getField<FinancialConnectionsSheetManager>(module, "financialConnectionsSheetManager")
-    val configuration = ReflectionHelpers.getField<FinancialConnectionsSheet.Configuration>(manager, "configuration")
-    return configuration.publishableKey to configuration.stripeAccountId
-  }
-
-  private fun bankAccountParams(): ReadableMap =
-    readableMapOf(
-      "paymentMethodType" to "USBankAccount",
-      "paymentMethodData" to readableMapOf("billingDetails" to readableMapOf("name" to "Jenny Rosen")),
-    )
 
   private fun client(
     publishableKey: String,

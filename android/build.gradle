@@ -128,6 +128,8 @@ android {
     }
   }
 
+  sourceSets.test.java.srcDir "src/sharedTest/java"
+
   buildTypes {
     debug {
       enableUnitTestCoverage = true
@@ -165,12 +167,22 @@ android {
     def paymentsReport = tasks.register("createDebugUnitTestCoverageReportWithPayments", JacocoReport) {
       group = "verification"
       description = "Unit-test Jacoco report for :stripe_react-native-payments classes"
-      dependsOn(agpCoverage, paymentsProject.tasks.named("compileDebugKotlin"))
+      dependsOn(
+        agpCoverage,
+        paymentsProject.tasks.named("compileDebugKotlin"),
+        paymentsProject.tasks.named("testDebugUnitTest"),
+      )
 
       def paymentsClassesDir = "${paymentsProject.layout.buildDirectory.get()}/tmp/kotlin-classes/debug"
       def paymentsSourcesDir = "${paymentsProject.projectDir}/src/main/java"
+      // Root bridge tests and the payments module's own unit tests both execute
+      // these classes. One report has to see both execution files.
+      def paymentsExec = paymentsProject.layout.buildDirectory.file(
+        "outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec"
+      )
 
       executionData.from(agpCoverage.flatMap { it.coverageFiles.elements })
+      executionData.from(paymentsExec)
       classDirectories.from(fileTree(dir: paymentsClassesDir))
       sourceDirectories.from(files(paymentsSourcesDir))
       reports {

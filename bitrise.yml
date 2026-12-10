@@ -187,9 +187,22 @@ workflows:
                   --backoff 2 -- \
                   ./gradlew :stripe_stripe-react-native:robolectricSdkDownload --no-daemon
       - android-unit-test:
+          title: Unit test root module
           inputs:
             - project_location: $BITRISE_SOURCE_DIR/example/android
             - module: stripe_stripe-react-native
+            - variant: debug
+      - android-unit-test:
+          title: Unit test core package
+          inputs:
+            - project_location: $BITRISE_SOURCE_DIR/example/android
+            - module: stripe_react-native-core
+            - variant: debug
+      - android-unit-test:
+          title: Unit test payments package
+          inputs:
+            - project_location: $BITRISE_SOURCE_DIR/example/android
+            - module: stripe_react-native-payments
             - variant: debug
       - save-gradle-cache@1:
           is_always_run: true
