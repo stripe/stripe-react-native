@@ -48,6 +48,7 @@ class LegacySurfaceSmokeTest {
     assertThat(eventData(focus).getString("focusedField")).isEqualTo("CardNumber")
 
     val payment = CheckoutPaymentElementView(themed)
+    payment.setControllerId(null)
     var removed = false
     val observer = CheckoutPaymentElementView::class.java.getDeclaredField("removeObserver")
     observer.isAccessible = true
