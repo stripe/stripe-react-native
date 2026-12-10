@@ -8,11 +8,13 @@ import {
   StatusBar,
   StyleSheet,
   UIManager,
+  useWindowDimensions,
   View,
   type HostComponent,
   type ViewProps,
 } from 'react-native';
 
+import { useConnectContext } from './context';
 import { EmbeddedComponent, embeddedStyles } from './EmbeddedComponent';
 import { NavigationBar } from './NavigationBar';
 import type {
@@ -28,6 +30,7 @@ type NativeOnboardingProps = ViewProps & {
   visible: boolean;
   title?: string;
   backgroundColor?: string;
+  textColor?: string;
   onExitAction?: () => void;
 };
 
@@ -88,6 +91,23 @@ export function AccountOnboarding({
       onAuthChallengeRequired?: (event: AuthChallengeRequiredEvent) => void;
     };
   const [loading, setLoading] = useState(true);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setLoading(true);
+    }
+  }
+  const { width, height } = useWindowDimensions();
+  const { appearance } = useConnectContext();
+  const backgroundColor = appearance?.variables?.colorBackground || '#FFFFFF';
+  const textColor = appearance?.variables?.colorText || '#000000';
+  const loadingIndicatorColor =
+    appearance?.variables?.colorSecondaryText || '#888888';
+  const nativeStyle = useMemo(
+    () => ({ width, height, position: 'absolute' as const }),
+    [width, height]
+  );
   const componentProps = useMemo(
     () => ({
       setFullTermsOfServiceUrl: fullTermsOfServiceUrl,
@@ -126,19 +146,33 @@ export function AccountOnboarding({
     setLoading(false);
     onLoaderStart?.(event);
   };
+  const onLoadErrorCallback = (
+    error: Parameters<NonNullable<typeof onLoadError>>[0]
+  ) => {
+    setLoading(false);
+    onLoadError?.(error);
+  };
   const embedded = open ? (
     <EmbeddedComponent
       component="account-onboarding"
       componentProps={componentProps}
       callbacks={callbacks}
       onLoaderStart={onLoaderStartCallback}
-      onLoadError={onLoadError}
+      onLoadError={onLoadErrorCallback}
       onPageDidLoad={onPageDidLoad}
-      style={embeddedStyles.fill}
+      style={
+        Platform.OS === 'android'
+          ? [embeddedStyles.fill, { backgroundColor }]
+          : embeddedStyles.fill
+      }
     />
   ) : null;
   const indicator = loading ? (
-    <ActivityIndicator size="large" color="#888888" style={styles.indicator} />
+    <ActivityIndicator
+      size="large"
+      color={loadingIndicatorColor}
+      style={styles.indicator}
+    />
   ) : null;
   const NativeOnboarding = nativeOnboardingComponent();
   if (NativeOnboarding) {
@@ -146,8 +180,10 @@ export function AccountOnboarding({
       <NativeOnboarding
         visible={open}
         title={title}
+        backgroundColor={backgroundColor}
+        textColor={textColor}
         onExitAction={onExit}
-        style={embeddedStyles.fill}
+        style={nativeStyle}
       >
         {indicator}
         {embedded}

@@ -60,9 +60,11 @@ jest.mock('@stripe/react-native-core', () => {
 
 import React from 'react';
 import { act, render } from '@testing-library/react-native';
+import type { ReactTestInstance } from 'react-test-renderer';
 import {
   ActivityIndicator,
   AppState,
+  Dimensions,
   Linking,
   Modal,
   Platform,
@@ -1219,6 +1221,49 @@ describe('Connect embedded components', () => {
     jest.useRealTimers();
   });
 
+  it('shows the onboarding loading indicator again when reopened', async () => {
+    const onExit = jest.fn();
+    const ui = (open: boolean) =>
+      provider(<AccountOnboarding open={open} onExit={onExit} />);
+    const { rerender, UNSAFE_queryByType } = render(ui(true));
+    expect(UNSAFE_queryByType(ActivityIndicator)).toBeTruthy();
+    await send({
+      type: 'onSetterFunctionCalled',
+      data: {
+        setter: 'setOnLoaderStart',
+        value: { elementTagName: 'account-onboarding' },
+      },
+    });
+    expect(UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+    rerender(ui(false));
+    rerender(ui(true));
+    expect(UNSAFE_queryByType(ActivityIndicator)).toBeTruthy();
+  }, 15_000);
+
+  it('hides the onboarding loading indicator after a load error', async () => {
+    const onLoadError = jest.fn();
+    const { UNSAFE_queryByType } = render(
+      provider(
+        <AccountOnboarding open onExit={jest.fn()} onLoadError={onLoadError} />,
+        {
+          getClientSecret: async () => {
+            throw new Error('session failed');
+          },
+        }
+      )
+    );
+    expect(UNSAFE_queryByType(ActivityIndicator)).toBeTruthy();
+    await send({ type: 'fetchClientSecret' });
+    expect(onLoadError).toHaveBeenCalledWith({
+      elementTagName: 'account-onboarding',
+      error: {
+        type: 'account_session_create_error',
+        message: 'Account Session fetch failed',
+      },
+    });
+    expect(UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+  }, 15_000);
+
   it('forwards an auth challenge and hides the loading indicator', async () => {
     const onAuthChallengeRequired = jest.fn();
     const onLoaderStart = jest.fn();
@@ -1477,6 +1522,63 @@ describe('Connect embedded components', () => {
     );
     expect(queryByTestId('connect-webview')).toBeTruthy();
     uiManager.getViewManagerConfig = previous;
+  }, 15_000);
+
+  it('sizes the native onboarding view to the window and passes appearance colors', () => {
+    const uiManager = UIManager as {
+      getViewManagerConfig: (name: string) => object | null;
+    };
+    const previous = uiManager.getViewManagerConfig;
+    uiManager.getViewManagerConfig = jest.fn(() => ({
+      uiViewClassName: 'ConnectAccountOnboardingView',
+    }));
+    const { width, height } = Dimensions.get('window');
+    const { UNSAFE_getByType, UNSAFE_root } = render(
+      provider(<AccountOnboarding open title="Setup" onExit={jest.fn()} />, {
+        appearance: {
+          variables: {
+            colorBackground: '#112233',
+            colorText: '#445566',
+            colorSecondaryText: '#778899',
+          },
+        },
+      })
+    );
+    const nativeView = UNSAFE_root.findAll(
+      (node: ReactTestInstance) =>
+        node.props?.onExitAction != null && node.props?.visible === true
+    )[0];
+    expect(nativeView).toBeTruthy();
+    expect(nativeView?.props.backgroundColor).toBe('#112233');
+    expect(nativeView?.props.textColor).toBe('#445566');
+    expect(nativeView?.props.style).toEqual({
+      width,
+      height,
+      position: 'absolute',
+    });
+    expect(StyleSheet.flatten(webViewProps.style)).toEqual({ flex: 1 });
+    expect(UNSAFE_getByType(ActivityIndicator).props.color).toBe('#778899');
+    uiManager.getViewManagerConfig = previous;
+  }, 15_000);
+
+  it('paints the Android onboarding WebView with the appearance background', () => {
+    Platform.OS = 'android';
+    const { UNSAFE_getByType } = render(
+      provider(<AccountOnboarding open onExit={jest.fn()} />, {
+        appearance: {
+          variables: {
+            colorBackground: '#abcdef',
+            colorSecondaryText: '#123456',
+          },
+        },
+      })
+    );
+    expect(StyleSheet.flatten(webViewProps.style)).toEqual({
+      flex: 1,
+      backgroundColor: '#abcdef',
+    });
+    expect(UNSAFE_getByType(ActivityIndicator).props.color).toBe('#123456');
+    Platform.OS = 'ios';
   }, 15_000);
 
   it('presents account onboarding as a controlled modal', async () => {
