@@ -1,5 +1,3 @@
-// Filename is CheckoutGooglePayProbe.kt so Jacoco's SourceFile attribute does
-// not collide with the uncompiled patch-43 post-image GooglePayProbeResult.kt.
 package com.reactnativestripesdk.checkout
 
 import android.app.Application

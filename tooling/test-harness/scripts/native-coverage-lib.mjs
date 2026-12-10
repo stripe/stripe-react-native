@@ -11,11 +11,6 @@ import {
 const IOS_EXT = new Set(['.swift', '.m', '.mm']);
 const ANDROID_EXT = new Set(['.kt', '.java']);
 const NATIVE_METRICS = ['lines', 'functions'];
-// Patch 43 keeps this post-image so `git apply --reverse` still matches, and
-// KotlinCompile excludes it. The class that actually runs is the payments
-// CheckoutGooglePayProbe.kt file. Walking this path leaves it "not measured".
-const UNCOMPILED_ANDROID_POST_IMAGE =
-  'android/src/main/java/com/reactnativestripesdk/checkout/GooglePayProbeResult.kt';
 
 function relPosix(root, full) {
   return path.relative(root, full).split(path.sep).join('/');
@@ -66,11 +61,7 @@ export function listNativeSources(root, layer) {
   }
   // The legacy core walk repeats paths already taken from that unit module.
   const unique = [...new Set(files)];
-  const scoped =
-    layer === 'android'
-      ? unique.filter((file) => file !== UNCOMPILED_ANDROID_POST_IMAGE)
-      : unique;
-  return scoped.sort();
+  return unique.sort();
 }
 
 function readXccovJson(reportPath, xcrun = defaultXcrun) {

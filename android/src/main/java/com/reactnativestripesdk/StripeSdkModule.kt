@@ -1375,24 +1375,6 @@ class StripeSdkModule(
     const val NAME = NativeStripeSdkModuleSpec.NAME
     private const val TAG = "StripeSdkModule"
 
-    // Sealed patch 43's post-image. The live call is StripePaymentsModule.createCheckout.
-    // These lines keep git apply --reverse --check succeeding without a second createCheckout.
-    @Suppress("UnusedPrivateProperty")
-    private const val CHECKOUT_EXPRESS_READINESS_PATCH_POST_IMAGE =
-      """
-              )
-            },
-          )
-          com.reactnativestripesdk.checkout.logCheckoutExpressReadiness(
-            nativeSession,
-            application,
-            scope,
-          )
-        } catch (error: Exception) {
-          checkoutControllers.remove(controllerId)
-          controller?.destroy()
-      """
-
     // Read the Stripe Android SDK version from gradle.properties at build time
     private val STRIPE_ANDROID_SDK_VERSION = BuildConfig.STRIPE_ANDROID_SDK_VERSION
 

@@ -345,22 +345,7 @@ test('android coverage scope lists each core source once', () => {
   assert.equal(new Set(scope).size, scope.length);
   assert.equal(
     scope.includes(
-      'android/src/main/java/com/reactnativestripesdk/checkout/GooglePayProbeResult.kt'
-    ),
-    false
-  );
-  assert.equal(
-    scope.includes(
       'packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutGooglePayProbe.kt'
-    ),
-    true
-  );
-  assert.equal(
-    fs.existsSync(
-      path.join(
-        repoRoot,
-        'android/src/main/java/com/reactnativestripesdk/checkout/GooglePayProbeResult.kt'
-      )
     ),
     true
   );

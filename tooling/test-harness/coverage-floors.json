@@ -59,7 +59,8 @@
     "packages/payments/ios/StripePaymentsModule.mm": "iOS unit host measured StripePaymentsModule.mm at 3.96% lines and 4.25% functions; the translation unit contains real methods",
     "packages/payments/ios/StripeSdkImpl+Embedded.swift": "iOS unit host measured StripeSdkImpl+Embedded.swift at 55.95% lines and 58.82% functions after surface-id events",
     "ios/PaymentMethodFactory.swift": "ec331229 iOS unit report measured lines 33.56% and functions 26.47%",
-    "ios/StripeSdkImpl+LinkController.swift": "ec331229 iOS unit report measured lines 89.47%"
+    "ios/StripeSdkImpl+LinkController.swift": "ec331229 iOS unit report measured lines 89.47%",
+    "android/src/main/java/com/reactnativestripesdk/checkout/GooglePayProbeResult.kt": "file deleted; checkout express readiness is measured from payments CheckoutGooglePayProbe.kt"
   },
   "native": {
     "ios": {
@@ -839,10 +840,6 @@
       },
       "android/src/main/java/com/reactnativestripesdk/checkout/ExpressCheckoutConfigurationMapper.kt": {
         "lines": 93.33,
-        "functions": 100
-      },
-      "android/src/main/java/com/reactnativestripesdk/checkout/GooglePayProbeResult.kt": {
-        "lines": 76.47,
         "functions": 100
       },
       "android/src/main/java/com/reactnativestripesdk/checkout/NativeCheckoutControllerInstance.kt": {
