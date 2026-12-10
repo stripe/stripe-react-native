@@ -1,0 +1,36 @@
+{
+  "method": "OnrampSdk.configureOnramp",
+  "description": "Android only: configureOnramp with a client other than the runners' process client (pk_test_bridge_contracts), after Onramp was initialised with the process client. Android Onramp configure writes PaymentConfiguration, so it resolves the client mismatch error before configuring. iOS gives the coordinator the call's client.",
+  "platforms": [
+    "android"
+  ],
+  "input": {
+    "config": {
+      "merchantDisplayName": "Bridge Contracts, Inc.",
+      "appearance": {},
+      "cryptoCustomerId": "crc_bridge_contracts",
+      "countryHint": "US"
+    },
+    "client": {
+      "publishableKey": "pk_test_bridge_other"
+    }
+  },
+  "expect": {
+    "android": {
+      "result.error.code": "Failed",
+      "result.error.message": "Onramp on Android can only use the installed Stripe client. This call's client is pk_test_…ther (stripeAccountId: none). The installed client is pk_test_…acts (stripeAccountId: none). Use the root StripeClientProvider client for this call.",
+      "result.error.stripeErrorCode": "client_mismatch"
+    }
+  },
+  "parityGaps": {
+    "result.error.code": "D18: Android Onramp configure overwrites PaymentConfiguration, so it fails on a different client.",
+    "result.error.message": "D18: Android Onramp configure overwrites PaymentConfiguration, so it fails on a different client.",
+    "result.error.stripeErrorCode": "D18: Android Onramp configure overwrites PaymentConfiguration, so it fails on a different client."
+  },
+  "covers": {
+    "client.publishableKey": "result.error.message"
+  },
+  "unasserted": {
+    "config": "Onramp fails before it maps the configuration; configureOnramp.without-init pins the mapping."
+  }
+}

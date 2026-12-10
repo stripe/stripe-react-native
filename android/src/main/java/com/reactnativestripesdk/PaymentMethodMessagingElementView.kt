@@ -23,6 +23,9 @@ import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.events.Event
 import com.facebook.react.uimanager.events.EventDispatcher
+import com.reactnativestripe.core.ProcessClientGuard
+import com.reactnativestripesdk.utils.CLIENT_MISMATCH_ERROR_CODE
+import com.reactnativestripesdk.utils.ErrorType
 import com.stripe.android.paymentmethodmessaging.element.PaymentMethodMessagingElement
 import com.stripe.android.paymentmethodmessaging.element.PaymentMethodMessagingElementPreview
 import kotlinx.coroutines.channels.Channel
@@ -35,20 +38,37 @@ internal const val CONFIGURE_FAILURE_CODE = "InvalidConfiguration"
 internal fun configureFailurePayload(
   error: Throwable,
   viewTag: Int,
-): WritableMap {
-  val msg = error.localizedMessage ?: error.toString()
-  return Arguments.createMap().apply {
+): WritableMap = configureFailurePayload(error.localizedMessage ?: error.toString(), viewTag, CONFIGURE_FAILURE_CODE)
+
+internal fun clientMismatchPayload(
+  mismatch: ProcessClientGuard.ClientMismatch,
+  viewTag: Int,
+): WritableMap =
+  configureFailurePayload(
+    mismatch.message,
+    viewTag,
+    ErrorType.Failed.toString(),
+    CLIENT_MISMATCH_ERROR_CODE.takeUnless { mismatch.notInitialized },
+  )
+
+private fun configureFailurePayload(
+  message: String,
+  viewTag: Int,
+  code: String,
+  stripeErrorCode: String? = null,
+): WritableMap =
+  Arguments.createMap().apply {
     putMap(
       "result",
       Arguments.createMap().apply {
         putString("status", "failed")
-        putString("message", msg)
-        putString("code", CONFIGURE_FAILURE_CODE)
+        putString("message", message)
+        putString("code", code)
+        stripeErrorCode?.let { putString("stripeErrorCode", it) }
         putInt("viewTag", viewTag)
       },
     )
   }
-}
 
 @OptIn(PaymentMethodMessagingElementPreview::class)
 open class PaymentMethodMessagingElementView(
@@ -66,6 +86,12 @@ open class PaymentMethodMessagingElementView(
   }
 
   var latestElementConfig: PaymentMethodMessagingElement.Configuration? = null
+
+  /** Call client from the `client` prop; null when the prop is null. */
+  var callClient: ProcessClientGuard.CallClient? = null
+
+  /** Whether the `client` prop has been applied. A null prop counts; configure waits until then. */
+  var clientPropApplied = false
 
   // Bumped when a parse failure invalidates in-flight / queued configure work so a
   // later channel consumer cannot emit loaded after JS already saw failed.
@@ -101,38 +127,7 @@ open class PaymentMethodMessagingElementView(
     LaunchedEffect(Unit) {
       events.consumeAsFlow().collect { ev ->
         when (ev) {
-          is ViewEvent.Configure -> {
-            if (!isConfigureGenerationCurrent(ev.generation)) {
-              return@collect
-            }
-            reportConfigureResult(status = "loading")
-            val result =
-              messagingElement.configure(
-                configuration = ev.configuration,
-              )
-
-            // A parse failure (or newer configure) may have superseded this request
-            // while configure() was suspended — do not deliver a stale terminal status.
-            if (!isConfigureGenerationCurrent(ev.generation)) {
-              return@collect
-            }
-
-            when (result) {
-              is PaymentMethodMessagingElement.ConfigureResult.Succeeded -> {
-                reportConfigureResult(status = "loaded")
-              }
-              is PaymentMethodMessagingElement.ConfigureResult.NoContent -> {
-                reportHeightChange(0f)
-                reportConfigureResult(status = "no_content")
-              }
-              is PaymentMethodMessagingElement.ConfigureResult.Failed -> {
-                val err = result.error
-                val msg = err.localizedMessage ?: err.toString()
-                reportHeightChange(0f)
-                reportConfigureResult(status = "failed", message = msg)
-              }
-            }
-          }
+          is ViewEvent.Configure -> runConfigure(messagingElement, ev.configuration, ev.generation)
           is ViewEvent.Appearance -> {
             appearance = ev.appearance
           }
@@ -145,6 +140,43 @@ open class PaymentMethodMessagingElementView(
         reportHeightChange = { h -> reportHeightChange(h) },
       ) {
         messagingElement.Content(appearance)
+      }
+    }
+  }
+
+  internal suspend fun runConfigure(
+    messagingElement: PaymentMethodMessagingElement,
+    configuration: PaymentMethodMessagingElement.Configuration,
+    generation: Int,
+  ) {
+    if (!isConfigureGenerationCurrent(generation) || reportedClientMismatch()) {
+      return
+    }
+    reportConfigureResult(status = "loading")
+    val result =
+      messagingElement.configure(
+        configuration = configuration,
+      )
+
+    // A parse failure (or newer configure) may have superseded this request
+    // while configure() was suspended — do not deliver a stale terminal status.
+    if (!isConfigureGenerationCurrent(generation)) {
+      return
+    }
+
+    when (result) {
+      is PaymentMethodMessagingElement.ConfigureResult.Succeeded -> {
+        reportConfigureResult(status = "loaded")
+      }
+      is PaymentMethodMessagingElement.ConfigureResult.NoContent -> {
+        reportHeightChange(0f)
+        reportConfigureResult(status = "no_content")
+      }
+      is PaymentMethodMessagingElement.ConfigureResult.Failed -> {
+        val err = result.error
+        val msg = err.localizedMessage ?: err.toString()
+        reportHeightChange(0f)
+        reportConfigureResult(status = "failed", message = msg)
       }
     }
   }
@@ -202,15 +234,25 @@ open class PaymentMethodMessagingElementView(
     }
   }
 
-  fun reportConfigureFailed(error: Throwable) {
+  fun reportConfigureFailed(error: Throwable) = reportConfigureFailed(configureFailurePayload(error, id))
+
+  private fun reportConfigureFailed(payload: WritableMap) {
     // Cancel queued/in-flight configure before emitting failed, so JS cannot observe
     // failed followed by a stale loaded from an earlier channel item.
     invalidatePendingConfigure()
-    val payload = configureFailurePayload(error, id)
     dispatchEvent {
       PaymentMethodMessagingElementConfigureEvent(reactContext.surfaceId, id, payload)
     }
     reportHeightChange(0f)
+  }
+
+  // Remove when PaymentMethodMessagingElement takes a key or ApiConfiguration in the pinned
+  // stripe-android.
+  private fun reportedClientMismatch(): Boolean {
+    val mismatch =
+      ProcessClientGuard.mismatch(context, "PaymentMethodMessagingElement", callClient) ?: return false
+    reportConfigureFailed(clientMismatchPayload(mismatch, id))
+    return true
   }
 
   private fun reportConfigureResult(
@@ -248,6 +290,9 @@ open class PaymentMethodMessagingElementView(
 
   // APIs
   fun configure(config: PaymentMethodMessagingElement.Configuration) {
+    if (reportedClientMismatch()) {
+      return
+    }
     // Supersede any earlier queued/in-flight configure (same role as iOS cancelling
     // `pendingCreateTask` before starting a new create).
     val generation = configureGeneration.incrementAndGet()

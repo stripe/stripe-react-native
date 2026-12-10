@@ -19,6 +19,7 @@ class GooglePayLauncherManager(
   private val clientSecret: String,
   private val mode: Mode,
   googlePayParams: ReadableMap,
+  private val clientMismatchError: () -> WritableMap?,
   private val callback: (GooglePayLauncher.Result?, error: WritableMap?) -> Unit,
 ) : StripeUIManager(context) {
   enum class Mode {
@@ -50,6 +51,10 @@ class GooglePayLauncherManager(
 
   override fun onPresent() {
     val activity = getCurrentActivityOrResolveWithError(promise) ?: return
+    clientMismatchError()?.let {
+      callback(null, it)
+      return
+    }
     @SuppressLint("RestrictedApi")
     launcher =
       GooglePayLauncher(

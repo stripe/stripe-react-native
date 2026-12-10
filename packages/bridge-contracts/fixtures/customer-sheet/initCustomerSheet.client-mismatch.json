@@ -1,0 +1,56 @@
+{
+  "method": "StripeSdk.initCustomerSheet",
+  "description": "A CustomerSession setup called with a client other than the runners' process client (pk_test_bridge_contracts). Android CustomerSheet reads PaymentConfiguration, so it resolves the client mismatch error before it creates the session provider or the sheet. iOS gives the sheet the call's client and initializes as usual.",
+  "input": {
+    "params": {
+      "merchantDisplayName": "Bridge Contracts, Inc.",
+      "intentConfiguration": {
+        "paymentMethodTypes": ["card"]
+      },
+      "clientSecretProvider": {
+        "provideSetupIntentClientSecret": "$function",
+        "provideCustomerSessionClientSecret": "$function"
+      }
+    },
+    "customerAdapterOverrides": {},
+    "client": {
+      "publishableKey": "pk_test_bridge_other"
+    }
+  },
+  "expect": {
+    "shared": {
+      "configuration.merchantDisplayName": "Bridge Contracts, Inc.",
+      "customerAdapter": null
+    },
+    "ios": {
+      "result.error": null,
+      "intentConfiguration.paymentMethodTypes": ["card"]
+    },
+    "android": {
+      "result.error.code": "Failed",
+      "result.error.message": "CustomerSheet on Android can only use the installed Stripe client. This call's client is pk_test_…ther (stripeAccountId: none). The installed client is pk_test_…acts (stripeAccountId: none). Use the root StripeClientProvider client for this call.",
+      "result.error.localizedMessage": "CustomerSheet on Android can only use the installed Stripe client. This call's client is pk_test_…ther (stripeAccountId: none). The installed client is pk_test_…acts (stripeAccountId: none). Use the root StripeClientProvider client for this call.",
+      "result.error.declineCode": null,
+      "result.error.type": null,
+      "result.error.stripeErrorCode": "client_mismatch",
+      "intentConfiguration": null
+    }
+  },
+  "parityGaps": {
+    "result.error": "D18: iOS CustomerSheet takes the call's client, so it initializes.",
+    "intentConfiguration.paymentMethodTypes": "D18: iOS CustomerSheet takes the call's client, so it builds the session provider.",
+    "result.error.code": "D18: Android CustomerSheet cannot take a client, so it fails on a different one.",
+    "result.error.message": "D18: Android CustomerSheet cannot take a client, so it fails on a different one.",
+    "result.error.localizedMessage": "D18: Android CustomerSheet cannot take a client, so it fails on a different one.",
+    "result.error.declineCode": "D18: Android CustomerSheet cannot take a client, so it fails on a different one.",
+    "result.error.type": "D18: Android CustomerSheet cannot take a client, so it fails on a different one.",
+    "result.error.stripeErrorCode": "D18: Android CustomerSheet cannot take a client, so it fails on a different one.",
+    "intentConfiguration": "D18: Android fails before it creates the session provider."
+  },
+  "covers": {
+    "client.publishableKey": "result.error.message"
+  },
+  "unasserted": {
+    "params.clientSecretProvider": "JS keeps the provider functions and answers native events; native never calls the values it receives in params."
+  }
+}

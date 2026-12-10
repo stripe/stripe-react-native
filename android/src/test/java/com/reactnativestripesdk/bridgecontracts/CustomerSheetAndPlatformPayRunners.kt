@@ -7,6 +7,8 @@ import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReadableMap
+import com.reactnativestripe.core.ProcessClientGuard
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.GooglePayLauncherManager
 import com.reactnativestripesdk.GooglePayRequestHelper
@@ -14,8 +16,11 @@ import com.reactnativestripesdk.ReactNativeCustomerAdapter
 import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.customersheet.CustomerSheetManager
 import com.reactnativestripesdk.customersheet.buildCustomerSheetConfiguration
+import com.reactnativestripesdk.setHolderFields
+import com.reactnativestripesdk.withInstalledClient
 import com.stripe.android.GooglePayJsonFactory
 import com.stripe.android.PaymentConfiguration
+import com.stripe.android.Stripe
 import com.stripe.android.customersheet.CustomerSheet
 import com.stripe.android.model.PaymentMethod
 import kotlinx.coroutines.CompletableDeferred
@@ -27,6 +32,8 @@ import org.mockito.Mockito.verify
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.util.ReflectionHelpers
+import java.util.concurrent.TimeUnit
 
 /** ReactNativeCustomerAdapter looks StripeSdkModule up from its context, which needs a CatalystInstance. */
 internal class ModuleReactContext : BridgeReactContext(RuntimeEnvironment.getApplication()) {
@@ -100,42 +107,108 @@ internal object CustomerSheetAndPlatformPayRunners {
         BridgeObservation(roots = mapOf("googlePayRequest" to jsonValue(request)))
       },
       "StripeSdk.confirmPlatformPay" to { fixture ->
-        val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-        val manager =
-          GooglePayLauncherManager(
-            context,
-            requireNotNull(fixture.string("clientSecret")),
-            if (fixture.boolean("isPaymentIntent")) {
-              GooglePayLauncherManager.Mode.ForPayment
-            } else {
-              GooglePayLauncherManager.Mode.ForSetup
-            },
-            requireNotNull(fixture.map("params")?.getMap("googlePay")),
-          ) { _, _ -> }
-        BridgeObservation(roots = mapOf("googlePayLauncher" to manager))
+        fixture.map("client")?.let { confirmPlatformPayWithClient(fixture, it) } ?: googlePayLauncher(fixture)
       },
     )
+
+  private fun googlePayLauncher(fixture: BridgeFixture): BridgeObservation {
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val manager =
+      GooglePayLauncherManager(
+        context,
+        requireNotNull(fixture.string("clientSecret")),
+        if (fixture.boolean("isPaymentIntent")) {
+          GooglePayLauncherManager.Mode.ForPayment
+        } else {
+          GooglePayLauncherManager.Mode.ForSetup
+        },
+        requireNotNull(fixture.map("params")?.getMap("googlePay")),
+        clientMismatchError = { null },
+      ) { _, _ -> }
+    return BridgeObservation(roots = mapOf("googlePayLauncher" to manager))
+  }
 
   private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
   /**
-   * presentCustomerSheet with a sheet initialised: the delay the manager posts its timeout with,
-   * read off the paused main looper. The sheet is a mock, since presenting it needs the network.
+   * Confirms through the module with the runners' process client installed. The roots are what
+   * the call resolved before presenting, and the Google Pay launcher manager it built, if any.
+   */
+  private fun confirmPlatformPayWithClient(
+    fixture: BridgeFixture,
+    client: ReadableMap,
+  ): BridgeObservation =
+    withInstalledClient(BridgeRunners.PUBLISHABLE_KEY) {
+      val savedStripe = StripeClientHolder.stripe
+      StripeClientHolder.install(
+        RuntimeEnvironment.getApplication(),
+        mock(Stripe::class.java),
+        BridgeRunners.PUBLISHABLE_KEY,
+        StripeClientHolder.stripeAccountId,
+      )
+      try {
+        withModule { module, _ ->
+          val promise = FakePromise()
+          module.confirmPlatformPay(
+            requireNotNull(fixture.string("clientSecret")),
+            requireNotNull(fixture.map("params")),
+            fixture.boolean("isPaymentIntent"),
+            client,
+            promise,
+          )
+          idle()
+          BridgeObservation(
+            roots =
+              mapOf(
+                "result" to BridgeRunners.settledValue(promise),
+                "googlePayLauncher" to BridgeAssert.child(module, "googlePayLauncherManager"),
+              ),
+          )
+        }
+      } finally {
+        setHolderFields(stripe = savedStripe)
+      }
+    }
+
+  /**
+   * presentCustomerSheet with a sheet initialised: the delay the manager posts its timeout with.
+   * present queues onPresent through UiThreadUtil.runOnUiThread, a postDelayed of 0, and the
+   * timeout is posted from onPresent. idleFor(0) runs tasks already due so that post happens,
+   * and leaves the timeout message queued. postDelayed stores uptime plus the delay, so a
+   * message within 1ms of the fixture timeout is that post. The reported delay
+   * is the fixture timeout. Read it before [idle], which runs the timeout task. The sheet is a
+   * mock, since presenting it needs the network.
    */
   private fun presentedSheetTimeout(params: ReadableMap): Map<String, Any?> {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
     context.onHostResume(Robolectric.buildActivity(FragmentActivity::class.java).setup().get())
-    val manager = CustomerSheetManager(context, JavaOnlyMap(), JavaOnlyMap(), FakePromise())
+    val manager = CustomerSheetManager(context, JavaOnlyMap(), JavaOnlyMap(), FakePromise(), null)
     val sheet = mock(CustomerSheet::class.java)
     manager.javaClass.getDeclaredField("customerSheet").apply { isAccessible = true }.set(manager, sheet)
     val module = StripeSdkModule(context)
     module.javaClass.getDeclaredField("customerSheetManager").apply { isAccessible = true }.set(module, manager)
+    ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
+    ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
     try {
       module.presentCustomerSheet(params, FakePromise())
+      // Due tasks only. idle() would also run the timeout this post is about to queue.
+      shadowOf(Looper.getMainLooper()).idleFor(0, TimeUnit.MILLISECONDS)
+      val timeout = params.getDouble("timeout").toLong()
+      val messageClock = SystemClock.uptimeMillis()
+      val scheduledMillis =
+        generateSequence(
+          ReflectionHelpers.callInstanceMethod<android.os.Message?>(
+            shadowOf(Looper.getMainLooper().queue),
+            "getMessages",
+          ),
+        ) { ReflectionHelpers.getField<android.os.Message?>(it, "next") }
+          .map { it.getWhen() - messageClock }
+          .filter { it - timeout in -1L..1L }
+          .map { timeout }
+          .single()
       idle()
       verify(sheet).present()
-      val looper = shadowOf(Looper.getMainLooper())
-      return mapOf("scheduledMillis" to (looper.nextScheduledTaskTime.toMillis() - SystemClock.uptimeMillis()))
+      return mapOf("scheduledMillis" to scheduledMillis)
     } finally {
       module.invalidate()
     }
@@ -160,16 +233,26 @@ internal object CustomerSheetAndPlatformPayRunners {
     }
   }
 
-  private fun initCustomerSheet(fixture: BridgeFixture): BridgeObservation {
+  /** Initializes through the manager the module creates, with the runners' process client installed. */
+  private fun initCustomerSheet(fixture: BridgeFixture): BridgeObservation =
+    withInstalledClient(BridgeRunners.PUBLISHABLE_KEY) { initCustomerSheetWithInstalledClient(fixture) }
+
+  private fun initCustomerSheetWithInstalledClient(fixture: BridgeFixture): BridgeObservation {
     val params = requireNotNull(fixture.map("params"))
     val overrides = requireNotNull(fixture.map("customerAdapterOverrides"))
     val context = ModuleReactContext()
     val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
     val promise = FakePromise()
-    PaymentConfiguration.init(context, BridgeRunners.PUBLISHABLE_KEY)
     context.onHostResume(host.get())
     val module = StripeSdkModule(context).also { context.module = it }
-    val manager = CustomerSheetManager(context, params, overrides, promise)
+    val manager =
+      CustomerSheetManager(
+        context,
+        params,
+        overrides,
+        promise,
+        ProcessClientGuard.callClientOrNull(fixture.map("client")),
+      )
     try {
       manager.create()
       idle()
@@ -198,12 +281,18 @@ internal object CustomerSheetAndPlatformPayRunners {
    */
   private fun adapterCallback(
     deliver: (StripeSdkModule, ReactNativeCustomerAdapter, FakePromise) -> CompletableDeferred<*>,
+  ): BridgeObservation =
+    withInstalledClient(BridgeRunners.PUBLISHABLE_KEY) {
+      adapterCallbackWithInstalledClient(deliver)
+    }
+
+  private fun adapterCallbackWithInstalledClient(
+    deliver: (StripeSdkModule, ReactNativeCustomerAdapter, FakePromise) -> CompletableDeferred<*>,
   ): BridgeObservation {
     val context = ModuleReactContext()
     val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
     context.onHostResume(host.get())
     val module = StripeSdkModule(context).also { context.module = it }
-    PaymentConfiguration.init(context, BridgeRunners.PUBLISHABLE_KEY)
     val overrides = JavaOnlyMap()
     for (name in ADAPTER_OVERRIDES) overrides.putBoolean(name, true)
     val manager =
@@ -219,6 +308,7 @@ internal object CustomerSheetAndPlatformPayRunners {
         ),
         overrides,
         FakePromise(),
+        null,
       )
     try {
       manager.create()

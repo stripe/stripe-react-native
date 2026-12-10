@@ -178,6 +178,123 @@ test('App mounts CardField after initStripe', () => {
   assert.match(source, /\{stripeReady \? <CardField/);
 });
 
+const runInitStripeScenario = async (os) => {
+  const babel = require('@babel/core');
+  const calls = { configure: [], StripeSdk: [], OnrampSdk: [] };
+  const turboModule = (name) => ({
+    initialise: async (params) => {
+      calls[name].push(params);
+    },
+    configure: async (params) => {
+      calls.configure.push(params);
+    },
+    createRadarSession: async () => ({ id: 'rse_harness' }),
+  });
+  const stubs = {
+    'react-native': {
+      NativeModules: {},
+      Platform: { OS: os },
+      AppRegistry: { registerHeadlessTask: () => {} },
+      TurboModuleRegistry: {
+        getEnforcing: (name) => {
+          assert.equal(name, 'StripeSdk');
+          return turboModule(name);
+        },
+        get: (name) => (name === 'OnrampSdk' ? turboModule(name) : null),
+      },
+    },
+    '@stripe/stripe-react-native': {},
+    './checkout-coverage': {},
+  };
+  const aliases = {
+    '@stripe/react-native-core': path.join(
+      scope.repoRoot,
+      'packages/core/src/index.ts'
+    ),
+  };
+  const cache = new Map();
+  const load = (file) => {
+    if (cache.has(file)) {
+      return cache.get(file).exports;
+    }
+    const module = { exports: {} };
+    cache.set(file, module);
+    const { code } = babel.transformFileSync(file, {
+      babelrc: false,
+      configFile: false,
+      cwd: harnessDir,
+      presets: ['module:@react-native/babel-preset'],
+    });
+    const fileRequire = createRequire(file);
+    const localRequire = (specifier) => {
+      if (specifier in stubs) {
+        return stubs[specifier];
+      }
+      if (specifier in aliases) {
+        return load(aliases[specifier]);
+      }
+      if (specifier.startsWith('.')) {
+        const base = path.resolve(path.dirname(file), specifier);
+        const source = ['.ts', '.tsx']
+          .map((ext) => base + ext)
+          .find((candidate) => fs.existsSync(candidate));
+        if (source) {
+          return load(source);
+        }
+      }
+      return fileRequire(specifier);
+    };
+    new Function('require', 'module', 'exports', code)(
+      localRequire,
+      module,
+      module.exports
+    );
+    return module.exports;
+  };
+
+  const { scenarios } = load(path.join(harnessDir, 'src/scenarios.ts'));
+  await scenarios.find((scenario) => scenario.name === 'initStripe').run();
+  return calls;
+};
+
+test('initStripe scenario configures 3D Secure and sends the harness client to the native modules', async () => {
+  const corePackage = require(path.join(
+    scope.repoRoot,
+    'packages/core/package.json'
+  ));
+  const appInfo = {
+    name: corePackage.name,
+    version: corePackage.version,
+    url: corePackage.repository,
+  };
+
+  const ios = await runInitStripeScenario('ios');
+  assert.deepEqual(ios, {
+    configure: [{ threeDSecureParams: { timeout: 5 } }],
+    StripeSdk: [
+      {
+        publishableKey: 'pk_test_test_harness',
+        appInfo,
+        urlScheme: 'stripe-test-harness',
+        merchantIdentifier: 'merchant.com.stripe.react.native.testharness',
+      },
+    ],
+    OnrampSdk: [],
+  });
+
+  const androidParams = {
+    publishableKey: 'pk_test_test_harness',
+    appInfo,
+    urlScheme: 'stripe-test-harness',
+  };
+  const android = await runInitStripeScenario('android');
+  assert.deepEqual(android, {
+    configure: [{ threeDSecureParams: { timeout: 5 } }],
+    StripeSdk: [androidParams],
+    OnrampSdk: [androidParams],
+  });
+});
+
 test('coverage-run.yaml asserts exactly the scenario lines the harness can render', () => {
   const scenariosSource = fs.readFileSync(
     path.join(harnessDir, 'src/scenarios.ts'),

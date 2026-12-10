@@ -1,0 +1,14 @@
+{
+  "method": "StripeSdk.configure",
+  "description": "configureStripe with no fields leaves the fraud-signals flag and the 3D Secure settings the runners seeded (true and a 9 minute timeout).",
+  "input": {
+    "params": {}
+  },
+  "expect": {
+    "shared": {
+      "result": null,
+      "fraudSignals.enabled": true,
+      "threeDS.timeout": 9
+    }
+  }
+}

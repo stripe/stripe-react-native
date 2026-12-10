@@ -15,18 +15,21 @@
 #
 # There are three cooperating layers, the last of which is this file:
 #
-# 1. The podspec (stripe-react-native.podspec) calls `stripe_spm_enabled?` and
-#    either declares the Swift package via `stripe_spm_activate!` (SPM mode —
-#    which first checks that CocoaPods is new enough, see
+# 1. stripe-react-native-core.podspec calls `stripe_spm_enabled?` and
+#    `StripeSPM.verify_cocoapods_version!`, then declares the Swift package
+#    (SPM mode — which first checks that CocoaPods is new enough, see
 #    MINIMUM_COCOAPODS_VERSION) or falls back to the classic
-#    `s.dependency 'Stripe*'` pod lines.
+#    `s.dependency 'Stripe*'` pod lines. stripe-react-native.podspec calls
+#    `stripe_spm_activate!` for the products that stay on the umbrella.
+#    Onramp product linking stays on that pod.
 #
 # 2. React Native >= 0.75 provides the actual CocoaPods/SPM bridge:
 #    `spm_dependency` (react-native/scripts/cocoapods/spm.rb) records the
 #    package declaration at podspec-evaluation time, and
 #    `react_native_post_install` later writes it into Pods.xcodeproj as real
 #    Xcode objects — an XCRemoteSwiftPackageReference on the project plus
-#    XCSwiftPackageProductDependency entries on the stripe-react-native pod
+#    XCSwiftPackageProductDependency entries on the stripe-react-native-core
+#    pod target. Onramp's product entry stays on the stripe-react-native pod
 #    target.
 #
 # 3. This file covers what React Native's bridge doesn't, via hooks installed
@@ -41,18 +44,37 @@
 #        Native's SPM apply step can't corrupt Pods.xcodeproj (see
 #        `ensure_uuid_counter_safe`), and verifies the project's integrity
 #        after they ran (see `verify_pods_project_integrity!`),
-#      - fails fast unless the pod builds as a dynamic framework, the only
-#        linkage React Native's SPM integration supports (see
-#        `verify_dynamic_linkage!`),
+#      - fails fast unless stripe-react-native-core builds as a dynamic
+#        framework, the only linkage React Native's SPM integration supports
+#        (see `verify_dynamic_linkage!`). A core-only install runs this check.
+#        The umbrella pod does not run it again.
 #      - links the StripeCryptoOnramp package product and enables the
 #        `Identity` package trait it needs when the Onramp subspec is
 #        installed (`spm_dependency` silently ignores subspec declarations;
-#        see `link_onramp_product`).
+#        see `link_onramp_product`). That link stays on the umbrella.
+#      - points the umbrella's linker at stripe_spm_link.sh so the umbrella
+#        re-exports core's dynamic StripePayments product instead of also
+#        absorbing StripePayments.o, StripeCore.o, and Stripe3DS2.o (see
+#        `use_single_stripe_payments_image!`). Those three objects are the
+#        dynamic product. Linking them into both binaries gives the process
+#        two STPAPIClient.shared singletons.
 #
 #    `run_podfile_post_integrate_hooks` (the user-project stage):
 #      - maintains a build phase on the app target that embeds SPM-built
 #        dynamic frameworks into the app bundle (see EMBED_SCRIPT), or removes
-#        it again when SPM resolution is turned off.
+#        it again when SPM resolution is turned off. The phase is installed
+#        when stripe-react-native-core is installed. A missing phase crashes
+#        at launch with `Library not loaded: @rpath/Stripe….framework` when
+#        Xcode builds those products as dynamic frameworks. The phase embeds
+#        one bundle per CFBundleIdentifier. Xcode can leave both
+#        StripePayments.framework and StripePayments_-HASH_PackageProduct.framework
+#        in PackageFrameworks, and both use stripe-ios-spm.StripePayments.
+#        Installing both fails with a duplicate bundle identifier. The pods
+#        link the PackageProduct image, so that is the one that is embedded.
+#        An already-embedded framework is removed only when it is the other
+#        image of a CFBundleIdentifier this phase is about to embed. Pod
+#        frameworks such as StripeReactNativeCore.framework stay; CocoaPods
+#        copied them in the preceding "[CP] Embed Pods Frameworks" phase.
 #
 # == Install lifecycle and ordering
 #
@@ -113,6 +135,10 @@ module StripeSPM
   BRANCH_OVERRIDE_PACKAGE_URL = 'https://github.com/stripe/stripe-ios.git'.freeze
 
   POD_NAME = 'stripe-react-native'.freeze
+  # Every app installs core. The dynamic-linkage check, package-reference
+  # check, and embed phase look for this pod, including an install that does
+  # not include the umbrella. POD_NAME stays the umbrella for Onramp.
+  CORE_POD_NAME = 'stripe-react-native-core'.freeze
 
   # The oldest CocoaPods release SPM mode works with. The one hard dependency
   # is the post_integrate hook the user-project stage runs from, which
@@ -172,17 +198,39 @@ module StripeSPM
   # app builds fine and then crashes at launch with
   # "dyld: Library not loaded: @rpath/Stripe....framework".
   #
+  # One product, one bundle identifier. Linking StripePayments as a dynamic
+  # package product writes StripePayments_-HASH_PackageProduct.framework with
+  # CFBundleIdentifier stripe-ios-spm.StripePayments. PackageFrameworks can
+  # also still contain StripePayments.framework from an earlier dynamic
+  # target, or from Xcode emitting the target framework beside the product,
+  # and that bundle uses the same identifier. CocoaPods' embed phase does not
+  # copy either one. This script does, and installd rejects the app when both
+  # are in Frameworks. The core and umbrella pods link the PackageProduct
+  # binary, so that image is the one that stays. Any other image of that
+  # identifier is left out of the copy set. A copy already in the app is
+  # removed only when its CFBundleIdentifier is one of those chosen
+  # identifiers and its basename is not the chosen image. That drops
+  # StripePayments.framework when StripePayments_-HASH_PackageProduct.framework
+  # is the image being embedded. It leaves StripeReactNativeCore.framework,
+  # which "[CP] Embed Pods Frameworks" already copied and whose identifier is
+  # not an SPM product this script selects.
+  #
   # Script details:
-  #   - Filters to Stripe*.framework so we never touch others.
+  #   - Filters the scan to Stripe*.framework so we never embed other packages.
   #   - Uses file(1) to skip statically linked frameworks: those are already
   #     linked into their consumers, and embedding a static framework in the
   #     bundle can fail App Store validation.
+  #   - Keeps one framework per CFBundleIdentifier, preferring a
+  #     *_PackageProduct.framework when both images exist.
   #   - Strips Headers/PrivateHeaders/Modules, which don't belong in a shipped
   #     app bundle.
   #   - Re-signs with --preserve-metadata so the frameworks pick up the app's
   #     signing identity without losing their bundle identifiers/entitlements.
-  #   - Synchronizes frameworks on every build and removes obsolete files
-  #     within each framework so incremental builds pick up SDK updates.
+  #   - Synchronizes chosen frameworks on every build. Deletes an
+  #     already-embedded Stripe*.framework only when it is the non-chosen
+  #     duplicate of a CFBundleIdentifier about to be embedded. Removes
+  #     obsolete files within each chosen framework so incremental builds
+  #     pick up SDK updates.
   #   - TARGET_BUILD_DIR or FRAMEWORKS_FOLDER_PATH can be unset for build types
   #     with no frameworks folder (some non-app targets); treat that as
   #     "nothing to do".
@@ -199,30 +247,102 @@ module StripeSPM
     fi
     DEST="${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
     mkdir -p "$DEST"
+    work="$(mktemp -d "${TMPDIR:-/tmp}/stripe-spm-embed.XXXXXX")"
+    trap 'rm -rf "$work"' EXIT
+    : > "$work/candidates"
+    scanned=0
     for SEARCH_DIR in "${BUILT_PRODUCTS_DIR}/PackageFrameworks" "${OBJROOT}/UninstalledProducts/${PLATFORM_NAME}"; do
       [ -d "$SEARCH_DIR" ] || continue
+      scanned=1
       for FRAMEWORK in "$SEARCH_DIR"/Stripe*.framework; do
         [ -d "$FRAMEWORK" ] || continue
         NAME="$(basename "$FRAMEWORK" .framework)"
         BINARY="$FRAMEWORK/$NAME"
         [ -f "$BINARY" ] || continue
         file -b "$BINARY" | grep -q "dynamically linked" || continue
-        # No trailing slash on the source: --delete stays inside this framework.
-        rsync -a --delete --exclude Headers --exclude PrivateHeaders --exclude Modules "$FRAMEWORK" "$DEST/"
-        if [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ] && [ "${CODE_SIGNING_ALLOWED:-NO}" = "YES" ]; then
-          codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --preserve-metadata=identifier,entitlements "$DEST/$NAME.framework"
-        fi
+        printf '%s\n' "$FRAMEWORK" >> "$work/candidates"
       done
     done
+    : > "$work/rows"
+    while IFS= read -r FRAMEWORK; do
+      [ -n "$FRAMEWORK" ] || continue
+      ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$FRAMEWORK/Info.plist" 2>/dev/null || true)"
+      if [ -z "$ID" ]; then
+        ID="path:$FRAMEWORK"
+      fi
+      NAME="$(basename "$FRAMEWORK" .framework)"
+      printf '%s\t%s\t%s\n' "$ID" "$NAME" "$FRAMEWORK" >> "$work/rows"
+    done < "$work/candidates"
+    : > "$work/product_ids"
+    while IFS="$(printf '\t')" read -r ID NAME _PATH; do
+      [ -n "$ID" ] || continue
+      case "$NAME" in
+        *_PackageProduct)
+          printf '%s\n' "$ID" >> "$work/product_ids"
+          ;;
+      esac
+    done < "$work/rows"
+    sort -u "$work/product_ids" -o "$work/product_ids"
+    : > "$work/chosen"
+    : > "$work/chosen_ids"
+    while IFS="$(printf '\t')" read -r ID NAME FRAMEWORK; do
+      [ -n "$FRAMEWORK" ] || continue
+      if grep -Fxq "$ID" "$work/product_ids"; then
+        case "$NAME" in
+          *_PackageProduct) ;;
+          *) continue ;;
+        esac
+      fi
+      if grep -Fxq "$ID" "$work/chosen_ids"; then
+        continue
+      fi
+      printf '%s\n' "$ID" >> "$work/chosen_ids"
+      printf '%s\n' "$FRAMEWORK" >> "$work/chosen"
+    done < "$work/rows"
+    if [ "$scanned" -eq 1 ]; then
+      for OLD in "$DEST"/Stripe*.framework; do
+        [ -d "$OLD" ] || continue
+        BASE="$(basename "$OLD")"
+        chosen_image=0
+        while IFS= read -r FRAMEWORK; do
+          [ -n "$FRAMEWORK" ] || continue
+          if [ "$(basename "$FRAMEWORK")" = "$BASE" ]; then
+            chosen_image=1
+            break
+          fi
+        done < "$work/chosen"
+        if [ "$chosen_image" -eq 1 ]; then
+          continue
+        fi
+        # Pod frameworks such as StripeReactNativeCore.framework share the
+        # Stripe*.framework glob but a different CFBundleIdentifier. Remove
+        # only the non-chosen image of an identifier this script embeds.
+        OLD_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$OLD/Info.plist" 2>/dev/null || true)"
+        if [ -n "$OLD_ID" ] && grep -Fxq "$OLD_ID" "$work/chosen_ids"; then
+          rm -rf "$OLD"
+        fi
+      done
+    fi
+    while IFS= read -r FRAMEWORK; do
+      [ -n "$FRAMEWORK" ] || continue
+      NAME="$(basename "$FRAMEWORK" .framework)"
+      # No trailing slash on the source: --delete stays inside this framework.
+      rsync -a --delete --exclude Headers --exclude PrivateHeaders --exclude Modules "$FRAMEWORK" "$DEST/"
+      if [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ] && [ "${CODE_SIGNING_ALLOWED:-NO}" = "YES" ]; then
+        codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --preserve-metadata=identifier,entitlements "$DEST/$NAME.framework"
+      fi
+    done < "$work/chosen"
   SCRIPT
 
   class << self
 
     # Fails the install when the running CocoaPods predates
-    # MINIMUM_COCOAPODS_VERSION. Called from stripe_spm_activate! — that is,
-    # only when SPM mode is about to turn on — so it runs while CocoaPods is
-    # still evaluating the podspec, before anything has been resolved,
-    # downloaded, or generated, and it never affects the CocoaPods fallback.
+    # MINIMUM_COCOAPODS_VERSION. Called from stripe-react-native-core.podspec,
+    # and from stripe_spm_activate! when the umbrella podspec evaluates —
+    # that is, only when SPM mode is about to turn on — so it runs while
+    # CocoaPods is still evaluating the podspec, before anything has been
+    # resolved, downloaded, or generated, and it never affects the CocoaPods
+    # fallback.
     #
     # Skipped rather than failed when the version can't be determined
     # (Pod::VERSION missing or unparseable): that isn't evidence of an old
@@ -230,8 +350,8 @@ module StripeSPM
     #
     # Two presentation details follow from raising inside a podspec. CocoaPods
     # wraps any exception escaping podspec evaluation in a DSLError ("Invalid
-    # `stripe-react-native.podspec` file: <message>", followed by the
-    # offending podspec line), and DSLError#message prepends the "[!]" marker
+    # `stripe-react-native-core.podspec` file: <message>" when core raised,
+    # followed by the offending podspec line), and DSLError#message prepends the "[!]" marker
     # itself and appends a full stop — so this raises PlainInformative (whose
     # message is unadorned) rather than Informative (which would add a second
     # "[!]"), and the message ends without a trailing period.
@@ -286,21 +406,32 @@ module StripeSPM
     def apply_pods_project(installer)
       # No-op for installs that don't include this SDK (e.g. another project
       # in a monorepo sharing the same CocoaPods process).
-      pod_target = installer.pod_targets.find { |target| target.pod_name == POD_NAME }
-      return if pod_target.nil?
+      core_target = pod_target_named(installer, CORE_POD_NAME)
+      umbrella_target = pod_target_named(installer, POD_NAME)
+      return if core_target.nil? && umbrella_target.nil?
       return unless active?
 
-      verify_dynamic_linkage!(pod_target)
+      # Once, against core. The umbrella does not repeat these checks.
+      # Onramp linking stays on the umbrella and uses the package reference
+      # found for core. The umbrella Core subspec depends on core, so a
+      # missing core pod is not a second lookup.
+      return if core_target.nil?
+
+      verify_dynamic_linkage!(core_target)
       package = find_package_reference!(installer)
-      link_onramp_product(installer, pod_target, package)
+      return if umbrella_target.nil?
+
+      link_onramp_product(installer, umbrella_target, package)
+      use_single_stripe_payments_image!(installer)
     end
 
     # User-project stage. Called by the post_integrate hook at the bottom of
     # this file. The helpers save the user's project themselves, because
     # CocoaPods has already saved it by post_integrate time.
     def apply_user_project(installer)
-      pod_target = installer.pod_targets.find { |target| target.pod_name == POD_NAME }
-      return if pod_target.nil?
+      # Core-only installs still need the embed phase. The umbrella does not
+      # add a second one.
+      return if pod_target_named(installer, CORE_POD_NAME).nil?
 
       if active?
         add_embed_phase(installer)
@@ -425,12 +556,16 @@ module StripeSPM
 
     private
 
+    def pod_target_named(installer, name)
+      installer.pod_targets.find { |target| target.pod_name == name }
+    end
+
     def override_branch
       branch = ENV['OVERRIDE_STRIPE_IOS_VERSION_GIT_BRANCH']
       branch && !branch.empty? ? branch : nil
     end
 
-    # SPM resolution only works when stripe-react-native builds as a dynamic
+    # SPM resolution only works when stripe-react-native-core builds as a dynamic
     # framework, so fail `pod install` with instructions otherwise.
     # 
     # Note: in the future we could explore a potential solutions that supports
@@ -450,7 +585,7 @@ module StripeSPM
                 end
       raise Pod::Informative, <<~MESSAGE
         [stripe-react-native] Resolving the Stripe iOS SDK through Swift Package
-        Manager requires dynamic frameworks, but #{POD_NAME} is building as
+        Manager requires dynamic frameworks, but #{pod_target.pod_name} is building as
         #{current}. To fix, add `use_frameworks! :linkage => :dynamic` to your Podfile
         (for Expo, set `"useFrameworks": "dynamic"` via the expo-build-properties plugin).
 
@@ -519,6 +654,26 @@ module StripeSPM
       native_target.package_product_dependencies << product
     end
 
+    # Core links StripePayments as a dynamic package product (StripePayments.o,
+    # StripeCore.o, and Stripe3DS2.o). The umbrella's other products are static,
+    # and Xcode also copies those three objects into the umbrella binary. The
+    # SDK writes STPAPIClient.shared in the dynamic product. Tests and umbrella
+    # code read the copy defined in the umbrella. stripe_spm_link.sh drops the
+    # three objects from the umbrella link when that product is already on the
+    # link line, and re-exports the product so clients of the umbrella bind the
+    # same singleton. CORE_PRODUCTS stays as it is. The script no-ops when the
+    # dynamic product is absent, so a static-only link is unchanged.
+    def use_single_stripe_payments_image!(installer)
+      native = installer.pods_project.targets.find { |target| target.name == POD_NAME }
+      return if native.nil? || !native.respond_to?(:build_configurations)
+
+      script = File.expand_path('stripe_spm_link.sh', __dir__)
+      native.build_configurations.each do |config|
+        config.build_settings['LD'] = script
+        config.build_settings['LDPLUSPLUS'] = script
+      end
+    end
+
     # Enables a package trait on the Swift package reference, written the way
     # Xcode 26.4+ stores it (`traits = ( Identity, );`). stripe-ios defines no
     # default traits, so the list only needs the traits we enable.
@@ -543,7 +698,7 @@ module StripeSPM
     end
 
     # Installs (or refreshes) the embed phase on every app target that links
-    # this pod. Comparing shell_script means a new SDK version that changes
+    # stripe-react-native-core. Comparing shell_script means a new SDK version that changes
     # EMBED_SCRIPT rewrites the phase in place, while an unchanged script
     # leaves the user's project untouched (keeping repeat `pod install` runs
     # diff-free).
@@ -579,7 +734,7 @@ module StripeSPM
       end
     end
 
-    # Yields every application target that links the stripe-react-native pod;
+    # Yields every application target that links stripe-react-native-core;
     # saves the containing project when the block returns true for any target.
     #
     # Only :application targets are considered: unit-test and extension
@@ -588,7 +743,7 @@ module StripeSPM
     # user's project file.
     def each_user_app_target(installer)
       installer.aggregate_targets.each do |aggregate_target|
-        next unless aggregate_target.pod_targets.any? { |target| target.pod_name == POD_NAME }
+        next unless aggregate_target.pod_targets.any? { |target| target.pod_name == CORE_POD_NAME }
 
         # user_project is nil for non-integrating installs (e.g.
         # `integrate_targets: false` setups); nothing to embed into there.

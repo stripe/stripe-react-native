@@ -10,6 +10,12 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "noFallthroughCasesInSwitch": true,
+    "baseUrl": ".",
+    "paths": {
+      "react-native/Libraries/Types/CodegenTypes": [
+        "./node_modules/react-native/Libraries/Types/CodegenTypesNamespace.d.ts"
+      ]
+    },
     "noImplicitReturns": true,
     "noImplicitUseStrict": false,
     "noStrictGenericChecks": false,
@@ -21,5 +27,9 @@
     "target": "esnext",
     "types": ["node", "jest"]
   },
-  "include": ["src"]
+  "include": [
+    "src",
+    "packages/core/src",
+    "packages/core/__tests__"
+  ]
 }

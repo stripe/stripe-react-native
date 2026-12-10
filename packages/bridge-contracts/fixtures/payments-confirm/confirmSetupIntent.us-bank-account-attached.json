@@ -6,7 +6,9 @@
     "params": {
       "paymentMethodType": "USBankAccount"
     },
-    "options": {}
+    "options": {
+      "returnURL": "bridgecontracts://safepay"
+    }
   },
   "expect": {
     "shared": {

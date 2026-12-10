@@ -202,11 +202,13 @@ export type ApplePayResult =
 export interface InitStripeParams {
   publishableKey: string;
   stripeAccountId?: string;
+  /** Native `initialise` ignores this. Pass it to `configureStripe` from `@stripe/react-native-core`. */
   threeDSecureParams?: ThreeDSecure.ConfigurationParams;
   /** iOS only. */
   merchantIdentifier?: string;
   urlScheme?: string;
-  setReturnUrlSchemeOnAndroid?: boolean;
+  /** Native `initialise` ignores this. Pass it to `configureStripe` from `@stripe/react-native-core`. */
+  advancedFraudSignalsEnabled?: boolean;
 }
 
 export interface InitialiseParams extends InitStripeParams {

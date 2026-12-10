@@ -7,6 +7,7 @@
   return @[
     @"onOrderTrackingCallback",
     @"onConfirmHandlerCallback",
+    @"onPlatformPayConfirmHandlerCallback",
     @"onConfirmationTokenHandlerCallback",
     @"onCustomerAdapterFetchPaymentMethodsCallback",
     @"onCustomerAdapterAttachPaymentMethodCallback",
@@ -37,6 +38,11 @@
 - (void)emitOnConfirmHandlerCallback:(NSDictionary *)value
 {
   [self sendEventWithName:@"onConfirmHandlerCallback" body:value];
+}
+
+- (void)emitOnPlatformPayConfirmHandlerCallback:(NSDictionary *)value
+{
+  [self sendEventWithName:@"onPlatformPayConfirmHandlerCallback" body:value];
 }
 
 - (void)emitOnConfirmationTokenHandlerCallback:(NSDictionary *)value

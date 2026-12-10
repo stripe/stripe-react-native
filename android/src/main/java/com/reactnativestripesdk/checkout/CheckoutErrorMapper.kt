@@ -56,8 +56,16 @@ internal fun Promise.rejectCheckout(
   code: String,
   message: String,
   context: Context,
+  stripeErrorCode: String? = null,
 ) {
-  reject(code, message, null, checkoutUserInfo(displayMessage = null, context))
+  reject(
+    code,
+    message,
+    null,
+    checkoutUserInfo(displayMessage = null, context).apply {
+      stripeErrorCode?.let { putString("stripeErrorCode", it) }
+    },
+  )
 }
 
 private fun checkoutUserInfo(displayMessage: String?, context: Context): WritableMap =

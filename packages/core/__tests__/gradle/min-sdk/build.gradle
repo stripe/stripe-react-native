@@ -1,0 +1,54 @@
+class DefaultConfigStub {
+  Object resolved
+
+  void minSdkVersion(Object value) {
+    resolved = value
+  }
+}
+
+apply from: file("${rootDir}/../../../../../android/stripeMinSdk.gradle")
+
+// ExtraPropertiesExtension has no public remove. Drop the stored value so a
+// later scenario can represent an app that never set minSdkVersion.
+def clearMinSdk = {
+  def extra = rootProject.extensions.extraProperties
+  def type = extra.getClass()
+  while (type != null) {
+    type.declaredFields.each { field ->
+      field.accessible = true
+      def value = field.get(extra)
+      if (value instanceof Map && value.containsKey("minSdkVersion")) {
+        value.remove("minSdkVersion")
+      }
+    }
+    type = type.superclass
+  }
+}
+
+def emitScenario = { String id, int status, String output ->
+  println "PLATFORM_FLOOR_SCENARIO id=${id} status=${status}"
+  println output
+  println "PLATFORM_FLOOR_SCENARIO_END"
+}
+
+tasks.register("verifyStripeMinSdk") {
+  doLast {
+    [
+      [id: "min-sdk-ext-28", extMinSdk: "28"],
+      [id: "min-sdk-absent", extMinSdk: "absent"],
+      [id: "min-sdk-low-21", extMinSdk: "21"],
+    ].each { scenario ->
+      clearMinSdk()
+      if (scenario.extMinSdk != "absent") {
+        rootProject.ext.minSdkVersion = scenario.extMinSdk
+      }
+      try {
+        def bound = new DefaultConfigStub()
+        bindStripeMinSdk(bound)
+        emitScenario(scenario.id, 0, "STRIPE_MIN_SDK_RESOLVED value=${bound.resolved} class=${bound.resolved.getClass().name}")
+      } catch (GradleException error) {
+        emitScenario(scenario.id, 1, error.message)
+      }
+    }
+  }
+}

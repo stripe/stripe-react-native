@@ -27,6 +27,7 @@ final class NativeCheckoutControllerInstance {
     private var destructionObservers: [UUID: () -> Void] = [:]
     private var isDestroyed = false
     private var isConfirming = false
+    private var confirmationTask: Task<Void, Never>?
     private var serverUpdateContinuations: [String: CheckedContinuation<Void, Error>] = [:]
 
     init(
@@ -71,8 +72,10 @@ final class NativeCheckoutControllerInstance {
         guard !isConfirming else { throw CheckoutBridgeError.confirmationInProgress }
         isConfirming = true
         emit(status: .confirming)
-        // Retains self so destruction can't drop the result.
-        Task { @MainActor [self] in
+        // Retains self so destruction can't drop the result. Callers that create
+        // another checkout must await `waitUntilNativeConfirmationFinished()` after
+        // `destroy()` so this task is not still moving the shared checkout session.
+        confirmationTask = Task { @MainActor [self] in
             guard !isDestroyed else {
                 isConfirming = false
                 completion(.canceled)
@@ -83,6 +86,16 @@ final class NativeCheckoutControllerInstance {
             publishCurrentState()
             completion(result)
         }
+    }
+
+    /// Returns after an in-flight native confirmation has left the checkout session.
+    ///
+    /// `destroy()` only detaches the bridge. The confirmation task keeps this
+    /// controller alive until `checkout.confirm` returns, and creating another
+    /// checkout during that window races the shared session into
+    /// `failed(deinit)` while its phase is still `idle`.
+    func waitUntilNativeConfirmationFinished() async {
+        await confirmationTask?.value
     }
 
     /// Publishes the current native snapshot so JS sees it before an operation or wallet result.
@@ -163,8 +176,9 @@ final class NativeCheckoutControllerInstance {
         let updates = serverUpdateContinuations
         serverUpdateContinuations.removeAll()
         updates.values.forEach { $0.resume(throwing: CancellationError()) }
-        // The pinned iOS SDK has no explicit destruction API. Removing this
-        // instance from the registry releases its Checkout and Payment Element.
+        // The pinned iOS SDK has no explicit destruction API. Dropping this
+        // instance releases its Checkout and Payment Element, but an in-flight
+        // confirmation retains it until `waitUntilNativeConfirmationFinished()`.
     }
 
     private func completeServerUpdate(operationId: String, error: Error?) {

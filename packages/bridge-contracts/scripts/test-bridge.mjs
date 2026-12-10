@@ -40,7 +40,7 @@ export function nativeLoaderPlan(families) {
     '-workspace',
     'example/ios/example.xcworkspace',
     '-destination',
-    `platform=iOS Simulator,name=${process.env.IOS_SIMULATOR || 'iPhone 16 Pro Max'}`,
+    `platform=iOS Simulator,name=${process.env.IOS_SIMULATOR || 'iPhone 18 Pro Max'}`,
     '-scheme',
     'ReactTestApp',
     '-only-testing:ReactTestAppTests/BridgeContractTests',

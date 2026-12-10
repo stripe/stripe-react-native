@@ -12,9 +12,14 @@ appId: ${APP_ID}
 - tapOn:
     text: "Pay"
     retryTapIfNoChange: false
-- assertVisible:
-    text: "FAIL TEST PAYMENT"
+- runFlow:
+    file: helpers/chrome-dismiss.yml
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "FAIL TEST PAYMENT"
+    timeout: 60000
 - tapOn: "FAIL TEST PAYMENT"
-- assertVisible:
-    text: .*Failed.*
+- extendedWaitUntil:
+    visible: ".*Failed.*"
+    timeout: 60000
 - tapOn: "OK"

@@ -1,0 +1,35 @@
+{
+  "method": "StripeSdk.confirmPlatformPayDeferred",
+  "platforms": ["ios"],
+  "description": "Deferred Platform Pay confirm while another Apple Pay confirm resolver is already set resolves Failed. The iOS runner seeds confirmApplePayResolver before the call when the fixture name is already-in-progress.",
+  "input": {
+    "params": {
+      "applePay": {
+        "merchantCountryCode": "US",
+        "currencyCode": "USD",
+        "cartItems": [
+          {
+            "paymentType": "Immediate",
+            "label": "Bridge Contracts, Inc.",
+            "amount": "12.50"
+          }
+        ]
+      }
+    },
+    "isPaymentIntent": true,
+    "client": null
+  },
+  "expect": {
+    "ios": {
+      "result.error.code": "Failed",
+      "result.error.message": "Apple Pay is already in progress"
+    }
+  },
+  "covers": {
+    "params.applePay": "result.error.message"
+  },
+  "unasserted": {
+    "isPaymentIntent": "Early resolve does not reach payment versus setup intent retrieval.",
+    "client": "Early resolve does not present an Apple Pay context."
+  }
+}

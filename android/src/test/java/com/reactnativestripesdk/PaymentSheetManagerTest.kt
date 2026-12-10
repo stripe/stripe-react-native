@@ -1,17 +1,26 @@
 package com.reactnativestripesdk
 
 import android.app.Activity
+import android.os.Looper
+import androidx.fragment.app.FragmentActivity
+import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.utils.readableArrayOf
 import com.reactnativestripesdk.utils.readableMapOf
+import com.stripe.android.Stripe
+import com.stripe.android.core.ApiConfiguration
+import com.stripe.android.core.ApiConfigurationPreview
 import com.stripe.android.paymentelement.PaymentMethodOptionsSetupFutureUsagePreview
 import com.stripe.android.paymentsheet.PaymentSheet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,7 +30,11 @@ import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @OptIn(PaymentMethodOptionsSetupFutureUsagePreview::class)
@@ -76,6 +89,50 @@ class PaymentSheetManagerTest {
 
     assertTrue(didRun)
     verify(context).removeLifecycleEventListener(any())
+  }
+
+  @Test
+  @OptIn(ApiConfigurationPreview::class)
+  fun initPaymentSheet_SetsApiConfigurationWheneverTheCallPassesAClient() {
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    val savedStripe = StripeClientHolder.stripe
+    val savedKey = StripeClientHolder.publishableKey
+    val savedAccount = StripeClientHolder.stripeAccountId
+    val savedGeneration = StripeClientHolder.generation
+    val savedCleared = StripeClientHolder.cleared
+    val savedConfiguration = savedPaymentConfiguration(context)
+    val stripe = savedStripe ?: mock(Stripe::class.java)
+    StripeClientHolder.install(context, stripe, "pk_test_installed", null)
+    context.onHostResume(host.get())
+    val module = StripeSdkModule(context)
+    val params = readableMapOf("merchantDisplayName" to "Example, Inc.", "paymentIntentClientSecret" to "pi_1_secret_2")
+    fun sheetApiConfiguration(client: ReadableMap?): ApiConfiguration.State? {
+      module.initPaymentSheet(params, client, FakePromise())
+      shadowOf(Looper.getMainLooper()).idle()
+      val manager = ReflectionHelpers.getField<PaymentSheetManager>(module, "paymentSheetManager")
+      val configuration = ReflectionHelpers.getField<PaymentSheet.Configuration>(manager, "paymentSheetConfiguration")
+      return ReflectionHelpers.getField(configuration, "apiConfiguration")
+    }
+    try {
+      val callClient = readableMapOf("publishableKey" to "pk_test_call", "stripeAccountId" to "acct_call")
+      val different = sheetApiConfiguration(callClient)
+      assertEquals("pk_test_call", different?.publishableKey)
+      assertEquals("acct_call", different?.stripeAccountId)
+
+      val equal = sheetApiConfiguration(readableMapOf("publishableKey" to "pk_test_installed"))
+      assertEquals("pk_test_installed", equal?.publishableKey)
+      assertNull(equal?.stripeAccountId)
+      assertNull(sheetApiConfiguration(null))
+    } finally {
+      module.invalidate()
+      context.onHostPause()
+      host.pause().stop().destroy()
+      setHolderFields(savedStripe, savedKey, savedAccount)
+      ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
+      restorePaymentConfiguration(context, savedConfiguration)
+    }
   }
 
   private fun captureLifecycleEventListener(

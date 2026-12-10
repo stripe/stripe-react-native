@@ -12,8 +12,12 @@ appId: ${APP_ID}
 - tapOn:
     text: "Save"
     retryTapIfNoChange: false
-- assertVisible:
-    text: "AUTHORIZE TEST SETUP"
+- runFlow:
+    file: helpers/chrome-dismiss.yml
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "AUTHORIZE TEST SETUP"
+    timeout: 60000
 - tapOn: "AUTHORIZE TEST SETUP"
 - assertVisible:
     text: "Success"

@@ -19,3 +19,13 @@ apply(from: {
     throw new GradleException("Could not find `react-native-test-app`");
 }())
 applyTestAppSettings(settings)
+
+// :stripe_stripe-react-native depends on :stripe_react-native-core. Autolinking
+// only includes @stripe/stripe-react-native, so the example build has to add
+// the workspace package itself. Apps that depend on @stripe/react-native-core
+// still get that module from the published package.
+def coreProjectPath = ':stripe_react-native-core'
+if (settings.findProject(coreProjectPath) == null) {
+    include coreProjectPath
+    project(coreProjectPath).projectDir = new File(settingsDir, '../../packages/core/android')
+}

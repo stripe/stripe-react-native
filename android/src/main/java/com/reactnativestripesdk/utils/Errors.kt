@@ -2,6 +2,7 @@ package com.reactnativestripesdk.utils
 
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
+import com.reactnativestripe.core.ProcessClientGuard
 import com.stripe.android.core.exception.APIException
 import com.stripe.android.core.exception.AuthenticationException
 import com.stripe.android.core.exception.InvalidRequestException
@@ -78,14 +79,26 @@ internal fun mapError(
   val map: WritableMap = Arguments.createMap()
   val details: WritableMap = Arguments.createMap()
   details.putString("code", code)
-  details.putString("message", message)
-  details.putString("localizedMessage", localizedMessage)
-  details.putString("declineCode", declineCode)
-  details.putString("type", type)
-  details.putString("stripeErrorCode", stripeErrorCode)
+  putNullableString(details, "message", message)
+  putNullableString(details, "localizedMessage", localizedMessage)
+  putNullableString(details, "declineCode", declineCode)
+  putNullableString(details, "type", type)
+  putNullableString(details, "stripeErrorCode", stripeErrorCode)
 
   map.putMap("error", details)
   return map
+}
+
+private fun putNullableString(
+  map: WritableMap,
+  key: String,
+  value: String?,
+) {
+  if (value == null) {
+    map.putNull(key)
+  } else {
+    map.putString(key, value)
+  }
 }
 
 internal fun createError(
@@ -205,6 +218,17 @@ internal fun createFailedError(error: Throwable): WritableMap = createError(Erro
 internal fun createMissingInitError(): WritableMap =
   createError(
     ErrorType.Failed.toString(),
-    "Stripe has not been initialized. Initialize Stripe in your app with the StripeProvider component " +
-      "or the initStripe method.",
+    "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.",
+  )
+
+internal const val CLIENT_MISMATCH_ERROR_CODE = "client_mismatch"
+
+internal fun createClientMismatchError(mismatch: ProcessClientGuard.ClientMismatch): WritableMap =
+  mapError(
+    ErrorType.Failed.toString(),
+    mismatch.message,
+    mismatch.message,
+    null,
+    null,
+    if (mismatch.notInitialized) null else CLIENT_MISMATCH_ERROR_CODE,
   )

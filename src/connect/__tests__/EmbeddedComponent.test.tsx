@@ -53,14 +53,20 @@ jest.mock('../../specs/NativeStripeSdkModule', () =>
 );
 
 import React from 'react';
-import { render, waitFor, act } from '@testing-library/react-native';
+import { render, waitFor, act, cleanup } from '@testing-library/react-native';
 import {
   ActivityIndicator,
   AppState,
   Linking,
   Platform,
   StyleSheet,
+  TurboModuleRegistry,
 } from 'react-native';
+import {
+  createStripeClient,
+  installStripeClient,
+  StripeClientProvider,
+} from '@stripe/react-native-core';
 import 'react-native-webview';
 import vm from 'vm';
 import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
@@ -1808,6 +1814,16 @@ describe('EmbeddedComponent', () => {
     };
 
     it('collects and forwards a bank-account token', async () => {
+      const previousPlatform = Platform.OS;
+      Platform.OS = 'ios' as any;
+      const getEnforcing = jest
+        .spyOn(TurboModuleRegistry, 'getEnforcing')
+        .mockImplementation(((name: string) => {
+          if (name !== 'StripeSdk') {
+            throw new Error(`unexpected module ${name}`);
+          }
+          return { initialise: jest.fn(async () => undefined) };
+        }) as typeof TurboModuleRegistry.getEnforcing);
       const mockCollectBankAccountToken =
         NativeStripeSdk.collectBankAccountToken as jest.Mock;
       const mockCollectFinancialConnectionsAccounts =
@@ -1817,19 +1833,193 @@ describe('EmbeddedComponent', () => {
         token: mockToken,
       });
 
+      try {
+        await installStripeClient(
+          createStripeClient({
+            publishableKey: 'pk_test_installed',
+            iosUrlScheme: 'myapp',
+          })
+        );
+
+        await openFinancialConnections();
+
+        expect(mockCollectBankAccountToken).toHaveBeenCalledWith(
+          'client_secret',
+          { connectedAccountId: 'connected_account' },
+          { publishableKey: 'pk_test_123', urlScheme: 'myapp' }
+        );
+        expect(mockCollectFinancialConnectionsAccounts).not.toHaveBeenCalled();
+        expect(getLastFinancialConnectionsResult()).toEqual({
+          id: 'request',
+          financialConnectionsSession: { accounts: [] },
+          token: expectedToken,
+          error: null,
+        });
+      } finally {
+        await installStripeClient(
+          createStripeClient({ publishableKey: 'pk_test_installed' })
+        );
+        cleanup();
+        getEnforcing.mockRestore();
+        Platform.OS = previousPlatform;
+      }
+    });
+
+    it('passes the second client urlScheme installed after render', async () => {
+      const previousPlatform = Platform.OS;
+      Platform.OS = 'ios' as any;
+      const getEnforcing = jest
+        .spyOn(TurboModuleRegistry, 'getEnforcing')
+        .mockImplementation(((name: string) => {
+          if (name !== 'StripeSdk') {
+            throw new Error(`unexpected module ${name}`);
+          }
+          return { initialise: jest.fn(async () => undefined) };
+        }) as typeof TurboModuleRegistry.getEnforcing);
+      const mockCollectBankAccountToken =
+        NativeStripeSdk.collectBankAccountToken as jest.Mock;
+      mockCollectBankAccountToken.mockResolvedValue({
+        session: mockSession,
+        token: mockToken,
+      });
+
+      try {
+        await installStripeClient(
+          createStripeClient({
+            publishableKey: 'pk_test_first',
+            iosUrlScheme: 'firstapp',
+          })
+        );
+
+        mockLoadWebView = true;
+        renderComponent({ component: 'account-onboarding' });
+        await waitFor(() => expect(webViewOnMessage).toBeDefined());
+
+        await installStripeClient(
+          createStripeClient({
+            publishableKey: 'pk_test_second',
+            iosUrlScheme: 'secondapp',
+          })
+        );
+
+        await act(async () => {
+          sendBridgeMessage({
+            type: 'openFinancialConnections',
+            data: {
+              id: 'request',
+              clientSecret: 'client_secret',
+              connectedAccountId: 'connected_account',
+            },
+          });
+        });
+
+        expect(mockCollectBankAccountToken).toHaveBeenCalledWith(
+          'client_secret',
+          { connectedAccountId: 'connected_account' },
+          { publishableKey: 'pk_test_123', urlScheme: 'secondapp' }
+        );
+      } finally {
+        await installStripeClient(
+          createStripeClient({ publishableKey: 'pk_test_installed' })
+        );
+        cleanup();
+        getEnforcing.mockRestore();
+        Platform.OS = previousPlatform;
+      }
+    });
+
+    it('passes the Connect publishable key and no stripeAccountId', async () => {
+      connectInstance = loadConnectAndInitialize({
+        ...mockInitParams,
+        publishableKey: 'pk_test_connect',
+      });
+      const mockCollectBankAccountToken =
+        NativeStripeSdk.collectBankAccountToken as jest.Mock;
+      mockCollectBankAccountToken.mockResolvedValue({
+        session: mockSession,
+        token: mockToken,
+      });
+
       await openFinancialConnections();
 
       expect(mockCollectBankAccountToken).toHaveBeenCalledWith(
         'client_secret',
-        { connectedAccountId: 'connected_account' }
+        { connectedAccountId: 'connected_account' },
+        { publishableKey: 'pk_test_connect' }
       );
-      expect(mockCollectFinancialConnectionsAccounts).not.toHaveBeenCalled();
-      expect(getLastFinancialConnectionsResult()).toEqual({
-        id: 'request',
-        financialConnectionsSession: { accounts: [] },
-        token: expectedToken,
-        error: null,
-      });
+      expect(mockCollectBankAccountToken.mock.calls[0][2]).not.toHaveProperty(
+        'stripeAccountId'
+      );
+    });
+
+    it('passes the nearest provider urlScheme on iOS', async () => {
+      const previousPlatform = Platform.OS;
+      Platform.OS = 'ios' as any;
+      const getEnforcing = jest
+        .spyOn(TurboModuleRegistry, 'getEnforcing')
+        .mockImplementation(((name: string) => {
+          if (name !== 'StripeSdk') {
+            throw new Error(`unexpected module ${name}`);
+          }
+          return { initialise: jest.fn(async () => undefined) };
+        }) as typeof TurboModuleRegistry.getEnforcing);
+
+      try {
+        connectInstance = loadConnectAndInitialize({
+          ...mockInitParams,
+          publishableKey: 'pk_test_connect',
+        });
+        const mockCollectBankAccountToken =
+          NativeStripeSdk.collectBankAccountToken as jest.Mock;
+        mockCollectBankAccountToken.mockResolvedValue({
+          session: mockSession,
+          token: mockToken,
+        });
+
+        mockLoadWebView = true;
+        render(
+          <StripeClientProvider
+            client={createStripeClient({
+              publishableKey: 'pk_test_provider',
+              iosUrlScheme: 'myapp',
+            })}
+          >
+            <ConnectComponentsProvider connectInstance={connectInstance}>
+              <EmbeddedComponent
+                component="account-onboarding"
+                onLoaderStart={jest.fn()}
+                onLoadError={jest.fn()}
+                onPageDidLoad={jest.fn()}
+              />
+            </ConnectComponentsProvider>
+          </StripeClientProvider>
+        );
+        await waitFor(() => expect(webViewOnMessage).toBeDefined());
+
+        await act(async () => {
+          sendBridgeMessage({
+            type: 'openFinancialConnections',
+            data: {
+              id: 'request',
+              clientSecret: 'client_secret',
+              connectedAccountId: 'connected_account',
+            },
+          });
+        });
+
+        expect(mockCollectBankAccountToken).toHaveBeenCalledWith(
+          'client_secret',
+          { connectedAccountId: 'connected_account' },
+          { publishableKey: 'pk_test_connect', urlScheme: 'myapp' }
+        );
+        expect(mockCollectBankAccountToken.mock.calls[0][2]).not.toHaveProperty(
+          'stripeAccountId'
+        );
+      } finally {
+        cleanup();
+        getEnforcing.mockRestore();
+        Platform.OS = previousPlatform;
+      }
     });
 
     it('forwards a session-only result with a null token', async () => {

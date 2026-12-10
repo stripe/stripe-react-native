@@ -17,11 +17,26 @@ appId: ${APP_ID}
     visible: 'Create Checkout Session'
     timeout: 60000
 - tapOn: 'Reset'
-- scrollUntilVisible:
-    element:
-      text: 'Default Shipping Address'
-    centerElement: true
+# scrollUntilVisible swipes from the screen center and does not move this
+# ScrollView. A longer swipe does. The create bar floats over the bottom of the
+# ScrollView, so a label under it is "visible" but taps create a session.
+# `above` compares top edges only; the row below must clear the bar.
+- repeat:
+    times: 8
+    while:
+      notVisible:
+        text: 'Billing Address'
+        above:
+          id: 'checkout-create-session'
+    commands:
+      - swipe:
+          start: 50%, 72%
+          end: 50%, 38%
+          duration: 500
 - tapOn: 'Default Shipping Address'
+- extendedWaitUntil:
+    visible: 'US test address'
+    timeout: 30000
 - tapOn: 'US test address'
 - runFlow:
     file: ../helpers/checkout-disable-apple-pay.yml
@@ -33,6 +48,7 @@ appId: ${APP_ID}
 - runFlow:
     file: ../helpers/checkout-shipping.yml
 # Android's native presenter ignores confirm without a selected payment option.
+# Buy is the last cart item; scrollUntilVisible cannot center it.
 - runFlow:
     when:
       platform: iOS
@@ -40,7 +56,6 @@ appId: ${APP_ID}
       - scrollUntilVisible:
           element:
             text: 'Buy.*'
-          centerElement: true
       - tapOn:
           id: 'checkout-buy-button'
       - extendedWaitUntil:
@@ -78,11 +93,13 @@ appId: ${APP_ID}
     visible: 'Unable to complete checkout'
     timeout: 90000
 - tapOn: 'OK'
+# Prefer id over text. Omit centerElement: CI keeps the label on-screen with tiny
+# bounds and centering swipes until timeout; local may need a plain scroll-up.
 - scrollUntilVisible:
     element:
-      text: 'Status: ready'
+      id: 'checkout-status'
     direction: UP
-    centerElement: true
+    timeout: 20000
 - runFlow:
     when:
       platform: Android
@@ -130,8 +147,10 @@ appId: ${APP_ID}
     visible: 'Canceled'
     timeout: 90000
 - tapOn: 'OK'
+# Prefer id over text. Omit centerElement: CI keeps the label on-screen with tiny
+# bounds and centering swipes until timeout; local may need a plain scroll-up.
 - scrollUntilVisible:
     element:
-      text: 'Status: ready'
+      id: 'checkout-status'
     direction: UP
-    centerElement: true
+    timeout: 20000

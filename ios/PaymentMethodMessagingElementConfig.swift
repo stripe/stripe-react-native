@@ -75,7 +75,8 @@ internal class PaymentMethodMessagingElementConfig {
     }
 
     class func buildPaymentMethodMessagingElementConfiguration(
-        params: NSDictionary
+        params: NSDictionary,
+        client: NSDictionary? = nil
     ) -> (error: NSDictionary?, configuration: PaymentMethodMessagingElement.Configuration?) {
 
         // Parse required parameters
@@ -106,13 +107,14 @@ internal class PaymentMethodMessagingElementConfig {
             }
         }
 
-        let configuration = PaymentMethodMessagingElement.Configuration(
+        var configuration = PaymentMethodMessagingElement.Configuration(
             amount: amount,
             currency: currency,
             locale: locale,
             countryCode: country,
             paymentMethodTypes: paymentMethodTypes
         )
+        configuration.apiClient = CallAPIClients.client(for: client)
 
         return (nil, configuration)
     }

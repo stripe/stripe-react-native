@@ -11,7 +11,8 @@ import React
 
 extension StripeSdkImpl {
     internal func buildPaymentSheetConfiguration(
-            params: NSDictionary
+            params: NSDictionary,
+            client: NSDictionary? = nil
     ) -> (error: NSDictionary?, configuration: PaymentSheet.Configuration?) {
         var configuration = PaymentSheet.Configuration()
 
@@ -28,7 +29,7 @@ extension StripeSdkImpl {
         if let applePayParams = params["applePay"] as? NSDictionary {
             do {
                 configuration.applePay = try ApplePayUtils.buildPaymentSheetApplePayConfig(
-                    merchantIdentifier: self.merchantIdentifier,
+                    merchantIdentifier: merchantIdentifier(for: client),
                     merchantCountryCode: applePayParams["merchantCountryCode"] as? String,
                     paymentSummaryItems: applePayParams["cartItems"] as? [[String: Any]],
                     buttonType: applePayParams["buttonType"] as? NSNumber,

@@ -1,5 +1,6 @@
 #import "StripeOnrampSdk.h"
 #import "StripeSwiftInterop.h"
+#import <StripeReactNativeCore/StripeReactNativeCore-Swift.h>
 
 @interface StripeOnrampSdk () <StripeOnrampSdkEmitter>
 @end
@@ -22,11 +23,12 @@ RCT_EXPORT_MODULE(OnrampSdk)
 }
 
 RCT_EXPORT_METHOD(configureOnramp:(nonnull NSDictionary *)config
+                           client:(nullable NSDictionary *)client
                           resolve:(nonnull RCTPromiseResolveBlock)resolve
                            reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   NSLog(@"[OnrampSdk] configureOnramp called with config: %@", config);
-  [StripeSdkImpl.shared configureOnramp:config resolver:resolve rejecter:reject];
+  [StripeSdkImpl.shared configureOnramp:config client:client resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(isSamsungPaySupported:(nonnull RCTPromiseResolveBlock)resolve
@@ -197,11 +199,17 @@ RCT_EXPORT_METHOD(getCryptoTokenDisplayData:(nonnull NSDictionary *)token
   [StripeSdkImpl.shared getCryptoTokenDisplayData:token resolver:resolve rejecter:reject];
 }
 
+- (void)invalidate
+{
+  [StripeSdkModule clearProcessClientOwnedBy:self];
+  [super invalidate];
+}
+
 RCT_EXPORT_METHOD(initialise:(nonnull NSDictionary *)params
                      resolve:(nonnull RCTPromiseResolveBlock)resolve
                       reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared initialise:params resolver:resolve rejecter:reject];
+  [StripeSdkModule.shared initialise:params owner:self resolver:resolve rejecter:reject];
 }
 
 

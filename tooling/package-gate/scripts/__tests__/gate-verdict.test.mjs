@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { test } from 'node:test';
-import { repoRoot } from '../checks/config.mjs';
+import { loadConfig, repoRoot } from '../checks/config.mjs';
 import { parseArgs } from '../checks/gate-args.mjs';
 import {
   emptyBridgeFamiliesRecord,
@@ -149,7 +149,7 @@ test('a ready package with every step passing is PASS', () => {
 });
 
 test('GATE_SKIP_BUILD skips the nx build preamble and local runs keep it', () => {
-  const readyPack = { ready: true, packOrExpo: true };
+  const readyPack = { ready: true, packOrExpo: true, outputPresent: true };
   assert.equal(shouldBuildPackages({}, readyPack), true);
   assert.equal(shouldBuildPackages({ GATE_SKIP_BUILD: '1' }, readyPack), false);
   assert.equal(
@@ -162,6 +162,22 @@ test('GATE_SKIP_BUILD skips the nx build preamble and local runs keep it', () =>
   );
   assert.equal(
     shouldBuildPackages({}, { ready: true, packOrExpo: false }),
+    false
+  );
+});
+
+test('a skipped build still runs when lib/module is missing', () => {
+  const missing = { ready: true, packOrExpo: true, outputPresent: false };
+  assert.equal(shouldBuildPackages({ GATE_SKIP_BUILD: '1' }, missing), true);
+  assert.equal(
+    shouldBuildPackages({ NX_TASK_TARGET_PROJECT: 'pkg:gate' }, missing),
+    true
+  );
+  assert.equal(
+    shouldBuildPackages(
+      { GATE_SKIP_BUILD: '1' },
+      { ready: true, packOrExpo: false, outputPresent: false }
+    ),
     false
   );
 });
@@ -301,12 +317,20 @@ test('a native bridge tier command runs the loader and not the fixture check', (
   ]);
 });
 
+test('loadConfig lists core as ready with probes/core.tsx', () => {
+  const core = loadConfig().packages.find((pkg) => pkg.alias === 'core');
+  assert.ok(core);
+  assert.equal(core.name, '@stripe/react-native-core');
+  assert.equal(core.status, 'ready');
+  assert.equal(core.expo.probe, 'probes/core.tsx');
+});
+
 test('the gate process exits 0 for a shell expo run', () => {
   const result = spawnSync(
     process.execPath,
     [
       path.join(repoRoot, 'tooling/package-gate/scripts/gate.mjs'),
-      'core',
+      'payments',
       '--only=expo',
     ],
     { cwd: repoRoot, encoding: 'utf8' }
@@ -314,6 +338,6 @@ test('the gate process exits 0 for a shell expo run', () => {
   assert.equal(result.status, 0, result.stderr);
   assert.match(
     result.stdout,
-    /RESULT @stripe\/react-native-core: SHELL \(not gate-ready; this run cannot close a package\)/
+    /RESULT @stripe\/react-native-payments: SHELL \(not gate-ready; this run cannot close a package\)/
   );
 });

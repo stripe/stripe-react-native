@@ -21,6 +21,8 @@
     "lint": "eslint \"**/*.{js,ts,tsx}\" --ignore-pattern \"docs/api-reference/*\" --ignore-pattern \"packages/*\" --ignore-pattern \"tooling/*\" --ignore-pattern \"examples/*\" --ignore-path .gitignore",
     "build": "bob build && rm -rf lib/*/package.json",
     "pack": "yarn pack",
+    "prepack": "node scripts/pack-core-dependency.mjs",
+    "postpack": "node scripts/pack-core-dependency.mjs --restore",
     "prepare": "yarn build && husky",
     "propose": "./scripts/propose.rb",
     "release": "./scripts/publish.rb",
@@ -30,14 +32,14 @@
     "bootstrap": "yarn example && yarn && yarn prepare && yarn pods",
     "bootstrap-no-pods": "yarn example && yarn && yarn prepare",
     "docs": "yarn typedoc ./src/index.tsx --out ./docs/api-reference --tsconfig ./tsconfig.json --readme none --sort source-order --excludeInternal",
-    "run-example-ios": "bash -c 'cd example && yarn ios --simulator \"${IOS_SIMULATOR:-iPhone 16 Pro Max}\"'",
-    "run-example-ios:release": "bash -c 'cd example && yarn build:ios && yarn ios --mode Release --simulator \"${IOS_SIMULATOR:-iPhone 16 Pro Max}\" --no-packager'",
+    "run-example-ios": "bash -c 'cd example && yarn ios --simulator \"${IOS_SIMULATOR:-iPhone 18 Pro Max}\"'",
+    "run-example-ios:release": "bash -c 'cd example && yarn build:ios && yarn ios --mode Release --simulator \"${IOS_SIMULATOR:-iPhone 18 Pro Max}\" --no-packager'",
     "run-example-android": "bash -c 'cd example && if [ -n \"${ANDROID_SERIAL:-}\" ]; then yarn android --device \"$ANDROID_SERIAL\"; else yarn android; fi'",
     "run-example-android:release": "bash -c 'cd example && yarn build:android && if [ -n \"${ANDROID_SERIAL:-}\" ]; then yarn android --mode=release --no-packager --device \"$ANDROID_SERIAL\"; else yarn android --mode=release --no-packager; fi'",
     "test:e2e:ios": "bash ./scripts/run-maestro-tests ios",
     "test:e2e:android": "bash ./scripts/run-maestro-tests android",
-    "test:unit:ios": "bash -c 'xcodebuild test -workspace example/ios/example.xcworkspace -destination \"platform=iOS Simulator,name=${IOS_SIMULATOR:-iPhone 16 Pro Max}\" -scheme ReactTestApp -only-testing:ReactTestAppTests'",
-    "test:unit:android": "cd example/android && ./gradlew :stripe_stripe-react-native:testDebugUnitTest && mkdir -p ../../coverage/android && find build/test-results -name '*.xml' -exec cp {} ../../coverage/android/ \\;",
+    "test:unit:ios": "node scripts/test-unit-ios.mjs",
+    "test:unit:android": "node scripts/test-unit-android.mjs",
     "test:bridge": "nx run @stripe/bridge-contracts:test:bridge",
     "gate:package": "node tooling/package-gate/scripts/gate.mjs",
     "test-ios": "maestro test -e APP_ID=com.stripe.react.native",
@@ -47,7 +49,7 @@
     "lint:android": "cd android && ./gradlew detekt",
     "format:ios:check": "swiftlint ios --config .swiftlint.yml --strict",
     "format:ios:write": "./scripts/format-changed-ios",
-    "test:package-types": "attw --pack .",
+    "test:package-types": "node tooling/package-gate/scripts/package-types.mjs",
     "prepublishOnly": "echo \"\\nPlease use ./scripts/publish instead\\n\" && exit 1",
     "api-extractor:update": "bob build && api-extractor run --local --verbose",
     "api-extractor:check": "bob build && api-extractor run --verbose"
@@ -59,7 +61,6 @@
     "ios",
     "jest",
     "stripe-react-native.podspec",
-    "stripe_spm.rb",
     "app.plugin.js",
     "LICENSE",
     "!android/.cxx",
@@ -86,6 +87,9 @@
   ],
   "repository": "https://github.com/stripe/stripe-react-native",
   "license": "MIT",
+  "dependencies": {
+    "@stripe/react-native-core": "0.0.0"
+  },
   "bugs": {
     "url": "https://github.com/stripe/stripe-react-native/issues"
   },
@@ -131,29 +135,6 @@
     },
     "react-native-webview": {
       "optional": true
-    }
-  },
-  "jest": {
-    "preset": "@react-native/jest-preset",
-    "setupFilesAfterEnv": [
-      "<rootDir>/jest/setup.js"
-    ],
-    "modulePathIgnorePatterns": [
-      "<rootDir>/example/node_modules",
-      "<rootDir>/lib/",
-      "<rootDir>/e2e"
-    ],
-    "testPathIgnorePatterns": [
-      "/node_modules/",
-      "<rootDir>/packages/",
-      "<rootDir>/tooling/",
-      "<rootDir>/examples/"
-    ],
-    "transformIgnorePatterns": [
-      "node_modules/(?!(react-native|@react-native|react-native-webview)/)"
-    ],
-    "moduleNameMapper": {
-      "^.+/package\\.json$": "<rootDir>/package.json"
     }
   },
   "eslintConfig": {

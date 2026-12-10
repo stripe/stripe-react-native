@@ -28,6 +28,7 @@ pipelines:
   main-trigger-pipeline:
     workflows:
       js-tests: {}
+      example-stripe-connect: {}
       unit-test-ios: {}
       unit-test-android: {}
       e2e-build-ios: {}
@@ -80,6 +81,8 @@ workflows:
                 fi
                 # _prepare_js already ran yarn prepare, so lib/ is current.
                 # Skip the gate's nx build; the pack step still checks that lib/.
+                # The gate reads coverage/jest, so it has to run after yarn test.
+                yarn test
                 GATE_SKIP_BUILD=1 yarn gate:package --all --skip=expo --bridge=js
       - script@1:
           title: Validate Package Types
@@ -92,6 +95,23 @@ workflows:
       - deploy-to-bitrise-io@2:
           inputs:
             - notify_user_groups: none
+    meta:
+      bitrise.io:
+        stack: linux-docker-android-22.04
+        machine_type_id: g2.linux.medium
+
+  example-stripe-connect:
+    before_run:
+      - _prepare_js
+    steps:
+      - script@1:
+          title: Build Stripe Connect Example JS Bundles
+          inputs:
+            - content: |
+                set -euo pipefail
+                cd example-stripe-connect
+                yarn install --immutable
+                yarn expo export --platform android --platform ios
     meta:
       bitrise.io:
         stack: linux-docker-android-22.04
@@ -143,6 +163,13 @@ workflows:
           title: Check Android Lint
           inputs:
             - content: yarn lint:android
+      - script@1:
+          title: Verify Android Platform Floor
+          inputs:
+            - content: |-
+                set -euo pipefail
+                cd "$BITRISE_SOURCE_DIR/example/android"
+                ./gradlew :stripe_stripe-react-native:verifyPlatformFloor
       - script@1:
           title: Pre-download Robolectric SDKs
           inputs:

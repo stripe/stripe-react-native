@@ -9,7 +9,7 @@ import type {
   GooglePayCardToken,
   StripeError,
 } from '../types';
-import type { UnsafeMixed, ImageSource } from './utils';
+import type { NativeCallClient, UnsafeMixed, ImageSource } from './utils';
 
 type AddToWalletButtonCompleteEvent = Readonly<{
   error: UnsafeMixed<StripeError<CardActionError>> | null;
@@ -28,6 +28,7 @@ export interface NativeProps extends ViewProps {
   androidAssetSource: ImageSource;
   testEnv?: boolean;
   cardDetails: UnsafeMixed<CardDetails>;
+  client?: UnsafeMixed<NativeCallClient> | null;
   token?: UnsafeMixed<GooglePayCardToken> | null;
   isBounceProvisioned?: boolean;
   ephemeralKey: UnsafeMixed<object>;

@@ -1,0 +1,1034 @@
+import React from 'react';
+import {
+  AppRegistry,
+  NativeModules,
+  Platform,
+  TurboModuleRegistry,
+} from 'react-native';
+import {
+  act,
+  render,
+  renderHook,
+  waitFor,
+} from '@testing-library/react-native';
+import {
+  StripeClientProvider,
+  createStripeClient,
+} from '@stripe/react-native-core';
+import { useStripe } from '../hooks/useStripe';
+import { useLinkController } from '../hooks/useLinkController';
+import { useOnramp } from '../hooks/useOnramp';
+import { useCheckoutElements } from '../hooks/useCheckoutElements';
+import { confirmPayment } from '../functions';
+import { CustomerSheet } from '../components/CustomerSheet';
+import NativeStripeSdk from '../specs/NativeStripeSdkModule';
+import NativeOnrampSdk from '../specs/NativeOnrampSdkModule';
+import { Onramp, PlatformPay } from '../types';
+
+const mockCreateRadarSession = jest.fn(async () => ({ id: 'rse_nested' }));
+
+jest.mock(
+  '@stripe/react-native-core/src/specs/NativeStripeCoreSdkModule',
+  () => ({
+    __esModule: true,
+    default: {
+      createRadarSession: (...args: unknown[]) =>
+        mockCreateRadarSession(...(args as [])),
+    },
+  })
+);
+
+jest.mock('../specs/NativeOnrampSdkModule', () => ({
+  __esModule: true,
+  default: {
+    isSamsungPaySupported: jest.fn(async () => true),
+    configureOnramp: jest.fn(async () => ({})),
+    hasLinkAccount: jest.fn(async () => ({ hasLinkAccount: false })),
+    registerLinkUser: jest.fn(async () => ({ customerId: 'cus_1' })),
+    registerWalletAddress: jest.fn(async () => ({})),
+    deleteWalletAddress: jest.fn(async () => ({})),
+    getWalletOwnershipChallenge: jest.fn(async () => ({ challenge: {} })),
+    submitWalletOwnershipSignature: jest.fn(async () => ({ wallet: {} })),
+    attachKycInfo: jest.fn(async () => ({})),
+    retrieveMissingIdentifiers: jest.fn(async () => ({ identifiers: [] })),
+    submitIdentifiers: jest.fn(async () => ({ complete: true })),
+    presentUserAttestation: jest.fn(async () => ({ status: 'Confirmed' })),
+    fulfillKycRequirements: jest.fn(async () => ({ status: 'NotRequired' })),
+    presentTermsAndConditionsIfNeeded: jest.fn(async () => ({
+      status: 'NotRequired',
+    })),
+    presentTermsOfServiceIfNeeded: jest.fn(async () => ({
+      status: 'NotRequired',
+    })),
+    presentKycInfoVerification: jest.fn(async () => ({ status: 'Confirmed' })),
+    updatePhoneNumber: jest.fn(async () => ({})),
+    authenticateUserWithToken: jest.fn(async () => ({})),
+    verifyIdentity: jest.fn(async () => ({})),
+    collectPaymentMethod: jest.fn(async () => ({ displayData: {} })),
+    createCryptoPaymentToken: jest.fn(async () => ({ cryptoPaymentToken: {} })),
+    performCheckout: jest.fn(async () => ({})),
+    provideCheckoutClientSecret: jest.fn(),
+    onrampAuthorize: jest.fn(async () => ({ status: 'succeeded' })),
+    getCryptoTokenDisplayData: jest.fn(async () => ({ displayData: {} })),
+    logout: jest.fn(async () => ({})),
+    getConstants: () => ({}),
+  },
+}));
+
+jest.mock('../specs/NativeStripeSdkModule', () => ({
+  __esModule: true,
+  default: {
+    confirmPayment: jest.fn(async () => ({
+      paymentIntent: { id: 'pi_native' },
+    })),
+    createPaymentMethod: jest.fn(async () => ({
+      paymentMethod: { id: 'pm_native' },
+    })),
+    createToken: jest.fn(async () => ({ token: { id: 'tok_native' } })),
+    retrievePaymentIntent: jest.fn(async () => ({
+      paymentIntent: { id: 'pi_native' },
+    })),
+    retrieveSetupIntent: jest.fn(async () => ({
+      setupIntent: { id: 'seti_native' },
+    })),
+    handleNextAction: jest.fn(async () => ({
+      paymentIntent: { id: 'pi_native' },
+    })),
+    handleNextActionForSetup: jest.fn(async () => ({
+      setupIntent: { id: 'seti_native' },
+    })),
+    confirmSetupIntent: jest.fn(async () => ({
+      setupIntent: { id: 'seti_native' },
+    })),
+    createTokenForCVCUpdate: jest.fn(async () => ({ tokenId: 'tok_cvc' })),
+    initPaymentSheet: jest.fn(async () => ({})),
+    presentPaymentSheet: jest.fn(async () => ({})),
+    confirmPaymentSheetPayment: jest.fn(async () => ({})),
+    verifyMicrodeposits: jest.fn(async () => ({
+      paymentIntent: { id: 'pi_native' },
+    })),
+    collectBankAccount: jest.fn(async () => ({
+      paymentIntent: { id: 'pi_native' },
+    })),
+    collectBankAccountToken: jest.fn(async () => ({ token: {} })),
+    collectFinancialConnectionsAccounts: jest.fn(async () => ({
+      session: {},
+    })),
+    canAddCardToWallet: jest.fn(async () => ({ canAddCard: false })),
+    confirmPlatformPay: jest.fn(async () => ({
+      paymentIntent: { id: 'pi_native' },
+    })),
+    createPlatformPayPaymentMethod: jest.fn(async () => ({
+      paymentMethod: { id: 'pm_pp' },
+    })),
+    updatePlatformPaySheet: jest.fn(async () => undefined),
+    resetPaymentSheetCustomer: jest.fn(async () => null),
+    openApplePaySetup: jest.fn(async () => undefined),
+    initLinkController: jest.fn(async () => ({})),
+    presentLinkController: jest.fn(async () => ({})),
+    confirmLinkControllerSetupIntent: jest.fn(async () => ({})),
+    initCustomerSheet: jest.fn(async () => ({})),
+    presentCustomerSheet: jest.fn(async () => ({})),
+    createCheckout: jest.fn(
+      async (_options: unknown, controllerId: string) => ({
+        controllerId,
+        session: {},
+      })
+    ),
+    destroyCheckout: jest.fn(async () => undefined),
+    getConstants: () => ({
+      API_VERSIONS: { CORE: '', ISSUING: '' },
+      SYSTEM_INFO: {
+        sdkVersion: '',
+        osVersion: '',
+        deviceType: '',
+        appName: '',
+        appVersion: '',
+        isNewArchitecture: true,
+        reactNativeVersion: '',
+      },
+    }),
+  },
+}));
+
+const initialise = jest.fn(async () => undefined);
+
+const mockConfirmPayment = NativeStripeSdk.confirmPayment as jest.Mock;
+const mockCreatePaymentMethod =
+  NativeStripeSdk.createPaymentMethod as jest.Mock;
+const mockCreateToken = NativeStripeSdk.createToken as jest.Mock;
+const mockRetrievePaymentIntent =
+  NativeStripeSdk.retrievePaymentIntent as jest.Mock;
+const mockRetrieveSetupIntent =
+  NativeStripeSdk.retrieveSetupIntent as jest.Mock;
+const mockHandleNextAction = NativeStripeSdk.handleNextAction as jest.Mock;
+const mockHandleNextActionForSetup =
+  NativeStripeSdk.handleNextActionForSetup as jest.Mock;
+const mockConfirmSetupIntent = NativeStripeSdk.confirmSetupIntent as jest.Mock;
+const mockCreateTokenForCVCUpdate =
+  NativeStripeSdk.createTokenForCVCUpdate as jest.Mock;
+const mockInitPaymentSheet = NativeStripeSdk.initPaymentSheet as jest.Mock;
+const mockPresentPaymentSheet =
+  NativeStripeSdk.presentPaymentSheet as jest.Mock;
+const mockConfirmPaymentSheetPayment =
+  NativeStripeSdk.confirmPaymentSheetPayment as jest.Mock;
+const mockVerifyMicrodeposits =
+  NativeStripeSdk.verifyMicrodeposits as jest.Mock;
+const mockCollectBankAccount = NativeStripeSdk.collectBankAccount as jest.Mock;
+const mockCollectBankAccountToken =
+  NativeStripeSdk.collectBankAccountToken as jest.Mock;
+const mockCollectFinancialConnectionsAccounts =
+  NativeStripeSdk.collectFinancialConnectionsAccounts as jest.Mock;
+const mockCanAddCardToWallet = NativeStripeSdk.canAddCardToWallet as jest.Mock;
+const mockConfirmPlatformPay = NativeStripeSdk.confirmPlatformPay as jest.Mock;
+const mockCreatePlatformPayPaymentMethod =
+  NativeStripeSdk.createPlatformPayPaymentMethod as jest.Mock;
+const mockUpdatePlatformPaySheet =
+  NativeStripeSdk.updatePlatformPaySheet as jest.Mock;
+const mockResetPaymentSheetCustomer =
+  NativeStripeSdk.resetPaymentSheetCustomer as jest.Mock;
+const mockOpenApplePaySetup = NativeStripeSdk.openApplePaySetup as jest.Mock;
+const mockInitLinkController = NativeStripeSdk.initLinkController as jest.Mock;
+const mockPresentLinkController =
+  NativeStripeSdk.presentLinkController as jest.Mock;
+const mockConfirmLinkControllerSetupIntent =
+  NativeStripeSdk.confirmLinkControllerSetupIntent as jest.Mock;
+const mockInitCustomerSheet = NativeStripeSdk.initCustomerSheet as jest.Mock;
+const mockCreateCheckout = NativeStripeSdk.createCheckout as jest.Mock;
+
+const onrampSdk = NativeOnrampSdk!;
+const mockIsSamsungPaySupported = onrampSdk.isSamsungPaySupported as jest.Mock;
+const mockConfigureOnramp = onrampSdk.configureOnramp as jest.Mock;
+const mockHasLinkAccount = onrampSdk.hasLinkAccount as jest.Mock;
+const mockRegisterLinkUser = onrampSdk.registerLinkUser as jest.Mock;
+const mockRegisterWalletAddress = onrampSdk.registerWalletAddress as jest.Mock;
+const mockDeleteWalletAddress = onrampSdk.deleteWalletAddress as jest.Mock;
+const mockGetWalletOwnershipChallenge =
+  onrampSdk.getWalletOwnershipChallenge as jest.Mock;
+const mockSubmitWalletOwnershipSignature =
+  onrampSdk.submitWalletOwnershipSignature as jest.Mock;
+const mockAttachKycInfo = onrampSdk.attachKycInfo as jest.Mock;
+const mockRetrieveMissingIdentifiers =
+  onrampSdk.retrieveMissingIdentifiers as jest.Mock;
+const mockSubmitIdentifiers = onrampSdk.submitIdentifiers as jest.Mock;
+const mockPresentUserAttestation =
+  onrampSdk.presentUserAttestation as jest.Mock;
+const mockFulfillKycRequirements =
+  onrampSdk.fulfillKycRequirements as jest.Mock;
+const mockPresentTermsAndConditionsIfNeeded =
+  onrampSdk.presentTermsAndConditionsIfNeeded as jest.Mock;
+const mockPresentTermsOfServiceIfNeeded =
+  onrampSdk.presentTermsOfServiceIfNeeded as jest.Mock;
+const mockPresentKycInfoVerification =
+  onrampSdk.presentKycInfoVerification as jest.Mock;
+const mockUpdatePhoneNumber = onrampSdk.updatePhoneNumber as jest.Mock;
+const mockAuthenticateUserWithToken =
+  onrampSdk.authenticateUserWithToken as jest.Mock;
+const mockVerifyIdentity = onrampSdk.verifyIdentity as jest.Mock;
+const mockCollectPaymentMethod = onrampSdk.collectPaymentMethod as jest.Mock;
+const mockCreateCryptoPaymentToken =
+  onrampSdk.createCryptoPaymentToken as jest.Mock;
+const mockPerformCheckout = onrampSdk.performCheckout as jest.Mock;
+const mockOnrampAuthorize = onrampSdk.onrampAuthorize as jest.Mock;
+const mockGetCryptoTokenDisplayData =
+  onrampSdk.getCryptoTokenDisplayData as jest.Mock;
+const mockOnrampLogout = onrampSdk.logout as jest.Mock;
+
+const clientMismatchError = {
+  code: 'Failed',
+  stripeErrorCode: 'client_mismatch',
+  message: expect.stringContaining('not the process client'),
+};
+
+function nestedProviders(rootKey: string, nestedKey: string) {
+  const root = createStripeClient({ publishableKey: rootKey });
+  const nested = createStripeClient({ publishableKey: nestedKey });
+  return ({ children }: { children: React.ReactNode }) => (
+    <StripeClientProvider client={root}>
+      <StripeClientProvider client={nested}>{children}</StripeClientProvider>
+    </StripeClientProvider>
+  );
+}
+
+function clearNativeMocks() {
+  mockConfirmPayment.mockClear();
+  mockCreatePaymentMethod.mockClear();
+  mockCreateToken.mockClear();
+  mockRetrievePaymentIntent.mockClear();
+  mockRetrieveSetupIntent.mockClear();
+  mockHandleNextAction.mockClear();
+  mockHandleNextActionForSetup.mockClear();
+  mockConfirmSetupIntent.mockClear();
+  mockCreateTokenForCVCUpdate.mockClear();
+  mockInitPaymentSheet.mockClear();
+  mockPresentPaymentSheet.mockClear();
+  mockConfirmPaymentSheetPayment.mockClear();
+  mockVerifyMicrodeposits.mockClear();
+  mockCollectBankAccount.mockClear();
+  mockCollectBankAccountToken.mockClear();
+  mockCollectFinancialConnectionsAccounts.mockClear();
+  mockCanAddCardToWallet.mockClear();
+  mockConfirmPlatformPay.mockClear();
+  mockCreatePlatformPayPaymentMethod.mockClear();
+  mockUpdatePlatformPaySheet.mockClear();
+  mockResetPaymentSheetCustomer.mockClear();
+  mockOpenApplePaySetup.mockClear();
+  mockInitLinkController.mockClear();
+  mockPresentLinkController.mockClear();
+  mockConfirmLinkControllerSetupIntent.mockClear();
+  mockInitCustomerSheet.mockClear();
+  mockCreateCheckout.mockClear();
+  mockIsSamsungPaySupported.mockClear();
+  mockConfigureOnramp.mockClear();
+  mockHasLinkAccount.mockClear();
+  mockRegisterLinkUser.mockClear();
+  mockRegisterWalletAddress.mockClear();
+  mockDeleteWalletAddress.mockClear();
+  mockGetWalletOwnershipChallenge.mockClear();
+  mockSubmitWalletOwnershipSignature.mockClear();
+  mockAttachKycInfo.mockClear();
+  mockRetrieveMissingIdentifiers.mockClear();
+  mockSubmitIdentifiers.mockClear();
+  mockPresentUserAttestation.mockClear();
+  mockFulfillKycRequirements.mockClear();
+  mockPresentTermsAndConditionsIfNeeded.mockClear();
+  mockPresentTermsOfServiceIfNeeded.mockClear();
+  mockPresentKycInfoVerification.mockClear();
+  mockUpdatePhoneNumber.mockClear();
+  mockAuthenticateUserWithToken.mockClear();
+  mockVerifyIdentity.mockClear();
+  mockCollectPaymentMethod.mockClear();
+  mockCreateCryptoPaymentToken.mockClear();
+  mockPerformCheckout.mockClear();
+  mockOnrampAuthorize.mockClear();
+  mockGetCryptoTokenDisplayData.mockClear();
+  mockOnrampLogout.mockClear();
+  mockCreateRadarSession.mockClear();
+}
+
+beforeEach(() => {
+  clearNativeMocks();
+  initialise.mockClear();
+  Platform.OS = 'ios';
+  jest.spyOn(AppRegistry, 'registerHeadlessTask').mockImplementation(() => {});
+  jest.spyOn(TurboModuleRegistry, 'getEnforcing').mockImplementation(((
+    name: string
+  ) => {
+    if (name !== 'StripeSdk') {
+      throw new Error(`unexpected module ${name}`);
+    }
+    return { initialise, configure: jest.fn(async () => undefined) };
+  }) as typeof TurboModuleRegistry.getEnforcing);
+  jest.spyOn(TurboModuleRegistry, 'get').mockReturnValue(null);
+  delete NativeModules.NativeUnimoduleProxy;
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+type StripeApi = ReturnType<typeof useStripe>;
+type LinkApi = ReturnType<typeof useLinkController>;
+type OnrampApi = ReturnType<typeof useOnramp>;
+
+const platformPayParams = {
+  applePay: {
+    cartItems: [],
+    merchantCountryCode: 'US',
+    currencyCode: 'USD',
+  },
+} as any;
+
+const bankAccountCollectParams = {
+  paymentMethodType: 'USBankAccount',
+  paymentMethodData: { billingDetails: { name: 'Test' } },
+} as any;
+
+type GuardedNestedCase = {
+  id: string;
+  hook: 'stripe' | 'link' | 'onramp';
+  run: (api: StripeApi | LinkApi | OnrampApi) => Promise<unknown>;
+  nativeMock: jest.Mock;
+};
+
+const guardedNestedMismatchCases: GuardedNestedCase[] = [
+  {
+    id: 'useStripe.createPaymentMethod',
+    hook: 'stripe',
+    run: (api) =>
+      (api as StripeApi).createPaymentMethod({ paymentMethodType: 'Card' }),
+    nativeMock: mockCreatePaymentMethod,
+  },
+  {
+    id: 'useStripe.createToken',
+    hook: 'stripe',
+    run: (api) =>
+      (api as StripeApi).createToken({
+        type: 'Card',
+        name: 'Test',
+      }),
+    nativeMock: mockCreateToken,
+  },
+  {
+    id: 'useStripe.retrievePaymentIntent',
+    hook: 'stripe',
+    run: (api) => (api as StripeApi).retrievePaymentIntent('pi_secret'),
+    nativeMock: mockRetrievePaymentIntent,
+  },
+  {
+    id: 'useStripe.retrieveSetupIntent',
+    hook: 'stripe',
+    run: (api) => (api as StripeApi).retrieveSetupIntent('seti_secret'),
+    nativeMock: mockRetrieveSetupIntent,
+  },
+  {
+    id: 'useStripe.confirmPayment',
+    hook: 'stripe',
+    run: (api) => (api as StripeApi).confirmPayment('pi_secret'),
+    nativeMock: mockConfirmPayment,
+  },
+  {
+    id: 'useStripe.handleNextAction',
+    hook: 'stripe',
+    run: (api) => (api as StripeApi).handleNextAction('pi_secret'),
+    nativeMock: mockHandleNextAction,
+  },
+  {
+    id: 'useStripe.handleNextActionForSetup',
+    hook: 'stripe',
+    run: (api) => (api as StripeApi).handleNextActionForSetup('seti_secret'),
+    nativeMock: mockHandleNextActionForSetup,
+  },
+  {
+    id: 'useStripe.confirmSetupIntent',
+    hook: 'stripe',
+    run: (api) =>
+      (api as StripeApi).confirmSetupIntent('seti_secret', {
+        paymentMethodType: 'Card',
+      }),
+    nativeMock: mockConfirmSetupIntent,
+  },
+  {
+    id: 'useStripe.createTokenForCVCUpdate',
+    hook: 'stripe',
+    run: (api) => (api as StripeApi).createTokenForCVCUpdate('123'),
+    nativeMock: mockCreateTokenForCVCUpdate,
+  },
+  {
+    id: 'useStripe.initPaymentSheet',
+    hook: 'stripe',
+    run: (api) =>
+      (api as StripeApi).initPaymentSheet({
+        merchantDisplayName: 'Test',
+      } as any),
+    nativeMock: mockInitPaymentSheet,
+  },
+  {
+    id: 'useStripe.presentPaymentSheet',
+    hook: 'stripe',
+    run: (api) => (api as StripeApi).presentPaymentSheet(),
+    nativeMock: mockPresentPaymentSheet,
+  },
+  {
+    id: 'useStripe.confirmPaymentSheetPayment',
+    hook: 'stripe',
+    run: (api) => (api as StripeApi).confirmPaymentSheetPayment(),
+    nativeMock: mockConfirmPaymentSheetPayment,
+  },
+  {
+    id: 'useStripe.collectBankAccountForPayment',
+    hook: 'stripe',
+    run: (api) =>
+      (api as StripeApi).collectBankAccountForPayment(
+        'pi_secret',
+        bankAccountCollectParams
+      ),
+    nativeMock: mockCollectBankAccount,
+  },
+  {
+    id: 'useStripe.collectBankAccountForSetup',
+    hook: 'stripe',
+    run: (api) =>
+      (api as StripeApi).collectBankAccountForSetup(
+        'seti_secret',
+        bankAccountCollectParams
+      ),
+    nativeMock: mockCollectBankAccount,
+  },
+  {
+    id: 'useStripe.verifyMicrodepositsForPayment',
+    hook: 'stripe',
+    run: (api) =>
+      (api as StripeApi).verifyMicrodepositsForPayment('pi_secret', {
+        amounts: [32, 45],
+      }),
+    nativeMock: mockVerifyMicrodeposits,
+  },
+  {
+    id: 'useStripe.verifyMicrodepositsForSetup',
+    hook: 'stripe',
+    run: (api) =>
+      (api as StripeApi).verifyMicrodepositsForSetup('seti_secret', {
+        amounts: [32, 45],
+      }),
+    nativeMock: mockVerifyMicrodeposits,
+  },
+  {
+    id: 'useStripe.collectBankAccountToken',
+    hook: 'stripe',
+    run: (api) => (api as StripeApi).collectBankAccountToken('pi_secret', {}),
+    nativeMock: mockCollectBankAccountToken,
+  },
+  {
+    id: 'useStripe.collectFinancialConnectionsAccounts',
+    hook: 'stripe',
+    run: (api) =>
+      (api as StripeApi).collectFinancialConnectionsAccounts('pi_secret', {}),
+    nativeMock: mockCollectFinancialConnectionsAccounts,
+  },
+  {
+    id: 'useStripe.confirmPlatformPaySetupIntent',
+    hook: 'stripe',
+    run: (api) =>
+      (api as StripeApi).confirmPlatformPaySetupIntent(
+        'seti_secret',
+        platformPayParams
+      ),
+    nativeMock: mockConfirmPlatformPay,
+  },
+  {
+    id: 'useStripe.confirmPlatformPayPayment',
+    hook: 'stripe',
+    run: (api) =>
+      (api as StripeApi).confirmPlatformPayPayment(
+        'pi_secret',
+        platformPayParams
+      ),
+    nativeMock: mockConfirmPlatformPay,
+  },
+  {
+    id: 'useStripe.createPlatformPayPaymentMethod',
+    hook: 'stripe',
+    run: (api) =>
+      (api as StripeApi).createPlatformPayPaymentMethod(platformPayParams),
+    nativeMock: mockCreatePlatformPayPaymentMethod,
+  },
+  {
+    id: 'useStripe.createPlatformPayToken',
+    hook: 'stripe',
+    run: (api) => (api as StripeApi).createPlatformPayToken(platformPayParams),
+    nativeMock: mockCreatePlatformPayPaymentMethod,
+  },
+  {
+    id: 'useStripe.createRadarSession',
+    hook: 'stripe',
+    run: (api) => (api as StripeApi).createRadarSession(),
+    nativeMock: mockCreateRadarSession,
+  },
+  {
+    id: 'useLinkController.initLinkController',
+    hook: 'link',
+    run: (api) =>
+      (api as LinkApi).initLinkController({ merchantDisplayName: 'Test' }),
+    nativeMock: mockInitLinkController,
+  },
+  {
+    id: 'useLinkController.presentLinkController',
+    hook: 'link',
+    run: (api) => (api as LinkApi).presentLinkController(),
+    nativeMock: mockPresentLinkController,
+  },
+  {
+    id: 'useLinkController.confirmLinkControllerSetupIntent',
+    hook: 'link',
+    run: (api) =>
+      (api as LinkApi).confirmLinkControllerSetupIntent('seti_secret'),
+    nativeMock: mockConfirmLinkControllerSetupIntent,
+  },
+  {
+    id: 'useOnramp.configure',
+    hook: 'onramp',
+    run: (api) =>
+      (api as OnrampApi).configure({
+        merchantDisplayName: 'Test',
+        appearance: {},
+      }),
+    nativeMock: mockConfigureOnramp,
+  },
+  {
+    id: 'useOnramp.hasLinkAccount',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).hasLinkAccount('user@example.com'),
+    nativeMock: mockHasLinkAccount,
+  },
+  {
+    id: 'useOnramp.registerLinkUser',
+    hook: 'onramp',
+    run: (api) =>
+      (api as OnrampApi).registerLinkUser({
+        email: 'user@example.com',
+        phone: '+12125551234',
+        country: 'US',
+      }),
+    nativeMock: mockRegisterLinkUser,
+  },
+  {
+    id: 'useOnramp.registerWalletAddress',
+    hook: 'onramp',
+    run: (api) =>
+      (api as OnrampApi).registerWalletAddress(
+        '0xabc',
+        Onramp.CryptoNetwork.ethereum
+      ),
+    nativeMock: mockRegisterWalletAddress,
+  },
+  {
+    id: 'useOnramp.deleteWalletAddress',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).deleteWalletAddress('wal_1'),
+    nativeMock: mockDeleteWalletAddress,
+  },
+  {
+    id: 'useOnramp.getWalletOwnershipChallenge',
+    hook: 'onramp',
+    run: (api) =>
+      (api as OnrampApi).getWalletOwnershipChallenge(
+        '0xabc',
+        Onramp.CryptoNetwork.ethereum
+      ),
+    nativeMock: mockGetWalletOwnershipChallenge,
+  },
+  {
+    id: 'useOnramp.submitWalletOwnershipSignature',
+    hook: 'onramp',
+    run: (api) =>
+      (api as OnrampApi).submitWalletOwnershipSignature('ch_1', 'sig'),
+    nativeMock: mockSubmitWalletOwnershipSignature,
+  },
+  {
+    id: 'useOnramp.attachKycInfo',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).attachKycInfo({ firstName: 'A' }),
+    nativeMock: mockAttachKycInfo,
+  },
+  {
+    id: 'useOnramp.retrieveMissingIdentifiers',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).retrieveMissingIdentifiers(),
+    nativeMock: mockRetrieveMissingIdentifiers,
+  },
+  {
+    id: 'useOnramp.submitIdentifiers',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).submitIdentifiers([]),
+    nativeMock: mockSubmitIdentifiers,
+  },
+  {
+    id: 'useOnramp.presentUserAttestation',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).presentUserAttestation(),
+    nativeMock: mockPresentUserAttestation,
+  },
+  {
+    id: 'useOnramp.fulfillKycRequirements',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).fulfillKycRequirements(),
+    nativeMock: mockFulfillKycRequirements,
+  },
+  {
+    id: 'useOnramp.presentTermsAndConditionsIfNeeded',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).presentTermsAndConditionsIfNeeded(),
+    nativeMock: mockPresentTermsAndConditionsIfNeeded,
+  },
+  {
+    id: 'useOnramp.presentTermsOfServiceIfNeeded',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).presentTermsOfServiceIfNeeded(),
+    nativeMock: mockPresentTermsOfServiceIfNeeded,
+  },
+  {
+    id: 'useOnramp.presentKycInfoVerification',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).presentKycInfoVerification(null),
+    nativeMock: mockPresentKycInfoVerification,
+  },
+  {
+    id: 'useOnramp.authenticateUserWithToken',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).authenticateUserWithToken('lat_secret'),
+    nativeMock: mockAuthenticateUserWithToken,
+  },
+  {
+    id: 'useOnramp.updatePhoneNumber',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).updatePhoneNumber('+12125551234'),
+    nativeMock: mockUpdatePhoneNumber,
+  },
+  {
+    id: 'useOnramp.verifyIdentity',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).verifyIdentity(),
+    nativeMock: mockVerifyIdentity,
+  },
+  {
+    id: 'useOnramp.collectPaymentMethod',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).collectPaymentMethod('Card'),
+    nativeMock: mockCollectPaymentMethod,
+  },
+  {
+    id: 'useOnramp.createCryptoPaymentToken',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).createCryptoPaymentToken(),
+    nativeMock: mockCreateCryptoPaymentToken,
+  },
+  {
+    id: 'useOnramp.performCheckout',
+    hook: 'onramp',
+    run: (api) =>
+      (api as OnrampApi).performCheckout('cos_1', async () => 'cs_secret'),
+    nativeMock: mockPerformCheckout,
+  },
+  {
+    id: 'useOnramp.authorize',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).authorize('lai_1'),
+    nativeMock: mockOnrampAuthorize,
+  },
+  {
+    id: 'useOnramp.logOut',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).logOut(),
+    nativeMock: mockOnrampLogout,
+  },
+];
+
+describe.each(guardedNestedMismatchCases)(
+  'guarded legacy hook nested mismatch ($id)',
+  ({ id, hook, run, nativeMock }) => {
+    it('short-circuits without calling native', async () => {
+      const wrapper = nestedProviders(`pk_${id}_root`, `pk_${id}_nested`);
+      const useHook =
+        hook === 'stripe'
+          ? useStripe
+          : hook === 'link'
+            ? useLinkController
+            : useOnramp;
+      const { result } = renderHook(() => useHook(), { wrapper });
+      await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+
+      let value: unknown;
+      await act(async () => {
+        value = await run(result.current);
+      });
+
+      expect(value).toEqual({ error: clientMismatchError });
+      expect(
+        (value as { error?: { stripeErrorCode?: string } }).error
+          ?.stripeErrorCode
+      ).toBe('client_mismatch');
+      expect(nativeMock).not.toHaveBeenCalled();
+    });
+  }
+);
+
+const noClientNestedCases: {
+  id: string;
+  hook: 'stripe' | 'onramp';
+  run: (api: StripeApi | OnrampApi) => Promise<unknown>;
+  nativeMock: jest.Mock;
+  nativeArgs: unknown[];
+  nativeResult: unknown;
+  expected: unknown;
+}[] = [
+  {
+    id: 'canAddCardToWallet',
+    hook: 'stripe',
+    run: (api) =>
+      (api as StripeApi).canAddCardToWallet({
+        primaryAccountIdentifier: 'id',
+        cardLastFour: '4242',
+        cardBrand: 'Visa',
+      }),
+    nativeMock: mockCanAddCardToWallet,
+    nativeArgs: [
+      {
+        primaryAccountIdentifier: 'id',
+        cardLastFour: '4242',
+        cardBrand: 'Visa',
+      },
+    ],
+    nativeResult: { canAddCard: true, details: { token: null } },
+    expected: { canAddCard: true, details: { token: null } },
+  },
+  {
+    id: 'resetPaymentSheetCustomer',
+    hook: 'stripe',
+    run: (api) => (api as StripeApi).resetPaymentSheetCustomer(),
+    nativeMock: mockResetPaymentSheetCustomer,
+    nativeArgs: [],
+    nativeResult: null,
+    expected: null,
+  },
+  {
+    id: 'updatePlatformPaySheet',
+    hook: 'stripe',
+    run: (api) =>
+      (api as StripeApi).updatePlatformPaySheet({
+        applePay: {
+          cartItems: [
+            {
+              label: 'Total',
+              amount: '1.00',
+              paymentType: PlatformPay.PaymentType.Immediate,
+            },
+          ],
+          shippingMethods: [],
+          errors: [],
+        },
+      }),
+    nativeMock: mockUpdatePlatformPaySheet,
+    nativeArgs: [
+      [
+        {
+          label: 'Total',
+          amount: '1.00',
+          paymentType: PlatformPay.PaymentType.Immediate,
+        },
+      ],
+      [],
+      [],
+    ],
+    nativeResult: undefined,
+    expected: {},
+  },
+  {
+    id: 'openPlatformPaySetup',
+    hook: 'stripe',
+    run: (api) => (api as StripeApi).openPlatformPaySetup(),
+    nativeMock: mockOpenApplePaySetup,
+    nativeArgs: [],
+    nativeResult: undefined,
+    expected: undefined,
+  },
+  {
+    id: 'useOnramp.isSamsungPaySupported',
+    hook: 'onramp',
+    run: (api) => (api as OnrampApi).isSamsungPaySupported(),
+    nativeMock: mockIsSamsungPaySupported,
+    nativeArgs: [],
+    nativeResult: true,
+    expected: true,
+  },
+  {
+    id: 'useOnramp.getCryptoTokenDisplayData',
+    hook: 'onramp',
+    run: (api) =>
+      (api as OnrampApi).getCryptoTokenDisplayData({
+        paymentMethodType: 'Card',
+      } as any),
+    nativeMock: mockGetCryptoTokenDisplayData,
+    nativeArgs: [{ paymentMethodType: 'Card' }],
+    nativeResult: { displayData: { label: 'Visa 4242' } },
+    expected: { displayData: { label: 'Visa 4242' } },
+  },
+];
+
+describe.each(noClientNestedCases)(
+  'no-client legacy hook call under a differing nested provider ($id)',
+  ({ id, hook, run, nativeMock, nativeArgs, nativeResult, expected }) => {
+    it('calls native and returns its result', async () => {
+      nativeMock.mockResolvedValueOnce(nativeResult);
+      const useHook = hook === 'stripe' ? useStripe : useOnramp;
+      const { result } = renderHook(() => useHook(), {
+        wrapper: nestedProviders(`pk_${id}_root`, `pk_${id}_nested`),
+      });
+      await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+
+      let value: unknown;
+      await act(async () => {
+        value = await run(result.current);
+      });
+
+      expect(nativeMock).toHaveBeenCalledWith(...nativeArgs);
+      expect(value).toEqual(expected);
+    });
+  }
+);
+
+it('useStripe confirmPayment returns client_mismatch under a nested provider without calling native', async () => {
+  const { result } = renderHook(() => useStripe(), {
+    wrapper: nestedProviders('pk_hook_root', 'pk_hook_nested'),
+  });
+  await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+
+  let confirmResult: Awaited<ReturnType<typeof result.current.confirmPayment>>;
+  await act(async () => {
+    confirmResult = await result.current.confirmPayment('pi_secret');
+  });
+
+  expect(confirmResult!).toEqual({ error: clientMismatchError });
+  expect(mockConfirmPayment).not.toHaveBeenCalled();
+});
+
+it('useStripe createPaymentMethod returns client_mismatch under a nested provider without calling native', async () => {
+  const { result } = renderHook(() => useStripe(), {
+    wrapper: nestedProviders('pk_pm_root', 'pk_pm_nested'),
+  });
+  await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+
+  let createResult: Awaited<
+    ReturnType<typeof result.current.createPaymentMethod>
+  >;
+  await act(async () => {
+    createResult = await result.current.createPaymentMethod({
+      paymentMethodType: 'Card',
+    });
+  });
+
+  expect(createResult!).toEqual({ error: clientMismatchError });
+  expect(mockCreatePaymentMethod).not.toHaveBeenCalled();
+});
+
+const checkoutOptions = {
+  clientSecret: 'cs_secret',
+  returnURL: 'example://checkout',
+};
+
+it('useCheckoutElements reports client_mismatch under a nested provider without calling native', async () => {
+  const { result } = renderHook(
+    () =>
+      useCheckoutElements({
+        getConfiguration: async () => checkoutOptions,
+      }),
+    { wrapper: nestedProviders('pk_checkout_root', 'pk_checkout_nested') }
+  );
+
+  await waitFor(() => expect(result.current.status).toBe('error'));
+  expect(result.current.error).toMatchObject(clientMismatchError);
+  expect(mockCreateCheckout).not.toHaveBeenCalled();
+});
+
+it('useCheckoutElements creates Checkout with no client under a nested provider with the same key as the process client', async () => {
+  const { result } = renderHook(
+    () =>
+      useCheckoutElements({
+        getConfiguration: async () => checkoutOptions,
+      }),
+    { wrapper: nestedProviders('pk_checkout_same', 'pk_checkout_same') }
+  );
+
+  await waitFor(() => expect(result.current.status).toBe('ready'));
+  expect(mockCreateCheckout).toHaveBeenCalledWith(
+    checkoutOptions,
+    expect.any(String),
+    null
+  );
+});
+
+it('useLinkController initLinkController returns client_mismatch under a nested provider without calling native', async () => {
+  const { result } = renderHook(() => useLinkController(), {
+    wrapper: nestedProviders('pk_link_root', 'pk_link_nested'),
+  });
+  await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+
+  let initResult: Awaited<ReturnType<typeof result.current.initLinkController>>;
+  await act(async () => {
+    initResult = await result.current.initLinkController({
+      merchantDisplayName: 'Test',
+    });
+  });
+
+  expect(initResult!).toEqual({ error: clientMismatchError });
+  expect(mockInitLinkController).not.toHaveBeenCalled();
+});
+
+it('useOnramp configure returns client_mismatch under a nested provider without calling native', async () => {
+  const mockConfigure = onrampSdk.configureOnramp as jest.Mock;
+  const { result } = renderHook(() => useOnramp(), {
+    wrapper: nestedProviders('pk_onramp_root', 'pk_onramp_nested'),
+  });
+  await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+
+  let configureResult: Awaited<ReturnType<typeof result.current.configure>>;
+  await act(async () => {
+    configureResult = await result.current.configure({
+      merchantDisplayName: 'Test',
+      appearance: {},
+    });
+  });
+
+  expect(configureResult!).toEqual({ error: clientMismatchError });
+  expect(mockConfigure).not.toHaveBeenCalled();
+});
+
+it('CustomerSheet Component reports client_mismatch when visible under a nested provider without calling native', async () => {
+  const onResult = jest.fn();
+  render(
+    <StripeClientProvider
+      client={createStripeClient({ publishableKey: 'pk_cs_root' })}
+    >
+      <StripeClientProvider
+        client={createStripeClient({ publishableKey: 'pk_cs_nested' })}
+      >
+        <CustomerSheet.Component
+          visible
+          merchantDisplayName="Test"
+          customerId="cus_1"
+          setupIntentClientSecret="seti_secret"
+          customerEphemeralKeySecret="ek_secret"
+          onResult={onResult}
+        />
+      </StripeClientProvider>
+    </StripeClientProvider>
+  );
+
+  await waitFor(() =>
+    expect(onResult).toHaveBeenCalledWith({ error: clientMismatchError })
+  );
+  expect(mockInitCustomerSheet).not.toHaveBeenCalled();
+});
+
+it('useStripe confirmPayment calls native under a nested provider with the same key as the process client', async () => {
+  const { result } = renderHook(() => useStripe(), {
+    wrapper: nestedProviders('pk_hook_same', 'pk_hook_same'),
+  });
+  await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+
+  await act(async () => {
+    await result.current.confirmPayment('pi_secret');
+  });
+
+  expect(mockConfirmPayment).toHaveBeenCalledTimes(1);
+});
+
+it('useStripe confirmPayment is unchanged with no provider', async () => {
+  const { result } = renderHook(() => useStripe());
+  await act(async () => {
+    await result.current.confirmPayment('pi_secret');
+  });
+  expect(mockConfirmPayment).toHaveBeenCalledTimes(1);
+});
+
+it('imperative confirmPayment still calls native under a nested provider', async () => {
+  const root = createStripeClient({ publishableKey: 'pk_imperative_root' });
+  const nested = createStripeClient({ publishableKey: 'pk_imperative_nested' });
+
+  function ImperativeProbe() {
+    React.useEffect(() => {
+      confirmPayment('pi_imperative').catch(() => undefined);
+    }, []);
+    return null;
+  }
+
+  render(
+    <StripeClientProvider client={root}>
+      <StripeClientProvider client={nested}>
+        <ImperativeProbe />
+      </StripeClientProvider>
+    </StripeClientProvider>
+  );
+
+  await waitFor(() => expect(mockConfirmPayment).toHaveBeenCalledTimes(1));
+});

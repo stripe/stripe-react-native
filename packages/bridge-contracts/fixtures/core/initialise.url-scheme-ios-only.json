@@ -1,0 +1,31 @@
+{
+  "method": "StripeSdk.initialise",
+  "description": "iOS keeps urlScheme. Android has no process return scheme.",
+  "input": {
+    "params": {
+      "publishableKey": "pk_test_bridge_contracts",
+      "urlScheme": "bridgecontracts",
+      "appInfo": {
+        "name": "@stripe/stripe-react-native",
+        "url": "https://github.com/stripe/stripe-react-native",
+        "version": "0.0.0-fixture"
+      }
+    }
+  },
+  "expect": {
+    "shared": {
+      "result": null,
+      "apiClient.publishableKey": "pk_test_bridge_contracts",
+      "apiClient.stripeAccount": null,
+      "apiClient.appInfo.name": "@stripe/stripe-react-native",
+      "apiClient.appInfo.url": "https://github.com/stripe/stripe-react-native",
+      "apiClient.appInfo.version": "0.0.0-fixture"
+    },
+    "ios": {
+      "sdk.urlScheme": "bridgecontracts"
+    }
+  },
+  "parityGaps": {
+    "sdk.urlScheme": "D1: Android has no process-wide return scheme; pass `returnURL` on the confirm call."
+  }
+}

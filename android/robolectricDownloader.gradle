@@ -37,10 +37,31 @@
 
 import java.nio.file.Files
 
+// Maven Central rate-limits (HTTP 429) the ~100-160 MB android-all-instrumented jars,
+// so resolve only that module from Google's Maven Central mirror.
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = "MavenCentralGoogleMirror"
+                url = "https://maven-central.storage-download.googleapis.com/maven2/"
+            }
+        }
+        filter {
+            includeModule("org.robolectric", "android-all-instrumented")
+        }
+    }
+}
+
 // Keep this list minimal: only SDKs this package's unit tests actually need.
-// Today: sdk=28 in robolectric.properties → android-all-instrumented 9-robolectric-4913185-2-i4.
+// Today:
+//   - sdk=28 in robolectric.properties → 9-robolectric-4913185-2-i4 (test sandbox).
+//   - Robolectric's compile SDK (max known SDK; 33 for 4.10) → 13-robolectric-9030017-i4.
+//     AndroidTestEnvironment.loadAppPackage always loads framework resources from this
+//     jar regardless of `sdk=`, so it must be present too.
 def robolectricAndroidSdkVersions = [
         [androidVersion: "9", frameworkSdkBuildVersion: "4913185-2"],
+        [androidVersion: "13", frameworkSdkBuildVersion: "9030017"],
 ]
 
 // Aggregate task shown by `./gradlew … :tasks --all` / `robolectricSdkDownload`.

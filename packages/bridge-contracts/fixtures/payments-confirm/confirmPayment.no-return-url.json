@@ -1,0 +1,39 @@
+{
+  "method": "StripeSdk.confirmPayment",
+  "description": "Without options.returnURL: iOS falls back to iosUrlScheme://safepay; Android sends none.",
+  "input": {
+    "paymentIntentClientSecret": "pi_bridge_secret_contracts",
+    "params": {
+      "paymentMethodType": "Card",
+      "paymentMethodData": {
+        "token": "tok_visa",
+        "billingDetails": {
+          "email": "jenny@example.com"
+        }
+      }
+    },
+    "options": {}
+  },
+  "expect": {
+    "shared": {
+      "api.client_secret": "pi_bridge_secret_contracts",
+      "api.payment_method_data.type": "card",
+      "api.payment_method_data.card.token": "tok_visa",
+      "api.payment_method_data.billing_details.email": "jenny@example.com"
+    },
+    "ios": {
+      "api.return_url": "bridgecontracts://safepay"
+    },
+    "android": {
+      "api.return_url": ""
+    }
+  },
+  "parityGaps": {
+    "api.return_url": "D1: Android has no process-wide return scheme; pass `returnURL` on the confirm call."
+  },
+  "covers": {
+    "paymentIntentClientSecret": "api.client_secret",
+    "params.paymentMethodType": "api.payment_method_data.type",
+    "params.paymentMethodData.token": "api.payment_method_data.card.token"
+  }
+}

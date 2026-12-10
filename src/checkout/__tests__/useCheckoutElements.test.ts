@@ -156,7 +156,7 @@ it('reloads with the latest configuration and ignores old events', async () => {
   await act(reload);
 
   expect(destroy).toHaveBeenCalledWith(controllerId());
-  expect(create).toHaveBeenLastCalledWith(nextOptions, controllerId(1));
+  expect(create).toHaveBeenLastCalledWith(nextOptions, controllerId(1), null);
   act(() =>
     emit({
       controllerId: controllerId(),
@@ -181,7 +181,7 @@ it('ignores stale configuration results', async () => {
   await act(() => pending.resolve({ ...options, clientSecret: 'stale' }));
 
   expect(create).toHaveBeenCalledTimes(1);
-  expect(create).toHaveBeenCalledWith(options, expect.any(String));
+  expect(create).toHaveBeenCalledWith(options, expect.any(String), null);
 });
 
 it('destroys a controller created after unmount', async () => {

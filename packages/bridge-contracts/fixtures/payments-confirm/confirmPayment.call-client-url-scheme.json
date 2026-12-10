@@ -1,0 +1,48 @@
+{
+  "method": "StripeSdk.confirmPayment",
+  "description": "Equal call client may carry urlScheme; iOS still uses the process client's scheme when options.returnURL is absent.",
+  "input": {
+    "paymentIntentClientSecret": "pi_bridge_secret_contracts",
+    "params": {
+      "paymentMethodType": "Ideal",
+      "paymentMethodData": {
+        "bankName": "abn_amro",
+        "billingDetails": {
+          "name": "Jenny Rosen",
+          "email": "jenny@example.com"
+        }
+      }
+    },
+    "options": {},
+    "client": {
+      "publishableKey": "pk_test_bridge_contracts",
+      "urlScheme": "callclient"
+    }
+  },
+  "expect": {
+    "shared": {
+      "api.client_secret": "pi_bridge_secret_contracts",
+      "api.payment_method_data.type": "ideal",
+      "api.payment_method_data.ideal.bank": "abn_amro",
+      "api.payment_method_data.billing_details.name": "Jenny Rosen",
+      "api.payment_method_data.billing_details.email": "jenny@example.com"
+    },
+    "ios": {
+      "api.return_url": "bridgecontracts://safepay"
+    },
+    "android": {
+      "api.return_url": ""
+    }
+  },
+  "parityGaps": {
+    "api.return_url": "D1: Android has no process-wide return scheme; pass `returnURL` on the confirm call."
+  },
+  "unasserted": {
+    "client": "An equal call client is the process client; its urlScheme does not override the process scheme."
+  },
+  "covers": {
+    "paymentIntentClientSecret": "api.client_secret",
+    "params.paymentMethodType": "api.payment_method_data.type",
+    "params.paymentMethodData.bankName": "api.payment_method_data.ideal.bank"
+  }
+}

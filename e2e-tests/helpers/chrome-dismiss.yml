@@ -1,0 +1,54 @@
+appId: ${APP_ID}
+---
+# Chrome's first-run screens cover the redirect page until dismissed, and only
+# the first Chrome launch on an emulator shows them. When the Stripe test page
+# is already showing, skip the dismissals and their timeouts.
+# Chrome 109 (API 33): Accept & continue, Use without an account, No thanks.
+# Chrome 149 (API 37.1): Stay signed out. Each dismissal is its own optional
+# runFlow so a missing control does not skip the others.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - runFlow:
+          optional: true
+          commands:
+            - extendedWaitUntil:
+                visible: "(Stay signed out|Accept & continue|Use without an account|No thanks|AUTHORIZE TEST PAYMENT|AUTHORIZE TEST SETUP|FAIL TEST PAYMENT)"
+                timeout: 60000
+      - runFlow:
+          when:
+            notVisible: "(AUTHORIZE TEST PAYMENT|AUTHORIZE TEST SETUP|FAIL TEST PAYMENT)"
+          commands:
+            - runFlow:
+                optional: true
+                commands:
+                  - extendedWaitUntil:
+                      visible: "Stay signed out"
+                      timeout: 10000
+                  - tapOn:
+                      text: "Stay signed out"
+            - runFlow:
+                optional: true
+                commands:
+                  - extendedWaitUntil:
+                      visible: "Accept & continue"
+                      timeout: 10000
+                  - tapOn:
+                      text: "Accept & continue"
+            - runFlow:
+                optional: true
+                commands:
+                  - extendedWaitUntil:
+                      visible: "Use without an account"
+                      timeout: 10000
+                  - tapOn:
+                      text: "Use without an account"
+            - runFlow:
+                optional: true
+                commands:
+                  - extendedWaitUntil:
+                      visible: "No thanks"
+                      timeout: 10000
+                  - tapOn:
+                      text: "No thanks"

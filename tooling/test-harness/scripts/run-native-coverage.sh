@@ -54,7 +54,7 @@ js_report() {
 run_ios() {
   local udid="${IOS_SIMULATOR_UDID:-}"
   if [[ -z "$udid" ]]; then
-    local name="${IOS_SIMULATOR:-iPhone 16 Pro Max}"
+    local name="${IOS_SIMULATOR:-iPhone 18 Pro Max}"
     udid="$(xcrun simctl list devices booted -j | node -e '
       const name = process.argv[1];
       const devices = Object.values(JSON.parse(require("fs").readFileSync(0, "utf8")).devices).flat();

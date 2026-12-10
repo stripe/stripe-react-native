@@ -6,11 +6,12 @@ import {
 } from 'react-native';
 import { EmbeddedPaymentElementConfiguration } from '../types/EmbeddedPaymentElement';
 import { IntentConfiguration } from '../types/PaymentSheet';
-import type { UnsafeMixed } from './utils';
+import type { NativeCallClient, UnsafeMixed } from './utils';
 
 export interface NativeProps extends ViewProps {
   configuration: UnsafeMixed<EmbeddedPaymentElementConfiguration>;
   intentConfiguration?: UnsafeMixed<IntentConfiguration>;
+  client?: UnsafeMixed<NativeCallClient> | null;
 }
 
 export interface NativeCommands {

@@ -20,9 +20,12 @@ export function loadTypeScript() {
 
 export const FUNCTION_MARKER = '$function';
 
+const CORE_SPECS_DIR = path.join(repoRoot, 'packages/core/src/specs');
+
 const MODULE_SPECS = {
   'NativeStripeSdkModule.ts': 'StripeSdk',
   'NativeOnrampSdkModule.ts': 'OnrampSdk',
+  'NativeStripeCoreSdkModule.ts': 'StripeSdk',
 };
 
 /**
@@ -30,8 +33,20 @@ const MODULE_SPECS = {
  * value: TurboModule parameters typed UnsafeObject or Object, TurboModule
  * results typed UnsafeObject, and component specs with UnsafeMixed props or
  * event payloads, declared inline, as a type alias, or as an interface.
+ * The default read also includes the core StripeSdk spec, which owns
+ * initialise and createRadarSession after the core split.
  */
 export function readUntypedBoundaries(root = specsDir) {
+  const collected = collectBoundaries(root);
+  if (path.resolve(root) === path.resolve(specsDir)) {
+    const core = collectBoundaries(CORE_SPECS_DIR);
+    collected.entries.push(...core.entries);
+    Object.assign(collected.paramNames, core.paramNames);
+  }
+  return collected;
+}
+
+function collectBoundaries(root) {
   const ts = loadTypeScript();
   const entries = [];
   const paramNames = {};

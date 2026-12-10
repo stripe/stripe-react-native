@@ -1,0 +1,12 @@
+def stripeProject = project
+
+ext.bindStripeMinSdk = { defaultConfig ->
+  def libraryMinSdk = (stripeProject.properties["StripeSdk_minSdkVersion"]).toInteger()
+  def configuredMinSdk = stripeProject.rootProject.ext.has("minSdkVersion")
+    ? stripeProject.rootProject.ext.get("minSdkVersion").toString().toInteger()
+    : libraryMinSdk
+  if (configuredMinSdk < libraryMinSdk) {
+    throw new GradleException("stripe-react-native requires Android minSdk ${libraryMinSdk} or higher (configured ${configuredMinSdk}). Raise minSdkVersion in your app.")
+  }
+  defaultConfig.minSdkVersion(configuredMinSdk)
+}

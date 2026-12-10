@@ -1,0 +1,59 @@
+def failureText = { Throwable error ->
+  def lines = []
+  def current = error
+  while (current != null) {
+    if (current.message != null && !lines.contains(current.message)) {
+      lines << current.message
+    }
+    current = current.cause
+  }
+  return lines.join("\n")
+}
+
+// ExtraPropertiesExtension has no public remove. Drop the stored value so each
+// scenario starts from the properties it declares.
+def clearExtra = { String name ->
+  def extra = project.extensions.extraProperties
+  def type = extra.getClass()
+  while (type != null) {
+    type.declaredFields.each { field ->
+      field.accessible = true
+      def value = field.get(extra)
+      if (value instanceof Map && value.containsKey(name)) {
+        value.remove(name)
+      }
+    }
+    type = type.superclass
+  }
+}
+
+def guardScript = file("${rootDir}/../../../../../android/requireNewArchitecture.gradle")
+
+def scenarioLog = []
+[
+  [id: "new-arch-disabled", props: [newArchEnabled: "false"]],
+  [id: "new-arch-enabled", props: [newArchEnabled: "true"]],
+  [id: "react-new-arch-enabled", props: ["react.newArchEnabled": "true"]],
+].each { scenario ->
+  clearExtra("newArchEnabled")
+  clearExtra("react.newArchEnabled")
+  scenario.props.each { name, value ->
+    project.extensions.extraProperties.set(name.toString(), value.toString())
+  }
+  try {
+    apply from: guardScript
+    scenarioLog << [id: scenario.id, status: 0, output: "STRIPE_NEW_ARCH_GUARD_PASSED"]
+  } catch (Exception error) {
+    scenarioLog << [id: scenario.id, status: 1, output: failureText(error)]
+  }
+}
+
+tasks.register("verifyNewArchitectureGuard") {
+  doLast {
+    scenarioLog.each { scenario ->
+      println "PLATFORM_FLOOR_SCENARIO id=${scenario.id} status=${scenario.status}"
+      println scenario.output
+      println "PLATFORM_FLOOR_SCENARIO_END"
+    }
+  }
+}

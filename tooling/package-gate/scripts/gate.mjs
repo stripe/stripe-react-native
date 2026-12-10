@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import {
   loadParsedFixtures,
   runBridgeFixtureChecks,
-} from '../../../packages/bridge-contracts/scripts/check.mjs';
+} from '@stripe/bridge-contracts/scripts/check.mjs';
 import { checkFamilies, familyIndex } from './checks/bridge-check.mjs';
 import {
   findPackage,
@@ -42,6 +42,7 @@ import {
   parseArgs,
   sharedTierPlan,
 } from './checks/gate-args.mjs';
+import { moduleOutputPresent } from './checks/module-output.mjs';
 import { checkPackage } from './checks/pack-check.mjs';
 import { run } from './checks/run.mjs';
 import { checkSpi } from './checks/spi-check.mjs';
@@ -50,13 +51,18 @@ const SHELL_STEPS = new Set(['spi', 'pack', 'bridge', 'coverage']);
 const BRIDGE_CHECK = 'packages/bridge-contracts/scripts/check.mjs';
 const CONFIG_ALIAS = '(config)';
 
-export function shouldBuildPackages(env, { ready, packOrExpo }) {
-  return Boolean(
-    ready &&
-      packOrExpo &&
-      !env.NX_TASK_TARGET_PROJECT &&
-      env.GATE_SKIP_BUILD !== '1'
-  );
+export function shouldBuildPackages(
+  env,
+  { ready, packOrExpo, outputPresent }
+) {
+  if (!ready || !packOrExpo) return false;
+  // Callers that already built (Nx dependsOn, or GATE_SKIP_BUILD=1 after
+  // yarn prepare) skip a second build only when lib/module is already there.
+  // A missing lib/module is built below, before pack or the type check read it.
+  const callerAlreadyBuilt =
+    Boolean(env.NX_TASK_TARGET_PROJECT) || env.GATE_SKIP_BUILD === '1';
+  if (callerAlreadyBuilt && outputPresent !== false) return false;
+  return true;
 }
 
 export function emptyBridgeFamiliesRecord(families) {
@@ -316,12 +322,14 @@ async function main() {
 
     // Builds the packages that have a build target, so the packed lib/ is
     // current. Inside the Nx gate target, dependsOn has already built them.
-    // GATE_SKIP_BUILD=1 skips this when the caller already built lib/ (the
-    // Bitrise JS job, after _prepare_js). The pack step still reads that lib/.
+    // GATE_SKIP_BUILD=1 skips a second build when lib/module is already there
+    // (the Bitrise JS job, after _prepare_js). If it is missing, build it
+    // before the pack step reads it.
     if (
       shouldBuildPackages(process.env, {
         ready: ready.length > 0,
         packOrExpo: wants('pack') || wants('expo'),
+        outputPresent: moduleOutputPresent(repoRoot, ready),
       })
     ) {
       heading('build');

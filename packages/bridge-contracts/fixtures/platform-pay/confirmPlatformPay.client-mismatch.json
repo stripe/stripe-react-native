@@ -1,0 +1,70 @@
+{
+  "method": "StripeSdk.confirmPlatformPay",
+  "description": "Confirming a PaymentIntent client secret with a client other than the runners' process client (pk_test_bridge_contracts). Android GooglePayLauncher reads PaymentConfiguration, so Android resolves the client mismatch error before it builds the launcher, pointing to an intent configuration with onConfirm. iOS builds the PKPaymentRequest as usual.",
+  "input": {
+    "clientSecret": "pi_bridge_secret_contracts",
+    "params": {
+      "googlePay": {
+        "testEnv": true,
+        "merchantCountryCode": "US",
+        "currencyCode": "USD"
+      },
+      "applePay": {
+        "merchantCountryCode": "US",
+        "currencyCode": "USD",
+        "cartItems": [
+          {
+            "paymentType": "Immediate",
+            "label": "Bridge Contracts, Inc.",
+            "amount": "12.50"
+          }
+        ]
+      }
+    },
+    "isPaymentIntent": true,
+    "client": {
+      "publishableKey": "pk_test_bridge_other"
+    }
+  },
+  "expect": {
+    "ios": {
+      "applePayRequest.countryCode": "US",
+      "applePayRequest.currencyCode": "USD",
+      "applePayRequest.paymentSummaryItems.0.label": "Bridge Contracts, Inc."
+    },
+    "android": {
+      "result.error.code": "Failed",
+      "result.error.message": "Google Pay confirm on Android can only use the installed Stripe client. This call's client is pk_test_…ther (stripeAccountId: none). The installed client is pk_test_…acts (stripeAccountId: none). Use the root StripeClientProvider client, or pass an `intent` configuration with `onConfirm` instead of a client secret.",
+      "result.error.localizedMessage": "Google Pay confirm on Android can only use the installed Stripe client. This call's client is pk_test_…ther (stripeAccountId: none). The installed client is pk_test_…acts (stripeAccountId: none). Use the root StripeClientProvider client, or pass an `intent` configuration with `onConfirm` instead of a client secret.",
+      "result.error.declineCode": null,
+      "result.error.type": null,
+      "result.error.stripeErrorCode": "client_mismatch",
+      "googlePayLauncher": null
+    }
+  },
+  "platformOnly": {
+    "applePayRequest.countryCode": "ConfirmParams.applePay is documented as iOS only.",
+    "applePayRequest.currencyCode": "ConfirmParams.applePay is documented as iOS only.",
+    "applePayRequest.paymentSummaryItems.0.label": "ConfirmParams.applePay is documented as iOS only."
+  },
+  "parityGaps": {
+    "result.error.code": "D18: Android GooglePayLauncher cannot take a client, so a client secret confirm fails on a different one.",
+    "result.error.message": "D18: Android GooglePayLauncher cannot take a client, so a client secret confirm fails on a different one.",
+    "result.error.localizedMessage": "D18: Android GooglePayLauncher cannot take a client, so a client secret confirm fails on a different one.",
+    "result.error.declineCode": "D18: Android GooglePayLauncher cannot take a client, so a client secret confirm fails on a different one.",
+    "result.error.type": "D18: Android GooglePayLauncher cannot take a client, so a client secret confirm fails on a different one.",
+    "result.error.stripeErrorCode": "D18: Android GooglePayLauncher cannot take a client, so a client secret confirm fails on a different one.",
+    "googlePayLauncher": "D18: Android fails before it builds the Google Pay launcher."
+  },
+  "covers": {
+    "params.applePay.merchantCountryCode": "applePayRequest.countryCode",
+    "params.applePay.currencyCode": "applePayRequest.currencyCode",
+    "params.applePay.cartItems": "applePayRequest.paymentSummaryItems.0.label",
+    "client.publishableKey": "result.error.message"
+  },
+  "unasserted": {
+    "clientSecret": "Used only after the wallet sheet returns a payment method.",
+    "params.googlePay": "Android fails before it maps the Google Pay configuration; confirmPlatformPay.payment-intent pins the mapping.",
+    "isPaymentIntent": "Chooses which confirm call runs after the wallet sheet returns."
+  }
+}

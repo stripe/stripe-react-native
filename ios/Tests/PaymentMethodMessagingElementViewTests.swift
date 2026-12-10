@@ -1,4 +1,8 @@
 @testable import stripe_react_native
+import StripeCore
+import StripePayments
+@_spi(PaymentMethodMessagingElementPreview) @_spi(ReactNativeSDK) import StripePaymentSheet
+import StripeReactNativeCore
 import XCTest
 
 final class PaymentMethodMessagingElementViewTests: XCTestCase {
@@ -58,7 +62,6 @@ final class PaymentMethodMessagingElementViewTests: XCTestCase {
             }
         }
 
-        // Seed lastConfig via an invalid configuration so create stays synchronous.
         view.configuration = [
             "amount": 1000,
         ]
@@ -74,6 +77,66 @@ final class PaymentMethodMessagingElementViewTests: XCTestCase {
             "style": "alwaysDark",
         ]
         XCTAssertEqual(statuses, ["failed", "failed"])
+    }
+
+    @MainActor
+    func test_clientChangeWithLastConfigReInitsAndContentEqualDoesNot() {
+        let view = PaymentMethodMessagingElementContainerView(frame: .zero)
+        var statuses: [String] = []
+
+        view.onConfigureResult = { payload in
+            let result = (payload as NSDictionary?)?["result"] as? NSDictionary
+            if let status = result?["status"] as? String {
+                statuses.append(status)
+            }
+        }
+
+        view.configuration = [
+            "amount": 1000,
+        ]
+        XCTAssertEqual(statuses, ["failed"])
+
+        view.client = [
+            "publishableKey": "pk_test_pmme_call",
+        ]
+        XCTAssertEqual(statuses, ["failed", "failed"])
+
+        view.client = [
+            "publishableKey": "pk_test_pmme_call",
+        ]
+        XCTAssertEqual(statuses, ["failed", "failed"])
+    }
+
+    @MainActor
+    func test_differingClientWithValidConfigurationCreatesWithCallApiClient() {
+        let savedProcess = StripeClientHolder.process
+        let savedDefaultPublishableKey = StripeAPI.defaultPublishableKey
+        StripeClientHolder.installProcess(.init(publishableKey: "pk_test_pmme_process", stripeAccountId: nil))
+        defer {
+            StripeClientHolder.installProcess(savedProcess)
+            StripeAPI.defaultPublishableKey = savedDefaultPublishableKey
+        }
+
+        let view = PaymentMethodMessagingElementContainerView(frame: .zero)
+        let created = expectation(description: "create called")
+        var createdApiClient: STPAPIClient?
+        view.createElement = { configuration in
+            createdApiClient = configuration.apiClient
+            created.fulfill()
+            return .noContent
+        }
+
+        view.client = [
+            "publishableKey": "pk_test_pmme_call",
+        ]
+        view.configuration = [
+            "amount": 1000,
+            "currency": "usd",
+        ]
+
+        wait(for: [created], timeout: 5)
+        XCTAssertEqual(createdApiClient?.publishableKey, "pk_test_pmme_call")
+        XCTAssertFalse(createdApiClient === STPAPIClient.shared)
     }
 
     @MainActor

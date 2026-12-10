@@ -36,11 +36,6 @@ appId: ${APP_ID}
     timeout: 150000
 - assertVisible: 'Classic T-Shirt'
 - assertVisible: 'Zip-Up Hoodie'
-- scrollUntilVisible:
-    element:
-      text: 'Session diagnostics'
-    direction: UP
-    centerElement: true
 - tapOn: 'Session diagnostics'
 - assertVisible: 'CHECKOUT SESSION'
 - assertVisible: 'Checkout Session'

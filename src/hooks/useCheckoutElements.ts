@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLegacyClientGuard } from '@stripe/react-native-core';
 import {
   createCheckoutController,
   normalizeCheckoutError,
@@ -64,6 +65,9 @@ export function useCheckoutElements(
   const enabled = options.enabled ?? true;
   const configuration = useRef(options.getConfiguration);
   configuration.current = options.getConfiguration;
+  const { check } = useLegacyClientGuard();
+  const clientGuard = useRef(check);
+  clientGuard.current = check;
   const active = useRef(false);
   const generation = useRef(0);
   const controller = useRef<CheckoutElements | undefined>(undefined);
@@ -99,6 +103,10 @@ export function useCheckoutElements(
       const createOptions = await configuration.current();
       if (!isCurrent()) {
         return;
+      }
+      const mismatch = clientGuard.current();
+      if (mismatch) {
+        throw Object.assign(new Error(mismatch.message), mismatch);
       }
       const next = await createCheckoutController(createOptions, (updated) => {
         if (isCurrent() && controller.current === updated) {

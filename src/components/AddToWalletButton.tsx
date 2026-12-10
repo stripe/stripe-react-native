@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   AccessibilityProps,
   StyleProp,
@@ -13,6 +13,7 @@ import type {
   GooglePayCardToken,
 } from '../types';
 import NativeAddToWalletButton from '../specs/NativeAddToWalletButton';
+import { resolveClientArgs, useStripeClient } from '@stripe/react-native-core';
 
 /**
  *  Add to wallet button component props
@@ -79,9 +80,16 @@ export interface Props extends AccessibilityProps {
  * @category ReactComponents
  */
 export function AddToWalletButton({ onComplete, ...props }: Props) {
+  const stripeClient = useStripeClient();
+  const client = useMemo(
+    () => (stripeClient != null ? resolveClientArgs(stripeClient) : null),
+    [stripeClient]
+  );
+
   return (
     <NativeAddToWalletButton
       {...props}
+      client={client}
       onCompleteAction={(
         value: NativeSyntheticEvent<{
           error: StripeError<CardActionError> | null;

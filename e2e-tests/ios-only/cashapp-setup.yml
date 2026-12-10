@@ -16,8 +16,9 @@ appId: ${APP_ID}
 - tapOn:
     text: "Setup for later"
     retryTapIfNoChange: false
-- assertVisible:
-    text: "AUTHORIZE TEST SETUP"
+- extendedWaitUntil:
+    visible: "AUTHORIZE TEST SETUP"
+    timeout: 60000
 - tapOn: "AUTHORIZE TEST SETUP"
 - assertVisible:
     text: "Success"

@@ -5,12 +5,24 @@
 ```ts
 
 import { AccessibilityProps } from 'react-native';
+import { AndroidNavigationBarProps } from '@stripe/react-native-core';
+import { AndroidProps } from '@stripe/react-native-core';
+import { ButtonProps } from '@stripe/react-native-core';
+import { ConfigurationParams } from '@stripe/react-native-core';
+import { FooterProps } from '@stripe/react-native-core';
 import { ImageSourcePropType } from 'react-native';
+import { IOSNavigationBarProps } from '@stripe/react-native-core';
+import { IOSProps } from '@stripe/react-native-core';
 import { JSX } from 'react';
+import { LabelProps } from '@stripe/react-native-core';
 import { NativeSyntheticEvent } from 'react-native';
+import { NavigationBarProps as NavigationBarProps_2 } from '@stripe/react-native-core';
+import { NavigationBarStyle as NavigationBarStyle_2 } from '@stripe/react-native-core';
+import { Props as Props_2 } from '@stripe/react-native-core';
 import { default as React_2 } from 'react';
 import { ReactElement } from 'react';
 import { StyleProp } from 'react-native';
+import { TextFieldProps } from '@stripe/react-native-core';
 import type { ViewProps } from 'react-native';
 import { ViewStyle } from 'react-native';
 
@@ -196,20 +208,6 @@ type AlmaParams = {
         metadata?: MetaData;
     };
 };
-
-// @public (undocumented)
-interface AndroidNavigationBarProps {
-    // (undocumented)
-    backgroundColor?: string;
-    // (undocumented)
-    statusBarColor?: string;
-}
-
-// @public (undocumented)
-interface AndroidProps {
-    // (undocumented)
-    accentColor?: string;
-}
 
 // @public
 type AppAttestationError = OnrampApiError & {
@@ -574,18 +572,6 @@ export type BillingDetailsCollectionConfiguration = {
     address?: AddressCollectionMode;
     attachDefaultsToPaymentMethod?: Boolean;
 };
-
-// @public (undocumented)
-interface ButtonProps {
-    // (undocumented)
-    backgroundColor?: string;
-    // (undocumented)
-    borderRadius?: number;
-    // (undocumented)
-    textColor?: string;
-    // (undocumented)
-    textFontSize?: number;
-}
 
 // @public
 enum ButtonStyle {
@@ -1491,28 +1477,6 @@ type Configuration_2 = {
     appearance?: LinkAppearance;
 };
 
-// @public (undocumented)
-interface ConfigurationParams extends Props_2 {
-    // (undocumented)
-    cancelButton?: ButtonProps;
-    // (undocumented)
-    continueButton?: ButtonProps;
-    // (undocumented)
-    label?: LabelProps;
-    // (undocumented)
-    navigationBar?: NavigationBarProps_2;
-    // (undocumented)
-    nextButton?: ButtonProps;
-    // (undocumented)
-    resendButton?: ButtonProps;
-    // (undocumented)
-    submitButton?: ButtonProps;
-    // (undocumented)
-    textField?: TextFieldProps;
-    // (undocumented)
-    timeout?: number;
-}
-
 declare namespace ConfirmationToken {
     export {
         Result,
@@ -1534,7 +1498,9 @@ export const confirmLinkControllerSetupIntent: (clientSecret: string) => Promise
 type ConfirmOptions = PaymentMethod.ConfirmOptions;
 
 // @public (undocumented)
-type ConfirmOptions_2 = CreateOptions;
+type ConfirmOptions_2 = CreateOptions & {
+    returnURL?: string;
+};
 
 // @public (undocumented)
 type ConfirmOptions_3 = ConfirmOptions;
@@ -2305,18 +2271,6 @@ export type FontConfig = {
 };
 
 // @public (undocumented)
-interface FooterProps {
-    // (undocumented)
-    backgroundColor?: string;
-    // (undocumented)
-    chevronColor?: string;
-    // (undocumented)
-    headingTextColor?: string;
-    // (undocumented)
-    textColor?: string;
-}
-
-// @public (undocumented)
 interface FormDetails {
     // (undocumented)
     accountNumber: string;
@@ -2633,18 +2587,13 @@ type InitResult = {
 };
 
 // @public (undocumented)
-export const initStripe: (params: InitStripeParams) => Promise<void>;
-
-// @public (undocumented)
 export interface InitStripeParams {
+    advancedFraudSignalsEnabled?: boolean;
     merchantIdentifier?: string;
     // (undocumented)
     publishableKey: string;
     // (undocumented)
-    setReturnUrlSchemeOnAndroid?: boolean;
-    // (undocumented)
     stripeAccountId?: string;
-    // (undocumented)
     threeDSecureParams?: ThreeDSecure.ConfigurationParams;
     // (undocumented)
     urlScheme?: string;
@@ -2729,24 +2678,6 @@ type InvalidWalletOwnershipSignatureError = OnrampApiError & {
     onrampErrorType: 'InvalidWalletOwnershipSignatureError';
 };
 
-// @public (undocumented)
-interface IOSNavigationBarProps {
-    // (undocumented)
-    barStyle?: NavigationBarStyle_2;
-    // (undocumented)
-    barTintColor?: string;
-    // (undocumented)
-    translucent?: boolean;
-}
-
-// @public (undocumented)
-interface IOSProps {
-    // (undocumented)
-    backgroundColor?: string;
-    // (undocumented)
-    footer?: FooterProps;
-}
-
 // @public @deprecated (undocumented)
 export const isCardInWallet: (params: {
     cardLastFour: string;
@@ -2809,18 +2740,6 @@ type KycInfo = {
     birthCity?: string;
     nationalities?: string[];
 };
-
-// @public (undocumented)
-interface LabelProps {
-    // (undocumented)
-    headingFontSize?: number;
-    // (undocumented)
-    headingTextColor?: string;
-    // (undocumented)
-    textColor?: string;
-    // (undocumented)
-    textFontSize?: number;
-}
 
 // @public (undocumented)
 type LastPaymentError = StripeError<string> & {
@@ -3060,32 +2979,10 @@ export interface NavigationBarProps extends ViewProps {
     title?: string;
 }
 
-// @public (undocumented)
-interface NavigationBarProps_2 extends IOSNavigationBarProps, AndroidNavigationBarProps {
-    // (undocumented)
-    buttonText?: string;
-    // (undocumented)
-    headerText?: string;
-    // (undocumented)
-    textColor?: string;
-    // (undocumented)
-    textFontSize?: number;
-}
-
 // @public
 export enum NavigationBarStyle {
     Glass = "glass",
     Plain = "plain"
-}
-
-// @public (undocumented)
-enum NavigationBarStyle_2 {
-    // (undocumented)
-    black = 1,
-    // (undocumented)
-    blackTranslucent = 2,
-    // (undocumented)
-    default = 0
 }
 
 // @public (undocumented)
@@ -3430,6 +3327,12 @@ export interface PaymentMethodMessagingElementConfiguration {
     paymentMethodTypes?: Array<string>;
 }
 
+// @public
+export type PaymentMethodMessagingElementError = Error & {
+    code?: string;
+    stripeErrorCode?: string;
+};
+
 // @public (undocumented)
 export interface PaymentMethodMessagingElementFont {
     family?: string;
@@ -3455,7 +3358,7 @@ export type PaymentMethodMessagingElementState = {
     status: 'no_content';
 } | {
     status: 'failed';
-    error: Error;
+    error: PaymentMethodMessagingElementError;
 };
 
 // @public
@@ -3824,10 +3727,6 @@ type Props = {
 } & CustomerSheetInitParams & CustomerSheetPresentParams;
 export { Props as CustomerSheetProps }
 export { Props }
-
-// @public (undocumented)
-interface Props_2 extends IOSProps, AndroidProps {
-}
 
 // @public (undocumented)
 export enum RadarError {
@@ -4359,14 +4258,6 @@ export interface StripeError<T> {
     type?: ErrorType;
 }
 
-// @public
-export function StripeProvider(input: StripeProviderProps): React_2.JSX.Element;
-
-// @public
-export type StripeProviderProps = InitStripeParams & {
-    children: React_2.ReactElement | React_2.ReactElement[];
-};
-
 // @public (undocumented)
 interface Styles {
     // (undocumented)
@@ -4470,20 +4361,6 @@ export enum TermsDisplay {
     NEVER = "never"
 }
 
-// @public (undocumented)
-interface TextFieldProps {
-    // (undocumented)
-    borderColor?: string;
-    // (undocumented)
-    borderRadius?: number;
-    // (undocumented)
-    borderWidth?: number;
-    // (undocumented)
-    textColor?: string;
-    // (undocumented)
-    textFontSize?: number;
-}
-
 // @public
 export type ThemedColor = string | {
     light: string;
@@ -4492,18 +4369,18 @@ export type ThemedColor = string | {
 
 declare namespace ThreeDSecure {
     export {
-        ConfigurationParams,
-        Props_2 as Props,
         NavigationBarStyle_2 as NavigationBarStyle,
-        IOSProps,
-        IOSNavigationBarProps,
-        AndroidProps,
         AndroidNavigationBarProps,
-        NavigationBarProps_2 as NavigationBarProps,
+        AndroidProps,
+        ButtonProps,
+        ConfigurationParams,
         FooterProps,
+        IOSNavigationBarProps,
+        IOSProps,
         LabelProps,
-        TextFieldProps,
-        ButtonProps
+        NavigationBarProps_2 as NavigationBarProps,
+        Props_2 as Props,
+        TextFieldProps
     }
 }
 export { ThreeDSecure }
@@ -4935,7 +4812,7 @@ interface WeChatPayParams_2 {
 
 // Warnings were encountered during analysis:
 //
-// src/components/CustomerSheet.tsx:383:27 - (ae-forgotten-export) The symbol "Component" needs to be exported by the entry point index.d.ts
+// src/components/CustomerSheet.tsx:393:27 - (ae-forgotten-export) The symbol "Component" needs to be exported by the entry point index.d.ts
 // src/connect/Components.tsx:90:3 - (ae-forgotten-export) The symbol "StepChange" needs to be exported by the entry point index.d.ts
 // src/connect/Components.tsx:94:3 - (ae-forgotten-export) The symbol "CollectionOptions" needs to be exported by the entry point index.d.ts
 // src/connect/Components.tsx:274:3 - (ae-forgotten-export) The symbol "PaymentsListDefaultFilters" needs to be exported by the entry point index.d.ts
@@ -4943,8 +4820,8 @@ interface WeChatPayParams_2 {
 // src/connect/connectTypes.ts:218:3 - (ae-forgotten-export) The symbol "CssFontSource" needs to be exported by the entry point index.d.ts
 // src/connect/connectTypes.ts:218:3 - (ae-forgotten-export) The symbol "CustomFontSource" needs to be exported by the entry point index.d.ts
 // src/types/PaymentIntent.ts:282:5 - (ae-forgotten-export) The symbol "MetaData" needs to be exported by the entry point index.d.ts
-// src/types/PaymentMethod.ts:70:9 - (ae-forgotten-export) The symbol "MetaData_2" needs to be exported by the entry point index.d.ts
-// src/types/PaymentMethod.ts:307:3 - (ae-forgotten-export) The symbol "UserInterfaceStyle" needs to be exported by the entry point index.d.ts
+// src/types/PaymentMethod.ts:77:9 - (ae-forgotten-export) The symbol "MetaData_2" needs to be exported by the entry point index.d.ts
+// src/types/PaymentMethod.ts:314:3 - (ae-forgotten-export) The symbol "UserInterfaceStyle" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

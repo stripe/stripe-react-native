@@ -1,0 +1,51 @@
+{
+  "method": "StripeSdk.initCustomerSheet",
+  "description": "An ephemeral key setup called with a client other than the runners' process client (pk_test_bridge_contracts). Android CustomerSheet and CustomerAdapter read PaymentConfiguration, so it resolves the client mismatch error before it creates the adapter or the sheet. iOS gives the sheet and adapter the call's client and initializes as usual.",
+  "input": {
+    "params": {
+      "merchantDisplayName": "Bridge Contracts, Inc.",
+      "customerId": "cus_bridge_contracts",
+      "customerEphemeralKeySecret": "ek_test_bridge_contracts"
+    },
+    "customerAdapterOverrides": {},
+    "client": {
+      "publishableKey": "pk_test_bridge_other",
+      "stripeAccountId": "acct_bridge_other"
+    }
+  },
+  "expect": {
+    "shared": {
+      "configuration.merchantDisplayName": "Bridge Contracts, Inc."
+    },
+    "ios": {
+      "result.error": null
+    },
+    "android": {
+      "result.error.code": "Failed",
+      "result.error.message": "CustomerSheet on Android can only use the installed Stripe client. This call's client is pk_test_…ther (stripeAccountId: acct_bridge_other). The installed client is pk_test_…acts (stripeAccountId: none). Use the root StripeClientProvider client for this call.",
+      "result.error.localizedMessage": "CustomerSheet on Android can only use the installed Stripe client. This call's client is pk_test_…ther (stripeAccountId: acct_bridge_other). The installed client is pk_test_…acts (stripeAccountId: none). Use the root StripeClientProvider client for this call.",
+      "result.error.declineCode": null,
+      "result.error.type": null,
+      "result.error.stripeErrorCode": "client_mismatch",
+      "customerAdapter": null
+    }
+  },
+  "parityGaps": {
+    "result.error": "D18: iOS CustomerSheet takes the call's client, so it initializes.",
+    "result.error.code": "D18: Android CustomerSheet cannot take a client, so it fails on a different one.",
+    "result.error.message": "D18: Android CustomerSheet cannot take a client, so it fails on a different one.",
+    "result.error.localizedMessage": "D18: Android CustomerSheet cannot take a client, so it fails on a different one.",
+    "result.error.declineCode": "D18: Android CustomerSheet cannot take a client, so it fails on a different one.",
+    "result.error.type": "D18: Android CustomerSheet cannot take a client, so it fails on a different one.",
+    "result.error.stripeErrorCode": "D18: Android CustomerSheet cannot take a client, so it fails on a different one.",
+    "customerAdapter": "D18: Android fails before it creates the customer adapter."
+  },
+  "covers": {
+    "client.publishableKey": "result.error.message",
+    "client.stripeAccountId": "result.error.message"
+  },
+  "unasserted": {
+    "params.customerId": "Captured in the ephemeral key provider closure; the provider runs only when the sheet loads, which needs the network.",
+    "params.customerEphemeralKeySecret": "Captured in the ephemeral key provider closure; it runs only when the sheet loads."
+  }
+}

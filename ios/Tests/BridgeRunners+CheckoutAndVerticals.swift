@@ -4,6 +4,7 @@ import Foundation
 import StripeFinancialConnections
 @_spi(STP) import StripePayments
 @_spi(LinkControllerPreview) @_spi(CryptoOnrampAlpha) import StripePaymentSheet
+import StripeReactNativeCore
 import UIKit
 
 extension BridgeRunners {
@@ -41,6 +42,7 @@ extension BridgeRunners {
                 sdk.collectBankAccountToken(
                     clientSecret: clientSecret,
                     params: params,
+                    client: fixture.dictionary("client"),
                     resolver: resolution.resolve,
                     rejecter: resolution.reject
                 )
@@ -51,6 +53,7 @@ extension BridgeRunners {
                 sdk.collectFinancialConnectionsAccounts(
                     clientSecret: clientSecret,
                     params: params,
+                    client: fixture.dictionary("client"),
                     resolver: resolution.resolve,
                     rejecter: resolution.reject
                 )
@@ -74,14 +77,15 @@ extension BridgeRunners {
             // controller instead; the roots are what the module passes to create.
             let sdk = StripeSdkImpl()
             let controller = RecordingLinkController()
-            var created: (appearance: LinkAppearance?, configuration: LinkConfiguration)?
-            sdk.createLinkController = { appearance, configuration, completion in
-                created = (appearance, configuration)
+            var created: (apiClient: STPAPIClient, appearance: LinkAppearance?, configuration: LinkConfiguration)?
+            sdk.createLinkController = { apiClient, appearance, configuration, completion in
+                created = (apiClient, appearance, configuration)
                 completion(.success(controller))
             }
             let resolution = Resolution()
-            sdk.initLinkController(params, resolver: resolution.resolve, rejecter: resolution.reject)
+            sdk.initLinkController(params, client: fixture.dictionary("client"), resolver: resolution.resolve, rejecter: resolution.reject)
             return BridgeObservation(roots: [
+                "apiClient": created?.apiClient as Any,
                 "configuration": created?.configuration as Any,
                 "appearance": created?.appearance as Any,
                 "result": resolution.wait().result,
@@ -131,6 +135,7 @@ extension BridgeRunners {
             sdk.createCheckout(
                 params: params,
                 controllerId: controllerId,
+                client: fixture.dictionary("client"),
                 resolver: resolution.resolve,
                 rejecter: resolution.reject
             )
@@ -183,6 +188,7 @@ extension BridgeRunners {
                     "returnURL": "https://bridge-contracts.example/checkout",
                 ],
                 controllerId: controllerId,
+                client: nil,
                 resolver: created.resolve,
                 rejecter: created.reject
             )
@@ -233,24 +239,32 @@ extension BridgeRunners {
         }
     }
 
-    /// Runs with a publishable key and an STPAPIClient.shared whose requests never leave the
-    /// process: a request whose URL path contains a key of `answers` gets that JSON, and every
-    /// other request a 400 invalid_request_error. `requests` is what the run sent.
+    /// Runs with a publishable key, and with STPAPIClient.shared and the call client a fixture
+    /// passes for that key, whose requests never leave the process: a request whose URL path
+    /// contains a key of `answers` gets that JSON, and every other request a 400
+    /// invalid_request_error. `requests` is what the run sent.
     static func withFailingStripeAPI<T>(
         answering answers: [String: [String: Any]] = [:],
         _ run: () throws -> T
     ) rethrows -> T {
-        let client = STPAPIClient.shared
-        let saved = (client.apiURL, client.urlSession)
+        let clients = [
+            STPAPIClient.shared,
+            CallAPIClients.client(for: ProcessClientGuard.CallClient(publishableKey: "pk_test_bridge_contracts", stripeAccountId: nil)),
+        ]
+        let saved = clients.map { ($0.apiURL, $0.urlSession) }
         defer {
-            (client.apiURL, client.urlSession) = saved
+            for (client, (apiURL, urlSession)) in zip(clients, saved) {
+                (client.apiURL, client.urlSession) = (apiURL, urlSession)
+            }
             FailingAPIURLProtocol.state.reset([:])
         }
         FailingAPIURLProtocol.state.reset(answers)
         let session = URLSessionConfiguration.ephemeral
         session.protocolClasses = [FailingAPIURLProtocol.self]
-        client.apiURL = URL(string: "https://bridge-contracts.test")!
-        client.urlSession = URLSession(configuration: session)
+        for client in clients {
+            client.apiURL = URL(string: "https://bridge-contracts.test")!
+            client.urlSession = URLSession(configuration: session)
+        }
         return try withPublishableKey(run)
     }
 
@@ -343,9 +357,12 @@ private final class FailingAPIURLProtocol: URLProtocol {
         let client = client
         DispatchQueue.global(qos: .userInitiated).async {
             let answer = Self.state.record(request)
-            let body = answer ?? ["error": ["type": "invalid_request_error", "message": "Bridge contract stub"]]
+            let status = answer?["$status"] as? Int
+            let body = (status == nil ? answer : answer?["$body"] as? [String: Any])
+                ?? ["error": ["type": "invalid_request_error", "message": "Bridge contract stub"]]
+            let code = status ?? (answer == nil ? 400 : 200)
             guard let url = request.url,
-                  let response = HTTPURLResponse(url: url, statusCode: answer == nil ? 400 : 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])
+                  let response = HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: ["Content-Type": "application/json"])
             else {
                 client?.urlProtocol(self, didFailWithError: URLError(.badURL))
                 return
@@ -379,7 +396,7 @@ extension BridgeRunners {
                 client.publishableKey = saved.0
             }
             let observation = moduleResult { sdk, resolution in
-                sdk.configureOnramp(config: config, resolver: resolution.resolve, rejecter: resolution.reject)
+                sdk.configureOnramp(config: config, client: fixture.dictionary("client"), resolver: resolution.resolve, rejecter: resolution.reject)
             }
             return BridgeObservation(roots: observation.roots.merging([
                 "configuration": Mappers.mapToOnrampConfiguration(config),
@@ -395,7 +412,9 @@ extension BridgeRunners {
             let coordinator = RecordingOnrampCoordinator()
             withPublishableKey {
                 let sdk = StripeSdkImpl()
-                sdk.cryptoOnrampCoordinator = coordinator
+                MainActor.assumeIsolated {
+                    sdk.cryptoOnrampCoordinator = coordinator
+                }
                 let registered = Resolution()
                 sdk.registerLinkUser(info: info, resolver: registered.resolve, rejecter: registered.reject)
                 _ = registered.wait()
@@ -453,7 +472,9 @@ extension BridgeRunners {
             withPublishableKey {
                 let sdk = StripeSdkImpl()
                 sdk.merchantIdentifier = "merchant.com.stripe.bridge"
-                sdk.cryptoOnrampCoordinator = coordinator
+                MainActor.assumeIsolated {
+                    sdk.cryptoOnrampCoordinator = coordinator
+                }
                 let collected = Resolution()
                 sdk.collectPaymentMethod(
                     paymentMethod: paymentMethod,

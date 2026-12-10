@@ -80,20 +80,22 @@ test('native coverage matchers align with the SDK pod name and Android namespace
     coveragePrefixes.includes(frameworkPrefix),
     `Podfile coverage_prefixes must include framework prefix ${frameworkPrefix}`
   );
+  const coreFramework = 'StripeReactNativeCore';
+  const coreGradle = 'stripe_react-native-core';
   assert.deepEqual(
     libraryMatchers,
-    [podName],
-    'Gradle coverageLibraryProjectMatchers must name the SDK pod'
+    [podName, coreGradle],
+    'Gradle coverageLibraryProjectMatchers must name the SDK pods'
   );
   assert.deepEqual(
     config.ios.frameworkNamePrefixes,
-    [frameworkPrefix],
-    'react-native-coverage ios.frameworkNamePrefixes must match the framework prefix'
+    [frameworkPrefix, coreFramework],
+    'react-native-coverage ios.frameworkNamePrefixes must match the framework prefixes'
   );
   assert.deepEqual(
     config.android.libraryProjectMatchers,
-    [podName],
-    'react-native-coverage android.libraryProjectMatchers must name the SDK pod'
+    [podName, coreGradle],
+    'react-native-coverage android.libraryProjectMatchers must name the SDK pods'
   );
   assert.ok(
     config.assert.jacocoPackageIncludes.includes(jacocoPackage),

@@ -1,0 +1,26 @@
+{
+  "method": "StripeSdk.createRadarSession",
+  "description": "createRadarSession with a client that differs from the installed one creates the session on a separate API client for that key and account, and leaves the installed client unchanged.",
+  "input": {
+    "client": {
+      "publishableKey": "pk_test_bridge_call_client",
+      "stripeAccountId": "acct_bridge_call_client"
+    }
+  },
+  "expect": {
+    "shared": {
+      "result.id": "rse_bridge_contracts",
+      "radarClient.publishableKey": "pk_test_bridge_call_client",
+      "radarClient.stripeAccountId": "acct_bridge_call_client",
+      "radarClient.isProcessClient": false,
+      "installed.publishableKey": "pk_test_bridge_process",
+      "installed.stripeAccountId": "acct_bridge_process"
+    },
+    "ios": {
+      "radarClient.sharesAppInfo": true
+    }
+  },
+  "platformOnly": {
+    "radarClient.sharesAppInfo": "iOS copies the installed client's appInfo onto the per-call STPAPIClient. Android's Stripe.appInfo is process-wide, so there is nothing per instance to copy."
+  }
+}

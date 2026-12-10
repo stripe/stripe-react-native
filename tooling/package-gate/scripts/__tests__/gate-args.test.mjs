@@ -96,7 +96,8 @@ test('a package run scopes coverage and native loaders, and --all does not', () 
   assert.deepEqual(plan.coverage, [
     'node',
     [
-      'tooling/test-harness/scripts/jest-coverage.mjs',
+      'tooling/test-harness/scripts/coverage-check.mjs',
+      '--layer=jest',
       '--package=@stripe/react-native-payments',
     ],
   ]);
@@ -122,7 +123,7 @@ test('a package run scopes coverage and native loaders, and --all does not', () 
   });
   assert.deepEqual(coverageCommand(), [
     'node',
-    ['tooling/test-harness/scripts/jest-coverage.mjs'],
+    ['tooling/test-harness/scripts/coverage-check.mjs', '--layer=jest'],
   ]);
   assert.deepEqual(all.coverage, coverageCommand());
   assert.deepEqual(all.bridge, [

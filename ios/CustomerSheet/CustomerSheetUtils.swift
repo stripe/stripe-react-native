@@ -72,6 +72,7 @@ class CustomerSheetUtils {
         ephemeralKeySecret: String,
         setupIntentClientSecret: String?,
         customerAdapter: NSDictionary,
+        apiClient: STPAPIClient,
         stripeSdk: StripeSdkImpl
     ) -> StripeCustomerAdapter {
         if customerAdapter.count > 0 {
@@ -80,6 +81,7 @@ class CustomerSheetUtils {
                 customerId: customerId,
                 ephemeralKeySecret: ephemeralKeySecret,
                 setupIntentClientSecret: setupIntentClientSecret,
+                apiClient: apiClient,
                 stripeSdk: stripeSdk
             )
         }
@@ -91,14 +93,16 @@ class CustomerSheetUtils {
                 },
                 setupIntentClientSecretProvider: {
                     return setupIntentClientSecret
-                }
+                },
+                apiClient: apiClient
             )
         }
 
         return StripeCustomerAdapter(
             customerEphemeralKeyProvider: {
                 return CustomerEphemeralKey(customerId: customerId, ephemeralKeySecret: ephemeralKeySecret)
-            }
+            },
+            apiClient: apiClient
         )
     }
 
@@ -107,6 +111,7 @@ class CustomerSheetUtils {
         customerId: String,
         ephemeralKeySecret: String,
         setupIntentClientSecret: String?,
+        apiClient: STPAPIClient,
         stripeSdk: StripeSdkImpl
     ) -> StripeCustomerAdapter {
         return ReactNativeCustomerAdapter(
@@ -119,6 +124,7 @@ class CustomerSheetUtils {
             customerId: customerId,
             ephemeralKeySecret: ephemeralKeySecret,
             setupIntentClientSecret: setupIntentClientSecret,
+            apiClient: apiClient,
             stripeSdk: stripeSdk
         )
     }

@@ -15,7 +15,10 @@ public final class HarnessCheckoutSession: NSObject {
             do {
                 let controllerId = UUID().uuidString
                 let checkout = try await makeCheckout()
-                let instance = NativeCheckoutControllerInstance(checkout: checkout) { _ in }
+                let instance = NativeCheckoutControllerInstance(
+                    checkout: checkout,
+                    paymentElement: checkout.getPaymentElement()
+                ) { _ in }
                 instance.start(controllerId: controllerId)
                 StripeSdkImpl.shared.checkoutControllers[controllerId] = instance
                 resolve(controllerId as NSString)
@@ -105,11 +108,11 @@ private final class HarnessCheckoutURLProtocol: URLProtocol {
                                 "images": ["https://example.com/item.png"],
                             ],
                         ],
-                    ]],
+                    ], ],
                     "subtotal": 2100,
                     "total": 2250,
                 ],
-            ]],
+            ], ],
             "merchant_info": ["country": "US"],
             "elements_session_id": "es_test",
             "ordered_payment_method_types_and_wallets": ["card"],

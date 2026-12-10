@@ -1,6 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
-import { initStripe } from '@stripe/stripe-react-native';
+import {
+  createStripeClient,
+  installStripeClient,
+} from '@stripe/react-native-core';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -332,11 +335,13 @@ export default function CheckoutPlaygroundScreen() {
       const publishableKey = await fetchCheckoutPublishableKey(
         settings.backendURL
       );
-      await initStripe({
-        publishableKey,
-        merchantIdentifier: playgroundMerchantIdentifier(settings),
-        urlScheme: 'com.stripe.react.native',
-      });
+      await installStripeClient(
+        createStripeClient({
+          publishableKey,
+          iosMerchantIdentifier: playgroundMerchantIdentifier(settings),
+          iosUrlScheme: 'com.stripe.react.native',
+        })
+      );
       const customerID =
         settings.customerType === 'guest'
           ? undefined

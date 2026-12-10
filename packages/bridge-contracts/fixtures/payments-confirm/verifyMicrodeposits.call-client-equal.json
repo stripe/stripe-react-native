@@ -1,0 +1,28 @@
+{
+  "method": "StripeSdk.verifyMicrodeposits",
+  "description": "amounts must hold exactly two values; checked before any network call. The call also passes a client with the runners' process key (pk_test_bridge_contracts); native accepts it and the result is unchanged.",
+  "input": {
+    "isPaymentIntent": false,
+    "clientSecret": "seti_bridge_secret_contracts",
+    "params": {
+      "amounts": [32, 45, 60]
+    },
+    "client": {
+      "publishableKey": "pk_test_bridge_contracts"
+    }
+  },
+  "expect": {
+    "shared": {
+      "result.error.code": "Failed",
+      "result.error.message": "Expected 2 integers in the amounts array, but received 3"
+    }
+  },
+  "covers": {
+    "isPaymentIntent": "result.error.code",
+    "clientSecret": "result.error.code",
+    "params.amounts": "result.error.message"
+  },
+  "unasserted": {
+    "client": "Native accepts the per-call client and does not use it yet, so the expectations are the source fixture's."
+  }
+}

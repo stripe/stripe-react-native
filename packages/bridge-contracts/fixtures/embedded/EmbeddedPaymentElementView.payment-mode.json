@@ -3,7 +3,7 @@
   "platforms": [
     "android"
   ],
-  "description": "The Embedded view's configuration and intentConfiguration props. Only the Android view reads them; iOS ignores these props and receives the same values through createEmbeddedPaymentElement, which the embedded fixtures pin on both platforms.",
+  "description": "The Embedded view's configuration, intentConfiguration, and client props. Android reads them on that view. iOS ignores these props. createEmbeddedPaymentElement still applies the client passed to that call, which the embedded fixtures pin on both platforms.",
   "input": {
     "configuration": {
       "merchantDisplayName": "Bridge Contracts, Inc.",
@@ -23,7 +23,8 @@
         "card"
       ],
       "confirmHandler": "$function"
-    }
+    },
+    "client": null
   },
   "expect": {
     "android": {
@@ -45,10 +46,11 @@
   "unasserted": {
     "configuration.returnURL": "Android's Embedded element returns through its own redirect activity and does not read returnURL.",
     "intentConfiguration.mode.type": "The builder consumes mode.type to choose payment or setup. Native code asserts the resulting mode, not this discriminator.",
-    "intentConfiguration.mode.captureMethod": "Automatic is the platform default. This fixture does not observe captureMethod on a built configuration."
+    "intentConfiguration.mode.captureMethod": "Automatic is the platform default. This fixture does not observe captureMethod on a built configuration.",
+    "client": "A null client builds with no apiConfiguration. This fixture does not observe apiConfiguration. iOS ignores the view prop; createEmbeddedPaymentElement still applies the client passed to that call."
   },
   "parityGaps": {
-    "configuration.merchantDisplayName": "D12: iOS EmbeddedPaymentElementView ignores the configuration and intentConfiguration props and receives the same values through createEmbeddedPaymentElement.",
+    "configuration.merchantDisplayName": "D12: iOS EmbeddedPaymentElementView ignores the configuration, intentConfiguration, and client props. createEmbeddedPaymentElement still applies the client passed to that call.",
     "rowSelectionBehavior": "D12: see configuration.merchantDisplayName.",
     "intentConfiguration.mode.amount": "D12: see configuration.merchantDisplayName.",
     "intentConfiguration.mode.currency": "D12: see configuration.merchantDisplayName.",

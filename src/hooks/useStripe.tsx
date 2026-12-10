@@ -30,6 +30,7 @@ import type {
   CreateRadarSessionResult,
 } from '../types';
 import { useCallback } from 'react';
+import { useLegacyHookClientGuard } from '../legacyClientGuard';
 import {
   confirmPayment,
   createPaymentMethod,
@@ -69,35 +70,37 @@ import type { CollectFinancialConnectionsAccountsParams } from '../types/Financi
  * useStripe hook
  */
 export function useStripe() {
+  const { guard } = useLegacyHookClientGuard();
+
   const _createPaymentMethod = useCallback(
     async (
       data: PaymentMethod.CreateParams,
       options: PaymentMethod.CreateOptions = {}
     ): Promise<CreatePaymentMethodResult> => {
-      return createPaymentMethod(data, options);
+      return guard(() => createPaymentMethod(data, options));
     },
-    []
+    [guard]
   );
 
   const _createToken = useCallback(
     async (params: Token.CreateParams): Promise<CreateTokenResult> => {
-      return createToken(params);
+      return guard(() => createToken(params));
     },
-    []
+    [guard]
   );
 
   const _retrievePaymentIntent = useCallback(
     async (clientSecret: string): Promise<RetrievePaymentIntentResult> => {
-      return retrievePaymentIntent(clientSecret);
+      return guard(() => retrievePaymentIntent(clientSecret));
     },
-    []
+    [guard]
   );
 
   const _retrieveSetupIntent = useCallback(
     async (clientSecret: string): Promise<RetrieveSetupIntentResult> => {
-      return retrieveSetupIntent(clientSecret);
+      return guard(() => retrieveSetupIntent(clientSecret));
     },
-    []
+    [guard]
   );
 
   const _confirmPayment = useCallback(
@@ -106,9 +109,11 @@ export function useStripe() {
       data?: PaymentIntent.ConfirmParams,
       options: PaymentIntent.ConfirmOptions = {}
     ): Promise<ConfirmPaymentResult> => {
-      return confirmPayment(paymentIntentClientSecret, data, options);
+      return guard(() =>
+        confirmPayment(paymentIntentClientSecret, data, options)
+      );
     },
-    []
+    [guard]
   );
 
   const _handleNextAction = useCallback(
@@ -116,9 +121,11 @@ export function useStripe() {
       paymentIntentClientSecret: string,
       returnURL?: string
     ): Promise<HandleNextActionResult> => {
-      return handleNextAction(paymentIntentClientSecret, returnURL);
+      return guard(() =>
+        handleNextAction(paymentIntentClientSecret, returnURL)
+      );
     },
-    []
+    [guard]
   );
 
   const _handleNextActionForSetup = useCallback(
@@ -126,9 +133,11 @@ export function useStripe() {
       setupIntentClientSecret: string,
       returnURL?: string
     ): Promise<HandleNextActionForSetupResult> => {
-      return handleNextActionForSetup(setupIntentClientSecret, returnURL);
+      return guard(() =>
+        handleNextActionForSetup(setupIntentClientSecret, returnURL)
+      );
     },
-    []
+    [guard]
   );
 
   const _confirmSetupIntent = useCallback(
@@ -137,40 +146,42 @@ export function useStripe() {
       data: SetupIntent.ConfirmParams,
       options: SetupIntent.ConfirmOptions = {}
     ): Promise<ConfirmSetupIntentResult> => {
-      return confirmSetupIntent(paymentIntentClientSecret, data, options);
+      return guard(() =>
+        confirmSetupIntent(paymentIntentClientSecret, data, options)
+      );
     },
-    []
+    [guard]
   );
 
   const _createTokenForCVCUpdate = useCallback(
     async (cvc: string): Promise<CreateTokenForCVCUpdateResult> => {
-      return createTokenForCVCUpdate(cvc);
+      return guard(() => createTokenForCVCUpdate(cvc));
     },
-    []
+    [guard]
   );
 
   const _initPaymentSheet = useCallback(
     async (
       params: PaymentSheet.SetupParams
     ): Promise<InitPaymentSheetResult> => {
-      return initPaymentSheet(params);
+      return guard(() => initPaymentSheet(params));
     },
-    []
+    [guard]
   );
 
   const _presentPaymentSheet = useCallback(
     async (
       options?: PaymentSheet.PresentOptions
     ): Promise<PresentPaymentSheetResult> => {
-      return presentPaymentSheet(options);
+      return guard(() => presentPaymentSheet(options));
     },
-    []
+    [guard]
   );
 
   const _confirmPaymentSheetPayment =
     useCallback(async (): Promise<ConfirmPaymentSheetPaymentResult> => {
-      return confirmPaymentSheetPayment();
-    }, []);
+      return guard(() => confirmPaymentSheetPayment());
+    }, [guard]);
 
   const _handleURLCallback = useCallback(
     async (url: string): Promise<boolean> => {
@@ -184,9 +195,9 @@ export function useStripe() {
       clientSecret: string,
       params: PaymentMethod.CollectBankAccountParams
     ): Promise<CollectBankAccountForPaymentResult> => {
-      return collectBankAccountForPayment(clientSecret, params);
+      return guard(() => collectBankAccountForPayment(clientSecret, params));
     },
-    []
+    [guard]
   );
 
   const _collectBankAccountForSetup = useCallback(
@@ -194,9 +205,9 @@ export function useStripe() {
       clientSecret: string,
       params: PaymentMethod.CollectBankAccountParams
     ): Promise<CollectBankAccountForSetupResult> => {
-      return collectBankAccountForSetup(clientSecret, params);
+      return guard(() => collectBankAccountForSetup(clientSecret, params));
     },
-    []
+    [guard]
   );
 
   const _verifyMicrodepositsForPayment = useCallback(
@@ -204,9 +215,9 @@ export function useStripe() {
       clientSecret: string,
       params: VerifyMicrodepositsParams
     ): Promise<VerifyMicrodepositsForPaymentResult> => {
-      return verifyMicrodepositsForPayment(clientSecret, params);
+      return guard(() => verifyMicrodepositsForPayment(clientSecret, params));
     },
-    []
+    [guard]
   );
 
   const _verifyMicrodepositsForSetup = useCallback(
@@ -214,9 +225,9 @@ export function useStripe() {
       clientSecret: string,
       params: VerifyMicrodepositsParams
     ): Promise<VerifyMicrodepositsForSetupResult> => {
-      return verifyMicrodepositsForSetup(clientSecret, params);
+      return guard(() => verifyMicrodepositsForSetup(clientSecret, params));
     },
-    []
+    [guard]
   );
 
   const _canAddCardToWallet = useCallback(
@@ -233,9 +244,9 @@ export function useStripe() {
       clientSecret: string,
       params?: CollectBankAccountTokenParams
     ): Promise<FinancialConnections.TokenResult> => {
-      return collectBankAccountToken(clientSecret, params);
+      return guard(() => collectBankAccountToken(clientSecret, params));
     },
-    []
+    [guard]
   );
 
   const _collectFinancialConnectionsAccounts = useCallback(
@@ -243,9 +254,11 @@ export function useStripe() {
       clientSecret: string,
       params?: CollectFinancialConnectionsAccountsParams
     ): Promise<FinancialConnections.SessionResult> => {
-      return collectFinancialConnectionsAccounts(clientSecret, params);
+      return guard(() =>
+        collectFinancialConnectionsAccounts(clientSecret, params)
+      );
     },
-    []
+    [guard]
   );
 
   const _resetPaymentSheetCustomer = useCallback(async (): Promise<null> => {
@@ -266,9 +279,9 @@ export function useStripe() {
       clientSecret: string,
       params: PlatformPay.ConfirmParams
     ): Promise<PlatformPay.ConfirmSetupIntentResult> => {
-      return confirmPlatformPaySetupIntent(clientSecret, params);
+      return guard(() => confirmPlatformPaySetupIntent(clientSecret, params));
     },
-    []
+    [guard]
   );
 
   const _confirmPlatformPayPayment = useCallback(
@@ -276,9 +289,9 @@ export function useStripe() {
       clientSecret: string,
       params: PlatformPay.ConfirmParams
     ): Promise<PlatformPay.ConfirmPaymentResult> => {
-      return confirmPlatformPayPayment(clientSecret, params);
+      return guard(() => confirmPlatformPayPayment(clientSecret, params));
     },
-    []
+    [guard]
   );
 
   const _dismissPlatformPay = useCallback(async (): Promise<boolean> => {
@@ -289,18 +302,18 @@ export function useStripe() {
     async (
       params: PlatformPay.PaymentMethodParams
     ): Promise<PlatformPay.PaymentMethodResult> => {
-      return createPlatformPayPaymentMethod(params);
+      return guard(() => createPlatformPayPaymentMethod(params));
     },
-    []
+    [guard]
   );
 
   const _createPlatformPayToken = useCallback(
     async (
       params: PlatformPay.PaymentMethodParams
     ): Promise<PlatformPay.TokenResult> => {
-      return createPlatformPayToken(params);
+      return guard(() => createPlatformPayToken(params));
     },
-    []
+    [guard]
   );
 
   const _updatePlatformPaySheet = useCallback(
@@ -324,8 +337,8 @@ export function useStripe() {
 
   const _createRadarSession =
     useCallback(async (): Promise<CreateRadarSessionResult> => {
-      return createRadarSession();
-    }, []);
+      return guard(() => createRadarSession());
+    }, [guard]);
 
   return {
     retrievePaymentIntent: _retrievePaymentIntent,

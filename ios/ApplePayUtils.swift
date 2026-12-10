@@ -419,7 +419,7 @@ extension ApplePayUtilsError: LocalizedError {
         case .invalidErrorType(let type):
             return "Error type: '\(type)' is not supported."
         case .missingMerchantId:
-            return "`merchantIdentifier` is required, but none was found. Ensure you are passing this to initStripe your StripeProvider."
+            return "`merchantIdentifier` is required, but none was found. Set `iosMerchantIdentifier` on the Stripe client."
         case .missingCountryCode:
             return "`merchantCountryCode` is a required param, but was not provided."
         case .invalidUrl(let url):

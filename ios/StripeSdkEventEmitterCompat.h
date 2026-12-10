@@ -6,6 +6,7 @@
 @interface StripeSdkEventEmitterCompat : RCTEventEmitter
 
 - (void)emitOnConfirmHandlerCallback:(NSDictionary *)value;
+- (void)emitOnPlatformPayConfirmHandlerCallback:(NSDictionary *)value;
 - (void)emitOnConfirmationTokenHandlerCallback:(NSDictionary *)value;
 - (void)emitOnFinancialConnectionsEvent:(NSDictionary *)value;
 - (void)emitOnOrderTrackingCallback;

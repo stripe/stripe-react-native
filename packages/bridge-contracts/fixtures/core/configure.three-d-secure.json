@@ -1,0 +1,81 @@
+{
+  "method": "StripeSdk.configure",
+  "description": "configureStripe applies the 3D Secure timeout and the common UI customization fields to the native payment handler.",
+  "input": {
+    "params": {
+      "threeDSecureParams": {
+        "timeout": 7,
+        "label": {
+          "headingTextColor": "#112233",
+          "textColor": "#445566",
+          "headingFontSize": 20,
+          "textFontSize": 14
+        },
+        "navigationBar": {
+          "headerText": "Verify",
+          "buttonText": "Cancel",
+          "textColor": "#778899",
+          "barStyle": 1,
+          "statusBarColor": "#010203"
+        },
+        "textField": {
+          "borderColor": "#0a0b0c",
+          "borderWidth": 2,
+          "borderRadius": 6,
+          "textColor": "#0d0e0f"
+        },
+        "backgroundColor": "#fafafa",
+        "accentColor": "#123456"
+      }
+    }
+  },
+  "expect": {
+    "shared": {
+      "result": null,
+      "threeDS.label.headingTextColor": "#112233",
+      "threeDS.label.textColor": "#445566",
+      "threeDS.label.headingFontSize": 20,
+      "threeDS.label.textFontSize": 14,
+      "threeDS.navigationBar.headerText": "Verify",
+      "threeDS.navigationBar.buttonText": "Cancel",
+      "threeDS.navigationBar.textColor": "#778899",
+      "threeDS.timeout": 7,
+      "threeDS.textField.borderColor": "#0a0b0c",
+      "threeDS.textField.borderWidth": 2,
+      "threeDS.textField.borderRadius": 6,
+      "threeDS.textField.textColor": "#0d0e0f"
+    },
+    "ios": {
+      "threeDS.navigationBar.barStyle": 1,
+      "threeDS.backgroundColor": "#fafafa"
+    },
+    "android": {
+      "threeDS.navigationBar.statusBarColor": "#010203",
+      "threeDS.accentColor": "#123456"
+    }
+  },
+  "platformOnly": {
+    "threeDS.navigationBar.barStyle": "IOSNavigationBarProps in ThreeDSecure.ts; UIBarStyle has no Android counterpart.",
+    "threeDS.backgroundColor": "IOSProps.backgroundColor in ThreeDSecure.ts.",
+    "threeDS.navigationBar.statusBarColor": "AndroidNavigationBarProps in ThreeDSecure.ts.",
+    "threeDS.accentColor": "AndroidProps.accentColor in ThreeDSecure.ts."
+  },
+  "covers": {
+    "params.threeDSecureParams.timeout": "threeDS.timeout",
+    "params.threeDSecureParams.backgroundColor": "threeDS.backgroundColor",
+    "params.threeDSecureParams.accentColor": "threeDS.accentColor",
+    "params.threeDSecureParams.label.headingTextColor": "threeDS.label.headingTextColor",
+    "params.threeDSecureParams.label.textColor": "threeDS.label.textColor",
+    "params.threeDSecureParams.label.headingFontSize": "threeDS.label.headingFontSize",
+    "params.threeDSecureParams.label.textFontSize": "threeDS.label.textFontSize",
+    "params.threeDSecureParams.navigationBar.headerText": "threeDS.navigationBar.headerText",
+    "params.threeDSecureParams.navigationBar.buttonText": "threeDS.navigationBar.buttonText",
+    "params.threeDSecureParams.navigationBar.textColor": "threeDS.navigationBar.textColor",
+    "params.threeDSecureParams.navigationBar.barStyle": "threeDS.navigationBar.barStyle",
+    "params.threeDSecureParams.navigationBar.statusBarColor": "threeDS.navigationBar.statusBarColor",
+    "params.threeDSecureParams.textField.borderColor": "threeDS.textField.borderColor",
+    "params.threeDSecureParams.textField.borderWidth": "threeDS.textField.borderWidth",
+    "params.threeDSecureParams.textField.borderRadius": "threeDS.textField.borderRadius",
+    "params.threeDSecureParams.textField.textColor": "threeDS.textField.textColor"
+  }
+}

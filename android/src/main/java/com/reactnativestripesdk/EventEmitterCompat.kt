@@ -38,6 +38,10 @@ class EventEmitterCompat(
     invoke("onConfirmHandlerCallback", value)
   }
 
+  fun emitOnPlatformPayConfirmHandlerCallback(value: ReadableMap?) {
+    invoke("onPlatformPayConfirmHandlerCallback", value)
+  }
+
   fun emitOnConfirmationTokenHandlerCallback(value: ReadableMap?) {
     invoke("onConfirmationTokenHandlerCallback", value)
   }

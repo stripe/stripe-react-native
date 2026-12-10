@@ -49,7 +49,7 @@ allprojects {
 // react-native-coverage: Jacoco on the SDK library project (autolinked as
 // :stripe_stripe-react-native), the Emma runtime in the debug app, and the
 // jacocoTestReport task on :app.
-ext.coverageLibraryProjectMatchers = ['stripe-react-native']
+ext.coverageLibraryProjectMatchers = ['stripe-react-native', 'stripe_react-native-core']
 def rnCoverageRoot = new File(
     ["node", "--print", "require.resolve('react-native-coverage/package.json')"]
         .execute(null, rootDir).text.trim()

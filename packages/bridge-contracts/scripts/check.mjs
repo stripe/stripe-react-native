@@ -300,7 +300,12 @@ export function runBridgeFixtureChecks(parsed, { families } = {}) {
   checkInventoryCanary(fail);
   checkUntypedBoundaryCanary(fail);
   checkParityGapCanary(fail);
+  checkClientRoutingRecord(fail);
+  checkClientRoutingCanary(fail);
   checkInputCoverageCanary(fail);
+  if (!allowed) {
+    checkClientMismatchEnvelope(fail);
+  }
 
   const byFamily = {};
   for (const item of fixtures) {
@@ -416,10 +421,15 @@ function checkParityGapList(items, listText, report, where, allowed = null) {
   for (const line of listText.split('\n')) {
     const cells = line.split('|').map((cell) => cell.trim());
     if (!/^[GD]\d+$/.test(cells[1] ?? '')) continue;
-    const listed = [...(cells[6] ?? '').matchAll(/`([^`]+\.json)`/g)].map(
+    const fixtureCell = cells[6] ?? '';
+    const listed = [...fixtureCell.matchAll(/`([^`]+\.json)`/g)].map(
       (match) => match[1]
     );
-    rows.set(cells[1], new Set(listed));
+    rows.set(cells[1], {
+      listed: new Set(listed),
+      // A client-routing row can land before a fixture pins it.
+      noFixtureYet: fixtureCell.includes('(no fixture yet)'),
+    });
   }
   const used = new Map();
   for (const item of items) {
@@ -444,11 +454,12 @@ function checkParityGapList(items, listText, report, where, allowed = null) {
   }
   const inScope = (name) =>
     !allowed || allowed.has(String(name).split(/[/\\]/)[0]);
-  for (const [id, listed] of rows) {
+  for (const [id, row] of rows) {
+    const listed = row.listed;
     const listedScoped = new Set([...listed].filter(inScope));
     const actualScoped = new Set([...(used.get(id) ?? [])].filter(inScope));
     if (allowed && listedScoped.size === 0 && actualScoped.size === 0) continue;
-    if (actualScoped.size === 0)
+    if (actualScoped.size === 0 && !row.noFixtureYet)
       report(where, `${id} is used by no fixture; remove the row`);
     for (const name of listedScoped) {
       if (!actualScoped.has(name))
@@ -687,8 +698,10 @@ function typecheckInputs(fixtures, required, paramNames, fail) {
   const ts = loadTypeScript();
   const virtualFile = path.join(repoRoot, 'src', '__bridge_contracts__.ts');
   const lines = [
-    "import type { Spec as StripeSdk } from './specs/NativeStripeSdkModule';",
+    "import type { Spec as StripePaymentsSdk } from './specs/NativeStripeSdkModule';",
+    "import type { Spec as StripeCoreSdk } from '../packages/core/src/specs/NativeStripeCoreSdkModule';",
     "import type { Spec as OnrampSdk } from './specs/NativeOnrampSdkModule';",
+    'type StripeSdk = StripePaymentsSdk & StripeCoreSdk;',
     // JSON cannot name enum members, so string enums become their values.
     // Spec params typed `Object` stay untyped; only a type that declares
     // Object's own members (and accepts Object) is that type.
@@ -920,6 +933,434 @@ function checkInputCoverageCanary(fail) {
       );
     }
   }
+}
+
+const CLIENT_MISMATCH_ENVELOPE_KEYS = [
+  'code',
+  'message',
+  'localizedMessage',
+  'declineCode',
+  'stripeErrorCode',
+  'type',
+];
+
+/**
+ * Locks the createClientMismatchError detail shape used by iOS and Android unit
+ * tests under packages/bridge-contracts/envelopes/client-mismatch-error.json.
+ */
+function checkClientMismatchEnvelope(fail) {
+  const where = 'packages/bridge-contracts/envelopes/client-mismatch-error.json';
+  const file = path.join(packageDir, 'envelopes', 'client-mismatch-error.json');
+  if (!fs.existsSync(file)) {
+    fail(where, 'missing shared client_mismatch envelope fixture');
+    return;
+  }
+  let envelope;
+  try {
+    envelope = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    fail(where, `invalid JSON: ${error.message}`);
+    return;
+  }
+  for (const caseName of ['mismatch', 'notInitialized']) {
+    const details = envelope?.[caseName]?.error;
+    if (!details || typeof details !== 'object' || Array.isArray(details)) {
+      fail(where, `"${caseName}.error" must be an object`);
+      continue;
+    }
+    for (const key of CLIENT_MISMATCH_ENVELOPE_KEYS) {
+      if (!(key in details)) {
+        fail(where, `"${caseName}.error" is missing "${key}"`);
+      }
+    }
+    if (details.code !== 'Failed') {
+      fail(where, `"${caseName}.error.code" must be "Failed"`);
+    }
+    if (details.declineCode !== null) {
+      fail(where, `"${caseName}.error.declineCode" must be null`);
+    }
+    if (details.type !== null) {
+      fail(where, `"${caseName}.error.type" must be null`);
+    }
+    if (
+      typeof details.message !== 'string' ||
+      details.message.length === 0 ||
+      details.localizedMessage !== details.message
+    ) {
+      fail(
+        where,
+        `"${caseName}.error.message" and localizedMessage must be the same non-empty string`
+      );
+    }
+  }
+  if (envelope.mismatch?.error?.stripeErrorCode !== 'client_mismatch') {
+    fail(where, '"mismatch.error.stripeErrorCode" must be "client_mismatch"');
+  }
+  if (envelope.notInitialized?.error?.stripeErrorCode !== null) {
+    fail(where, '"notInitialized.error.stripeErrorCode" must be null');
+  }
+}
+
+const CLIENT_RULES = new Set(['call-client', 'hard-fail', 'no-client']);
+const ROUTING_TERM =
+  /client_mismatch|\bhard-fail\b|process client|installed (?:Stripe )?client|call's client|\bcall client\b|per-call/i;
+const PLATFORM_SLOGANS = [
+  /\b(some|all|every|most|other)\s+(surfaces|APIs|calls|methods|flows)\s+on\s+(iOS|Android)\b/i,
+  /\b(iOS|Android)\s+(has no such|never|always|hard-fails\b(?!\s+`))/i,
+];
+const ROUTING_LINK = 'migration-1.0.md#which-client-each-api-uses';
+const CHUNK_STOP = new Set([
+  'Stripe',
+  'Payment',
+  'Method',
+  'Intent',
+  'Client',
+  'Element',
+  'Sheet',
+  'Action',
+  'Account',
+  'Token',
+  'Update',
+  'Native',
+  'Setup',
+  'Calls',
+  'Link',
+  'Data',
+  'Info',
+  'User',
+  'View',
+  'Form',
+  'Field',
+  'Secret',
+  'Adapter',
+  'Session',
+  'Preview',
+  'Configuration',
+  'Controller',
+  'Create',
+]);
+
+function canonicalCell(cell) {
+  return cell.replace(/`/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function parseRoutingTable(markdown, heading, problems, label) {
+  const lines = markdown.split('\n');
+  const start = lines.findIndex((line) => line.trim() === heading);
+  if (start < 0) {
+    problems.push(`${label} is missing ${heading}`);
+    return [];
+  }
+  const rows = [];
+  let inTable = false;
+  for (const line of lines.slice(start + 1)) {
+    if (!line.startsWith('|')) {
+      if (inTable) break;
+      continue;
+    }
+    inTable = true;
+    const cells = line.split('|').slice(1, -1).map((cell) => cell.trim());
+    if (cells.length < 4) continue;
+    if (cells[0] === 'API' || cells.every((cell) => /^:?-+:?$/.test(cell))) {
+      continue;
+    }
+    const row = {
+      api: canonicalCell(cells[0]),
+      platform: canonicalCell(cells[1]),
+      rule: canonicalCell(cells[2]),
+      implementation: canonicalCell(cells[3]),
+    };
+    if (!CLIENT_RULES.has(row.rule)) {
+      problems.push(
+        `Rule "${row.rule}" is not call-client, hard-fail, or no-client`
+      );
+    }
+    if (row.platform !== 'ios' && row.platform !== 'android') {
+      problems.push(`Platform "${row.platform}" is not ios or android`);
+    }
+    if (cells.some((cell) => /\bdeferred\b/i.test(cell))) {
+      problems.push(`row contains deferred: ${row.api}`);
+    }
+    rows.push(row);
+  }
+  if (!rows.length) problems.push(`${label} table has no rows`);
+  return rows;
+}
+
+function namesApi(sentence, apis) {
+  const plain = sentence.replace(/`/g, '');
+  for (const api of apis) {
+    const escaped = api.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`${escaped}(?![A-Za-z0-9])`).test(plain)) return true;
+  }
+  for (const match of sentence.matchAll(/`([^`]+)`/g)) {
+    const name = match[1];
+    if (
+      apis.some(
+        (api) =>
+          api === name ||
+          api.endsWith(`.${name}`) ||
+          api.endsWith(`:${name}`) ||
+          (name.includes('.') && api.startsWith(name))
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function proseOutsideTable(markdown) {
+  return markdown
+    .replace(/```[\s\S]*?```/g, '\n')
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('|'))
+    .join('\n');
+}
+
+function routingChunks(apis) {
+  const chunks = new Set();
+  for (const api of apis) {
+    for (const match of api.matchAll(/[A-Z][a-z0-9]+/g)) {
+      if (match[0].length >= 6 && !CHUNK_STOP.has(match[0])) {
+        chunks.add(match[0]);
+      }
+    }
+  }
+  return chunks;
+}
+
+function hasParenthesisedApiList(sentence, chunks) {
+  if (!ROUTING_TERM.test(sentence)) return false;
+  for (const group of sentence.matchAll(/\(([^)]*)\)/g)) {
+    const parts = group[1]
+      .split(',')
+      .map((part) => part.trim())
+      .filter((part) => part && !part.startsWith('`') && !part.startsWith('@'));
+    const hits = parts.filter((part) =>
+      [...chunks].some((chunk) => part.includes(chunk))
+    );
+    if (hits.length >= 2) return true;
+  }
+  return false;
+}
+
+function scanRoutingSentences(text, apis, problems, { parenthetical }) {
+  const chunks = parenthetical ? routingChunks(apis) : null;
+  const sentences = proseOutsideTable(text)
+    .split(/(?<=[.!?])\s+/)
+    .map((sentence) => sentence.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  for (const sentence of sentences) {
+    if (/\bdeferred\b/i.test(sentence) && namesApi(sentence, apis)) {
+      problems.push(`names an API and says deferred: ${sentence}`);
+    }
+    const slogan = PLATFORM_SLOGANS.some((pattern) => pattern.test(sentence));
+    const named = namesApi(sentence, apis);
+    const barePlatform =
+      (/\b(iOS|Android)\b/.test(sentence) &&
+        ROUTING_TERM.test(sentence) &&
+        !named) ||
+      (/\bon (iOS|Android) only\b/i.test(sentence) && !named);
+    if (slogan || barePlatform) {
+      problems.push(
+        `pairs iOS or Android with a routing claim and names no API: ${sentence}`
+      );
+    }
+    if (parenthetical && hasParenthesisedApiList(sentence, chunks)) {
+      problems.push(
+        `parenthesised list of APIs in a routing sentence: ${sentence}`
+      );
+    }
+  }
+}
+
+/**
+ * The ADR surface table and the migration table are the same tuples.
+ * Shipped docs state that rule and do not assign one routing behaviour to a
+ * whole platform. PARITY-GAPS.md names every API whose rows differ.
+ */
+function collectClientRoutingProblems(inputs) {
+  const problems = [];
+  const adrRows = parseRoutingTable(
+    inputs.adr,
+    '## Surface table',
+    problems,
+    'ADR'
+  );
+  const migrationRows = parseRoutingTable(
+    inputs.migration,
+    '### Which client each API uses',
+    problems,
+    'migration'
+  );
+  const adr = new Map();
+  for (const row of adrRows) {
+    adr.set(`${row.platform}\t${row.api}`, `${row.rule}\t${row.implementation}`);
+  }
+  const migration = new Map();
+  for (const row of migrationRows) {
+    const key = `${row.platform}\t${row.api}`;
+    if (migration.has(key)) problems.push(`duplicate migration row ${key}`);
+    migration.set(key, `${row.rule}\t${row.implementation}`);
+  }
+  const diffs = [];
+  for (const key of new Set([...adr.keys(), ...migration.keys()])) {
+    if (adr.get(key) !== migration.get(key)) diffs.push(key.replace('\t', ' '));
+  }
+  if (adrRows.length && migrationRows.length && diffs.length) {
+    problems.push(`migration tuples differ from the ADR: ${diffs.join('; ')}`);
+  }
+  const byApi = new Map();
+  for (const row of adrRows) {
+    if (!byApi.has(row.api)) byApi.set(row.api, []);
+    byApi.get(row.api).push(row);
+  }
+  const needed = new Set();
+  for (const api of [
+    'component:AddressSheetView',
+    'OnrampSdk.authenticateUserWithToken',
+  ]) {
+    if (byApi.has(api)) needed.add(api);
+  }
+  for (const [api, list] of byApi) {
+    const platforms = new Set(list.map((row) => row.platform));
+    const rules = new Set(list.map((row) => row.rule));
+    if (platforms.size < 2 || rules.size > 1) needed.add(api);
+  }
+  const parity = inputs.parity.replace(/`/g, '');
+  for (const api of needed) {
+    const escaped = api.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!new RegExp(`${escaped}(?![A-Za-z0-9])`).test(parity)) {
+      problems.push(`PARITY-GAPS.md does not name ${api}`);
+    }
+  }
+  const apis = [...byApi.keys()];
+  const docs = [
+    ['README.md', inputs.readme, true],
+    ['packages/core/README.md', inputs.core, true],
+    ['CHANGELOG.md', inputs.changelog, true],
+    ['PARITY-GAPS.md', inputs.parity, false],
+    ['docs/migration-1.0.md', inputs.migration, false],
+  ];
+  for (const [name, text, parenthetical] of docs) {
+    if (inputs.links !== false && parenthetical && !text.includes(ROUTING_LINK)) {
+      problems.push(`${name} does not link to ${ROUTING_LINK}`);
+    }
+    scanRoutingSentences(text, apis, problems, { parenthetical });
+  }
+  const joined = [inputs.readme, inputs.core, inputs.changelog, inputs.parity, inputs.migration].join(
+    '\n'
+  );
+  if (joined.includes('useStripeClient() ?? client')) {
+    problems.push('useStripeClient() ?? client');
+  }
+  return problems;
+}
+
+function readRepoDoc(rel) {
+  return fs.readFileSync(path.join(repoRoot, rel), 'utf8');
+}
+
+function unreleasedChangelog(text) {
+  const start = text.indexOf('## Unreleased');
+  if (start < 0) return text;
+  const rest = text.slice(start);
+  const next = rest.slice('## Unreleased'.length).search(/\n## /);
+  return next < 0 ? rest : rest.slice(0, '## Unreleased'.length + next);
+}
+
+function checkClientRoutingRecord(fail) {
+  const problems = collectClientRoutingProblems({
+    adr: readRepoDoc('docs/decisions/0001-per-call-client.md'),
+    migration: readRepoDoc('docs/migration-1.0.md'),
+    readme: readRepoDoc('README.md'),
+    core: readRepoDoc('packages/core/README.md'),
+    changelog: unreleasedChangelog(readRepoDoc('CHANGELOG.md')),
+    parity: readRepoDoc('packages/bridge-contracts/PARITY-GAPS.md'),
+    links: true,
+  });
+  for (const problem of problems) fail('client routing', problem);
+}
+
+function checkClientRoutingCanary(fail) {
+  const adr = [
+    '## Surface table',
+    '| API | Platform | Rule | Implementation | What the code does today | Native reason |',
+    '| --- | --- | --- | --- | --- | --- |',
+    '| `StripeSdk.canaryBoth` | both | call-client | this PR | today | — |',
+    '| `StripeSdk.canaryDeferred` | ios | deferred | this PR | today | — |',
+    '| `StripeSdk.confirmPayment` | ios | hard-fail | this PR | today | — |',
+    '| `StripeSdk.confirmPayment` | android | call-client | this PR | today | — |',
+    '| `StripeSdk.initCustomerSheet` | ios | call-client | this PR | today | — |',
+    '| `StripeSdk.initCustomerSheet` | android | call-client | this PR | today | — |',
+    '| `StripeSdk.createCheckout` | ios | call-client | this PR | today | — |',
+    '| `StripeSdk.createCheckout` | android | call-client | this PR | today | — |',
+    '| `OnrampSdk.configureOnramp` | ios | call-client | this PR | today | — |',
+    '| `OnrampSdk.configureOnramp` | android | call-client | this PR | today | — |',
+    '| `component:PaymentMethodMessagingElementView` | ios | call-client | this PR | today | — |',
+    '| `component:PaymentMethodMessagingElementView` | android | call-client | this PR | today | — |',
+    '| `component:AddressSheetView` | ios | call-client | payments package | today | — |',
+    '| `component:AddressSheetView` | android | call-client | payments package | today | — |',
+    '',
+  ].join('\n');
+  const migration = [
+    '### Which client each API uses',
+    '| API | Platform | Rule | Implementation | What happens | Removed when |',
+    '| --- | --- | --- | --- | --- | --- |',
+    '| `StripeSdk.confirmPayment` | ios | hard-fail | this PR | fails | later |',
+    '',
+    'Address Sheet `component:AddressSheetView` is deferred.',
+    '',
+  ].join('\n');
+  const problems = collectClientRoutingProblems({
+    adr,
+    migration,
+    readme: 'See the table.',
+    core: 'Some surfaces on Android cannot run on a client other than the process client.',
+    changelog:
+      'Where the native SDK cannot use a client other than the installed one (Android CustomerSheet, Checkout, Payment Method Messaging, Google Pay confirm with a client secret, Onramp), the call fails with code `Failed` and `stripeErrorCode: \'client_mismatch\'` instead of running on the installed client.',
+    parity:
+      '| D18 | by design | `StripeSdk.initCustomerSheet` | uses the call client | fails | `(no fixture yet)` |',
+    links: false,
+  });
+  requireProblem(problems, 'Platform "both" is not ios or android', 'client routing', fail);
+  requireProblem(
+    problems,
+    'Rule "deferred" is not call-client, hard-fail, or no-client',
+    'client routing',
+    fail
+  );
+  requireProblem(
+    problems,
+    'Some surfaces on Android cannot run',
+    'client routing',
+    fail
+  );
+  requireProblem(
+    problems,
+    'parenthesised list of APIs in a routing sentence',
+    'client routing',
+    fail
+  );
+  requireProblem(
+    problems,
+    'pairs iOS or Android with a routing claim and names no API: Where the native SDK cannot use a client',
+    'client routing',
+    fail
+  );
+  requireProblem(
+    problems,
+    'PARITY-GAPS.md does not name StripeSdk.confirmPayment',
+    'client routing',
+    fail
+  );
+  requireProblem(
+    problems,
+    'names an API and says deferred',
+    'client routing',
+    fail
+  );
 }
 
 if (

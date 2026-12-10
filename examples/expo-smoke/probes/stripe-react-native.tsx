@@ -1,10 +1,6 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import {
-  CardField,
-  StripeProvider,
-  useStripe,
-} from '@stripe/stripe-react-native';
+import { CardField, useStripe } from '@stripe/stripe-react-native';
 
 function Probe() {
   const { initPaymentSheet } = useStripe();
@@ -17,9 +13,5 @@ function Probe() {
 }
 
 export default function App() {
-  return (
-    <StripeProvider publishableKey="pk_test_smoke">
-      <Probe />
-    </StripeProvider>
-  );
+  return <Probe />;
 }

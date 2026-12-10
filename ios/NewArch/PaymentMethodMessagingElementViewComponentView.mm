@@ -113,6 +113,9 @@ using namespace facebook::react;
   if (oldViewProps.appearance != newViewProps.appearance) {
     _view.appearance = stripe::react::convertFollyDynamicToNSDictionaryOrNil(newViewProps.appearance);
   }
+  if (oldViewProps.client != newViewProps.client) {
+    _view.client = stripe::react::convertFollyDynamicToNSDictionaryOrNil(newViewProps.client);
+  }
   if (oldViewProps.configuration != newViewProps.configuration) {
     _view.configuration = stripe::react::convertFollyDynamicToNSDictionary(newViewProps.configuration);
   }

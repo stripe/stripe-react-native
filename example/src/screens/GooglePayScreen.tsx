@@ -19,6 +19,7 @@ import { Alert, StyleSheet, View, Image } from 'react-native';
 import AddToGooglePayPNG from '../assets/Add-to-Google-Pay-Button-dark-no-shadow.png';
 
 const LIVE_CARD_ID = 'ic_1KnTM2F05jLespP6wNLZQ1mu';
+const addToGooglePaySource = Image.resolveAssetSource(AddToGooglePayPNG);
 
 export default function GooglePayScreen() {
   const [isGooglePaySupported, setIsGooglePaySupported] = useState(false);
@@ -229,32 +230,34 @@ export default function GooglePayScreen() {
           testID="buy-with-g-pay"
         />
       </View>
-      {showAddToWalletButton && isGooglePaySupported && (
-        <View style={styles.row}>
-          <AddToWalletButton
-            androidAssetSource={Image.resolveAssetSource(AddToGooglePayPNG)!}
-            style={styles.addToWalletButton}
-            cardDetails={{
-              name: cardDetails?.cardholder?.name,
-              primaryAccountIdentifier:
-                cardDetails?.wallet?.primary_account_identifier,
-              lastFour: cardDetails?.last4,
-              description: 'Added by Stripe',
-            }}
-            token={androidCardToken}
-            ephemeralKey={ephemeralKey}
-            onComplete={({ error }) => {
-              Alert.alert(
-                error ? error.code : 'Success',
-                error
-                  ? error.message
-                  : 'Card was successfully added to the wallet.'
-              );
-            }}
-            testID="add-to-g-pay"
-          />
-        </View>
-      )}
+      {showAddToWalletButton &&
+        isGooglePaySupported &&
+        addToGooglePaySource && (
+          <View style={styles.row}>
+            <AddToWalletButton
+              androidAssetSource={addToGooglePaySource}
+              style={styles.addToWalletButton}
+              cardDetails={{
+                name: cardDetails?.cardholder?.name,
+                primaryAccountIdentifier:
+                  cardDetails?.wallet?.primary_account_identifier,
+                lastFour: cardDetails?.last4,
+                description: 'Added by Stripe',
+              }}
+              token={androidCardToken}
+              ephemeralKey={ephemeralKey}
+              onComplete={({ error }) => {
+                Alert.alert(
+                  error ? error.code : 'Success',
+                  error
+                    ? error.message
+                    : 'Card was successfully added to the wallet.'
+                );
+              }}
+              testID="add-to-g-pay"
+            />
+          </View>
+        )}
     </PaymentScreen>
   );
 }

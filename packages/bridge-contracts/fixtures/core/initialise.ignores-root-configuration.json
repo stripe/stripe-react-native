@@ -1,10 +1,13 @@
 {
   "method": "StripeSdk.initialise",
-  "description": "urlScheme without setReturnUrlSchemeOnAndroid: iOS always keeps the scheme; Android drops it unless the app opts in.",
+  "description": "initialise ignores threeDSecureParams and advancedFraudSignalsEnabled, so installing a client never overrides root configuration. The runners seed the opposite fraud-signals flag and a 9 minute 3DS timeout before initialise.",
   "input": {
     "params": {
       "publishableKey": "pk_test_bridge_contracts",
-      "urlScheme": "bridgecontracts",
+      "threeDSecureParams": {
+        "timeout": 5
+      },
+      "advancedFraudSignalsEnabled": true,
       "appInfo": {
         "name": "@stripe/stripe-react-native",
         "url": "https://github.com/stripe/stripe-react-native",
@@ -15,20 +18,16 @@
   "expect": {
     "shared": {
       "result": null,
+      "fraudSignals.enabled": false,
+      "threeDS.timeout": 9,
       "apiClient.publishableKey": "pk_test_bridge_contracts",
-      "apiClient.stripeAccount": null,
       "apiClient.appInfo.name": "@stripe/stripe-react-native",
       "apiClient.appInfo.url": "https://github.com/stripe/stripe-react-native",
       "apiClient.appInfo.version": "0.0.0-fixture"
-    },
-    "ios": {
-      "sdk.urlScheme": "bridgecontracts"
-    },
-    "android": {
-      "sdk.urlScheme": null
     }
   },
-  "parityGaps": {
-    "sdk.urlScheme": "D1: InitStripeParams.setReturnUrlSchemeOnAndroid defaults to false, so Android ignores urlScheme unless the app opts in."
+  "covers": {
+    "params.threeDSecureParams": "threeDS.timeout",
+    "params.advancedFraudSignalsEnabled": "fraudSignals.enabled"
   }
 }

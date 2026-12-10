@@ -1,18 +1,25 @@
 package com.reactnativestripesdk
 
 import android.app.Activity
+import android.app.Application
 import android.os.Bundle
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
+import androidx.activity.ComponentActivity
 import com.facebook.react.ReactActivity
 import com.facebook.react.bridge.BridgeReactContext
-import com.facebook.react.bridge.JavaOnlyMap
 import com.google.common.truth.Truth.assertThat
+import com.reactnativestripe.core.StripeClientHolder
 import com.stripe.android.Stripe
 import com.stripe.android.testing.FakeStripeActivity
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.ArgumentMatchers.any
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -98,7 +105,114 @@ class StripeSdkModuleLifecycleTest {
     stripeActivity.finishCalls.expectNoEvents()
   }
 
+  @Test
+  fun holderGettersReadStripeClientHolder() {
+    val context = RuntimeEnvironment.getApplication()
+    val savedStripe = StripeClientHolder.stripe
+    val savedKey = StripeClientHolder.publishableKey
+    val savedAccount = StripeClientHolder.stripeAccountId
+    val savedGeneration = ReflectionHelpers.getField<Int>(StripeClientHolder, "generation")
+    val savedCleared = StripeClientHolder.cleared
+    val installedStripe = mock(Stripe::class.java)
+    try {
+      StripeClientHolder.install(context, installedStripe, "pk_test_holder_read", "acct_holder_read")
+
+      assertThat(StripeClientHolder.publishableKey).isEqualTo("pk_test_holder_read")
+      assertThat(StripeClientHolder.stripeAccountId).isEqualTo("acct_holder_read")
+      assertThat(StripeClientHolder.stripe).isSameInstanceAs(installedStripe)
+      assertThat(StripeClientHolder.installed()).isEqualTo(
+        StripeClientHolder.Installed(
+          stripe = installedStripe,
+          publishableKey = "pk_test_holder_read",
+          stripeAccountId = "acct_holder_read",
+        ),
+      )
+
+      setHolderFields(stripe = null, publishableKey = null, stripeAccountId = null)
+
+      assertThat(StripeClientHolder.publishableKey).isNull()
+      assertThat(StripeClientHolder.stripeAccountId).isNull()
+      assertThat(StripeClientHolder.stripe).isNull()
+      assertThat(StripeClientHolder.installed()).isEqualTo(
+        StripeClientHolder.Installed(stripe = null, publishableKey = null, stripeAccountId = null),
+      )
+    } finally {
+      setHolderFields(savedStripe, savedKey, savedAccount)
+      ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
+    }
+  }
+
+  @Test
+  fun bindInstalledClientRegistersLifecycleCallbacksOncePerGeneration() {
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val module = StripeSdkModule(context)
+    val app = mock(Application::class.java)
+    ReflectionHelpers.setField(module, "application", app)
+    try {
+      module.bindInstalledClient()
+      module.bindInstalledClient()
+      verify(app, times(1)).registerActivityLifecycleCallbacks(
+        any(Application.ActivityLifecycleCallbacks::class.java),
+      )
+      StripeClientHolder.markInstalled()
+      module.bindInstalledClient()
+      verify(app, times(2)).registerActivityLifecycleCallbacks(
+        any(Application.ActivityLifecycleCallbacks::class.java),
+      )
+      StripeClientHolder.clear()
+      StripeClientHolder.markInstalled()
+      module.bindInstalledClient()
+      verify(app, times(3)).registerActivityLifecycleCallbacks(
+        any(Application.ActivityLifecycleCallbacks::class.java),
+      )
+    } finally {
+      resetInstalledClient()
+      module.invalidate()
+    }
+  }
+
+  @Test
+  fun installedClientAddsOneCompatViewAndRemovesItWhenTheHostIsDestroyed() = runScenario {
+    val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    val host = controller.get()
+    val fixture = newModule(host)
+    StripeClientHolder.markInstalled()
+
+    fixture.initialize()
+    shadowOf(Looper.getMainLooper()).idle()
+    val content = host.requireViewById<ViewGroup>(android.R.id.content)
+    assertThat(compatViews(content)).hasSize(1)
+
+    fixture.initialize()
+    shadowOf(Looper.getMainLooper()).idle()
+    assertThat(compatViews(content)).hasSize(1)
+
+    controller.destroy()
+    shadowOf(Looper.getMainLooper()).idle()
+    assertThat(compatViews(content)).isEmpty()
+  }
+
+  @Test
+  fun bindingBeforeInstallAddsNoCompatViewUntilTheClientIsInstalled() = runScenario {
+    val host = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+    val fixture = newModule(host)
+    val content = host.requireViewById<ViewGroup>(android.R.id.content)
+
+    fixture.initialize()
+    shadowOf(Looper.getMainLooper()).idle()
+    assertThat(compatViews(content)).isEmpty()
+
+    StripeClientHolder.markInstalled()
+    fixture.initialize()
+    shadowOf(Looper.getMainLooper()).idle()
+    assertThat(compatViews(content)).hasSize(1)
+  }
+
   private fun runScenario(block: suspend Scenario.() -> Unit) = runTest {
+    // A previous test can leave a client installed. bindInstalledClient adds a compat view
+    // whenever the holder is not cleared, including before this scenario installs one.
+    resetInstalledClient()
     val scenario = Scenario()
     val advancedFraudSignalsEnabled = Stripe.advancedFraudSignalsEnabled
     try {
@@ -119,7 +233,7 @@ class StripeSdkModuleLifecycleTest {
     private val fixtures = mutableListOf<ModuleFixture>()
     private val stripeActivities = mutableListOf<FakeStripeActivity>()
 
-    fun newModule(host: ReactActivity? = null): ModuleFixture {
+    fun newModule(host: Activity? = null): ModuleFixture {
       val context = BridgeReactContext(application)
       return ModuleFixture(context, StripeSdkModule(context)).also {
         fixtures.add(it)
@@ -147,6 +261,7 @@ class StripeSdkModuleLifecycleTest {
         it.clearHost()
         it.context.destroy()
       }
+      resetInstalledClient()
     }
 
     fun ensureAllEventsConsumed() {
@@ -158,14 +273,8 @@ class StripeSdkModuleLifecycleTest {
     val context: BridgeReactContext,
     val module: StripeSdkModule,
   ) {
-    suspend fun initialize() {
-      val promise = FakePromise()
-      module.initialise(
-        JavaOnlyMap.of("publishableKey", "pk_test_lifecycle", "appInfo", JavaOnlyMap()),
-        promise,
-      )
-      assertThat(promise.resolveCalls.awaitItem().value).isNull()
-      promise.ensureAllEventsConsumed()
+    fun initialize() {
+      module.bindInstalledClient()
     }
 
     fun clearHost() {
@@ -175,8 +284,22 @@ class StripeSdkModuleLifecycleTest {
     }
   }
 
+  private fun compatViews(content: ViewGroup): List<StripeAbstractComposeView.CompatView> {
+    val views = mutableListOf<StripeAbstractComposeView.CompatView>()
+    for (index in 0 until content.childCount) {
+      (content.getChildAt(index) as? StripeAbstractComposeView.CompatView)?.let(views::add)
+    }
+    return views
+  }
+
   private class FakeReactActivity : ReactActivity() {
     // These callback tests do not mount React content or initialize its UI.
     override fun <T : View> findViewById(id: Int): T? = null
   }
+}
+
+private fun resetInstalledClient() {
+  setHolderFields(stripe = null, publishableKey = null, stripeAccountId = null)
+  ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
+  ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
 }

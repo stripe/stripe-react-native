@@ -16,6 +16,7 @@
     <ID>ForbiddenComment:PaymentSheetAppearance.kt:// TODO: Why is background a string but successBackgroundColor a "dynamic" color?</ID>
     <ID>ForbiddenComment:StripeSdkModule.kt:StripeSdkModule$// TODO:</ID>
     <ID>ForbiddenComment:StripeSdkModule.kt:StripeSdkModule$// TODO: Uncomment when WeChat is re-enabled in stripe-ios</ID>
+    <ID>LargeClass:OnrampSdkModuleTest.kt:OnrampSdkModuleTest</ID>
     <ID>LargeClass:PaymentElementConfigTest.kt:PaymentElementConfigTest</ID>
     <ID>LargeClass:PaymentSheetAppearanceTest.kt:PaymentSheetAppearanceTest</ID>
     <ID>LargeClass:StripeSdkModule.kt:StripeSdkModule : NativeStripeSdkModuleSpec</ID>

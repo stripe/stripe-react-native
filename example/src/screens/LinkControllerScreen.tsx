@@ -12,13 +12,16 @@ import {
   View,
 } from 'react-native';
 import {
-  initStripe,
   LinkController,
   LinkControllerError,
   PaymentSheet,
   useLinkController,
   type PaymentMethod,
 } from '@stripe/stripe-react-native';
+import {
+  createStripeClient,
+  installStripeClient,
+} from '@stripe/react-native-core';
 
 type IntentMode = 'sdk-managed' | 'server-setup-intent';
 import Button from '../components/Button';
@@ -176,12 +179,13 @@ export default function LinkControllerScreen() {
       try {
         const response = await fetch(`${BASE_URL}/config`);
         const { publishableKey } = await response.json();
-        await initStripe({
-          publishableKey,
-          merchantIdentifier: 'merchant.com.stripe.react.native',
-          urlScheme: 'com.stripe.react.native',
-          setReturnUrlSchemeOnAndroid: true,
-        });
+        await installStripeClient(
+          createStripeClient({
+            publishableKey,
+            iosMerchantIdentifier: 'merchant.com.stripe.react.native',
+            iosUrlScheme: 'com.stripe.react.native',
+          })
+        );
         setStripeReady(true);
       } catch (e: any) {
         showStatus(`Bootstrap failed: ${e?.message ?? e}`, true);

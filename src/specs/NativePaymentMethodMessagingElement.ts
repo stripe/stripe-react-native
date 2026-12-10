@@ -8,7 +8,7 @@ import {
   PaymentMethodMessagingElementAppearance,
   PaymentMethodMessagingElementConfiguration,
 } from '../types/components/PaymentMethodMessagingElementComponent';
-import { UnsafeMixed } from './utils';
+import { NativeCallClient, UnsafeMixed } from './utils';
 
 type ConfigureResultPayload = Readonly<{
   status?: string;
@@ -19,6 +19,7 @@ type ConfigureResultPayload = Readonly<{
 
 export interface NativeProps extends ViewProps {
   appearance?: UnsafeMixed<PaymentMethodMessagingElementAppearance>;
+  client?: UnsafeMixed<NativeCallClient> | null;
   configuration: UnsafeMixed<PaymentMethodMessagingElementConfiguration>;
   onConfigureResult?: CodegenTypes.DirectEventHandler<
     Readonly<{

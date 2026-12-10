@@ -1,9 +1,12 @@
 import { Stack, useRouter } from 'expo-router';
 import { SettingsProvider } from '../src/contexts/SettingsContext';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { StripeProvider } from '@stripe/stripe-react-native';
+import {
+  createStripeClient,
+  StripeClientProvider,
+} from '@stripe/react-native-core';
 import { useSettings } from '../src/contexts/SettingsContext';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { StatusBar } from 'expo-status-bar';
 import { TouchableOpacity, Text, Platform, StyleSheet } from 'react-native';
@@ -17,6 +20,13 @@ function RootLayoutNav() {
   const router = useRouter();
   const { publishableKey, viewControllerSettings } = useSettings();
   const [key, setKey] = useState<string>('');
+  const client = useMemo(
+    () =>
+      createStripeClient({
+        publishableKey: key || 'pk_test_placeholder',
+      }),
+    [key]
+  );
 
   useEffect(() => {
     if (publishableKey) {
@@ -58,7 +68,7 @@ function RootLayoutNav() {
   );
 
   return (
-    <StripeProvider publishableKey={key || 'pk_test_placeholder'}>
+    <StripeClientProvider client={client}>
       <Stack
         screenOptions={{
           headerTransparent: Platform.select({ ios: true, default: false }),
@@ -133,7 +143,7 @@ function RootLayoutNav() {
           }}
         />
       </Stack>
-    </StripeProvider>
+    </StripeClientProvider>
   );
 }
 

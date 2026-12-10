@@ -24,6 +24,12 @@ import type {
   WebViewOpenWindowEvent,
 } from 'react-native-webview/lib/WebViewTypes';
 import type { EventSubscription } from 'react-native';
+import {
+  installedClientUrlScheme,
+  pendingClientUrlScheme,
+  resolveClientArgs,
+  useStripeClient,
+} from '@stripe/react-native-core';
 import pjson from '../../package.json';
 import NativeStripeSdk from '../specs/NativeStripeSdkModule';
 import { addListener } from '../events';
@@ -414,6 +420,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     useConnectComponents();
   const { fonts, publishableKey, fetchClientSecret, overrides } =
     connectInstance.initParams as StripeConnectInitParamsInternal;
+  const stripeClient = useStripeClient();
 
   const {
     component,
@@ -822,10 +829,24 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
           cleanup,
         };
 
+        // Read at call time. A client install does not re-render this
+        // component, and installed params are unset while that install runs.
+        const urlScheme =
+          stripeClient != null
+            ? resolveClientArgs(stripeClient).urlScheme
+            : Platform.OS === 'ios'
+              ? (pendingClientUrlScheme() ?? installedClientUrlScheme())
+              : undefined;
+
         const resultPromise: Promise<FinancialConnections.TokenResult> =
-          NativeStripeSdk.collectBankAccountToken(clientSecret, {
-            connectedAccountId: connectedAccountId ?? undefined,
-          });
+          NativeStripeSdk.collectBankAccountToken(
+            clientSecret,
+            { connectedAccountId: connectedAccountId ?? undefined },
+            {
+              publishableKey,
+              ...(urlScheme ? { urlScheme } : {}),
+            }
+          );
 
         resultPromise
           .then((result) => {
@@ -998,6 +1019,8 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       componentAnalytics,
       fetchClientSecret,
       handleUnexpectedError,
+      publishableKey,
+      stripeClient,
       inline,
       onContentHeightChange,
       onLoadError,

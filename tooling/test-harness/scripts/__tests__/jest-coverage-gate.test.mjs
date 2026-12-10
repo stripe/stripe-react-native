@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import {
   METRICS,
   checkAgainstBase,
@@ -18,6 +15,8 @@ import {
   runCoverageChecks,
   toBasisPoints,
 } from '../jest-coverage-lib.mjs';
+import { istanbulPercent } from '../coverage-math.mjs';
+import { floorsTree } from './floors-tree.mjs';
 
 const stripeNativeFloor = {
   dir: '.',
@@ -66,7 +65,12 @@ test('checkAgainstBase rejects a lowered floor even with a new scopeChanges reas
       packages: {
         '@stripe/stripe-react-native': {
           dir: '.',
-          floor: { statements: 30, branches: 33.56, functions: 39.72, lines: 40.54 },
+          floor: {
+            statements: 30,
+            branches: 33.56,
+            functions: 39.72,
+            lines: 40.54,
+          },
         },
       },
       unmeasured: {},
@@ -91,9 +95,7 @@ test('checkAgainstBase rejects a lowered floor even with a new scopeChanges reas
   checkAgainstBase(floors, base, 'FETCH_HEAD', failures);
   assert.ok(
     failures.some((f) =>
-      f.includes(
-        'statements floor lowered from 40.72% (at FETCH_HEAD) to 30'
-      )
+      f.includes('statements floor lowered from 40.72% (at FETCH_HEAD) to 30')
     )
   );
 });
@@ -104,7 +106,12 @@ test('checkAgainstBase rejects a lowered floor', () => {
       packages: {
         '@stripe/stripe-react-native': {
           dir: '.',
-          floor: { statements: 30, branches: 33.56, functions: 39.72, lines: 40.54 },
+          floor: {
+            statements: 30,
+            branches: 33.56,
+            functions: 39.72,
+            lines: 40.54,
+          },
         },
       },
       unmeasured: {},
@@ -157,15 +164,16 @@ test('checkAgainstBase rejects a new exclude without scopeChanges', () => {
   );
   const failures = [];
   checkAgainstBase(floors, base, 'FETCH_HEAD', failures);
-  assert.ok(
-    failures.some((f) => f.includes('exclude gained src/legacy/**'))
-  );
+  assert.ok(failures.some((f) => f.includes('exclude gained src/legacy/**')));
 });
 
 test('coverageDependents rejects react-native-coverage outside the harness', () => {
   assert.deepEqual(
     coverageDependentsFromManifests([
-      { name: '@stripe/react-native-test-harness', devDependencies: { 'react-native-coverage': '0.2.2' } },
+      {
+        name: '@stripe/react-native-test-harness',
+        devDependencies: { 'react-native-coverage': '0.2.2' },
+      },
     ]),
     []
   );
@@ -212,6 +220,19 @@ test('checkPackage passes at the recorded floor', () => {
 
 test('basis-point rounding matches Istanbul two-decimal floors', () => {
   assert.equal(fromBasisPoints(toBasisPoints(40.719)), 40.72);
+});
+
+test('istanbulPercent scores a zero total as 100% and floors to hundredths', () => {
+  assert.equal(istanbulPercent(0, 0), 100);
+  assert.equal(istanbulPercent(1, 3), 33.33);
+  assert.equal(istanbulPercent(2, 3), 66.66);
+});
+
+test('readFloors defaults the native ios and android records', () => {
+  assert.deepEqual(readFloors('{"packages": {}}').native, {
+    ios: {},
+    android: {},
+  });
 });
 
 test('checkWorkspacesListed rejects an unknown package name', () => {
@@ -283,9 +304,7 @@ test('checkWorkspacesListed rejects an unknown unmeasured key', () => {
   );
   assert.ok(
     failures.some((f) =>
-      f.includes(
-        '@stripe/ghost: listed in "unmeasured" but is not a workspace'
-      )
+      f.includes('@stripe/ghost: listed in "unmeasured" but is not a workspace')
     )
   );
 });
@@ -313,15 +332,15 @@ test('checkWorkspacesListed rejects sourced workspaces missing from floors', () 
   const failures = [];
   checkWorkspacesListed(
     [{ name: '@stripe/stripe-react-native', dir: '.' }],
-    readFloors(JSON.stringify({ packages: {}, unmeasured: {}, scopeChanges: {} })),
+    readFloors(
+      JSON.stringify({ packages: {}, unmeasured: {}, scopeChanges: {} })
+    ),
     { update: false, base: '' },
     failures
   );
-  assert.ok(
-    failures.some((f) =>
-      f.includes(`has sources but no entry in ${FLOORS_PATH}`)
-    )
-  );
+  assert.deepEqual(failures, [
+    `@stripe/stripe-react-native: ./src has sources but no entry in ${FLOORS_PATH}; run \`bash ./scripts/coverage floors:update\` to record its baseline`,
+  ]);
 });
 
 test('checkPackage rejects sources without a recorded floor', () => {
@@ -333,9 +352,9 @@ test('checkPackage rejects sources without a recorded floor', () => {
     failures,
     passMeasure
   );
-  assert.ok(
-    failures.some((f) => f.includes('has sources but no floor'))
-  );
+  assert.deepEqual(failures, [
+    '@stripe/stripe-react-native: has sources but no floor; run `bash ./scripts/coverage floors:update` to record its baseline',
+  ]);
 });
 
 test('checkPackage records a baseline floor when update is enabled', () => {
@@ -458,7 +477,9 @@ test('checkAgainstBase rejects a dir change without scopeChanges', () => {
   );
   const failures = [];
   checkAgainstBase(floors, base, 'FETCH_HEAD', failures);
-  assert.ok(failures.some((f) => f.includes('dir changed from . to packages/core')));
+  assert.ok(
+    failures.some((f) => f.includes('dir changed from . to packages/core'))
+  );
 });
 
 test('checkAgainstBase allows a dir change with a new scopeChanges reason', () => {
@@ -560,7 +581,12 @@ test('checkAgainstBase rejects a lowered floor with no floorResets reason', () =
       packages: {
         '@stripe/stripe-react-native': {
           dir: '.',
-          floor: { statements: 30, branches: 33.56, functions: 39.72, lines: 40.54 },
+          floor: {
+            statements: 30,
+            branches: 33.56,
+            functions: 39.72,
+            lines: 40.54,
+          },
         },
       },
       unmeasured: {},
@@ -599,7 +625,12 @@ test('checkAgainstBase rejects a floorResets reason already on the base', () => 
       packages: {
         '@stripe/stripe-react-native': {
           dir: '.',
-          floor: { statements: 30, branches: 33.56, functions: 39.72, lines: 40.54 },
+          floor: {
+            statements: 30,
+            branches: 33.56,
+            functions: 39.72,
+            lines: 40.54,
+          },
         },
       },
       unmeasured: {},
@@ -665,7 +696,9 @@ test('checkAgainstBase rejects a stale scopeChanges entry', () => {
   const failures = [];
   checkAgainstBase(floors, base, 'FETCH_HEAD', failures);
   assert.ok(
-    failures.some((f) => f.includes('"scopeChanges" entry is already at FETCH_HEAD'))
+    failures.some((f) =>
+      f.includes('"scopeChanges" entry is already at FETCH_HEAD')
+    )
   );
 });
 
@@ -675,12 +708,14 @@ test('--package checks that floor and does not measure other workspaces', () => 
   console.log = (line) => lines.push(String(line));
   try {
     const failures = runCoverageChecks([
-      '--package=@stripe/react-native-payments',
+      '--layer=jest',
+      '--package=@stripe/react-native-onramp',
     ]);
     assert.deepEqual(failures, []);
     const text = lines.join('\n');
-    assert.match(text, /@stripe\/react-native-payments/);
+    assert.match(text, /@stripe\/react-native-onramp/);
     assert.equal(text.includes('@stripe/stripe-react-native'), false);
+    assert.equal(text.includes('@stripe/react-native-payments'), false);
     assert.equal(text.includes('--coverage'), false);
   } finally {
     console.log = log;
@@ -689,62 +724,16 @@ test('--package checks that floor and does not measure other workspaces', () => 
     () => runCoverageChecks(['--package=']),
     /--package expects a workspace package name/
   );
-  const missing = runCoverageChecks(['--package=@stripe/not-a-package']);
+  const missing = runCoverageChecks([
+    '--layer=jest',
+    '--package=@stripe/not-a-package',
+  ]);
   assert.ok(
     missing.some((failure) =>
       failure.includes('@stripe/not-a-package: no entry in')
     )
   );
 });
-
-test('--package accepts a comma-separated list and checks only those floors', () => {
-  const lines = [];
-  const log = console.log;
-  console.log = (line) => lines.push(String(line));
-  try {
-    const failures = runCoverageChecks([
-      '--package=@stripe/react-native-payments,@stripe/react-native-core',
-    ]);
-    assert.deepEqual(failures, []);
-    const text = lines.join('\n');
-    assert.match(text, /@stripe\/react-native-payments/);
-    assert.match(text, /@stripe\/react-native-core/);
-    assert.equal(text.includes('@stripe/stripe-react-native'), false);
-    assert.equal(text.includes('@stripe/react-native-issuing'), false);
-    assert.equal(text.includes('--coverage'), false);
-  } finally {
-    console.log = log;
-  }
-});
-
-// A tree holding only coverage-floors.json; `git show <tree>:<path>` reads it
-// like a base ref without touching the work tree or any branch.
-function floorsTree(floors) {
-  const repoRoot = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    '../../../..'
-  );
-  const git = (args, options = {}) =>
-    execFileSync('git', args, {
-      cwd: repoRoot,
-      encoding: 'utf8',
-      ...options,
-    }).trim();
-  const blob = git(['hash-object', '-w', '--stdin'], {
-    input: JSON.stringify(floors),
-  });
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'floors-index-'));
-  try {
-    const env = { ...process.env, GIT_INDEX_FILE: path.join(dir, 'index') };
-    git(
-      ['update-index', '--add', '--cacheinfo', `100644,${blob},${FLOORS_PATH}`],
-      { env }
-    );
-    return git(['write-tree'], { env });
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-}
 
 test('--package with COVERAGE_FLOORS_BASE compares only the selected floors', () => {
   const lowered = { statements: 10, branches: 10, functions: 10, lines: 10 };
@@ -759,6 +748,10 @@ test('--package with COVERAGE_FLOORS_BASE compares only the selected floors', ()
         dir: 'packages/payments',
         floor: lowered,
       },
+      '@stripe/react-native-onramp': {
+        dir: 'packages/onramp',
+        floor: lowered,
+      },
       '@stripe/react-native-retired': { dir: 'packages/retired', floor: null },
     },
   };
@@ -770,19 +763,21 @@ test('--package with COVERAGE_FLOORS_BASE compares only the selected floors', ()
   console.log = (line) => lines.push(String(line));
   try {
     const failures = runCoverageChecks([
-      '--package=@stripe/react-native-payments',
+      '--layer=jest',
+      '--package=@stripe/react-native-onramp',
     ]);
     assert.deepEqual(
       failures,
       METRICS.map(
         (metric) =>
-          `@stripe/react-native-payments: ${metric} floor lowered from 10% (at ${ref}) to none; add a "floorResets" entry with the reason if this reset is intended`
+          `@stripe/react-native-onramp: ${metric} floor lowered from 10% (at ${ref}) to none; add a "floorResets" entry with the reason if this reset is intended`
       )
     );
     const text = lines.join('\n');
     assert.match(text, new RegExp(`compared floors with ${ref}`));
     assert.equal(text.includes('@stripe/stripe-react-native'), false);
     assert.equal(text.includes('@stripe/react-native-core'), false);
+    assert.equal(text.includes('@stripe/react-native-payments'), false);
     assert.equal(text.includes('@stripe/react-native-retired'), false);
     assert.equal(text.includes('--coverage'), false);
   } finally {

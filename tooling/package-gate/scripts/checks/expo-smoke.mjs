@@ -169,15 +169,18 @@ function patchIosPods(iosDir) {
 
 function raiseGradleHeap(androidDir) {
   const file = path.join(androidDir, 'gradle.properties');
-  const line =
-    'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8';
-  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-  fs.writeFileSync(
-    file,
-    /^org\.gradle\.jvmargs=.*$/m.test(text)
-      ? text.replace(/^org\.gradle\.jvmargs=.*$/m, line)
-      : `${text}\n${line}\n`
-  );
+  const gradleLine =
+    'org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8';
+  const kotlinLine =
+    'kotlin.daemon.jvmargs=-Xmx1536m -XX:MaxMetaspaceSize=512m';
+  let text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  text = /^org\.gradle\.jvmargs=.*$/m.test(text)
+    ? text.replace(/^org\.gradle\.jvmargs=.*$/m, gradleLine)
+    : `${text}\n${gradleLine}\n`;
+  text = /^kotlin\.daemon\.jvmargs=.*$/m.test(text)
+    ? text.replace(/^kotlin\.daemon\.jvmargs=.*$/m, kotlinLine)
+    : text.replace(/^(org\.gradle\.jvmargs=.*)$/m, `$1\n${kotlinLine}`);
+  fs.writeFileSync(file, text);
 }
 
 /**

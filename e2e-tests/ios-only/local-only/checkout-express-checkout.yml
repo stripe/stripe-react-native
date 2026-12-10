@@ -46,7 +46,6 @@ appId: ${APP_ID}
 - scrollUntilVisible:
     element:
       text: 'Express max rows'
-    centerElement: true
 - tapOn: 'Express max rows'
 - tapOn: '2'
 - scrollUntilVisible:

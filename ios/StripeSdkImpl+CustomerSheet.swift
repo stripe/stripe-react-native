@@ -10,9 +10,10 @@ import React
 @_spi(ReactNativeSDK) import StripePaymentSheet
 extension StripeSdkImpl {
     @MainActor
-    @objc(initCustomerSheet:customerAdapterOverrides:resolver:rejecter:)
+    @objc(initCustomerSheet:customerAdapterOverrides:client:resolver:rejecter:)
     public func initCustomerSheet(params: NSDictionary,
                                   customerAdapterOverrides: NSDictionary,
+                                  client: NSDictionary?,
                                   resolver resolve: @escaping RCTPromiseResolveBlock,
                                   rejecter reject: @escaping RCTPromiseRejectBlock) {
         customerSessionRequests?.invalidate()
@@ -40,6 +41,7 @@ extension StripeSdkImpl {
             )
             return
         }
+        customerSheetConfiguration.apiClient = CallAPIClients.client(for: client)
 
         let intentConfigurationBase = params["intentConfiguration"] as? NSDictionary
         let customerEphemeralKeySecret = params["customerEphemeralKeySecret"] as? String
@@ -86,6 +88,7 @@ extension StripeSdkImpl {
                 ephemeralKeySecret: customerEphemeralKeySecret!,
                 setupIntentClientSecret: params["setupIntentClientSecret"] as? String,
                 customerAdapter: customerAdapterOverrides,
+                apiClient: customerSheetConfiguration.apiClient,
                 stripeSdk: self
             )
             customerSheet = CustomerSheet(configuration: customerSheetConfiguration, customer: customerAdapter!)
@@ -110,7 +113,7 @@ extension StripeSdkImpl {
                                      rejecter reject: @escaping RCTPromiseRejectBlock) {
         if STPAPIClient.shared.publishableKey == nil {
             resolve(
-                Errors.createError(ErrorType.Failed, "No publishable key set. Stripe has not been initialized. Initialize Stripe in your app with the StripeProvider component or the initStripe method.")
+                Errors.createError(ErrorType.Failed, "No publishable key set. Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.")
             )
             return
         }

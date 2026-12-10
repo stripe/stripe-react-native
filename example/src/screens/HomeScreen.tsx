@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigation } from '@react-navigation/native';
-import { initStripe, useStripe, useOnramp } from '@stripe/stripe-react-native';
+import { useOnramp, useStripe } from '@stripe/stripe-react-native';
+import {
+  createStripeClient,
+  installStripeClient,
+  StripeClientProvider,
+} from '@stripe/react-native-core';
+import { requireOnrampModule } from '@stripe/stripe-react-native/src/hooks/useOnramp';
 import {
   Linking,
   StyleSheet,
@@ -17,6 +23,12 @@ import { Onramp } from '@stripe/stripe-react-native';
 import { SAMSUNG_PAY_SERVICE_ID } from '../Config';
 import { getConfig } from '../api/onrampBackend';
 import type { OnrampConfig } from '../api/onrampBackend';
+
+const onrampClient = createStripeClient({
+  publishableKey:
+    'pk_test_51K9W3OHMaDsveWq0oLP0ZjldetyfHIqyJcz27k2BpMGHxu9v9Cei2tofzoHncPyk3A49jMkFEgTOBQyAMTUffRLa00xzzARtZO',
+  iosMerchantIdentifier: 'merchant.com.stripe.react.native',
+});
 
 export default function HomeScreen() {
   const navigation = useNavigation();
@@ -107,10 +119,12 @@ export default function HomeScreen() {
         return;
       }
 
-      await initStripe({
-        publishableKey: result.data.publishable_key,
-        merchantIdentifier: 'merchant.com.stripe.react.native',
-      });
+      await installStripeClient(
+        createStripeClient({
+          publishableKey: result.data.publishable_key,
+          iosMerchantIdentifier: 'merchant.com.stripe.react.native',
+        })
+      );
 
       const { error } = await configure(config);
       if (error) {
@@ -124,6 +138,31 @@ export default function HomeScreen() {
       Alert.alert('Onramp Configuration Error', String(error));
     }
   }, [configure]);
+
+  const handleNavigateToOnramp = useCallback(
+    (route: 'CryptoOnrampFlow' | 'RegisterCryptoUserScreen') => {
+      try {
+        requireOnrampModule();
+      } catch (error: any) {
+        Alert.alert(
+          'Onramp Module Unavailable',
+          error?.message ?? 'Onramp module is not available.'
+        );
+        return;
+      }
+
+      if (route === 'CryptoOnrampFlow') {
+        if (!onrampConfig) {
+          return;
+        }
+        navigation.navigate('CryptoOnrampFlow', onrampConfig);
+        return;
+      }
+
+      navigation.navigate('RegisterCryptoUserScreen');
+    },
+    [navigation, onrampConfig]
+  );
 
   return (
     <ScrollView accessibilityLabel="app-root" style={styles.container}>
@@ -608,46 +647,50 @@ export default function HomeScreen() {
           />
         </View>
       </Collapse>
-      <Collapse title="Crypto Onramp">
-        <>
-          <View style={styles.buttonContainer}>
-            <Button
-              title="Configure Onramp (Required First)"
-              onPress={handleConfigureOnramp}
-            />
-          </View>
-          <View style={styles.buttonContainer}>
-            <Button
-              title="Crypto Onramp Flow"
-              disabled={!onrampConfig}
-              onPress={() => {
-                if (onrampConfig) {
-                  navigation.navigate('CryptoOnrampFlow', onrampConfig);
+      <StripeClientProvider client={onrampClient}>
+        <Collapse title="Crypto Onramp">
+          <>
+            <View style={styles.buttonContainer}>
+              <Button
+                title="Configure Onramp (Required First)"
+                onPress={handleConfigureOnramp}
+              />
+            </View>
+            <View style={styles.buttonContainer}>
+              <Button
+                title="Crypto Onramp Flow"
+                disabled={!onrampConfig}
+                onPress={() => {
+                  if (onrampConfig) {
+                    handleNavigateToOnramp('CryptoOnrampFlow');
+                  }
+                }}
+              />
+            </View>
+            <View style={styles.buttonContainer}>
+              <Button
+                title="Register Crypto Link User"
+                disabled={!onrampConfig}
+                onPress={() =>
+                  handleNavigateToOnramp('RegisterCryptoUserScreen')
                 }
-              }}
-            />
-          </View>
-          <View style={styles.buttonContainer}>
-            <Button
-              title="Register Crypto Link User"
-              disabled={!onrampConfig}
-              onPress={() => navigation.navigate('RegisterCryptoUserScreen')}
-            />
-          </View>
-        </>
-      </Collapse>
-      <Collapse title="Payment Method Messaging Element">
-        <>
-          <View style={styles.buttonContainer}>
-            <Button
-              title="PMME"
-              onPress={() => {
-                navigation.navigate('PaymentMethodMessagingElementScreen');
-              }}
-            />
-          </View>
-        </>
-      </Collapse>
+              />
+            </View>
+          </>
+        </Collapse>
+        <Collapse title="Payment Method Messaging Element">
+          <>
+            <View style={styles.buttonContainer}>
+              <Button
+                title="PMME"
+                onPress={() => {
+                  navigation.navigate('PaymentMethodMessagingElementScreen');
+                }}
+              />
+            </View>
+          </>
+        </Collapse>
+      </StripeClientProvider>
       <View style={styles.infoContainer}>
         <Text style={styles.infoText}>
           New arch enabled:{' '}

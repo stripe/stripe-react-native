@@ -19,7 +19,7 @@ extension StripeSdkImpl: PKPaymentAuthorizationViewControllerDelegate, STPAppleP
         applePaymentMethodFlowCanBeCanceled = false
 
         if platformPayUsesDeprecatedTokenFlow {
-            STPAPIClient.shared.createToken(with: payment) { token, error in
+            platformPayAPIClient.createToken(with: payment) { token, error in
                 if let error = error {
                     self.createPlatformPayPaymentMethodResolver?(Errors.createError(ErrorType.Failed, error))
                 } else {
@@ -35,7 +35,7 @@ extension StripeSdkImpl: PKPaymentAuthorizationViewControllerDelegate, STPAppleP
                 completion(PKPaymentAuthorizationResult.init(status: .success, errors: nil))
             }
         } else {
-            STPAPIClient.shared.createPaymentMethod(with: payment) { paymentMethod, error in
+            platformPayAPIClient.createPaymentMethod(with: payment) { paymentMethod, error in
                 if let error = error {
                     self.createPlatformPayPaymentMethodResolver?(Errors.createError(ErrorType.Failed, error))
                 } else {
@@ -168,7 +168,25 @@ extension StripeSdkImpl: PKPaymentAuthorizationViewControllerDelegate, STPAppleP
         completion: @escaping STPIntentClientSecretCompletionBlock
     ) {
         self.confirmApplePayPaymentMethod = paymentMethod
-        if let clientSecret = self.confirmApplePayPaymentClientSecret {
+        self.confirmApplePayRetrieveApiClient = context.apiClient
+        if self.confirmApplePayUsesDeferredIntent {
+            self.platformPayIntentCreationCallback = { result in
+                switch result {
+                case .success(let clientSecret):
+                    if self.confirmApplePayIsPaymentIntent {
+                        self.confirmApplePayPaymentClientSecret = clientSecret
+                    } else {
+                        self.confirmApplePaySetupClientSecret = clientSecret
+                    }
+                    completion(clientSecret, nil)
+                case .failure(let error):
+                    completion(nil, error)
+                }
+            }
+            self.emitter?.emitOnPlatformPayConfirmHandlerCallback([
+                "paymentMethod": Mappers.mapFromPaymentMethod(paymentMethod) ?? NSNull(),
+            ])
+        } else if let clientSecret = self.confirmApplePayPaymentClientSecret {
             completion(clientSecret, nil)
         } else if let clientSecret = self.confirmApplePaySetupClientSecret {
             completion(clientSecret, nil)
@@ -198,8 +216,9 @@ extension StripeSdkImpl: PKPaymentAuthorizationViewControllerDelegate, STPAppleP
         switch status {
         case .success:
             if let resolve = self.confirmApplePayResolver {
+                let retrieveClient = self.confirmApplePayRetrieveApiClient ?? STPAPIClient.shared
                 if let clientSecret = self.confirmApplePayPaymentClientSecret {
-                    STPAPIClient.shared.retrievePaymentIntent(withClientSecret: clientSecret) { (paymentIntent, error) in
+                    retrieveClient.retrievePaymentIntent(withClientSecret: clientSecret) { (paymentIntent, error) in
                         guard error == nil else {
                             if let lastPaymentError = paymentIntent?.lastPaymentError {
                                 resolve(Errors.createError(ErrorType.Unknown, lastPaymentError))
@@ -221,7 +240,7 @@ extension StripeSdkImpl: PKPaymentAuthorizationViewControllerDelegate, STPAppleP
                         self.confirmApplePayPaymentMethod = nil
                     }
                 } else if let clientSecret = self.confirmApplePaySetupClientSecret {
-                    STPAPIClient.shared.retrieveSetupIntent(withClientSecret: clientSecret) { (setupIntent, error) in
+                    retrieveClient.retrieveSetupIntent(withClientSecret: clientSecret) { (setupIntent, error) in
                         guard error == nil else {
                             if let lastSetupError = setupIntent?.lastSetupError {
                                 resolve(Errors.createError(ErrorType.Unknown, lastSetupError))
@@ -258,9 +277,7 @@ extension StripeSdkImpl: PKPaymentAuthorizationViewControllerDelegate, STPAppleP
                 resolve(Errors.createError(ErrorType.Unknown, error as NSError?))
             }
         }
-        confirmApplePayResolver = nil
-        confirmApplePayPaymentClientSecret = nil
-        confirmApplePaySetupClientSecret = nil
+        resetConfirmApplePayState()
     }
 
 }

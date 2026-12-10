@@ -9,7 +9,6 @@
       "families": "*",
       "requiredFiles": [
         "stripe-react-native.podspec",
-        "stripe_spm.rb",
         "app.plugin.js",
         "android/build.gradle",
         "jest/mock.js"
@@ -29,8 +28,12 @@
     "@stripe/react-native-core": {
       "alias": "core",
       "dir": "packages/core",
-      "status": "shell",
-      "families": ["core"]
+      "status": "ready",
+      "families": ["core"],
+      "requiredFiles": ["stripe_spm.rb", "stripe_spm_link.sh"],
+      "expo": {
+        "probe": "probes/core.tsx"
+      }
     },
     "@stripe/react-native-payments": {
       "alias": "payments",

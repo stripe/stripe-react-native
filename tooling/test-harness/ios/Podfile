@@ -17,7 +17,7 @@ ENV['RCT_USE_PREBUILT_RNCORE'] = '1'
 # The SDK pod is `stripe-react-native` and builds `stripe_react_native.framework`.
 # Pod targets match the first prefix; llvm-cov objects and the runtime flush
 # match the second.
-coverage_prefixes = ['stripe-react-native', 'stripe_react_native']
+coverage_prefixes = ['stripe-react-native', 'stripe_react_native', 'StripeReactNativeCore']
 
 def append_flags(config, key, extra)
   flags = Array(config.build_settings[key] || '$(inherited)')

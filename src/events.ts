@@ -51,6 +51,9 @@ type Events = {
     paymentMethod: UnsafeObject<PaymentMethod.Result>;
     shouldSavePaymentMethod: boolean;
   }>;
+  onPlatformPayConfirmHandlerCallback: CodegenTypes.EventEmitter<{
+    paymentMethod: UnsafeObject<PaymentMethod.Result>;
+  }>;
   onConfirmationTokenHandlerCallback: CodegenTypes.EventEmitter<{
     confirmationToken: UnsafeObject<ConfirmationTokenResult>;
   }>;
@@ -112,15 +115,18 @@ export function addListener<EventT extends keyof Events>(
   event: EventT,
   handler: Parameters<Events[EventT]>[0]
 ): EventSubscription {
-  return compatEventEmitter.addListener(event, handler);
+  return compatEventEmitter.addListener(
+    event,
+    handler as (...args: any[]) => void
+  );
 }
 
 const compatOnrampEventEmitter: CompatEventEmitter | null =
   NativeOnrampSdkModule == null
     ? null
-    : Platform.OS === 'ios'
-      ? new NativeEventEmitter(NativeOnrampSdkModule as any)
-      : DeviceEventEmitter;
+    : ((Platform.OS === 'ios'
+        ? new NativeEventEmitter(NativeOnrampSdkModule as any)
+        : DeviceEventEmitter) as CompatEventEmitter);
 
 type OnrampEventMap = {
   onCheckoutClientSecretRequested: void;
@@ -136,5 +142,8 @@ export function addOnrampListener<EventT extends OnrampEvents>(
     // Return a no-op subscription when module is not available
     return { remove: () => {} } as EventSubscription;
   }
-  return compatOnrampEventEmitter.addListener(event, handler);
+  return compatOnrampEventEmitter.addListener(
+    event,
+    handler as (...args: any[]) => void
+  );
 }

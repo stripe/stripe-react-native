@@ -1,0 +1,31 @@
+{
+  "method": "StripeSdk.confirmPlatformPayDeferred",
+  "platforms": ["ios"],
+  "description": "Deferred Platform Pay confirm with applePay missing cartItems resolves the ApplePayUtils mapping error.",
+  "skipTypecheck": "ApplePayParams.cartItems is required by the public types; this fixture omits it to pin the native validation.",
+  "input": {
+    "params": {
+      "applePay": {
+        "merchantCountryCode": "US",
+        "currencyCode": "USD"
+      }
+    },
+    "isPaymentIntent": true,
+    "client": null
+  },
+  "expect": {
+    "ios": {
+      "result.error.code": "Failed",
+      "result.error.message": "`cartItems` cannot be null."
+    }
+  },
+  "covers": {
+    "params.applePay.cartItems": "result.error.message"
+  },
+  "unasserted": {
+    "params.applePay.merchantCountryCode": "Invalid cartItems fails before the country is used for presentation.",
+    "params.applePay.currencyCode": "Invalid cartItems fails before the currency is used for presentation.",
+    "isPaymentIntent": "Early resolve does not reach payment versus setup intent retrieval.",
+    "client": "Early resolve does not build an Apple Pay context."
+  }
+}

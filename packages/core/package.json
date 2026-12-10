@@ -1,12 +1,69 @@
 {
   "name": "@stripe/react-native-core",
   "version": "0.0.0",
-  "private": true,
-  "description": "Private shell. Does not export the legacy package.",
+  "description": "Scoped Stripe client, context, and platform requirements for Stripe React Native.",
+  "repository": "https://github.com/stripe/stripe-react-native",
+  "main": "src/index.ts",
+  "types": "types/index.d.ts",
+  "react-native": "src/index.ts",
+  "source": "src/index.ts",
+  "files": [
+    "src",
+    "src/specs",
+    "types",
+    "android",
+    "ios",
+    "!android/build",
+    "!android/src/androidTest*",
+    "!android/src/test*",
+    "!android/src/sharedTest*",
+    "!ios/build",
+    "!ios/Tests",
+    "!ios/**/Tests",
+    "!ios/**/Test",
+    "!ios/__tests__",
+    "!ios/**/__tests__",
+    "stripe-react-native-core.podspec",
+    "stripe_spm.rb",
+    "stripe_spm_link.sh",
+    "README.md"
+  ],
   "scripts": {
-    "lint": "yarn run -T eslint --ignore-path ../../.gitignore --no-error-on-unmatched-pattern \"**/*.{js,ts,tsx}\"",
-    "test": "yarn run -T jest --passWithNoTests",
+    "build": "yarn run -T tsc --noEmit -p tsconfig.json",
+    "lint": "yarn run -T eslint --ignore-path ../../.gitignore --ignore-pattern babel.config.js --no-error-on-unmatched-pattern \"**/*.{js,ts,tsx}\"",
+    "test": "yarn run -T jest",
     "pack": "yarn pack",
     "gate": "node ../../tooling/package-gate/scripts/gate.mjs ."
+  },
+  "nx": {
+    "includedScripts": [
+      "build",
+      "lint",
+      "test",
+      "pack",
+      "gate"
+    ]
+  },
+  "peerDependencies": {
+    "react": "*",
+    "react-native": ">=0.82.0"
+  },
+  "codegenConfig": {
+    "name": "rnstripecore",
+    "type": "modules",
+    "jsSrcsDir": "src/specs",
+    "android": {
+      "javaPackageName": "com.reactnativestripe.core"
+    }
+  },
+  "jest": {
+    "preset": "react-native",
+    "moduleNameMapper": {
+      "^.+/package\\.json$": "<rootDir>/package.json"
+    },
+    "testMatch": [
+      "<rootDir>/__tests__/**/*.test.ts",
+      "<rootDir>/__tests__/**/*.test.tsx"
+    ]
   }
 }

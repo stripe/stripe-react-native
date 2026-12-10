@@ -24,6 +24,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.bridge.WritableMap
+import com.reactnativestripe.core.ProcessClientGuard
 import com.reactnativestripesdk.addresssheet.AddressSheetView
 import com.reactnativestripesdk.utils.DefaultActivityLifecycleCallbacks
 import com.reactnativestripesdk.utils.ErrorType
@@ -45,6 +46,7 @@ import com.reactnativestripesdk.utils.mapFromPaymentMethod
 import com.reactnativestripesdk.utils.mapToPreferredNetworks
 import com.reactnativestripesdk.utils.parseCustomPaymentMethods
 import com.stripe.android.ExperimentalAllowsRemovalOfLastSavedPaymentMethodApi
+import com.stripe.android.core.ApiConfigurationPreview
 import com.stripe.android.core.reactnative.ReactNativeSdkInternal
 import com.stripe.android.model.PaymentMethod
 import com.stripe.android.paymentelement.ConfirmCustomPaymentMethodCallback
@@ -80,6 +82,7 @@ class PaymentSheetManager(
   context: ReactApplicationContext,
   private val arguments: ReadableMap,
   private val initPromise: Promise,
+  private val initCallClient: ProcessClientGuard.CallClient? = null,
 ) : StripeUIManager(context),
   ConfirmCustomPaymentMethodCallback {
   private var hostActivityRef: WeakReference<FragmentActivity>? = null
@@ -102,7 +105,7 @@ class PaymentSheetManager(
 
   @SuppressLint("RestrictedApi")
   override fun onCreate() {
-    configure(arguments, initPromise)
+    configure(arguments, initPromise, initCallClient)
   }
 
   override fun onDestroy() {
@@ -114,6 +117,7 @@ class PaymentSheetManager(
   fun configure(
     args: ReadableMap,
     promise: Promise,
+    callClient: ProcessClientGuard.CallClient? = null,
   ) {
     val merchantDisplayName = args.getString("merchantDisplayName").orEmpty()
     if (merchantDisplayName.isEmpty()) {
@@ -132,7 +136,7 @@ class PaymentSheetManager(
 
     paymentSheetConfiguration =
       try {
-        buildPaymentSheetConfiguration(args, context)
+        buildPaymentSheetConfiguration(args, context, callClient)
       } catch (error: PaymentSheetAppearanceException) {
         promise.resolve(createError(ErrorType.Failed.toString(), error))
         return
@@ -737,10 +741,12 @@ fun getBase64FromBitmap(bitmap: Bitmap?): String? {
 @OptIn(
   ExperimentalAllowsRemovalOfLastSavedPaymentMethodApi::class,
   CardFundingFilteringPrivatePreview::class,
+  ApiConfigurationPreview::class,
 )
 internal fun buildPaymentSheetConfiguration(
   args: ReadableMap,
   context: Context,
+  callClient: ProcessClientGuard.CallClient? = null,
 ): PaymentSheet.Configuration {
   val merchantDisplayName = args.getString("merchantDisplayName").orEmpty()
   val primaryButtonLabel = args.getString("primaryButtonLabel")
@@ -796,6 +802,7 @@ internal fun buildPaymentSheetConfiguration(
   )
 
   mapToTermsDisplay(args)?.let { configurationBuilder.termsDisplay(it) }
+  callClient?.let { configurationBuilder.apiConfiguration(buildApiConfiguration(it)) }
 
   return configurationBuilder.build()
 }

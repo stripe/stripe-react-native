@@ -106,6 +106,42 @@ it('cleans up after native failure and ignores a late callback', async () => {
   expect(listen.mock.results[0].value.remove).toHaveBeenCalledTimes(1);
 });
 
+it('omits the customer-facing message for a non-Error callback throw', async () => {
+  const native = deferred();
+  start.mockReturnValue(native.promise);
+  const nativeError = Object.assign(new Error('Server failed'), {
+    code: 'Failed',
+    userInfo: { localizedMessage: 'Something went wrong' },
+  });
+  complete.mockImplementation(async () => native.reject(nativeError));
+  const update = runServerUpdate(controllerId, async () => {
+    throw 'Server failed';
+  });
+  request();
+  await expect(update).rejects.toBe(nativeError);
+  expect(complete).toHaveBeenCalledWith(
+    ...start.mock.calls[0],
+    'Server failed'
+  );
+  expect(nativeError.userInfo).not.toHaveProperty('localizedMessage');
+});
+
+it('rejects a callback failure without adding localizedMessage when native has no userInfo', async () => {
+  const native = deferred();
+  start.mockReturnValue(native.promise);
+  const nativeError = Object.assign(new Error('Server failed'), {
+    code: 'Failed',
+  });
+  complete.mockImplementation(async () => native.reject(nativeError));
+  const update = runServerUpdate(controllerId, async () => {
+    throw new Error('Server failed');
+  });
+  request();
+  await expect(update).rejects.toBe(nativeError);
+  expect(nativeError).not.toHaveProperty('userInfo');
+  expect(nativeError).not.toHaveProperty('localizedMessage');
+});
+
 it('rejects if native cannot receive the callback result', async () => {
   start.mockReturnValue(new Promise(() => {}));
   complete.mockRejectedValue(new Error('Bridge unavailable'));

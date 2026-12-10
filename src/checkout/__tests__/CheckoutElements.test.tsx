@@ -230,6 +230,27 @@ it('removes listeners when creation fails', async () => {
   ).toBe(true);
 });
 
+it('exposes the native stripeErrorCode when creation fails on a different client', async () => {
+  create.mockRejectedValueOnce(
+    Object.assign(
+      new Error(
+        'Checkout on Android can only use the installed Stripe client.'
+      ),
+      {
+        code: 'Failed',
+        userInfo: { stripeErrorCode: 'client_mismatch' },
+      }
+    )
+  );
+  await expect(createCheckoutElements(options)).rejects.toMatchObject({
+    code: 'Failed',
+    stripeErrorCode: 'client_mismatch',
+    message: expect.stringMatching(
+      /^Checkout on Android can only use the installed Stripe client\./
+    ),
+  });
+});
+
 it('returns native confirmation outcomes and preserves rejection errors', async () => {
   const controller = await createCheckoutElements(options);
   const id = create.mock.calls[0][1];

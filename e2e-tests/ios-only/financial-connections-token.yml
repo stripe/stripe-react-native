@@ -35,9 +35,6 @@ appId: ${APP_ID}
     text: "Finish without saving"
 - tapOn: "Finish without saving"
 - assertVisible:
-    text: "Done"
-- tapOn: "Done"
-- assertVisible:
     text: "Success"
 - tapOn:
     text: "OK"

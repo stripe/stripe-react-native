@@ -1,0 +1,24 @@
+{
+  "method": "StripeSdk.createRadarSession",
+  "description": "createRadarSession keeps declineCode when the failure is a card exception.",
+  "input": {},
+  "expect": {
+    "shared": {
+      "result.error.code": "Failed",
+      "result.error.message": "Card was declined for radar",
+      "result.error.localizedMessage": "Card was declined for radar",
+      "result.error.declineCode": "insufficient_funds",
+      "result.error.type": "card_error",
+      "result.error.stripeErrorCode": "card_declined"
+    },
+    "android": {
+      "result.error.nativeErrorCode": "com.stripe.android.exception.CardException"
+    },
+    "ios": {
+      "result.error.nativeErrorCode": "com.stripe.lib:70"
+    }
+  },
+  "parityGaps": {
+    "result.error.nativeErrorCode": "D19: nativeErrorCode is `<NSError domain>:<code>` on iOS and the exception class name on Android."
+  }
+}

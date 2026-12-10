@@ -1842,6 +1842,28 @@ PODS:
     - stripe-react-native/Core (= 0.87.0)
     - stripe-react-native/NewArch (= 0.87.0)
     - Yoga
+  - stripe-react-native-core (0.0.0):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
   - stripe-react-native/Core (0.87.0):
     - hermes-engine
     - RCTRequired
@@ -1863,6 +1885,7 @@ PODS:
     - ReactCodegen
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
+    - stripe-react-native-core
     - Yoga
   - stripe-react-native/NewArch (0.87.0):
     - hermes-engine
@@ -2006,6 +2029,7 @@ DEPENDENCIES:
   - "RNCPicker (from `../node_modules/@react-native-picker/picker`)"
   - RNScreens (from `../node_modules/react-native-screens`)
   - SocketRocket (from `build/rndeps-facades/SocketRocket`)
+  - stripe-react-native-core (from `../../packages/core`)
   - "stripe-react-native (from `../node_modules/@stripe/stripe-react-native`)"
   - "stripe-react-native/Onramp (from `../node_modules/@stripe/stripe-react-native`)"
   - Yoga (from `build/rncore-facades/Yoga`)
@@ -2196,6 +2220,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-screens"
   SocketRocket:
     :path: build/rndeps-facades/SocketRocket
+  stripe-react-native-core:
+    :path: "../../packages/core"
   stripe-react-native:
     :path: "../node_modules/@stripe/stripe-react-native"
   Yoga:
@@ -2294,9 +2320,10 @@ SPEC CHECKSUMS:
   RNCPicker: 9cba90c2c940e048f38b4f9ccc6fef5faa4bc802
   RNScreens: 4bac14b997bcf160be0a967bfdae27956847f289
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
+  stripe-react-native-core: 824c02aa0c3ccb5b74ff68b78cb4fff4a922ba1d
   stripe-react-native: a0a595e7d6228d042e4847870bfdd2d03d4d6981
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 
-PODFILE CHECKSUM: 902b42ad7601f2072111721336750008637510fc
+PODFILE CHECKSUM: 397aee0ee06bc4056fb4db3ab1d39c57e1c8061b
 
 COCOAPODS: 1.17.0

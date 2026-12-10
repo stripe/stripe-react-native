@@ -27,9 +27,10 @@ import React
 extension LinkController: LinkControllerBridging {}
 
 extension StripeSdkImpl {
-    @objc(initLinkController:resolver:rejecter:)
+    @objc(initLinkController:client:resolver:rejecter:)
     public func initLinkController(
         _ params: NSDictionary,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
@@ -37,7 +38,7 @@ extension StripeSdkImpl {
         let phoneNumber = params["phoneNumber"] as? String
         let (configuration, appearance) = Self.buildLinkConfiguration(params)
 
-        createLinkController(appearance, configuration) { [weak self] result in
+        createLinkController(CallAPIClients.client(for: client), appearance, configuration) { [weak self] result in
             switch result {
             case .success(let controller):
                 self?.linkController = controller

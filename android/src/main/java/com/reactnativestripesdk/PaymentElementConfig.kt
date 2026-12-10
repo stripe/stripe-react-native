@@ -1,6 +1,7 @@
 package com.reactnativestripesdk
 
 import com.facebook.react.bridge.ReadableMap
+import com.reactnativestripe.core.ProcessClientGuard
 import com.reactnativestripesdk.utils.PaymentSheetException
 import com.reactnativestripesdk.utils.forEachKey
 import com.reactnativestripesdk.utils.getBooleanOr
@@ -8,10 +9,18 @@ import com.reactnativestripesdk.utils.getIntOr
 import com.reactnativestripesdk.utils.getLongOrNull
 import com.reactnativestripesdk.utils.getStringList
 import com.reactnativestripesdk.utils.isEmpty
+import com.stripe.android.core.ApiConfiguration
+import com.stripe.android.core.ApiConfigurationPreview
 import com.stripe.android.model.PaymentMethod
 import com.stripe.android.paymentelement.PaymentMethodOptionsSetupFutureUsagePreview
 import com.stripe.android.paymentsheet.CardFundingFilteringPrivatePreview
 import com.stripe.android.paymentsheet.PaymentSheet
+
+@OptIn(ApiConfigurationPreview::class)
+internal fun buildApiConfiguration(callClient: ProcessClientGuard.CallClient): ApiConfiguration =
+  ApiConfiguration(callClient.publishableKey).apply {
+    callClient.stripeAccountId?.let { stripeAccountId(it) }
+  }
 
 @Throws(PaymentSheetException::class)
 internal fun buildIntentConfiguration(intentConfigurationParams: ReadableMap?): PaymentSheet.IntentConfiguration? {

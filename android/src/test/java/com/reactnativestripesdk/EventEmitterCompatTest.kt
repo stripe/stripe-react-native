@@ -26,6 +26,17 @@ class EventEmitterCompatTest {
   }
 
   @Test
+  fun emitOnPlatformPayConfirmHandlerCallback_skipsGetJsModuleWhenReactInstanceInactive() {
+    val context = mock(ReactApplicationContext::class.java)
+    `when`(context.hasActiveReactInstance()).thenReturn(false)
+
+    EventEmitterCompat(context).emitOnPlatformPayConfirmHandlerCallback(null)
+
+    verify(context, never())
+      .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+  }
+
+  @Test
   fun emitCheckoutControllerDidUpdate_dropsJsModuleTeardownIllegalStateException() {
     val context = mock(ReactApplicationContext::class.java)
     `when`(context.hasActiveReactInstance()).thenReturn(true)

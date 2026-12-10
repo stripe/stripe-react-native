@@ -233,7 +233,7 @@ final class CustomerSessionRequestRegistryTests: XCTestCase {
     private func initialize(_ sdk: StripeSdkImpl) {
         var calls = 0
         sdk.initCustomerSheet(
-            params: ["intentConfiguration": [:]], customerAdapterOverrides: [:],
+            params: ["intentConfiguration": [:]], customerAdapterOverrides: [:], client: nil,
             resolver: { value in
                 calls += 1
                 XCTAssertNil((value as? NSDictionary)?["error"])

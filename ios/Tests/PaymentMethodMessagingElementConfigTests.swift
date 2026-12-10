@@ -1,8 +1,25 @@
 @testable import stripe_react_native
+import StripeCore
+import StripePayments
 @_spi(PaymentMethodMessagingElementPreview) @_spi(ReactNativeSDK) import StripePaymentSheet
+import StripeReactNativeCore
 import XCTest
 
 class PaymentMethodMessagingElementConfigTests: XCTestCase {
+
+    private let processKey = "pk_test_pmme_process"
+    private let callKey = "pk_test_pmme_call"
+
+    private func withProcessClientInstalled<T>(_ body: () throws -> T) rethrows -> T {
+        let savedProcess = StripeClientHolder.process
+        let savedDefaultPublishableKey = StripeAPI.defaultPublishableKey
+        StripeClientHolder.installProcess(.init(publishableKey: processKey, stripeAccountId: nil))
+        defer {
+            StripeClientHolder.installProcess(savedProcess)
+            StripeAPI.defaultPublishableKey = savedDefaultPublishableKey
+        }
+        return try body()
+    }
 
     // MARK: - Appearance Configuration Tests
 
@@ -342,6 +359,65 @@ class PaymentMethodMessagingElementConfigTests: XCTestCase {
         XCTAssertNotNil(configuration)
 
         XCTAssertEqual(configuration?.paymentMethodTypes?.count, 0)
+    }
+
+    // MARK: - Call client
+
+    func test_buildConfiguration_differingClient_setsApiClient() throws {
+        try withProcessClientInstalled {
+            let params: NSDictionary = [
+                "amount": 1000,
+                "currency": "usd",
+            ]
+            let client: NSDictionary = ["publishableKey": callKey]
+
+            let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
+                params: params,
+                client: client
+            )
+
+            XCTAssertNil(error)
+            let built = try XCTUnwrap(configuration)
+            XCTAssertTrue(built.apiClient === CallAPIClients.client(for: client))
+            XCTAssertEqual(built.apiClient.publishableKey, callKey)
+            XCTAssertNotEqual(built.apiClient, STPAPIClient.shared)
+        }
+    }
+
+    func test_buildConfiguration_equalClient_setsItsOwnApiClient() throws {
+        withProcessClientInstalled {
+            let params: NSDictionary = [
+                "amount": 1000,
+                "currency": "usd",
+            ]
+            let client: NSDictionary = ["publishableKey": processKey]
+
+            let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
+                params: params,
+                client: client
+            )
+
+            XCTAssertNil(error)
+            XCTAssertTrue(configuration?.apiClient === CallAPIClients.client(for: client))
+            XCTAssertNotEqual(configuration?.apiClient, STPAPIClient.shared)
+        }
+    }
+
+    func test_buildConfiguration_absentClient_keepsSharedApiClient() throws {
+        withProcessClientInstalled {
+            let params: NSDictionary = [
+                "amount": 1000,
+                "currency": "usd",
+            ]
+
+            let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
+                params: params,
+                client: nil
+            )
+
+            XCTAssertNil(error)
+            XCTAssertEqual(configuration?.apiClient, STPAPIClient.shared)
+        }
     }
 
     // MARK: - Integration Tests

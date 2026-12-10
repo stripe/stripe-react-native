@@ -1,0 +1,23 @@
+{
+  "method": "StripeSdk.confirmPlatformPayDeferred",
+  "platforms": ["ios"],
+  "description": "Deferred Platform Pay confirm without params.applePay resolves Failed before presenting a sheet.",
+  "input": {
+    "params": {},
+    "isPaymentIntent": true,
+    "client": null
+  },
+  "expect": {
+    "ios": {
+      "result.error.code": "Failed",
+      "result.error.message": "You must provide the `applePay` parameter."
+    }
+  },
+  "covers": {
+    "params.applePay": "result.error.message"
+  },
+  "unasserted": {
+    "isPaymentIntent": "Early resolve does not reach payment versus setup intent retrieval.",
+    "client": "Early resolve does not build an Apple Pay context."
+  }
+}

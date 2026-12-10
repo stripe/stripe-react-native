@@ -6,6 +6,7 @@ import PassKit
 @_spi(STP) @_spi(InternalOnlyAPI) import StripePayments
 @_spi(PaymentMethodMessagingElementPreview) import StripePaymentSheet
 @testable import StripePaymentsUI
+import StripeReactNativeCore
 import UIKit
 
 /// Component runners set fixture props on the native view, as React does, then read back
@@ -30,8 +31,10 @@ extension BridgeRunners {
         case .flat: "flat"
         default: "automatic"
         }
+        let client = fixture.dictionary("client")
         let (_, built) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
-            params: try require(fixture.dictionary("configuration"), "configuration")
+            params: try require(fixture.dictionary("configuration"), "configuration"),
+            client: client
         )
         let configuration = try require(built, "configuration")
         let (results, request) = try configureResults(fixture)
@@ -62,6 +65,7 @@ extension BridgeRunners {
         }
         let query = try withFailingStripeAPI {
             view.appearance = fixture.dictionary("appearance")
+            view.client = fixture.dictionary("client")
             view.configuration = try require(fixture.dictionary("configuration"), "configuration")
             _ = terminal.wait()
             return stubbedRequests.compactMap { $0.url }.compactMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
@@ -115,12 +119,16 @@ extension BridgeRunners {
         // publishableKey falls back to StripeAPI.defaultPublishableKey, which earlier
         // fixtures set. Both have to be cleared or the sheet does not take the no-key path.
         let savedKey = STPAPIClient.shared.publishableKey
+        let savedAccount = STPAPIClient.shared.stripeAccount
         let savedDefault = StripeAPI.defaultPublishableKey
-        StripeAPI.defaultPublishableKey = nil
-        STPAPIClient.shared.publishableKey = nil
+        StripeClientHolder.installProcess(nil)
         defer {
+            if let savedKey {
+                StripeClientHolder.installProcess(.init(publishableKey: savedKey, stripeAccountId: savedAccount))
+            } else {
+                StripeClientHolder.installProcess(nil)
+            }
             StripeAPI.defaultPublishableKey = savedDefault
-            STPAPIClient.shared.publishableKey = savedKey
         }
         view.visible = true
         view.didSetProps()
@@ -176,6 +184,7 @@ extension BridgeRunners {
     private static func addToWallet(_ fixture: BridgeFixture) throws -> BridgeObservation {
         let view = AddToWalletButtonView(frame: .zero)
         view.cardDetails = fixture.dictionary("cardDetails")
+        view.client = fixture.dictionary("client")
         view.ephemeralKey = fixture.dictionary("ephemeralKey")
         var key: [AnyHashable: Any]?
         view.createIssuingCardKey(withAPIVersion: "2020-08-27") { json, _ in key = json }

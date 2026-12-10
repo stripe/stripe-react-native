@@ -8,7 +8,6 @@ import com.facebook.react.bridge.ReadableType
 import com.facebook.react.bridge.WritableArray
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.bridge.WritableNativeMap
-import com.stripe.android.PaymentAuthConfig
 import com.stripe.android.financialconnections.FinancialConnectionsPreCollectedConsent
 import com.stripe.android.financialconnections.analytics.FinancialConnectionsEvent
 import com.stripe.android.model.Address
@@ -86,13 +85,6 @@ internal fun mapConfirmationMethod(captureMethod: PaymentIntent.ConfirmationMeth
     PaymentIntent.ConfirmationMethod.Manual -> "Manual"
     else -> "Unknown"
   }
-
-internal fun mapToReturnURL(urlScheme: String?): String? {
-  if (urlScheme != null) {
-    return "$urlScheme://safepay"
-  }
-  return null
-}
 
 internal fun mapIntentShipping(shipping: PaymentIntent.Shipping): WritableMap {
   val map: WritableMap = Arguments.createMap()
@@ -743,172 +735,6 @@ internal fun mapToShippingDetails(shippingDetails: ReadableMap?): ConfirmPayment
 }
 
 private fun convertToUnixTimestamp(timestamp: Long): String = (timestamp * SECONDS_TO_MILLIS).toString()
-
-fun mapToUICustomization(params: ReadableMap): PaymentAuthConfig.Stripe3ds2UiCustomization {
-  val labelCustomization = params.getMap("label")
-  val navigationBarCustomization = params.getMap("navigationBar")
-  val textBoxCustomization = params.getMap("textField")
-  val submitButtonCustomization = params.getMap("submitButton")
-  val cancelButtonCustomization = params.getMap("cancelButton")
-  val nextButtonCustomization = params.getMap("nextButton")
-  val continueButtonCustomization = params.getMap("continueButton")
-  val resendButtonCustomization = params.getMap("resendButton")
-
-  val labelCustomizationBuilder = PaymentAuthConfig.Stripe3ds2LabelCustomization.Builder()
-  val toolbarCustomizationBuilder = PaymentAuthConfig.Stripe3ds2ToolbarCustomization.Builder()
-  val textBoxCustomizationBuilder = PaymentAuthConfig.Stripe3ds2TextBoxCustomization.Builder()
-
-  val submitButtonCustomizationBuilder = PaymentAuthConfig.Stripe3ds2ButtonCustomization.Builder()
-  val cancelButtonCustomizationBuilder = PaymentAuthConfig.Stripe3ds2ButtonCustomization.Builder()
-  val nextButtonCustomizationBuilder = PaymentAuthConfig.Stripe3ds2ButtonCustomization.Builder()
-  val continueButtonCustomizationBuilder = PaymentAuthConfig.Stripe3ds2ButtonCustomization.Builder()
-  val resendButtonCustomizationBuilder = PaymentAuthConfig.Stripe3ds2ButtonCustomization.Builder()
-
-  labelCustomization?.getString("headingTextColor")?.let {
-    labelCustomizationBuilder.setHeadingTextColor(it)
-  }
-  labelCustomization?.getString("textColor")?.let {
-    labelCustomizationBuilder.setTextColor(it)
-  }
-  labelCustomization.getIntOrNull("headingFontSize")?.let {
-    labelCustomizationBuilder.setHeadingTextFontSize(it)
-  }
-  labelCustomization.getIntOrNull("textFontSize")?.let {
-    labelCustomizationBuilder.setTextFontSize(it)
-  }
-
-  navigationBarCustomization?.getString("headerText")?.let {
-    toolbarCustomizationBuilder.setHeaderText(it)
-  }
-  navigationBarCustomization?.getString("buttonText")?.let {
-    toolbarCustomizationBuilder.setButtonText(it)
-  }
-  navigationBarCustomization?.getString("textColor")?.let {
-    toolbarCustomizationBuilder.setTextColor(it)
-  }
-  navigationBarCustomization?.getString("statusBarColor")?.let {
-    toolbarCustomizationBuilder.setStatusBarColor(it)
-  }
-  navigationBarCustomization?.getString("backgroundColor")?.let {
-    toolbarCustomizationBuilder.setBackgroundColor(it)
-  }
-  navigationBarCustomization.getIntOrNull("textFontSize")?.let {
-    toolbarCustomizationBuilder.setTextFontSize(it)
-  }
-
-  textBoxCustomization?.getString("borderColor")?.let {
-    textBoxCustomizationBuilder.setBorderColor(it)
-  }
-  textBoxCustomization?.getString("textColor")?.let {
-    textBoxCustomizationBuilder.setTextColor(it)
-  }
-  textBoxCustomization.getIntOrNull("borderWidth")?.let {
-    textBoxCustomizationBuilder.setBorderWidth(it)
-  }
-  textBoxCustomization.getIntOrNull("borderRadius")?.let {
-    textBoxCustomizationBuilder.setCornerRadius(it)
-  }
-  textBoxCustomization.getIntOrNull("textFontSize")?.let {
-    textBoxCustomizationBuilder.setTextFontSize(it)
-  }
-
-  // Submit button
-  submitButtonCustomization?.getString("backgroundColor")?.let {
-    submitButtonCustomizationBuilder.setBackgroundColor(it)
-  }
-  submitButtonCustomization.getIntOrNull("borderRadius")?.let {
-    submitButtonCustomizationBuilder.setCornerRadius(it)
-  }
-  submitButtonCustomization?.getString("textColor")?.let {
-    submitButtonCustomizationBuilder.setTextColor(it)
-  }
-  submitButtonCustomization.getIntOrNull("textFontSize")?.let {
-    submitButtonCustomizationBuilder.setTextFontSize(it)
-  }
-
-  // Cancel button
-  cancelButtonCustomization?.getString("backgroundColor")?.let {
-    cancelButtonCustomizationBuilder.setBackgroundColor(it)
-  }
-  cancelButtonCustomization.getIntOrNull("borderRadius")?.let {
-    cancelButtonCustomizationBuilder.setCornerRadius(it)
-  }
-  cancelButtonCustomization?.getString("textColor")?.let {
-    cancelButtonCustomizationBuilder.setTextColor(it)
-  }
-  cancelButtonCustomization.getIntOrNull("textFontSize")?.let {
-    cancelButtonCustomizationBuilder.setTextFontSize(it)
-  }
-
-  // Continue button
-  continueButtonCustomization?.getString("backgroundColor")?.let {
-    continueButtonCustomizationBuilder.setBackgroundColor(it)
-  }
-  continueButtonCustomization.getIntOrNull("borderRadius")?.let {
-    continueButtonCustomizationBuilder.setCornerRadius(it)
-  }
-  continueButtonCustomization?.getString("textColor")?.let {
-    continueButtonCustomizationBuilder.setTextColor(it)
-  }
-  continueButtonCustomization.getIntOrNull("textFontSize")?.let {
-    continueButtonCustomizationBuilder.setTextFontSize(it)
-  }
-
-  // Next button
-  nextButtonCustomization?.getString("backgroundColor")?.let {
-    nextButtonCustomizationBuilder.setBackgroundColor(it)
-  }
-  nextButtonCustomization.getIntOrNull("borderRadius")?.let {
-    nextButtonCustomizationBuilder.setCornerRadius(it)
-  }
-  nextButtonCustomization?.getString("textColor")?.let {
-    nextButtonCustomizationBuilder.setTextColor(it)
-  }
-  nextButtonCustomization.getIntOrNull("textFontSize")?.let {
-    nextButtonCustomizationBuilder.setTextFontSize(it)
-  }
-
-  // Resend button
-  resendButtonCustomization?.getString("backgroundColor")?.let {
-    resendButtonCustomizationBuilder.setBackgroundColor(it)
-  }
-  resendButtonCustomization.getIntOrNull("borderRadius")?.let {
-    resendButtonCustomizationBuilder.setCornerRadius(it)
-  }
-  resendButtonCustomization?.getString("textColor")?.let {
-    resendButtonCustomizationBuilder.setTextColor(it)
-  }
-  resendButtonCustomization.getIntOrNull("textFontSize")?.let {
-    resendButtonCustomizationBuilder.setTextFontSize(it)
-  }
-
-  val uiCustomization =
-    PaymentAuthConfig.Stripe3ds2UiCustomization
-      .Builder()
-      .setLabelCustomization(labelCustomizationBuilder.build())
-      .setToolbarCustomization(toolbarCustomizationBuilder.build())
-      .setTextBoxCustomization(textBoxCustomizationBuilder.build())
-      .setButtonCustomization(
-        submitButtonCustomizationBuilder.build(),
-        PaymentAuthConfig.Stripe3ds2UiCustomization.ButtonType.SUBMIT,
-      ).setButtonCustomization(
-        continueButtonCustomizationBuilder.build(),
-        PaymentAuthConfig.Stripe3ds2UiCustomization.ButtonType.CONTINUE,
-      ).setButtonCustomization(
-        nextButtonCustomizationBuilder.build(),
-        PaymentAuthConfig.Stripe3ds2UiCustomization.ButtonType.SELECT,
-      ).setButtonCustomization(
-        cancelButtonCustomizationBuilder.build(),
-        PaymentAuthConfig.Stripe3ds2UiCustomization.ButtonType.CANCEL,
-      ).setButtonCustomization(
-        resendButtonCustomizationBuilder.build(),
-        PaymentAuthConfig.Stripe3ds2UiCustomization.ButtonType.RESEND,
-      )
-
-  params.getString("accentColor")?.let { uiCustomization.setAccentColor(it) }
-
-  return uiCustomization.build()
-}
 
 internal fun mapFromSetupIntentResult(setupIntent: SetupIntent): WritableMap {
   val map: WritableMap = Arguments.createMap()

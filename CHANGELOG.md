@@ -1,5 +1,29 @@
 # CHANGELOG
 
+## Unreleased
+
+**Breaking changes**
+
+* [Changed] `@stripe/react-native-core`: `threeDSecure` and `advancedFraudSignalsEnabled` are no longer client options. Set them as props on the root `StripeClientProvider` or with `configureStripe`.
+* [Changed] `@stripe/react-native-core`: `client.createRadarSession()` no longer installs its client. Mount a `StripeClientProvider` or call `installStripeClient` first.
+* [Changed] `OnrampSdk.configureOnramp` on Android fails with `stripeErrorCode: 'client_mismatch'` when the installed Stripe client has a `stripeAccountId`, because configure would replace it with a client without one. Use a root client without a `stripeAccountId`.
+* [Changed] Android: `confirmPlatformPay` for a payment intent and a setup intent resolves with code `Failed` when the retrieve after Google Pay Completed fails, where it previously resolved an empty intent.
+
+**Changes**
+
+* [Added] `@stripe/react-native-core`: `configureStripe({ threeDSecure, advancedFraudSignalsEnabled })` and the matching root `StripeClientProvider` props. Nested providers ignore them.
+* [Added] `@stripe/react-native-core`: `resolveClientArgs(client)` returns the publishable key and account to pass to a native call without installing the client.
+* [Added] Native calls accept a per-call Stripe client. Each API runs on that client, or, where the pinned native SDK for that platform cannot take one, fails with code `Failed` and `stripeErrorCode: 'client_mismatch'` instead of running on the installed client. [Which client each API uses](docs/migration-1.0.md#which-client-each-api-uses) lists every API on each platform.
+* [Changed] Calls from `@stripe/stripe-react-native` that pass no client use the installed client. `useEmbeddedPaymentElement`, `PaymentMethodMessagingElement`, and `AddToWalletButton` use the nearest `StripeClientProvider`'s client. Under a provider whose client is not the installed client (a nested provider, a sibling root that is not the most recently mounted root, or any provider after a later `installStripeClient` call installed a different client), a guarded legacy hook call or `CustomerSheet` returns `stripeErrorCode: 'client_mismatch'` instead of running on the installed client, and `useCheckoutElements` reports that error in its `error` state. See [The process client](docs/migration-1.0.md#the-process-client).
+* [Changed] Android: after `useOnramp().logOut`, Onramp session calls report that Onramp is not configured until `useOnramp().configure` runs again.
+
+**Fixes**
+
+* [Fixed] iOS: the Stripe package embed keeps the core pod framework. Removing the duplicate StripePayments image no longer deletes `StripeReactNativeCore.framework`.
+* [Fixed] iOS: destroying a Checkout controller waits until an in-flight confirmation leaves the shared checkout session, so creating the next checkout does not fail while the session is still idle.
+* [Fixed] Android: Address Sheet uses the publishable key of the Stripe client installed when the sheet opens.
+* [Fixed] iOS: Financial Connections no longer changes the shared Stripe client's `stripeAccountId` while a sheet is open.
+
 ## 0.87.0 - 2026-12-08
 
 **Features**

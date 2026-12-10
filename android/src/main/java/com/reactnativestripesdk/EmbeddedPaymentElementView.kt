@@ -21,7 +21,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.uimanager.ThemedReactContext
+import com.reactnativestripe.core.ProcessClientGuard
 import com.reactnativestripesdk.utils.KeepJsAwakeTask
 import com.reactnativestripesdk.utils.isDarkTheme
 import com.reactnativestripesdk.utils.mapFromConfirmationToken
@@ -65,6 +67,15 @@ class EmbeddedPaymentElementView(
 
   var latestIntentConfig: PaymentSheet.IntentConfiguration? = null
   var latestElementConfig: EmbeddedPaymentElement.Configuration? = null
+
+  /** Client for this view only. A null prop on another view does not clear it. */
+  var callClient: ProcessClientGuard.CallClient? = null
+
+  /** Whether the `client` prop has been applied. A null prop counts; configure waits until then. */
+  var clientPropApplied = false
+
+  /** Last configuration map, so a client prop that arrives later can be applied. */
+  var latestConfigurationMap: ReadableMap? = null
   val rowSelectionBehaviorType = mutableStateOf<RowSelectionBehaviorType?>(null)
   val useConfirmationTokenCallback = mutableStateOf(false)
 

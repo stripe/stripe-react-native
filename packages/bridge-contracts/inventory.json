@@ -1,5 +1,7 @@
 {
   "StripeSdk.initialise": { "family": "core" },
+  "StripeSdk.configure": { "family": "core" },
+  "StripeSdk.createRadarSession": { "family": "core" },
   "OnrampSdk.initialise": { "family": "core", "platforms": ["android"] },
 
   "StripeSdk.createPaymentMethod": { "family": "payments-confirm" },
@@ -8,6 +10,11 @@
   "StripeSdk.createToken": { "family": "payments-confirm" },
   "StripeSdk.verifyMicrodeposits": { "family": "payments-confirm" },
   "StripeSdk.collectBankAccount": { "family": "payments-confirm" },
+  "StripeSdk.handleNextAction": { "family": "payments-confirm" },
+  "StripeSdk.handleNextActionForSetup": { "family": "payments-confirm" },
+  "StripeSdk.retrievePaymentIntent": { "family": "payments-confirm" },
+  "StripeSdk.retrieveSetupIntent": { "family": "payments-confirm" },
+  "StripeSdk.createTokenForCVCUpdate": { "family": "payments-confirm" },
 
   "StripeSdk.initPaymentSheet": { "family": "payment-sheet" },
   "StripeSdk.presentPaymentSheet": { "family": "payment-sheet" },
@@ -43,6 +50,11 @@
     "platforms": ["ios"]
   },
   "StripeSdk.confirmPlatformPay": { "family": "platform-pay" },
+  "StripeSdk.confirmPlatformPayDeferred": {
+    "family": "platform-pay",
+    "platforms": ["ios"]
+  },
+  "StripeSdk.platformPayIntentCreationCallback": { "family": "platform-pay" },
   "component:ApplePayButton": {
     "family": "platform-pay",
     "platforms": ["ios"]

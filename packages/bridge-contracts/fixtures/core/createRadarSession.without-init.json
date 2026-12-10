@@ -1,0 +1,21 @@
+{
+  "method": "StripeSdk.createRadarSession",
+  "description": "createRadarSession before initialise. Android resolves the not-initialized error without a request. iOS calls the API with an empty key and maps that response.",
+  "input": {},
+  "expect": {
+    "shared": {
+      "result.error.code": "Failed"
+    },
+    "ios": {
+      "result.error.message": "Bridge contract stub",
+      "result.error.type": "invalid_request_error"
+    },
+    "android": {
+      "result.error.message": "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
+    }
+  },
+  "parityGaps": {
+    "result.error.message": "G22: Android reports the SDK not-initialized error before any request. iOS calls the API with an empty key and maps that error text.",
+    "result.error.type": "G22: Android's not-initialized error has no Stripe error type. iOS maps the empty-key API response type."
+  }
+}

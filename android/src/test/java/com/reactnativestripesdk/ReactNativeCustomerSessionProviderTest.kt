@@ -241,7 +241,7 @@ class ReactNativeCustomerSessionProviderTest {
 
     init {
       provider = ReactNativeCustomerSessionProvider(context, CustomerSheet.IntentConfiguration.Builder().build())
-      manager = CustomerSheetManager(context, JavaOnlyMap(), JavaOnlyMap(), mock(Promise::class.java))
+      manager = CustomerSheetManager(context, JavaOnlyMap(), JavaOnlyMap(), mock(Promise::class.java), null)
       manager.customerSessionProvider = provider
       ReflectionHelpers.setField(module, "customerSheetManager", manager)
       ReflectionHelpers.getField<MutableList<StripeUIManager>>(module, "stripeUIManagers").add(manager)

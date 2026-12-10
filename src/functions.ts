@@ -38,6 +38,7 @@ import { Platform, EventSubscription } from 'react-native';
 import type { CollectFinancialConnectionsAccountsParams } from './types/FinancialConnections';
 import type { CollectBankAccountTokenParams } from './types/PaymentMethod';
 import { addListener } from './events';
+import { unsupportedModule } from './specs/webUnsupported';
 
 export const createPaymentMethod = async (
   params: PaymentMethod.CreateParams,
@@ -46,7 +47,8 @@ export const createPaymentMethod = async (
   try {
     const { paymentMethod, error } = await NativeStripeSdk.createPaymentMethod(
       params,
-      options
+      options,
+      null
     );
     if (error) {
       return {
@@ -77,7 +79,7 @@ export const createToken = async (
   }
 
   try {
-    const { token, error } = await NativeStripeSdk.createToken(params);
+    const { token, error } = await NativeStripeSdk.createToken(params, null);
 
     if (error) {
       return {
@@ -99,7 +101,7 @@ export const retrievePaymentIntent = async (
 ): Promise<RetrievePaymentIntentResult> => {
   try {
     const { paymentIntent, error } =
-      await NativeStripeSdk.retrievePaymentIntent(clientSecret);
+      await NativeStripeSdk.retrievePaymentIntent(clientSecret, null);
     if (error) {
       return {
         error,
@@ -119,8 +121,10 @@ export const retrieveSetupIntent = async (
   clientSecret: string
 ): Promise<RetrieveSetupIntentResult> => {
   try {
-    const { setupIntent, error } =
-      await NativeStripeSdk.retrieveSetupIntent(clientSecret);
+    const { setupIntent, error } = await NativeStripeSdk.retrieveSetupIntent(
+      clientSecret,
+      null
+    );
     if (error) {
       return {
         error,
@@ -153,7 +157,8 @@ export const confirmPayment = async (
     const { paymentIntent, error } = await NativeStripeSdk.confirmPayment(
       paymentIntentClientSecret,
       params ?? null,
-      options
+      options,
+      null
     );
     if (error) {
       return {
@@ -183,7 +188,8 @@ export const handleNextAction = async (
   try {
     const { paymentIntent, error } = await NativeStripeSdk.handleNextAction(
       paymentIntentClientSecret,
-      returnURL ?? null
+      returnURL ?? null,
+      null
     );
     if (error) {
       return {
@@ -214,7 +220,8 @@ export const handleNextActionForSetup = async (
     const { setupIntent, error } =
       await NativeStripeSdk.handleNextActionForSetup(
         setupIntentClientSecret,
-        returnURL ?? null
+        returnURL ?? null,
+        null
       );
     if (error) {
       return {
@@ -240,7 +247,8 @@ export const confirmSetupIntent = async (
     const { setupIntent, error } = await NativeStripeSdk.confirmSetupIntent(
       paymentIntentClientSecret,
       params,
-      options
+      options,
+      null
     );
     if (error) {
       return {
@@ -261,8 +269,10 @@ export const createTokenForCVCUpdate = async (
   cvc: string
 ): Promise<CreateTokenForCVCUpdateResult> => {
   try {
-    const { tokenId, error } =
-      await NativeStripeSdk.createTokenForCVCUpdate(cvc);
+    const { tokenId, error } = await NativeStripeSdk.createTokenForCVCUpdate(
+      cvc,
+      null
+    );
     if (error) {
       return {
         error,
@@ -300,7 +310,8 @@ export const verifyMicrodepositsForPayment = async (
     const { paymentIntent, error } = (await NativeStripeSdk.verifyMicrodeposits(
       true,
       clientSecret,
-      params
+      params,
+      null
     )) as VerifyMicrodepositsForPaymentResult;
 
     if (error) {
@@ -326,7 +337,8 @@ export const verifyMicrodepositsForSetup = async (
     const { setupIntent, error } = (await NativeStripeSdk.verifyMicrodeposits(
       false,
       clientSecret,
-      params
+      params,
+      null
     )) as VerifyMicrodepositsForSetupResult;
 
     if (error) {
@@ -432,7 +444,7 @@ export const initPaymentSheet = async (
         `[@stripe/stripe-react-native] You have not provided the 'returnURL' field to 'initPaymentSheet', so payment methods that require redirects will not be shown in your iOS Payment Sheet. Visit https://stripe.com/docs/payments/accept-a-payment?platform=react-native&ui=payment-sheet#react-native-set-up-return-url to learn more.`
       );
     }
-    result = await NativeStripeSdk.initPaymentSheet(params);
+    result = await NativeStripeSdk.initPaymentSheet(params, null);
 
     if (result.error) {
       return {
@@ -523,7 +535,8 @@ export const collectBankAccountForPayment = async (
     const { paymentIntent, error } = (await NativeStripeSdk.collectBankAccount(
       true,
       clientSecret,
-      params
+      params,
+      null
     )) as CollectBankAccountForPaymentResult;
 
     financialConnectionsEventListener?.remove();
@@ -561,7 +574,8 @@ export const collectBankAccountForSetup = async (
     const { setupIntent, error } = (await NativeStripeSdk.collectBankAccount(
       false,
       clientSecret,
-      params
+      params,
+      null
     )) as CollectBankAccountForSetupResult;
 
     financialConnectionsEventListener?.remove();
@@ -604,7 +618,7 @@ export const collectBankAccountToken = async (
 
   try {
     const { session, token, error } =
-      await NativeStripeSdk.collectBankAccountToken(clientSecret, params);
+      await NativeStripeSdk.collectBankAccountToken(clientSecret, params, null);
 
     financialConnectionsEventListener?.remove();
 
@@ -649,7 +663,8 @@ export const collectFinancialConnectionsAccounts = async (
     const { session, error } =
       await NativeStripeSdk.collectFinancialConnectionsAccounts(
         clientSecret,
-        params
+        params,
+        null
       );
 
     financialConnectionsEventListener?.remove();
@@ -749,7 +764,8 @@ export const confirmPlatformPaySetupIntent = async (
     const { error, setupIntent } = (await NativeStripeSdk.confirmPlatformPay(
       clientSecret,
       params,
-      false
+      false,
+      null
     )) as PlatformPay.ConfirmSetupIntentResult;
     if (error) {
       return {
@@ -780,7 +796,8 @@ export const confirmPlatformPayPayment = async (
     const { error, paymentIntent } = (await NativeStripeSdk.confirmPlatformPay(
       clientSecret,
       params,
-      true
+      true,
+      null
     )) as PlatformPay.ConfirmPaymentResult;
     if (error) {
       return {
@@ -825,7 +842,8 @@ export const createPlatformPayPaymentMethod = async (
     const { error, paymentMethod, shippingContact } =
       (await NativeStripeSdk.createPlatformPayPaymentMethod(
         params,
-        false
+        false,
+        null
       )) as PlatformPay.PaymentMethodResult;
     if (error) {
       return {
@@ -855,7 +873,8 @@ export const createPlatformPayToken = async (
     const { error, token, shippingContact } =
       (await NativeStripeSdk.createPlatformPayPaymentMethod(
         params,
-        true
+        true,
+        null
       )) as PlatformPay.TokenResult;
     if (error) {
       return {
@@ -921,13 +940,31 @@ export const openPlatformPaySetup = async (): Promise<void> => {
   }
 };
 
+type CoreStripeSdk = {
+  createRadarSession(client: null): Promise<CreateRadarSessionResult>;
+};
+
+let coreStripeSdk: CoreStripeSdk | undefined;
+
 /**
  * Creates a [Radar session](https://docs.stripe.com/radar/radar-session).
  * @returns A promise that resolves to a Radar session id, or an error.
  */
 export const createRadarSession =
   async (): Promise<CreateRadarSessionResult> => {
-    return await NativeStripeSdk.createRadarSession();
+    if (Platform.OS === 'web') {
+      return unsupportedModule<CoreStripeSdk>('StripeSdk').createRadarSession(
+        null
+      );
+    }
+    if (!coreStripeSdk) {
+      coreStripeSdk = (
+        require('@stripe/react-native-core/src/specs/NativeStripeCoreSdkModule') as {
+          default: CoreStripeSdk;
+        }
+      ).default;
+    }
+    return await coreStripeSdk.createRadarSession(null);
   };
 
 export const setFinancialConnectionsForceNativeFlow = async (
@@ -952,7 +989,7 @@ export const initLinkController = async (
   params: LinkController.Configuration
 ): Promise<LinkController.InitResult> => {
   try {
-    const { error } = await NativeStripeSdk.initLinkController(params);
+    const { error } = await NativeStripeSdk.initLinkController(params, null);
     if (error) {
       return { error };
     }
