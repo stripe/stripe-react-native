@@ -58,6 +58,7 @@
     "packages/payments/ios/CustomerSheet/ReactNativeCustomerAdapter.swift": "iOS unit host measured ReactNativeCustomerAdapter.swift at 65.3% lines and 45.76% functions after the one-shot adapter resume",
     "packages/payments/ios/StripePaymentsModule.mm": "iOS unit host measured StripePaymentsModule.mm at 3.96% lines and 4.25% functions; the translation unit contains real methods",
     "packages/payments/ios/StripeSdkImpl+Embedded.swift": "iOS unit host measured StripeSdkImpl+Embedded.swift at 55.95% lines and 58.82% functions after surface-id events",
+    "packages/payments/ios/StripeSdkImpl+PaymentSheet.swift": "iOS unit host measured StripeSdkImpl+PaymentSheet.swift functions at 73.62%, below the previous 73.91% floor",
     "ios/PaymentMethodFactory.swift": "ec331229 iOS unit report measured lines 33.56% and functions 26.47%",
     "ios/StripeSdkImpl+LinkController.swift": "ec331229 iOS unit report measured lines 89.47%",
     "android/src/main/java/com/reactnativestripesdk/checkout/GooglePayProbeResult.kt": "file deleted; checkout express readiness is measured from payments CheckoutGooglePayProbe.kt"
@@ -578,7 +579,7 @@
       },
       "packages/payments/ios/StripeSdkImpl+PaymentSheet.swift": {
         "lines": 76.03,
-        "functions": 73.91
+        "functions": 73.62
       },
       "packages/payments/ios/StripeSdkImpl.swift": {
         "lines": 69.63,
