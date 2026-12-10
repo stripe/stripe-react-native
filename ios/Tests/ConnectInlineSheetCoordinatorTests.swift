@@ -24,6 +24,10 @@ private final class FakeReactNativeWebView: UIView, WKScriptMessageHandler, WKNa
         messages.append(message.body as? String ?? "")
     }
 
+    func clearMessages() {
+        messages.removeAll()
+    }
+
     func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,
@@ -87,6 +91,14 @@ final class ConnectInlineSheetCoordinatorTests: XCTestCase {
         coordinator.onAttach = { [weak self] in self?.attached = $0 }
         coordinator.setNeedsAttach()
         waitUntil { self.attached == true }
+
+        // The first WebContent load can exceed loadPage's 5s wait. Warm the process here, then drop the marker.
+        reactNativeWebView.webView.loadHTMLString(
+            "<html><body><script>window.webkit.messageHandlers.ReactNativeWebView.postMessage('loaded');</script></body></html>",
+            baseURL: pageURL
+        )
+        waitUntil(timeout: 15) { self.reactNativeWebView.messages.contains("loaded") }
+        reactNativeWebView.clearMessages()
     }
 
     override func tearDown() {
