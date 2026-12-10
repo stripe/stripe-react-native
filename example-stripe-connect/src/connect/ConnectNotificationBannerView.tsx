@@ -53,6 +53,10 @@ function NotificationBannerContent() {
   const [showBanner, setShowBanner] = useState(true);
   const [hasBannerContent, setHasBannerContent] = useState(false);
   const [bannerHeight, setBannerHeight] = useState(0);
+  const [notifications, setNotifications] = useState<{
+    total: number;
+    actionRequired: number;
+  } | null>(null);
   const style = useSampleScreenStyle();
   // Fades in as it expands
   const bannerOpacity = useRef(new Animated.Value(0)).current;
@@ -79,6 +83,7 @@ function NotificationBannerContent() {
               setHasBannerContent(height > 0);
               setBannerHeight(height);
             }}
+            onNotificationsChange={setNotifications}
             onLoadError={() => {
               setShowBanner(false);
               Alert.alert('Error loading the notification banner');
@@ -88,7 +93,10 @@ function NotificationBannerContent() {
       )}
       {/* No gap while the banner has nothing to show */}
       <View style={hasBannerContent ? styles.bannerGap : undefined} />
-      <BannerDebugPanel bannerHeight={bannerHeight} />
+      <BannerDebugPanel
+        bannerHeight={bannerHeight}
+        notifications={notifications}
+      />
       <PlaceholderDivider color={style.secondaryText.color} />
       <View style={[styles.card, style.card]}>
         <Text style={[styles.caption, style.secondaryText]}>
@@ -131,7 +139,13 @@ type RequirementsState =
   | { status: 'failed'; message: string };
 
 /** Tells testers what the banner should show for the account, and how tall it is. Tap to expand. */
-function BannerDebugPanel({ bannerHeight }: { bannerHeight: number }) {
+function BannerDebugPanel({
+  bannerHeight,
+  notifications,
+}: {
+  bannerHeight: number;
+  notifications: { total: number; actionRequired: number } | null;
+}) {
   const { selectedMerchant, backendUrl } = useSettings();
   const [state, setState] = useState<RequirementsState>({ status: 'loading' });
   const [isExpanded, setIsExpanded] = useState(false);
@@ -208,6 +222,14 @@ function BannerDebugPanel({ bannerHeight }: { bannerHeight: number }) {
           {disabledReason && (
             <DebugRow title="Disabled" value={disabledReason} />
           )}
+          <DebugRow
+            title="Notifications"
+            value={
+              notifications
+                ? `${notifications.total} total · ${notifications.actionRequired} action required`
+                : 'Not reported yet'
+            }
+          />
           <DebugRow
             title="Banner height"
             value={`${Math.round(bannerHeight)} pt`}
