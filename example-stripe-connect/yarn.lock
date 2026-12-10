@@ -2580,9 +2580,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@stripe/stripe-react-native@link:../::locator=example-stripe-connect%40workspace%3A.":
+"@stripe/react-native-connect@link:../packages/connect::locator=example-stripe-connect%40workspace%3A.":
   version: 0.0.0-use.local
-  resolution: "@stripe/stripe-react-native@link:../::locator=example-stripe-connect%40workspace%3A."
+  resolution: "@stripe/react-native-connect@link:../packages/connect::locator=example-stripe-connect%40workspace%3A."
+  languageName: node
+  linkType: soft
+
+"@stripe/react-native-core@link:../packages/core::locator=example-stripe-connect%40workspace%3A.":
+  version: 0.0.0-use.local
+  resolution: "@stripe/react-native-core@link:../packages/core::locator=example-stripe-connect%40workspace%3A."
   languageName: node
   linkType: soft
 
@@ -3813,7 +3819,8 @@ __metadata:
     "@react-native-async-storage/async-storage": "npm:2.2.0"
     "@react-native-community/datetimepicker": "npm:8.4.4"
     "@react-native-menu/menu": "npm:^2.0.0"
-    "@stripe/stripe-react-native": "link:../"
+    "@stripe/react-native-connect": "link:../packages/connect"
+    "@stripe/react-native-core": "link:../packages/core"
     "@tanstack/react-query": "npm:^5.90.11"
     "@types/react": "npm:~19.1.0"
     expo: "npm:~54.0.25"

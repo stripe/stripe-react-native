@@ -10,8 +10,17 @@
   "files": [
     "src",
     "types",
+    "!types/react-test-renderer.d.ts",
     "plugin",
+    "android",
+    "!android/src/test*",
+    "!android/src/test*/**",
+    "ios",
+    "!ios/Tests",
+    "!ios/**/Tests",
+    "native",
     "app.plugin.js",
+    "stripe-react-native-connect.podspec",
     "README.md"
   ],
   "scripts": {
@@ -33,11 +42,28 @@
   "dependencies": {
     "@stripe/react-native-core": "0.0.0"
   },
+  "devDependencies": {
+    "react-native-webview": "catalog:"
+  },
   "peerDependencies": {
     "@stripe/react-native-financial-connections": "0.0.0",
     "react": "*",
     "react-native": ">=0.82.0",
     "react-native-webview": ">=13.13.1"
+  },
+  "codegenConfig": {
+    "name": "rnstripeconnect",
+    "type": "all",
+    "jsSrcsDir": "src/specs",
+    "android": {
+      "javaPackageName": "com.reactnativestripe.connect"
+    },
+    "ios": {
+      "componentProvider": {
+        "NavigationBar": "NavigationBarComponentView",
+        "StripeConnectInlineHost": "ConnectInlineHostComponentView"
+      }
+    }
   },
   "peerDependenciesMeta": {
     "@stripe/react-native-financial-connections": {

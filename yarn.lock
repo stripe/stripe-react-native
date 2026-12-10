@@ -3706,6 +3706,7 @@ __metadata:
   resolution: "@stripe/react-native-connect@workspace:packages/connect"
   dependencies:
     "@stripe/react-native-core": "npm:0.0.0"
+    react-native-webview: "catalog:"
   peerDependencies:
     "@stripe/react-native-financial-connections": 0.0.0
     react: "*"
@@ -3816,7 +3817,6 @@ __metadata:
     react: "catalog:"
     react-native: "catalog:"
     react-native-builder-bob: "catalog:"
-    react-native-webview: "catalog:"
     react-test-renderer: "catalog:"
     ts-node: "catalog:"
     typedoc: "catalog:"
@@ -3825,11 +3825,8 @@ __metadata:
     expo: ">=58.0.0"
     react: "*"
     react-native: ">=0.87.0"
-    react-native-webview: "*"
   peerDependenciesMeta:
     expo:
-      optional: true
-    react-native-webview:
       optional: true
   languageName: unknown
   linkType: soft

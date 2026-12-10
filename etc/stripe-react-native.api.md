@@ -13,17 +13,15 @@ import { FooterProps } from '@stripe/react-native-core';
 import { ImageSourcePropType } from 'react-native';
 import { IOSNavigationBarProps } from '@stripe/react-native-core';
 import { IOSProps } from '@stripe/react-native-core';
-import { JSX } from 'react';
 import { LabelProps } from '@stripe/react-native-core';
 import { NativeSyntheticEvent } from 'react-native';
-import { NavigationBarProps as NavigationBarProps_2 } from '@stripe/react-native-core';
+import { NavigationBarProps } from '@stripe/react-native-core';
 import { NavigationBarStyle as NavigationBarStyle_2 } from '@stripe/react-native-core';
 import { Props as Props_2 } from '@stripe/react-native-core';
 import { default as React_2 } from 'react';
 import { ReactElement } from 'react';
 import { StyleProp } from 'react-native';
 import { TextFieldProps } from '@stripe/react-native-core';
-import type { ViewProps } from 'react-native';
 import { ViewStyle } from 'react-native';
 
 // @public (undocumented)
@@ -1603,38 +1601,6 @@ type ConfirmSetupIntentResult_3 = {
     error: StripeError<LinkControllerError>;
 };
 
-// Warning: (ae-forgotten-export) The symbol "CommonComponentProps" needs to be exported by the entry point index.d.ts
-//
-// @public
-export function ConnectAccountOnboarding(input: {
-    title?: string;
-    onExit: () => void;
-    onStepChange?: (stepChange: StepChange) => void;
-    recipientTermsOfServiceUrl?: string;
-    fullTermsOfServiceUrl?: string;
-    privacyPolicyUrl?: string;
-    collectionOptions?: CollectionOptions;
-} & Omit<CommonComponentProps, 'style'>): React_2.JSX.Element;
-
-// Warning: (ae-forgotten-export) The symbol "ConnectComponentsProviderProps" needs to be exported by the entry point index.d.ts
-//
-// @public
-export const ConnectComponentsProvider: (input: ConnectComponentsProviderProps) => JSX.Element;
-
-// @public
-export function ConnectPaymentDetails(input: {
-    payment: string;
-    onClose: () => void;
-} & CommonComponentProps): React_2.JSX.Element;
-
-// @public
-export function ConnectPayments(input: {
-    defaultFilters?: PaymentsListDefaultFilters;
-} & CommonComponentProps): React_2.JSX.Element;
-
-// @public
-export function ConnectPayouts(input: CommonComponentProps): React_2.JSX.Element;
-
 // @public (undocumented)
 export const Constants: {
     API_VERSIONS: {
@@ -2824,11 +2790,6 @@ type LinkUserInfo = {
     fullName?: string;
 };
 
-// Warning: (ae-forgotten-export) The symbol "LoadConnectAndInitialize" needs to be exported by the entry point index.d.ts
-//
-// @public
-export const loadConnectAndInitialize: LoadConnectAndInitialize;
-
 // @public (undocumented)
 type MandateData = {
     customerAcceptance: {
@@ -2966,17 +2927,6 @@ interface NativeProps_4 {
     onCompleteAction(value: NativeSyntheticEvent<FormDetails>): void;
     // (undocumented)
     style?: StyleProp<ViewStyle>;
-}
-
-// @public (undocumented)
-export const NavigationBar: React_2.ForwardRefExoticComponent<NavigationBarProps & React_2.RefAttributes<any>>;
-
-// @public (undocumented)
-export interface NavigationBarProps extends ViewProps {
-    // (undocumented)
-    onCloseButtonPress?: () => void;
-    // (undocumented)
-    title?: string;
 }
 
 // @public
@@ -4209,26 +4159,6 @@ enum Status_2 {
 }
 
 // @public
-export type StripeConnectInitParams = {
-    publishableKey: string;
-    fetchClientSecret: () => Promise<string>;
-    appearance?: AppearanceOptions;
-    locale?: string;
-    fonts?: Array<CssFontSource | CustomFontSource>;
-};
-
-// @public (undocumented)
-export interface StripeConnectInstance {
-    update: (options: StripeConnectUpdateParams) => void;
-}
-
-// @public (undocumented)
-export type StripeConnectUpdateParams = {
-    appearance?: AppearanceOptions;
-    locale?: string;
-};
-
-// @public
 export function StripeContainer(input: StripeContainerProps): React_2.JSX.Element;
 
 // @public
@@ -4379,7 +4309,7 @@ declare namespace ThreeDSecure {
         IOSNavigationBarProps,
         IOSProps,
         LabelProps,
-        NavigationBarProps_2 as NavigationBarProps,
+        NavigationBarProps,
         Props_2 as Props,
         TextFieldProps
     }
@@ -4814,12 +4744,6 @@ interface WeChatPayParams_2 {
 // Warnings were encountered during analysis:
 //
 // src/components/CustomerSheet.tsx:401:27 - (ae-forgotten-export) The symbol "Component" needs to be exported by the entry point index.d.ts
-// src/connect/Components.tsx:90:3 - (ae-forgotten-export) The symbol "StepChange" needs to be exported by the entry point index.d.ts
-// src/connect/Components.tsx:94:3 - (ae-forgotten-export) The symbol "CollectionOptions" needs to be exported by the entry point index.d.ts
-// src/connect/Components.tsx:274:3 - (ae-forgotten-export) The symbol "PaymentsListDefaultFilters" needs to be exported by the entry point index.d.ts
-// src/connect/connectTypes.ts:208:3 - (ae-forgotten-export) The symbol "AppearanceOptions" needs to be exported by the entry point index.d.ts
-// src/connect/connectTypes.ts:218:3 - (ae-forgotten-export) The symbol "CssFontSource" needs to be exported by the entry point index.d.ts
-// src/connect/connectTypes.ts:218:3 - (ae-forgotten-export) The symbol "CustomFontSource" needs to be exported by the entry point index.d.ts
 // src/types/PaymentIntent.ts:282:5 - (ae-forgotten-export) The symbol "MetaData" needs to be exported by the entry point index.d.ts
 // src/types/PaymentMethod.ts:77:9 - (ae-forgotten-export) The symbol "MetaData_2" needs to be exported by the entry point index.d.ts
 // src/types/PaymentMethod.ts:314:3 - (ae-forgotten-export) The symbol "UserInterfaceStyle" needs to be exported by the entry point index.d.ts

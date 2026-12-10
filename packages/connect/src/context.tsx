@@ -45,6 +45,7 @@ export function StripeConnectProvider({
 }): React.ReactElement {
   const contextClient = useStripeClient();
   const resolved = client ?? contextClient;
+  const publishableKey = resolved?.publishableKey;
   const getClientSecretRef = useRef(getClientSecret);
   getClientSecretRef.current = getClientSecret;
   const getClientSecretStable = useMemo(
@@ -54,7 +55,6 @@ export function StripeConnectProvider({
   const clientRef = useRef(resolved);
   clientRef.current = resolved;
   const getClient = useMemo(() => () => clientRef.current as StripeClient, []);
-  const publishableKey = resolved?.publishableKey;
   const value = useMemo<ConnectContextValue | null>(() => {
     if (!publishableKey) {
       return null;

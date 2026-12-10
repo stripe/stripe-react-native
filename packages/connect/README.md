@@ -8,7 +8,7 @@ This package depends on `@stripe/react-native-core` and uses that package's plat
 - Android `minSdkVersion` 24 or later
 - React Native new architecture (TurboModules and Fabric)
 
-This package has its own Expo config plugin. It does not change the iOS deployment target chosen by the Expo SDK.
+This package has its own Expo config plugin, and it makes no changes to the app config. iOS receives the `stripe-connect://` return through `ASWebAuthenticationSession`, so the app does not register that URL scheme. On Android the package manifest declares the activity that handles `stripe-connect://`, and the build merges it into the app manifest. The plugin does not change the iOS deployment target chosen by the Expo SDK.
 
 `StripeConnectProvider` replaces `loadConnectAndInitialize`, `ConnectComponentsProvider`, and `StripeConnectInstance.update()`. There is no `createConnectInstance`. Pass a `StripeClient`, or render the provider inside `StripeClientProvider`. `getClientSecret` replaces `fetchClientSecret`. It returns a fresh Account Session client secret whenever Connect.js asks for one, including a session refresh. Appearance, locale, and fonts are props. Appearance and locale updates propagate to components that are already mounted.
 
@@ -44,5 +44,3 @@ function App() {
   );
 }
 ```
-
-`@stripe/stripe-react-native` still exposes `loadConnectAndInitialize`, `ConnectComponentsProvider`, `ConnectAccountOnboarding`, `ConnectPayments`, `ConnectPayouts`, `ConnectPaymentDetails`, and `NavigationBar` until an app switches imports.

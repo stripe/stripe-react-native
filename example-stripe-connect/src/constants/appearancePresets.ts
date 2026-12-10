@@ -2,14 +2,7 @@
  * Appearance presets for Stripe Connect components
  */
 
-import type { StripeConnectInstance } from '@stripe/stripe-react-native';
-
-// Extract AppearanceVariables type from StripeConnectInstance update parameters
-export type AppearanceVariables = NonNullable<
-  NonNullable<
-    Parameters<StripeConnectInstance['update']>[0]['appearance']
-  >['variables']
->;
+import type { AppearanceVariables } from '@stripe/react-native-connect';
 
 export const APPEARANCE_PRESETS: Record<string, AppearanceVariables> = {
   'Default': {},

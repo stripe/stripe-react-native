@@ -21,10 +21,16 @@ export function connectPageUrl(
   component: string,
   publishableKey: string
 ): string {
-  const hash = [
-    `component=${encodeURIComponent(component)}`,
-    `publicKey=${encodeURIComponent(publishableKey)}`,
-  ].join('&');
+  const pairs: Array<[string, string]> = [
+    ['component', component],
+    ['publicKey', publishableKey],
+  ];
+  const hash = pairs
+    .map(
+      ([key, value]) =>
+        `${encodeURIComponent(key)}=${encodeURIComponent(value)}`
+    )
+    .join('&');
   return `${CONNECT_JS_ORIGIN}${WRAPPER_PATH}#${hash}`;
 }
 
@@ -58,35 +64,68 @@ export function withDefaultFontFamily(
   };
 }
 
-// react-native-webview's injectedJavaScriptObject embeds JSON in a template
-// literal, so a backtick or ${ in a value runs as script. This string literal
-// is the value Connect.js reads from injectedObjectJson().
-export function buildInjectedObjectScript(injectedObject: object): string {
+export type BridgeAuth = {
+  token: string;
+  origin: string;
+  path: string;
+  url: string;
+};
+
+function wrapperDocumentCondition(origin: string, path: string): string {
+  return `window.location.origin === ${JSON.stringify(origin)} && window.location.pathname === ${JSON.stringify(path)}`;
+}
+
+// Replaces window.ReactNativeWebView only in the top-level wrapper document.
+// Other frames keep the default bridge, and Android does not receive a
+// JavascriptInterface for them. Outgoing messages carry the page token and
+// document id. The JSON is a string literal so a backtick or ${ cannot run.
+export function buildInjectedObjectScript(
+  injectedObject: object,
+  auth: BridgeAuth
+): string {
   const jsonLiteral = JSON.stringify(JSON.stringify(injectedObject));
   return `
     (function() {
       var json = ${jsonLiteral};
-      var bridge = (window.ReactNativeWebView = window.ReactNativeWebView || {});
       try {
-        Object.defineProperty(bridge, 'injectedObjectJson', {
-          value: function() { return json; },
-          writable: false,
-          configurable: false,
-          enumerable: true,
-        });
+        if (
+          window.top === window &&
+          ${wrapperDocumentCondition(auth.origin, auth.path)} &&
+          window.location.href === ${JSON.stringify(auth.url)}
+        ) {
+          var token = ${JSON.stringify(auth.token)};
+          var documentId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+          var original = window.ReactNativeWebView;
+          var replacement = Object.freeze({
+            documentId: documentId,
+            postMessage: function(data) {
+              original.postMessage(
+                JSON.stringify({ token: token, documentId: documentId, message: String(data) })
+              );
+            },
+            injectedObjectJson: function() { return json; },
+          });
+          Object.defineProperty(window, 'ReactNativeWebView', {
+            value: replacement,
+            writable: false,
+            configurable: false,
+            enumerable: true,
+          });
+        }
       } catch (e) {}
     })();
     true;
   `;
 }
 
-export function deliverToWrapper(payload: string): string {
+export function deliverToWrapper(payload: string, documentId?: string): string {
+  const documentCheck =
+    documentId === undefined
+      ? ''
+      : ` && window.ReactNativeWebView && window.ReactNativeWebView.documentId === ${JSON.stringify(documentId)}`;
   return `
     (function() {
-      if (
-        window.location.origin === ${JSON.stringify(CONNECT_JS_ORIGIN)} &&
-        window.location.pathname === ${JSON.stringify(WRAPPER_PATH)}
-      ) {
+      if (${wrapperDocumentCondition(CONNECT_JS_ORIGIN, WRAPPER_PATH)}${documentCheck}) {
         ${payload}
       }
       true;
@@ -130,6 +169,50 @@ export function isAllowedStripeHost(url: string): boolean {
 
 export function shouldLoadInWebView(url: string, pageUrl: string): boolean {
   return url === pageUrl || isAllowedStripeHost(url);
+}
+
+const CSV_EXPORT_HOST_PATTERN =
+  /^https:\/\/(?:stripe-data-exports\.com|(?:[a-z0-9-]+\.)+stripe-data-exports\.com|stripe-data-exports\.s3\.amazonaws\.com)(?::\d+)?(?:[/?#]|$)/i;
+
+export function isCsvExportUrl(url: string): boolean {
+  return CSV_EXPORT_HOST_PATTERN.test(url);
+}
+
+export type NavigationRequest = {
+  url: string;
+  navigationType?: string;
+  isTopFrame?: boolean;
+  mainDocumentURL?: string;
+};
+
+export type NavigationDecision = 'allow' | 'external' | 'share' | 'block';
+
+// iOS reports subframe loads here. A subframe that is not a user click
+// (about:blank, blob:, data:, https iframes) stays in the WebView. Top-level
+// navigations keep the Stripe host allowlist.
+export function decideNavigation(
+  request: NavigationRequest,
+  pageUrl: string,
+  os: string = Platform.OS
+): NavigationDecision {
+  if (isCsvExportUrl(request.url)) {
+    return 'share';
+  }
+  if (os === 'ios') {
+    const isMainFrame = request.isTopFrame === true || !request.mainDocumentURL;
+    if (!isMainFrame && request.navigationType !== 'click') {
+      if (
+        request.url.startsWith('https:') ||
+        request.url.startsWith('about:') ||
+        request.url.startsWith('blob:') ||
+        request.url.startsWith('data:')
+      ) {
+        return 'allow';
+      }
+      return 'block';
+    }
+  }
+  return shouldLoadInWebView(request.url, pageUrl) ? 'allow' : 'external';
 }
 
 export function isHttpsUrl(url: string): boolean {

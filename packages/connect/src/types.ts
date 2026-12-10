@@ -264,6 +264,19 @@ export type CustomFontSource = {
 
 export type ConnectFontSource = CssFontSource | CustomFontSource;
 
+export type AuthChallengeRequiredEvent = {
+  action: string;
+  requestId: string;
+};
+
+export type AuthChallengeResponse = {
+  requestId: string | null;
+  completion: {
+    secret: string;
+    metadata?: Record<string, string>;
+  } | null;
+};
+
 export type CommonComponentProps = {
   onLoaderStart?: (event: LoaderStart) => void;
   onLoadError?: (event: LoadError) => void;

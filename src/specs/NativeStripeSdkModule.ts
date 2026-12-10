@@ -55,17 +55,6 @@ export interface Spec extends TurboModule {
     client?: UnsafeObject<NativeCallClient> | null
   ): Promise<FinancialConnections.SessionResult>;
   setFinancialConnectionsForceNativeFlow(enabled: boolean): Promise<void>;
-  openAuthenticatedWebView(
-    id: string,
-    url: string
-  ): Promise<{ url?: string } | null>;
-  downloadAndShareFile(
-    url: string,
-    filename?: string | null
-  ): Promise<{ success: boolean; error?: string }>;
-  authWebViewDeepLinkHandled(id: string): Promise<void>;
-  storeStripeConnectDeepLink(url: string): Promise<void>;
-  pollAndClearPendingStripeConnectUrls(): Promise<string[]>;
   // Events
   addListener: (eventType: string) => void;
   removeListeners: (count: number) => void;

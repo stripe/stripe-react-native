@@ -1,6 +1,6 @@
 # Stripe Connect Example App
 
-This is an Expo application demonstrating Stripe Connect embedded components using the `@stripe/stripe-react-native` SDK. The app showcases the three main Connect embedded components: Account Onboarding, Payouts, and Payments.
+This is an Expo application demonstrating Stripe Connect embedded components using the `@stripe/react-native-connect` SDK. The app showcases the three main Connect embedded components: Account Onboarding, Payouts, and Payments.
 
 ## Features
 
@@ -26,7 +26,7 @@ This is an Expo application demonstrating Stripe Connect embedded components usi
 
 ### Installation
 
-Run `yarn install` at the repository root first. The app resolves `@stripe/react-native-core` from the root workspace install.
+Run `yarn install` at the repository root first. The app links `@stripe/react-native-core` from `packages/core`, and that package resolves its own dependencies from the root workspace install.
 
 1. Install dependencies:
 ```bash
@@ -188,7 +188,7 @@ Each preset can customize colors, button styles, border radius, typography, spac
 
 ### Tech Stack
 - **Framework**: Expo (React Native)
-- **SDK**: `@stripe/stripe-react-native` (linked locally) and `@stripe/react-native-core` (from the root workspace)
+- **SDK**: `@stripe/react-native-connect` (linked locally) and `@stripe/react-native-core` (from the root workspace)
 - **Navigation**: Expo Router (file-based routing with native tabs)
 - **State Management**: React Context + TanStack React Query
 - **Persistence**: AsyncStorage
@@ -241,17 +241,17 @@ For detailed API documentation including request/response schemas and examples, 
 #### StripeClientProvider
 Root provider that initializes the Stripe SDK with the publishable key fetched from the backend.
 
-#### ConnectComponentsProvider
+#### StripeConnectProvider
 Wrapper around each Connect component that:
 - Fetches client secret from backend
 - Applies appearance variables
-- Manages Connect instance lifecycle
+- Remounts the components when the merchant, backend, or sign-in setting changes
 - Handles loading and error states
 
 #### Connect Components
-- **ConnectAccountOnboarding** - Full onboarding flow with configurable collection options
-- **ConnectPayments** - Payment management with advanced filtering
-- **ConnectPayouts** - Payout management
+- **AccountOnboarding** - Full onboarding flow with configurable collection options
+- **Payments** - Payment management with advanced filtering
+- **Payouts** - Payout management
 
 ## Development
 
@@ -312,8 +312,8 @@ When the app launches for the first time (no saved settings):
 - `expo` ~54.0.25
 - `react` 19.1.0
 - `react-native` 0.81.5
-- `@stripe/stripe-react-native` (linked from parent directory)
-- `@stripe/react-native-core` (resolved from the root workspace install)
+- `@stripe/react-native-connect` (linked from `packages/connect`)
+- `@stripe/react-native-core` (linked from `packages/core`)
 
 ### Navigation & Routing
 - `expo-router` ^6.0.15

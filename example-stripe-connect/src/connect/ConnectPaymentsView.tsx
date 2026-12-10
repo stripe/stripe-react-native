@@ -1,4 +1,4 @@
-import { ConnectPayments } from '@stripe/stripe-react-native';
+import { Payments } from '@stripe/react-native-connect';
 import React, { useMemo } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { useSettings } from '../contexts/SettingsContext';
@@ -91,7 +91,7 @@ export default function ConnectPaymentsView() {
   return (
     <ConnectScreen>
       <View style={styles.container}>
-        <ConnectPayments
+        <Payments
           style={styles.component}
           defaultFilters={defaultFilters}
           onLoadError={(err) => {

@@ -9,15 +9,25 @@ import {
   callbackName,
   connectPageUrl,
   connectUserAgent,
+  decideNavigation,
   deliverToWrapper,
   isAllowedStripeHost,
+  isCsvExportUrl,
   isHttpsUrl,
   openExternalUrl,
   setterScript,
   shouldLoadInWebView,
   updateInstanceScript,
   withDefaultFontFamily,
+  type BridgeAuth,
 } from '../src/connectPage';
+
+const auth = (url: string): BridgeAuth => ({
+  token: 'tok',
+  origin: CONNECT_JS_ORIGIN,
+  path: WRAPPER_PATH,
+  url,
+});
 
 describe('connect page', () => {
   const openURL = jest.fn(() => Promise.resolve());
@@ -70,19 +80,89 @@ describe('connect page', () => {
 
   it('serves injected JSON as a string literal, including backticks', () => {
     const payload = { note: 'a`b${c}\\"d' };
+    const page = `${CONNECT_JS_ORIGIN}${WRAPPER_PATH}#payments`;
     const window: {
-      ReactNativeWebView?: { injectedObjectJson?: () => string };
-    } = {};
-    vm.runInNewContext(buildInjectedObjectScript(payload), { window });
+      top?: unknown;
+      location?: { origin: string; pathname: string; href: string };
+      ReactNativeWebView?: {
+        postMessage?: (data: string) => void;
+        injectedObjectJson?: () => string;
+        documentId?: string;
+      };
+    } = {
+      location: {
+        origin: CONNECT_JS_ORIGIN,
+        pathname: WRAPPER_PATH,
+        href: page,
+      },
+      ReactNativeWebView: { postMessage: () => undefined },
+    };
+    window.top = window;
+    vm.runInNewContext(buildInjectedObjectScript(payload, auth(page)), {
+      window,
+    });
     expect(window.ReactNativeWebView?.injectedObjectJson?.()).toBe(
       JSON.stringify(payload)
     );
-    vm.runInNewContext(buildInjectedObjectScript({ note: 'second' }), {
-      window,
-    });
+    const posted: string[] = [];
+    window.ReactNativeWebView?.postMessage?.('{"type":"pageDidLoad"}');
+    // The replacement closes over the original postMessage. Re-run to capture it.
+    const capturing: typeof window = {
+      location: window.location,
+      ReactNativeWebView: {
+        postMessage: (data: string) => {
+          posted.push(data);
+        },
+      },
+    };
+    capturing.top = capturing;
+    vm.runInNewContext(
+      buildInjectedObjectScript({ note: 'second' }, auth(page)),
+      {
+        window: capturing,
+      }
+    );
+    capturing.ReactNativeWebView?.postMessage?.('{"type":"x"}');
+    const envelope = JSON.parse(posted[0] ?? '{}') as {
+      token: string;
+      documentId: string;
+      message: string;
+    };
+    expect(envelope.token).toBe('tok');
+    expect(envelope.message).toBe('{"type":"x"}');
+    expect(envelope.documentId).toBe(capturing.ReactNativeWebView?.documentId);
     const read = window.ReactNativeWebView?.injectedObjectJson;
     expect(read).toEqual(expect.any(Function));
     expect(JSON.parse(read ? read() : '{}').note).toBe('a`b${c}\\"d');
+
+    const frame = {
+      top: window,
+      location: window.location,
+      ReactNativeWebView: {
+        postMessage: () => undefined,
+        injectedObjectJson: undefined as (() => string) | undefined,
+      },
+    };
+    vm.runInNewContext(buildInjectedObjectScript(payload, auth(page)), {
+      window: frame,
+    });
+    expect(frame.ReactNativeWebView.injectedObjectJson).toBeUndefined();
+
+    const sealed = {
+      top: null as unknown,
+      location: {
+        origin: 'https://evil.example',
+        pathname: '/',
+        href: 'https://evil.example/',
+      },
+      ReactNativeWebView: {},
+    };
+    sealed.top = sealed;
+    expect(() =>
+      vm.runInNewContext(buildInjectedObjectScript(payload, auth(page)), {
+        window: sealed,
+      })
+    ).not.toThrow();
   });
 
   it('runs a wrapper payload only on the Connect.js document', () => {
@@ -115,6 +195,26 @@ describe('connect page', () => {
     };
     vm.runInNewContext(script, page);
     expect(page.globalThis.hit).toBe(1);
+
+    const addressed = deliverToWrapper('globalThis.hit = 1;', 'doc_test');
+    const missingId = {
+      window: {
+        location: { origin: CONNECT_JS_ORIGIN, pathname: WRAPPER_PATH },
+        ReactNativeWebView: { documentId: 'other' },
+      },
+      globalThis: {} as { hit?: number },
+    };
+    vm.runInNewContext(addressed, missingId);
+    expect(missingId.globalThis.hit).toBeUndefined();
+    const matchingId = {
+      window: {
+        location: { origin: CONNECT_JS_ORIGIN, pathname: WRAPPER_PATH },
+        ReactNativeWebView: { documentId: 'doc_test' },
+      },
+      globalThis: {} as { hit?: number },
+    };
+    vm.runInNewContext(addressed, matchingId);
+    expect(matchingId.globalThis.hit).toBe(1);
   });
 
   it('serializes appearance updates and setter calls for the wrapper', () => {
@@ -193,6 +293,105 @@ describe('connect page', () => {
     openExternalUrl('relative');
     await Promise.resolve();
     expect(openURL).not.toHaveBeenCalled();
+  });
+
+  it('keeps subframe loads that are not clicks inside the WebView', () => {
+    const page = connectPageUrl('payments', 'pk_test_123');
+    expect(isCsvExportUrl('https://stripe-data-exports.com/report.csv')).toBe(
+      true
+    );
+    expect(
+      isCsvExportUrl('https://evil.example/stripe-data-exports.com/x.csv')
+    ).toBe(false);
+    expect(
+      decideNavigation(
+        {
+          url: 'https://js.stripe.com/v3',
+          navigationType: 'other',
+          isTopFrame: false,
+          mainDocumentURL: page,
+        },
+        page,
+        'ios'
+      )
+    ).toBe('allow');
+    expect(
+      decideNavigation(
+        {
+          url: 'about:blank',
+          navigationType: 'other',
+          isTopFrame: false,
+          mainDocumentURL: page,
+        },
+        page,
+        'ios'
+      )
+    ).toBe('allow');
+    expect(
+      decideNavigation(
+        {
+          url: 'blob:https://connect-js.stripe.com/id',
+          navigationType: 'other',
+          isTopFrame: false,
+          mainDocumentURL: page,
+        },
+        page,
+        'ios'
+      )
+    ).toBe('allow');
+    expect(
+      decideNavigation(
+        {
+          url: 'data:text/html,hi',
+          navigationType: 'other',
+          isTopFrame: false,
+          mainDocumentURL: page,
+        },
+        page,
+        'ios'
+      )
+    ).toBe('allow');
+    expect(
+      decideNavigation(
+        {
+          url: 'custom:frame',
+          navigationType: 'other',
+          isTopFrame: false,
+          mainDocumentURL: page,
+        },
+        page,
+        'ios'
+      )
+    ).toBe('block');
+    expect(
+      decideNavigation(
+        {
+          url: 'https://example.com/out',
+          navigationType: 'click',
+          isTopFrame: false,
+          mainDocumentURL: page,
+        },
+        page,
+        'ios'
+      )
+    ).toBe('external');
+    expect(
+      decideNavigation(
+        { url: 'https://verify.stripe.com/start', navigationType: 'click' },
+        page,
+        'ios'
+      )
+    ).toBe('allow');
+    expect(
+      decideNavigation(
+        { url: 'https://stripe-data-exports.s3.amazonaws.com/x.csv' },
+        page,
+        'android'
+      )
+    ).toBe('share');
+    expect(
+      decideNavigation({ url: 'https://example.com/out' }, page, 'android')
+    ).toBe('external');
   });
 
   it('swallows a rejected system open', async () => {

@@ -1,9 +1,11 @@
 import {
-  ConnectComponentsProvider,
-  loadConnectAndInitialize,
-  StripeConnectInstance,
-  StripeConnectUpdateParams,
-} from '@stripe/stripe-react-native';
+  StripeConnectProvider,
+  type AppearanceOptions,
+} from '@stripe/react-native-connect';
+import {
+  createStripeClient,
+  type StripeClient,
+} from '@stripe/react-native-core';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -15,7 +17,7 @@ import {
 import { colors } from '../colors';
 import { createAccountSession, fetchConnectAppInfo } from '../api/backend';
 
-const defaultAppearance: StripeConnectUpdateParams['appearance'] = {};
+const defaultAppearance: AppearanceOptions = {};
 
 const defaultLocale = 'en_US';
 
@@ -23,30 +25,35 @@ interface Props {
   children?: React.ReactNode;
 }
 
+type ConnectSession = {
+  client: StripeClient;
+  account: string;
+};
+
 const ConnectScreen: React.FC<Props> = ({ children }) => {
-  const [stripeConnectInstance, setStripeConnectInstance] =
-    useState<StripeConnectInstance>();
+  const [session, setSession] = useState<ConnectSession>();
 
   const [appearance, setAppearance] = useState(defaultAppearance);
   const [locale, setLocale] = useState(defaultLocale);
 
   useEffect(() => {
     fetchConnectAppInfo().then(({ publishableKey, account }) => {
-      setStripeConnectInstance(
-        loadConnectAndInitialize({
-          publishableKey: publishableKey,
-          fetchClientSecret: () => createAccountSession(account),
-          appearance: defaultAppearance,
-          locale: defaultLocale,
-        })
-      );
+      setSession({
+        client: createStripeClient({ publishableKey }),
+        account,
+      });
     });
   }, []);
 
-  return !stripeConnectInstance ? (
+  return !session ? (
     <ActivityIndicator size="large" style={StyleSheet.absoluteFill} />
   ) : (
-    <ConnectComponentsProvider connectInstance={stripeConnectInstance}>
+    <StripeConnectProvider
+      client={session.client}
+      getClientSecret={() => createAccountSession(session.account)}
+      appearance={appearance}
+      locale={locale}
+    >
       <View style={styles.switchContainer}>
         <Text>Switch appearance</Text>
         <Switch
@@ -81,10 +88,6 @@ const ConnectScreen: React.FC<Props> = ({ children }) => {
               : defaultAppearance;
 
             setAppearance(nextAppearance);
-            stripeConnectInstance.update({
-              appearance: nextAppearance,
-              locale,
-            });
           }}
         />
       </View>
@@ -94,15 +97,13 @@ const ConnectScreen: React.FC<Props> = ({ children }) => {
         <Switch
           value={locale !== defaultLocale}
           onValueChange={(value) => {
-            const newLocale = value ? 'es_ES' : defaultLocale;
-            setLocale(newLocale);
-            stripeConnectInstance.update({ locale: newLocale, appearance });
+            setLocale(value ? 'es_ES' : defaultLocale);
           }}
         />
       </View>
 
       <View style={styles.main}>{children}</View>
-    </ConnectComponentsProvider>
+    </StripeConnectProvider>
   );
 };
 

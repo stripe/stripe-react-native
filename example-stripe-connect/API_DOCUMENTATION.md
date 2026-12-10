@@ -96,7 +96,7 @@ interface AccountSessionResponse {
 - Called to obtain a client secret for initializing Stripe Connect embedded components
 - The `account` header specifies which merchant account to create the session for
 - If no merchant ID is provided in the header, uses the default account
-- Used by `fetchClientSecret` prop in `ConnectComponentsProvider`
+- Used by the `getClientSecret` prop of `StripeConnectProvider`
 
 ---
 
@@ -392,24 +392,28 @@ export function useAccountSession(merchantId: string, baseURL: string) {
 The account session client secret is used to initialize Stripe Connect components:
 
 ```typescript
-import { ConnectComponentsProvider } from '@stripe/stripe-react-native';
+import { StripeConnectProvider } from '@stripe/react-native-connect';
+import { createStripeClient } from '@stripe/react-native-core';
+import { useMemo } from 'react';
 
 function App() {
   const { data: appInfo } = useAppInfo(backendUrl);
   const apiClient = createAPIClient(backendUrl);
 
-  const fetchClientSecret = async () => {
+  const client = useMemo(
+    () => createStripeClient({ publishableKey: appInfo.publishable_key }),
+    [appInfo.publishable_key]
+  );
+
+  const getClientSecret = async () => {
     const response = await apiClient.accountSession(selectedMerchantId);
     return response.client_secret;
   };
 
   return (
-    <ConnectComponentsProvider
-      publishableKey={appInfo.publishable_key}
-      fetchClientSecret={fetchClientSecret}
-    >
+    <StripeConnectProvider client={client} getClientSecret={getClientSecret}>
       {/* Your app components */}
-    </ConnectComponentsProvider>
+    </StripeConnectProvider>
   );
 }
 ```

@@ -1,14 +1,55 @@
-import React, { useMemo } from 'react';
-import { Modal, Platform, StatusBar, StyleSheet, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Modal,
+  Platform,
+  requireNativeComponent,
+  SafeAreaView,
+  StatusBar,
+  StyleSheet,
+  UIManager,
+  View,
+  type HostComponent,
+  type ViewProps,
+} from 'react-native';
 
 import { EmbeddedComponent, embeddedStyles } from './EmbeddedComponent';
 import { NavigationBar } from './NavigationBar';
 import type {
+  AuthChallengeRequiredEvent,
+  AuthChallengeResponse,
   CollectionOptions,
   CommonComponentProps,
   PaymentsListDefaultFilters,
   StepChange,
 } from './types';
+
+type NativeOnboardingProps = ViewProps & {
+  visible: boolean;
+  title?: string;
+  backgroundColor?: string;
+  onExitAction?: () => void;
+};
+
+let nativeOnboardingView: HostComponent<NativeOnboardingProps> | undefined;
+
+function nativeOnboardingComponent(): HostComponent<NativeOnboardingProps> | null {
+  if (Platform.OS !== 'ios') {
+    return null;
+  }
+  const config = UIManager.getViewManagerConfig?.(
+    'ConnectAccountOnboardingView'
+  );
+  if (config == null) {
+    return null;
+  }
+  if (!nativeOnboardingView) {
+    nativeOnboardingView = requireNativeComponent<NativeOnboardingProps>(
+      'ConnectAccountOnboardingView'
+    );
+  }
+  return nativeOnboardingView;
+}
 
 function androidTopInset(): { paddingTop: number } | undefined {
   if (Platform.OS !== 'android') {
@@ -29,6 +70,7 @@ export function AccountOnboarding({
   onLoaderStart,
   onLoadError,
   onPageDidLoad,
+  ...rest
 }: {
   title?: string;
   open: boolean;
@@ -39,18 +81,29 @@ export function AccountOnboarding({
   privacyPolicyUrl?: string;
   collectionOptions?: CollectionOptions;
 } & Omit<CommonComponentProps, 'style'>): React.ReactElement {
+  const { kycRecipientAccountId, authChallenge, onAuthChallengeRequired } =
+    rest as {
+      kycRecipientAccountId?: string;
+      authChallenge?: AuthChallengeResponse;
+      onAuthChallengeRequired?: (event: AuthChallengeRequiredEvent) => void;
+    };
+  const [loading, setLoading] = useState(true);
   const componentProps = useMemo(
     () => ({
       setFullTermsOfServiceUrl: fullTermsOfServiceUrl,
       setRecipientTermsOfServiceUrl: recipientTermsOfServiceUrl,
       setPrivacyPolicyUrl: privacyPolicyUrl,
       setCollectionOptions: collectionOptions,
+      setKycRecipientAccountId: kycRecipientAccountId,
+      setAuthChallenge: authChallenge,
     }),
     [
       fullTermsOfServiceUrl,
       recipientTermsOfServiceUrl,
       privacyPolicyUrl,
       collectionOptions,
+      kycRecipientAccountId,
+      authChallenge,
     ]
   );
   const callbacks = useMemo(
@@ -60,13 +113,51 @@ export function AccountOnboarding({
         ? (value?: unknown) => onStepChange(value as StepChange)
         : undefined,
       onCloseWebView: onExit,
+      onAuthChallengeRequired: onAuthChallengeRequired
+        ? (value?: unknown) =>
+            onAuthChallengeRequired(value as AuthChallengeRequiredEvent)
+        : undefined,
     }),
-    [onExit, onStepChange]
+    [onExit, onStepChange, onAuthChallengeRequired]
   );
+  const onLoaderStartCallback = (
+    event: Parameters<NonNullable<typeof onLoaderStart>>[0]
+  ) => {
+    setLoading(false);
+    onLoaderStart?.(event);
+  };
+  const embedded = open ? (
+    <EmbeddedComponent
+      component="account-onboarding"
+      componentProps={componentProps}
+      callbacks={callbacks}
+      onLoaderStart={onLoaderStartCallback}
+      onLoadError={onLoadError}
+      onPageDidLoad={onPageDidLoad}
+      style={embeddedStyles.fill}
+    />
+  ) : null;
+  const indicator = loading ? (
+    <ActivityIndicator size="large" color="#888888" style={styles.indicator} />
+  ) : null;
+  const NativeOnboarding = nativeOnboardingComponent();
+  if (NativeOnboarding) {
+    return (
+      <NativeOnboarding
+        visible={open}
+        title={title}
+        onExitAction={onExit}
+        style={embeddedStyles.fill}
+      >
+        {indicator}
+        {embedded}
+      </NativeOnboarding>
+    );
+  }
 
   return (
     <Modal visible={open} animationType="slide" presentationStyle="fullScreen">
-      <View style={embeddedStyles.fill}>
+      <SafeAreaView style={embeddedStyles.fill}>
         <View style={androidTopInset()}>
           <NavigationBar
             title={title}
@@ -74,18 +165,9 @@ export function AccountOnboarding({
             style={styles.bar}
           />
         </View>
-        {open ? (
-          <EmbeddedComponent
-            component="account-onboarding"
-            componentProps={componentProps}
-            callbacks={callbacks}
-            onLoaderStart={onLoaderStart}
-            onLoadError={onLoadError}
-            onPageDidLoad={onPageDidLoad}
-            style={embeddedStyles.fill}
-          />
-        ) : null}
-      </View>
+        {indicator}
+        {embedded}
+      </SafeAreaView>
     </Modal>
   );
 }
@@ -176,5 +258,12 @@ export function PaymentDetails({
 const styles = StyleSheet.create({
   bar: {
     height: 56,
+  },
+  indicator: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
   },
 });

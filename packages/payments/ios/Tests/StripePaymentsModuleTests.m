@@ -146,10 +146,15 @@ static NSObject *StripePaymentsSharedImpl(void)
     @"collectBankAccount",
     @"canAddCardToWallet",
     @"isCardInWallet",
+  ]) {
+    XCTAssertTrue([self class:legacy declaresMethod:method], @"%@ missing from StripeUnextracted", method);
+    XCTAssertFalse([self class:payments declaresMethod:method], @"%@ was moved onto StripePayments", method);
+  }
+  for (NSString *method in @[
     @"openAuthenticatedWebView",
     @"downloadAndShareFile",
   ]) {
-    XCTAssertTrue([self class:legacy declaresMethod:method], @"%@ missing from StripeUnextracted", method);
+    XCTAssertFalse([self class:legacy declaresMethod:method], @"%@ is still on StripeUnextracted", method);
     XCTAssertFalse([self class:payments declaresMethod:method], @"%@ was moved onto StripePayments", method);
   }
 
@@ -178,11 +183,12 @@ static NSObject *StripePaymentsSharedImpl(void)
   }
   Class navigationBar = NSClassFromString(@"NavigationBarComponentView");
   XCTAssertNotEqual(navigationBar, Nil);
-  XCTAssertEqual(strcmp(class_getImageName(navigationBar), legacyImage), 0);
+  XCTAssertNotEqual(strcmp(class_getImageName(navigationBar), legacyImage), 0);
   XCTAssertNotEqual(strcmp(class_getImageName(navigationBar), paymentsImage), 0);
 
   NSUInteger paymentsOwners = 0;
   NSUInteger unextractedOwners = 0;
+  NSUInteger connectOwners = 0;
   for (Class cls in RCTGetModuleClasses()) {
     if (![cls respondsToSelector:@selector(moduleName)]) {
       continue;
@@ -194,12 +200,15 @@ static NSObject *StripePaymentsSharedImpl(void)
     } else if ([name isEqualToString:@"StripeUnextracted"]) {
       unextractedOwners += 1;
       XCTAssertEqual(cls, legacy);
+    } else if ([name isEqualToString:@"StripeConnect"]) {
+      connectOwners += 1;
     }
     XCTAssertFalse([name isEqualToString:@"StripeSdk"] && cls == legacy);
   }
 
   XCTAssertEqual(paymentsOwners, 1u);
   XCTAssertEqual(unextractedOwners, 1u);
+  XCTAssertEqual(connectOwners, 1u);
 }
 
 - (NSArray<NSDictionary *> *)emitCases

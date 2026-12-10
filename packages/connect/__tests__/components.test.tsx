@@ -1,4 +1,5 @@
 const mockInjectJavaScript = jest.fn();
+const mockReload = jest.fn();
 const loadedUris: string[] = [];
 let webViewProps: {
   source: { uri: string };
@@ -8,8 +9,18 @@ let webViewProps: {
   injectedJavaScriptObject?: unknown;
   originWhitelist: string[];
   onMessage: (event: { nativeEvent: { data: string } }) => Promise<void>;
-  onShouldStartLoadWithRequest: (request: { url: string }) => boolean;
+  onShouldStartLoadWithRequest: (request: {
+    url: string;
+    navigationType?: string;
+    isTopFrame?: boolean;
+    mainDocumentURL?: string;
+  }) => boolean;
   onOpenWindow: (event: { nativeEvent: { targetUrl: string } }) => void;
+  onLayout?: () => void;
+  renderLoading?: () => React.ReactElement;
+  mediaCapturePermissionGrantType?: string;
+  allowsInlineMediaPlayback?: boolean;
+  mediaPlaybackRequiresUserAction?: boolean;
 };
 
 jest.mock('react-native-webview', () => {
@@ -22,6 +33,7 @@ jest.mock('react-native-webview', () => {
         loadedUris.push(props.source.uri);
         React.useImperativeHandle(ref, () => ({
           injectJavaScript: mockInjectJavaScript,
+          reload: mockReload,
         }));
         return React.createElement(View, { testID: 'connect-webview' });
       }
@@ -34,16 +46,30 @@ jest.mock('@stripe/react-native-core', () => {
   return {
     ...actual,
     useStripeClient: jest.fn(() => null),
+    SYSTEM_INFO: {
+      sdkVersion: '0.0.0-test',
+      osVersion: '17.0',
+      deviceType: 'ios',
+      appName: 'HostApp',
+      appVersion: '1.2.3',
+      isNewArchitecture: true,
+      reactNativeVersion: '0.87.0',
+    },
   };
 });
 
 import React from 'react';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, render } from '@testing-library/react-native';
 import {
+  ActivityIndicator,
+  AppState,
   Linking,
   Modal,
   Platform,
   StatusBar,
+  TurboModuleRegistry,
+  UIManager,
+  type TurboModule,
   StyleSheet,
   View,
   type EmitterSubscription,
@@ -102,6 +128,24 @@ function provider(
   );
 }
 
+const TEST_DOCUMENT_ID = 'doc_test';
+
+function bridgeTokenFrom(script: string): string {
+  const match = /var token = ("(?:\\.|[^"\\])*")/.exec(script);
+  if (!match?.[1]) {
+    throw new Error('Connect.js bridge token was not defined');
+  }
+  return JSON.parse(match[1]) as string;
+}
+
+function envelope(message: unknown): string {
+  return JSON.stringify({
+    token: bridgeTokenFrom(webViewProps.injectedJavaScriptBeforeContentLoaded),
+    documentId: TEST_DOCUMENT_ID,
+    message: JSON.stringify(message),
+  });
+}
+
 function readInjected(script: string): {
   initParams: {
     appearance?: { variables?: { fontFamily?: string; colorPrimary?: string } };
@@ -112,11 +156,27 @@ function readInjected(script: string): {
     setDefaultFilters?: { status?: string[]; date?: { after?: string } };
   };
 } {
-  const sandbox: {
-    window: { ReactNativeWebView?: { injectedObjectJson?: () => string } };
-  } = { window: {} };
-  vm.runInNewContext(script, sandbox);
-  const read = sandbox.window.ReactNativeWebView?.injectedObjectJson;
+  const hrefMatch = /window\.location\.href === ("(?:\\.|[^"\\])*")/.exec(
+    script
+  );
+  const href = hrefMatch?.[1] ? (JSON.parse(hrefMatch[1]) as string) : '';
+  const sandboxWindow: {
+    top?: unknown;
+    location: { origin: string; pathname: string; href: string };
+    ReactNativeWebView?: { injectedObjectJson?: () => string };
+  } = {
+    location: {
+      origin: 'https://connect-js.stripe.com',
+      pathname: '/v1.0/react_native_webview.html',
+      href,
+    },
+    ReactNativeWebView: { postMessage() {} } as {
+      injectedObjectJson?: () => string;
+    },
+  };
+  sandboxWindow.top = sandboxWindow;
+  vm.runInNewContext(script, { window: sandboxWindow });
+  const read = sandboxWindow.ReactNativeWebView?.injectedObjectJson;
   if (!read) {
     throw new Error('Connect.js injected object was not defined');
   }
@@ -124,7 +184,7 @@ function readInjected(script: string): {
 }
 
 async function send(message: unknown) {
-  const data = typeof message === 'string' ? message : JSON.stringify(message);
+  const data = typeof message === 'string' ? message : envelope(message);
   await act(async () => {
     await webViewProps.onMessage({ nativeEvent: { data } });
   });
@@ -155,6 +215,7 @@ describe('Connect embedded components', () => {
 
   afterEach(() => {
     Platform.OS = originalOS;
+    jest.useRealTimers();
     jest.restoreAllMocks();
   });
 
@@ -349,6 +410,7 @@ describe('Connect embedded components', () => {
           date: { after: '2024-01-01T00:00:00.000Z' },
         },
       },
+      appInfo: {},
     });
     expect(StyleSheet.flatten(webViewProps.style)).toMatchObject({
       flex: 1,
@@ -426,6 +488,7 @@ describe('Connect embedded components', () => {
       initComponentProps: {
         setDefaultFilters: nextFilters,
       },
+      appInfo: {},
     });
   });
 
@@ -436,7 +499,8 @@ describe('Connect embedded components', () => {
     expect(getClientSecret).toHaveBeenCalledTimes(1);
     expect(mockInjectJavaScript).toHaveBeenCalledWith(
       deliverToWrapper(
-        `window.clientSecretDeferred.resolve(${JSON.stringify('say "hi"\\')});`
+        `window.clientSecretDeferred.resolve(${JSON.stringify('say "hi"\\')});`,
+        TEST_DOCUMENT_ID
       )
     );
   });
@@ -590,11 +654,18 @@ describe('Connect embedded components', () => {
     expect(mockInjectJavaScript).not.toHaveBeenCalled();
   });
 
-  it('opens https verification and returns the deep link to Connect.js', async () => {
-    const onLoadError = jest.fn();
-    const { unmount } = render(
-      provider(<Payments onLoadError={onLoadError} />)
-    );
+  it('returns only a stripe-connect URL and clears a cancelled auth', async () => {
+    jest.useFakeTimers();
+    let appState: ((state: string) => void) | undefined;
+    jest
+      .spyOn(AppState, 'addEventListener')
+      .mockImplementation((_type, handler) => {
+        appState = handler as (state: string) => void;
+        return { remove: jest.fn() } as unknown as ReturnType<
+          typeof AppState.addEventListener
+        >;
+      });
+    const { unmount } = render(provider(<Payments />));
     urlListener?.({ url: 'myapp://early' });
     expect(mockInjectJavaScript).not.toHaveBeenCalled();
     await send({
@@ -605,16 +676,469 @@ describe('Connect embedded components', () => {
       'https://verify.stripe.com/start'
     );
     urlListener?.({ url: 'myapp://connect' });
+    expect(mockInjectJavaScript).not.toHaveBeenCalled();
+    urlListener?.({ url: 'stripe-connect://return' });
     expect(mockInjectJavaScript).toHaveBeenCalledWith(
       deliverToWrapper(
         `window.returnedFromAuthenticatedWebView(${JSON.stringify({
           id: 'req_1',
-          url: 'myapp://connect',
-        })});`
+          url: 'stripe-connect://return',
+        })});`,
+        TEST_DOCUMENT_ID
       )
     );
+    mockInjectJavaScript.mockClear();
+    await send({
+      type: 'openAuthenticatedWebView',
+      data: { id: 'req_cancel', url: 'https://verify.stripe.com/cancel' },
+    });
+    appState?.('background');
+    appState?.('active');
+    await send({
+      type: 'openAuthenticatedWebView',
+      data: { id: 'req_replaced', url: 'https://verify.stripe.com/start' },
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(500);
+    });
+    expect(mockInjectJavaScript).not.toHaveBeenCalled();
+    appState?.('background');
+    appState?.('active');
+    await act(async () => {
+      jest.advanceTimersByTime(500);
+    });
+    expect(mockInjectJavaScript).toHaveBeenCalledWith(
+      deliverToWrapper(
+        `window.returnedFromAuthenticatedWebView(${JSON.stringify({
+          id: 'req_replaced',
+          url: null,
+        })});`,
+        TEST_DOCUMENT_ID
+      )
+    );
+    mockInjectJavaScript.mockClear();
+    urlListener?.({ url: 'stripe-connect://later' });
+    expect(mockInjectJavaScript).not.toHaveBeenCalled();
     unmount();
     expect(removeListener).toHaveBeenCalledTimes(1);
+    jest.useRealTimers();
+  });
+
+  it('uses the native auth session on iOS and ignores a later deep link', async () => {
+    const openAuthenticatedWebView = jest
+      .fn()
+      .mockResolvedValueOnce({ url: 'stripe-connect://native' })
+      .mockResolvedValueOnce(null);
+    jest.spyOn(TurboModuleRegistry, 'get').mockImplementation((name) => {
+      if (name === 'StripeConnect') {
+        return {
+          openAuthenticatedWebView,
+          downloadAndShareFile: jest.fn().mockResolvedValue({ success: true }),
+        } as TurboModule;
+      }
+      return null;
+    });
+    render(provider(<Payments />));
+    await send({
+      type: 'openAuthenticatedWebView',
+      data: { id: 'req_native', url: 'https://verify.stripe.com/start' },
+    });
+    expect(Linking.openURL).not.toHaveBeenCalled();
+    expect(mockInjectJavaScript).toHaveBeenCalledWith(
+      deliverToWrapper(
+        `window.returnedFromAuthenticatedWebView(${JSON.stringify({
+          id: 'req_native',
+          url: 'stripe-connect://native',
+        })});`,
+        TEST_DOCUMENT_ID
+      )
+    );
+    mockInjectJavaScript.mockClear();
+    await send({
+      type: 'openAuthenticatedWebView',
+      data: { id: 'req_empty', url: 'https://verify.stripe.com/start' },
+    });
+    expect(mockInjectJavaScript).toHaveBeenCalledWith(
+      deliverToWrapper(
+        `window.returnedFromAuthenticatedWebView(${JSON.stringify({
+          id: 'req_empty',
+          url: null,
+        })});`,
+        TEST_DOCUMENT_ID
+      )
+    );
+    urlListener?.({ url: 'stripe-connect://unrelated' });
+    expect(mockInjectJavaScript).toHaveBeenCalledTimes(1);
+  });
+
+  it('polls Android for the auth return and does not throw on a failed poll', async () => {
+    jest.useFakeTimers();
+    Platform.OS = 'android';
+    const poll = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('not ready'))
+      .mockResolvedValueOnce([
+        'https://example.com/ignore',
+        'stripe-connect://android',
+      ])
+      .mockResolvedValueOnce(['stripe-connect://android']);
+    const handled = jest.fn().mockRejectedValue(new Error('flag'));
+    const downloadAndShareFile = jest
+      .fn()
+      .mockResolvedValueOnce({ success: false, error: 'ShareFailed' })
+      .mockRejectedValueOnce(new Error('share broke'));
+    jest.spyOn(TurboModuleRegistry, 'get').mockImplementation((name) => {
+      if (name === 'StripeConnect') {
+        return {
+          openAuthenticatedWebView: jest.fn().mockResolvedValue(null),
+          downloadAndShareFile,
+          pollAndClearPendingStripeConnectUrls: poll,
+          authWebViewDeepLinkHandled: handled,
+        } as TurboModule;
+      }
+      return null;
+    });
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    render(provider(<Payments />));
+    await send({
+      type: 'openAuthenticatedWebView',
+      data: { id: 'req_android', url: 'https://verify.stripe.com/start' },
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(500);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(500);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(handled).toHaveBeenCalledWith('req_android');
+    expect(mockInjectJavaScript).toHaveBeenCalledWith(
+      deliverToWrapper(
+        `window.returnedFromAuthenticatedWebView(${JSON.stringify({
+          id: 'req_android',
+          url: 'stripe-connect://android',
+        })});`,
+        TEST_DOCUMENT_ID
+      )
+    );
+    webViewProps.onShouldStartLoadWithRequest({
+      url: 'https://stripe-data-exports.com/a.csv',
+    });
+    webViewProps.onOpenWindow({
+      nativeEvent: { targetUrl: 'https://stripe-data-exports.com/b.csv' },
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(warn).toHaveBeenCalled();
+    jest.useRealTimers();
+  });
+
+  it('ignores a stale auth result and a rejected Android poll', async () => {
+    let resolveFirst: (value: { url: string }) => void = () => {};
+    const openAuthenticatedWebView = jest
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          })
+      )
+      .mockResolvedValueOnce(null);
+    jest.spyOn(TurboModuleRegistry, 'get').mockImplementation((name) => {
+      if (name === 'StripeConnect') {
+        return {
+          openAuthenticatedWebView,
+          downloadAndShareFile: jest.fn(),
+        } as TurboModule;
+      }
+      return null;
+    });
+    render(provider(<Payments />));
+    let first: Promise<void> | undefined;
+    await act(async () => {
+      first = webViewProps.onMessage({
+        nativeEvent: {
+          data: envelope({
+            type: 'openAuthenticatedWebView',
+            data: { id: 'req_stale', url: 'https://verify.stripe.com/start' },
+          }),
+        },
+      });
+      await webViewProps.onMessage({
+        nativeEvent: {
+          data: envelope({
+            type: 'openAuthenticatedWebView',
+            data: { id: 'req_next', url: 'https://verify.stripe.com/start' },
+          }),
+        },
+      });
+      resolveFirst({ url: 'stripe-connect://late' });
+      await first;
+    });
+
+    jest.useFakeTimers();
+    Platform.OS = 'android';
+    const poll = jest.fn().mockRejectedValue(new Error('poll failed'));
+    jest.spyOn(TurboModuleRegistry, 'get').mockImplementation((name) => {
+      if (name === 'StripeConnect') {
+        return {
+          openAuthenticatedWebView: jest.fn().mockResolvedValue(null),
+          downloadAndShareFile: jest.fn(),
+          pollAndClearPendingStripeConnectUrls: poll,
+        } as TurboModule;
+      }
+      return null;
+    });
+    const { unmount } = render(provider(<Payouts />));
+    await send({
+      type: 'openAuthenticatedWebView',
+      data: { id: 'req_poll_fail', url: 'https://verify.stripe.com/start' },
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(500);
+      await Promise.resolve();
+    });
+    expect(poll).toHaveBeenCalled();
+    let appState: ((state: string) => void) | undefined;
+    jest
+      .spyOn(AppState, 'addEventListener')
+      .mockImplementation((_type, handler) => {
+        appState = handler as (state: string) => void;
+        return { remove: jest.fn() } as unknown as ReturnType<
+          typeof AppState.addEventListener
+        >;
+      });
+    unmount();
+    const mounted = render(provider(<Payments />));
+    await send({
+      type: 'openAuthenticatedWebView',
+      data: { id: 'req_unmount', url: 'https://verify.stripe.com/start' },
+    });
+    appState?.('background');
+    appState?.('active');
+    mounted.unmount();
+    jest.useRealTimers();
+  });
+
+  it('reports a native auth failure as a cancellation', async () => {
+    const openAuthenticatedWebView = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('no session'))
+      .mockRejectedValueOnce('no session');
+    jest.spyOn(TurboModuleRegistry, 'get').mockImplementation((name) => {
+      if (name === 'StripeConnect') {
+        return {
+          openAuthenticatedWebView,
+          downloadAndShareFile: jest.fn(),
+        } as TurboModule;
+      }
+      return null;
+    });
+    render(provider(<Payments />));
+    await send({
+      type: 'openAuthenticatedWebView',
+      data: { id: 'req_fail', url: 'https://verify.stripe.com/start' },
+    });
+    expect(mockInjectJavaScript).toHaveBeenCalledWith(
+      deliverToWrapper(
+        `window.returnedFromAuthenticatedWebView(${JSON.stringify({
+          id: 'req_fail',
+          url: null,
+        })});`,
+        TEST_DOCUMENT_ID
+      )
+    );
+    await send({
+      type: 'openAuthenticatedWebView',
+      data: { id: 'req_fail_text', url: 'https://verify.stripe.com/start' },
+    });
+  });
+
+  it('drops an empty client secret and a malformed bridge message', async () => {
+    const onLoadError = jest.fn();
+    render(
+      provider(<Payments onLoadError={onLoadError} />, {
+        getClientSecret: async () => '',
+      })
+    );
+    await send({ type: 'fetchClientSecret' });
+    await act(async () => {
+      await webViewProps.onMessage({
+        nativeEvent: {
+          data: JSON.stringify({
+            token: bridgeTokenFrom(
+              webViewProps.injectedJavaScriptBeforeContentLoaded
+            ),
+            documentId: TEST_DOCUMENT_ID,
+            message: '{',
+          }),
+        },
+      });
+    });
+    expect(onLoadError).toHaveBeenCalledWith({
+      elementTagName: 'payments',
+      error: {
+        type: 'account_session_create_error',
+        message: 'Account Session fetch failed',
+      },
+    });
+    webViewProps.onShouldStartLoadWithRequest({
+      url: 'https://stripe-data-exports.com/no-native.csv',
+    });
+    expect(Linking.openURL).not.toHaveBeenCalledWith(
+      'https://stripe-data-exports.com/no-native.csv'
+    );
+  });
+
+  it('cancels auth after resume and clears a pending timeout on unmount', async () => {
+    jest.useFakeTimers();
+    let appState: ((state: string) => void) | undefined;
+    jest
+      .spyOn(AppState, 'addEventListener')
+      .mockImplementation((_type, handler) => {
+        appState = handler as (state: string) => void;
+        return { remove: jest.fn() } as unknown as ReturnType<
+          typeof AppState.addEventListener
+        >;
+      });
+    const { unmount } = render(provider(<Payments />));
+    appState?.('active');
+    await send({
+      type: 'openAuthenticatedWebView',
+      data: { id: 'req_timer', url: 'https://verify.stripe.com/start' },
+    });
+    appState?.('background');
+    appState?.('active');
+    appState?.('active');
+    urlListener?.({ url: 'stripe-connect://before-timeout' });
+    expect(mockInjectJavaScript).toHaveBeenCalled();
+    unmount();
+    jest.useRealTimers();
+  });
+
+  it('ignores Android polls that are not a stripe-connect return', async () => {
+    jest.useFakeTimers();
+    Platform.OS = 'android';
+    const poll = jest.fn().mockResolvedValue(['https://example.com/nope']);
+    const handled = jest.fn().mockRejectedValue(new Error('flag'));
+    jest.spyOn(TurboModuleRegistry, 'get').mockImplementation((name) => {
+      if (name === 'StripeConnect') {
+        return {
+          openAuthenticatedWebView: jest.fn().mockResolvedValue(null),
+          downloadAndShareFile: jest.fn(),
+          pollAndClearPendingStripeConnectUrls: poll,
+          authWebViewDeepLinkHandled: handled,
+        } as TurboModule;
+      }
+      return null;
+    });
+    render(provider(<Payments />));
+    await act(async () => {
+      jest.advanceTimersByTime(500);
+      await Promise.resolve();
+    });
+    await send({
+      type: 'openAuthenticatedWebView',
+      data: { id: 'req_poll', url: 'https://verify.stripe.com/start' },
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(500);
+      await Promise.resolve();
+    });
+    expect(poll).toHaveBeenCalled();
+    expect(mockInjectJavaScript).not.toHaveBeenCalled();
+    jest.useRealTimers();
+  });
+
+  it('forwards an auth challenge and hides the loading indicator', async () => {
+    const onAuthChallengeRequired = jest.fn();
+    const onLoaderStart = jest.fn();
+    const uiManager = UIManager as {
+      getViewManagerConfig?: (name: string) => object | null;
+    };
+    const previousViewManager = uiManager.getViewManagerConfig;
+    uiManager.getViewManagerConfig = jest.fn(() => ({
+      uiViewClassName: 'ConnectAccountOnboardingView',
+    }));
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+    })) as unknown as typeof fetch;
+    try {
+      const { UNSAFE_queryByType } = render(
+        provider(
+          <AccountOnboarding
+            {...({
+              open: true,
+              onExit: jest.fn(),
+              kycRecipientAccountId: 'acct_kyc',
+              authChallenge: {
+                requestId: 'req',
+                completion: { secret: 'secret' },
+              },
+              onAuthChallengeRequired,
+              onLoaderStart,
+            } as React.ComponentProps<typeof AccountOnboarding>)}
+          />
+        )
+      );
+      expect(webViewProps.injectedJavaScriptBeforeContentLoaded).toContain(
+        'acct_kyc'
+      );
+      expect(webViewProps.injectedJavaScriptBeforeContentLoaded).toContain(
+        'secret'
+      );
+      expect(UNSAFE_queryByType(ActivityIndicator)).toBeTruthy();
+      await send({
+        type: 'onSetterFunctionCalled',
+        data: {
+          setter: 'setOnAuthChallengeRequired',
+          value: { action: 'confirm', requestId: 'req' },
+        },
+      });
+      expect(onAuthChallengeRequired).toHaveBeenCalledWith({
+        action: 'confirm',
+        requestId: 'req',
+      });
+      await send({
+        type: 'onSetterFunctionCalled',
+        data: {
+          setter: 'setOnLoaderStart',
+          value: { elementTagName: 'account-onboarding' },
+        },
+      });
+      expect(onLoaderStart).toHaveBeenCalledWith({
+        elementTagName: 'account-onboarding',
+      });
+      expect(UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+    } finally {
+      uiManager.getViewManagerConfig = previousViewManager;
+      global.fetch = originalFetch;
+    }
+  }, 15_000);
+
+  it('ignores a prototype setter and records component load', async () => {
+    render(provider(<Payments />));
+    await send({
+      type: 'onSetterFunctionCalled',
+      data: { setter: 'set__proto__', value: { poisoned: true } },
+    });
+    await send({ type: 'componentLoaded' });
+    await send({
+      type: 'pageDidLoad',
+      data: { pageViewId: 'pv_1' },
+    });
+    expect(mockInjectJavaScript).not.toHaveBeenCalled();
+    jest.useFakeTimers();
+    render(provider(<Payouts />));
+    await act(async () => {
+      jest.advanceTimersByTime(100);
+    });
+    expect(mockReload).toHaveBeenCalled();
+    jest.useRealTimers();
   });
 
   it('rejects a non-https verification URL', async () => {
@@ -656,7 +1180,7 @@ describe('Connect embedded components', () => {
     await act(async () => {
       opened = webViewProps.onMessage({
         nativeEvent: {
-          data: JSON.stringify({
+          data: envelope({
             type: 'openAuthenticatedWebView',
             data: { id: 'req_1', url: 'https://verify.stripe.com/start' },
           }),
@@ -708,7 +1232,86 @@ describe('Connect embedded components', () => {
     webViewProps.onOpenWindow({ nativeEvent: { targetUrl: page } });
     webViewProps.onShouldStartLoadWithRequest({ url: 'custom:payload' });
     expect(Linking.openURL).not.toHaveBeenCalled();
+    expect(
+      webViewProps.onShouldStartLoadWithRequest({
+        url: 'https://js.stripe.com/v3',
+        navigationType: 'other',
+        isTopFrame: false,
+        mainDocumentURL: page,
+      })
+    ).toBe(true);
+    expect(
+      webViewProps.onShouldStartLoadWithRequest({
+        url: 'about:blank',
+        navigationType: 'other',
+        isTopFrame: false,
+        mainDocumentURL: page,
+      })
+    ).toBe(true);
+    expect(
+      webViewProps.onShouldStartLoadWithRequest({
+        url: 'custom:frame',
+        navigationType: 'other',
+        isTopFrame: false,
+        mainDocumentURL: page,
+      })
+    ).toBe(false);
+    expect(Linking.openURL).not.toHaveBeenCalled();
+    const downloadAndShareFile = jest.fn().mockResolvedValue({ success: true });
+    jest.spyOn(TurboModuleRegistry, 'get').mockImplementation((name) => {
+      if (name === 'StripeConnect') {
+        return {
+          openAuthenticatedWebView: jest.fn(),
+          downloadAndShareFile,
+        } as TurboModule;
+      }
+      return null;
+    });
+    webViewProps.onShouldStartLoadWithRequest({
+      url: 'https://stripe-data-exports.com/report.csv',
+    });
+    webViewProps.onOpenWindow({
+      nativeEvent: {
+        targetUrl: 'https://stripe-data-exports.s3.amazonaws.com/x.csv',
+      },
+    });
+    expect(downloadAndShareFile).toHaveBeenCalledWith(
+      'https://stripe-data-exports.com/report.csv',
+      null
+    );
+    expect(downloadAndShareFile).toHaveBeenCalledWith(
+      'https://stripe-data-exports.s3.amazonaws.com/x.csv',
+      null
+    );
+    expect(webViewProps.mediaCapturePermissionGrantType).toBe(
+      'grantIfSameHostElsePrompt'
+    );
+    expect(webViewProps.allowsInlineMediaPlayback).toBe(true);
+    expect(webViewProps.mediaPlaybackRequiresUserAction).toBe(false);
+    expect(webViewProps.renderLoading?.()).toBeTruthy();
+    webViewProps.onLayout?.();
+    webViewProps.onLayout?.();
   });
+
+  it('uses the native onboarding modal when the view manager exists', () => {
+    const uiManager = UIManager as {
+      getViewManagerConfig: (name: string) => object | null;
+    };
+    const previous = uiManager.getViewManagerConfig;
+    uiManager.getViewManagerConfig = jest.fn(() => ({
+      uiViewClassName: 'ConnectAccountOnboardingView',
+    }));
+    const { UNSAFE_queryByType, queryByTestId, rerender } = render(
+      provider(<AccountOnboarding open title="Setup" onExit={jest.fn()} />)
+    );
+    expect(queryByTestId('connect-webview')).toBeTruthy();
+    expect(UNSAFE_queryByType(Modal)).toBeNull();
+    rerender(
+      provider(<AccountOnboarding open title="Setup" onExit={jest.fn()} />)
+    );
+    expect(queryByTestId('connect-webview')).toBeTruthy();
+    uiManager.getViewManagerConfig = previous;
+  }, 15_000);
 
   it('presents account onboarding as a controlled modal', async () => {
     const onExit = jest.fn();
@@ -717,21 +1320,20 @@ describe('Connect embedded components', () => {
       fields: 'currently_due',
       futureRequirements: 'include',
     };
-    const { rerender, getByText, getByRole, queryByTestId, UNSAFE_getByType } =
-      render(
-        provider(
-          <AccountOnboarding
-            title="Complete your account setup"
-            open
-            onExit={onExit}
-            onStepChange={onStepChange}
-            collectionOptions={collectionOptions}
-            fullTermsOfServiceUrl="https://example.com/tos"
-            recipientTermsOfServiceUrl="https://example.com/recipient"
-            privacyPolicyUrl="https://example.com/privacy"
-          />
-        )
-      );
+    const { rerender, queryByTestId, UNSAFE_getByType, UNSAFE_root } = render(
+      provider(
+        <AccountOnboarding
+          title="Complete your account setup"
+          open
+          onExit={onExit}
+          onStepChange={onStepChange}
+          collectionOptions={collectionOptions}
+          fullTermsOfServiceUrl="https://example.com/tos"
+          recipientTermsOfServiceUrl="https://example.com/recipient"
+          privacyPolicyUrl="https://example.com/privacy"
+        />
+      )
+    );
     const modal = UNSAFE_getByType(Modal);
     expect(modal.props.visible).toBe(true);
     expect(modal.props.animationType).toBe('slide');
@@ -744,9 +1346,12 @@ describe('Connect embedded components', () => {
     expect(script).toContain('https://example.com/tos');
     expect(script).toContain('https://example.com/recipient');
     expect(script).toContain('https://example.com/privacy');
-    expect(getByText('Complete your account setup')).toBeTruthy();
+    const bar = UNSAFE_root.findAll(
+      (node) => String(node.type) === 'NavigationBar'
+    )[0];
+    expect(bar?.props.title).toBe('Complete your account setup');
     expect(StyleSheet.flatten(webViewProps.style)).toEqual({ flex: 1 });
-    fireEvent.press(getByRole('button', { name: 'Close' }));
+    bar?.props.onCloseButtonPress();
     expect(onExit).toHaveBeenCalledTimes(1);
     await send({
       type: 'onSetterFunctionCalled',

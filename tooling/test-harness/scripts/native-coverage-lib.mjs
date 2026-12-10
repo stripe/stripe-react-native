@@ -55,6 +55,12 @@ export function listNativeSources(root, layer) {
         files,
         accept
       );
+      walk(
+        path.join(root, 'packages/connect/native/android/src/main'),
+        root,
+        files,
+        accept
+      );
     }
   } else {
     throw new Error(`--layer expects jest, ios, or android`);

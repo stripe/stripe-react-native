@@ -1,28 +1,50 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { CanceledError } from '@stripe/react-native-core';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { CanceledError, SYSTEM_INFO } from '@stripe/react-native-core';
 import {
+  ActivityIndicator,
+  AppState,
   Linking,
+  Platform,
   StyleSheet,
+  UIManager,
+  View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { WebView } from 'react-native-webview';
 import type { WebViewMessageEvent } from 'react-native-webview';
 
+import { AnalyticsClient } from './analytics/AnalyticsClient';
+import { ComponentAnalyticsClient } from './analytics/ComponentAnalyticsClient';
+import { createBridgeToken, unwrapBridgeMessage } from './bridgeAuth';
 import {
   buildInjectedObjectScript,
   callbackName,
   connectPageUrl,
+  CONNECT_JS_ORIGIN,
   CONNECT_USER_AGENT,
+  decideNavigation,
   deliverToWrapper,
+  isCsvExportUrl,
   isHttpsUrl,
   openExternalUrl,
   setterScript,
-  shouldLoadInWebView,
   updateInstanceScript,
   withDefaultFontFamily,
+  WRAPPER_PATH,
 } from './connectPage';
+import { loadConnectAuthNative } from './connectNative';
 import { useConnectContext } from './context';
+import {
+  parseComponentHeightChanged,
+  parseSheetChanged,
+  scriptsRevision,
+} from './inline';
 import {
   loadCollectBankAccountToken,
   toStripeJsBankAccountToken,
@@ -35,6 +57,60 @@ type ConnectCallbacks = {
   onStepChange?: (value?: unknown) => void;
   onClose?: (value?: unknown) => void;
   onCloseWebView?: (value?: unknown) => void;
+  onAuthChallengeRequired?: (value?: unknown) => void;
+  onNotificationsChange?: (value?: unknown) => void;
+};
+
+type PendingAuth = {
+  id: string;
+  documentId: string;
+  timeoutId?: ReturnType<typeof setTimeout>;
+};
+
+const POLL_MS = 500;
+const AUTH_CANCEL_GRACE_MS = 500;
+const INLINE_HOST_NAME = 'StripeConnectInlineHost';
+
+type InlineHostModule = {
+  default: React.ComponentType<
+    React.PropsWithChildren<{
+      ref?: React.Ref<object | null>;
+      style?: StyleProp<ViewStyle>;
+      connectJsOrigin: string;
+      scriptsRevision: number;
+      sheetBackgroundColor?: string;
+      onAttach: (event: { nativeEvent: { attached: boolean } }) => void;
+      onOpenUrl: (event: { nativeEvent: { url: string } }) => void;
+    }>
+  >;
+  Commands: {
+    sheetChanged: (
+      viewRef: object,
+      sheetId: string,
+      height: number,
+      dismissible: boolean
+    ) => void;
+    resetSheets: (viewRef: object) => void;
+  };
+};
+
+function loadInlineHost(): InlineHostModule {
+  // Metro resolves the static path. Tests replace the module.
+  return require('./specs/NativeConnectInlineHost') as InlineHostModule;
+}
+
+type ConnectWebView = typeof import('react-native-webview').WebView;
+
+function loadWebView(): ConnectWebView {
+  // Metro resolves the literal path. The require stays inside this function so
+  // importing @stripe/stripe-react-native does not initialize RNCWebViewModule.
+  return (require('react-native-webview') as { WebView: ConnectWebView })
+    .WebView;
+}
+
+type WebViewHandle = {
+  injectJavaScript: (script: string) => void;
+  reload: () => void;
 };
 
 type ConnectMessage = {
@@ -147,6 +223,8 @@ export function EmbeddedComponent({
   onLoadError,
   onPageDidLoad,
   style,
+  inline = false,
+  onContentHeightChange,
 }: {
   component: string;
   componentProps: Record<string, unknown>;
@@ -155,13 +233,52 @@ export function EmbeddedComponent({
   onLoadError?: (event: LoadError) => void;
   onPageDidLoad?: () => void;
   style?: StyleProp<ViewStyle>;
-}): React.ReactElement {
+  inline?: boolean;
+  onContentHeightChange?: (height: number) => void;
+}): React.ReactElement | null {
   const connect = useConnectContext();
-  const ref = useRef<React.ElementRef<typeof WebView>>(null);
-  const pendingAuthId = useRef<string | null>(null);
+  const ref = useRef<WebViewHandle>(null);
+  const pendingAuth = useRef<PendingAuth | null>(null);
   const pendingFinancialConnections = useRef<string | null>(null);
+  const [bridgeToken] = useState(createBridgeToken);
+  const hasLoggedUnauthorized = useRef(false);
+  const hasTriedSourceReload = useRef(false);
+  const hasBeenViewed = useRef(false);
+  const appState = useRef(AppState.currentState);
+  const hostRef = useRef<object | null>(null);
+  const lastContentHeight = useRef<number | undefined>(undefined);
+  const [isInlineHostRegistered] = useState(
+    () =>
+      !inline ||
+      (typeof UIManager.hasViewManagerConfig === 'function' &&
+        UIManager.hasViewManagerConfig(INLINE_HOST_NAME))
+  );
+  const [inlineHostState, setInlineHostState] = useState<
+    'pending' | 'attached' | 'failed'
+  >('pending');
+  const [contentHeight, setContentHeight] = useState(0);
   const pageUrl = useMemo(
     () => connectPageUrl(component, connect.publishableKey),
+    [component, connect.publishableKey]
+  );
+  const componentAnalytics = useMemo(
+    () =>
+      new ComponentAnalyticsClient(
+        new AnalyticsClient({
+          sdkVersion: SYSTEM_INFO.sdkVersion,
+          osVersion: SYSTEM_INFO.osVersion,
+          deviceType: SYSTEM_INFO.deviceType,
+          appName: SYSTEM_INFO.appName,
+          appVersion: SYSTEM_INFO.appVersion,
+          isNewArchitecture: SYSTEM_INFO.isNewArchitecture,
+          reactNativeVersion: SYSTEM_INFO.reactNativeVersion,
+        }),
+        {
+          publishableKey: connect.publishableKey,
+          livemode: connect.publishableKey.startsWith('pk_live_'),
+          component,
+        }
+      ),
     [component, connect.publishableKey]
   );
   const injectedObject = useMemo(
@@ -172,32 +289,141 @@ export function EmbeddedComponent({
         fonts: connect.fonts,
       },
       initComponentProps: componentProps,
+      appInfo: {},
     }),
     [connect.appearance, connect.locale, connect.fonts, componentProps]
   );
   const injectedScript = useMemo(
-    () => buildInjectedObjectScript(injectedObject),
-    [injectedObject]
+    () =>
+      buildInjectedObjectScript(injectedObject, {
+        token: bridgeToken,
+        origin: CONNECT_JS_ORIGIN,
+        path: WRAPPER_PATH,
+        url: pageUrl,
+      }),
+    [bridgeToken, injectedObject, pageUrl]
+  );
+  const textColor =
+    connect.appearance?.variables?.colorSecondaryText || '#888888';
+
+  const reply = useCallback((script: string, documentId: string) => {
+    ref.current?.injectJavaScript(deliverToWrapper(script, documentId));
+  }, []);
+
+  const finishAuth = useCallback(
+    (id: string, url: string | null, documentId: string) => {
+      const pending = pendingAuth.current;
+      if (!pending || pending.id !== id) {
+        return;
+      }
+      if (pending.timeoutId) {
+        clearTimeout(pending.timeoutId);
+      }
+      pendingAuth.current = null;
+      reply(
+        `window.returnedFromAuthenticatedWebView(${JSON.stringify({
+          id,
+          url,
+        })});`,
+        documentId
+      );
+      if (url) {
+        componentAnalytics.logAuthenticatedWebViewRedirected(id);
+      } else {
+        componentAnalytics.logAuthenticatedWebViewCanceled(id);
+      }
+    },
+    [componentAnalytics, reply]
   );
 
   useEffect(() => {
+    componentAnalytics.logComponentCreated();
+  }, [componentAnalytics]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || hasTriedSourceReload.current) {
+      return undefined;
+    }
+    hasTriedSourceReload.current = true;
+    const timer = setTimeout(() => {
+      ref.current?.reload();
+    }, 100);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (loadConnectAuthNative()) {
+      return undefined;
+    }
     const subscription = Linking.addEventListener('url', (event) => {
-      const id = pendingAuthId.current;
-      if (!id) {
+      const pending = pendingAuth.current;
+      if (!pending || !event.url.startsWith('stripe-connect://')) {
         return;
       }
-      pendingAuthId.current = null;
-      ref.current?.injectJavaScript(
-        deliverToWrapper(
-          `window.returnedFromAuthenticatedWebView(${JSON.stringify({
-            id,
-            url: event.url,
-          })});`
-        )
-      );
+      finishAuth(pending.id, event.url, pending.documentId);
     });
     return () => subscription.remove();
-  }, []);
+  }, [finishAuth]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') {
+      return undefined;
+    }
+    const native = loadConnectAuthNative();
+    if (!native?.pollAndClearPendingStripeConnectUrls) {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      const pending = pendingAuth.current;
+      if (!pending) {
+        return;
+      }
+      native
+        .pollAndClearPendingStripeConnectUrls?.()
+        .then((urls) => {
+          const url = urls?.find((item) =>
+            item.startsWith('stripe-connect://')
+          );
+          if (!url || pendingAuth.current?.id !== pending.id) {
+            return;
+          }
+          native
+            .authWebViewDeepLinkHandled?.(pending.id)
+            ?.catch(() => undefined);
+          finishAuth(pending.id, url, pending.documentId);
+        })
+        .catch(() => undefined);
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [finishAuth]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      const previous = appState.current;
+      const resumed =
+        typeof previous === 'string' &&
+        /inactive|background/.test(previous) &&
+        next === 'active';
+      appState.current = next;
+      const pending = pendingAuth.current;
+      if (!resumed || !pending || pending.timeoutId) {
+        return;
+      }
+      pending.timeoutId = setTimeout(() => {
+        if (pendingAuth.current?.id === pending.id) {
+          finishAuth(pending.id, null, pending.documentId);
+        }
+      }, AUTH_CANCEL_GRACE_MS);
+    });
+    return () => {
+      const pending = pendingAuth.current;
+      if (pending?.timeoutId) {
+        clearTimeout(pending.timeoutId);
+      }
+      pendingAuth.current = null;
+      subscription.remove();
+    };
+  }, [finishAuth]);
 
   const appearanceRef = useRef(connect.appearance);
   const localeRef = useRef(connect.locale);
@@ -235,10 +461,26 @@ export function EmbeddedComponent({
 
   const onMessage = useCallback(
     async (event: WebViewMessageEvent) => {
+      const unwrapped = unwrapBridgeMessage(
+        event.nativeEvent.data,
+        bridgeToken
+      );
+      if (!unwrapped) {
+        if (!hasLoggedUnauthorized.current) {
+          hasLoggedUnauthorized.current = true;
+          componentAnalytics.logUnauthorizedMessage();
+        }
+        return;
+      }
+      const { documentId } = unwrapped;
       let message: ConnectMessage;
       try {
-        message = JSON.parse(event.nativeEvent.data) as ConnectMessage;
+        message = JSON.parse(unwrapped.message) as ConnectMessage;
       } catch {
+        componentAnalytics.logDeserializeMessageError(
+          'unknown',
+          new Error('malformed bridge message')
+        );
         return;
       }
       if (!message || typeof message.type !== 'string') {
@@ -256,15 +498,24 @@ export function EmbeddedComponent({
           onLoadError?.(accountSessionError(component));
           return;
         }
-        ref.current?.injectJavaScript(
-          deliverToWrapper(
-            `window.clientSecretDeferred.resolve(${JSON.stringify(clientSecret)});`
-          )
+        reply(
+          `window.clientSecretDeferred.resolve(${JSON.stringify(clientSecret)});`,
+          documentId
         );
         return;
       }
       if (message.type === 'pageDidLoad') {
+        const pageViewId = isRecord(message.data)
+          ? message.data.pageViewId
+          : undefined;
+        componentAnalytics.logComponentWebPageLoaded(
+          typeof pageViewId === 'string' ? pageViewId : undefined
+        );
         onPageDidLoad?.();
+        return;
+      }
+      if (message.type === 'componentLoaded') {
+        componentAnalytics.logComponentLoaded();
         return;
       }
       if (message.type === 'closeWebView') {
@@ -279,8 +530,35 @@ export function EmbeddedComponent({
           onLoadError?.(authenticationError(component));
           return;
         }
-        pendingAuthId.current = id;
-        return openExternalUrl(url);
+        pendingAuth.current = { id, documentId };
+        componentAnalytics.logAuthenticatedWebViewOpened(id);
+        const native = loadConnectAuthNative();
+        try {
+          if (native && Platform.OS === 'ios') {
+            const result = await native.openAuthenticatedWebView(id, url);
+            const resultUrl =
+              result &&
+              typeof result === 'object' &&
+              !Array.isArray(result) &&
+              typeof result.url === 'string'
+                ? result.url
+                : null;
+            finishAuth(id, resultUrl, documentId);
+            return;
+          }
+          if (native && Platform.OS === 'android') {
+            await native.openAuthenticatedWebView(id, url);
+            return;
+          }
+          await openExternalUrl(url);
+        } catch (error) {
+          componentAnalytics.logAuthenticatedWebViewError(
+            id,
+            error instanceof Error ? error : new Error(String(error))
+          );
+          finishAuth(id, null, documentId);
+        }
+        return;
       }
       if (message.type === 'openFinancialConnections') {
         if (!isRecord(message.data)) {
@@ -290,13 +568,17 @@ export function EmbeddedComponent({
         if (typeof id !== 'string') {
           return;
         }
-        const reply = (value: FinancialConnectionsReply) => {
-          ref.current?.injectJavaScript(
-            setterScript('setCollectMobileFinancialConnectionsResult', value)
+        const postFinancialConnections = (value: FinancialConnectionsReply) => {
+          reply(
+            `window.callSetterWithSerializableValue(${JSON.stringify({
+              setter: 'setCollectMobileFinancialConnectionsResult',
+              value,
+            })});`,
+            documentId
           );
         };
         if (typeof clientSecret !== 'string' || clientSecret.length === 0) {
-          reply(
+          postFinancialConnections(
             financialConnectionsReply(id, {
               error: {
                 code: 'InvalidClientSecret',
@@ -310,7 +592,7 @@ export function EmbeddedComponent({
           connectedAccountId != null &&
           typeof connectedAccountId !== 'string'
         ) {
-          reply(
+          postFinancialConnections(
             financialConnectionsReply(id, {
               error: {
                 code: 'InvalidConnectedAccountId',
@@ -321,7 +603,7 @@ export function EmbeddedComponent({
           return;
         }
         if (pendingFinancialConnections.current) {
-          reply(
+          postFinancialConnections(
             financialConnectionsReply(id, {
               error: {
                 code: 'AlreadyInProgress',
@@ -344,7 +626,7 @@ export function EmbeddedComponent({
             params
           );
           if (!result.session) {
-            reply(
+            postFinancialConnections(
               financialConnectionsReply(id, {
                 error: {
                   code: 'UnexpectedError',
@@ -354,7 +636,7 @@ export function EmbeddedComponent({
             );
             return;
           }
-          reply(
+          postFinancialConnections(
             financialConnectionsReply(id, {
               session: result.session,
               token: result.token
@@ -364,9 +646,9 @@ export function EmbeddedComponent({
           );
         } catch (error) {
           if (isCanceled(error)) {
-            reply(financialConnectionsReply(id, {}));
+            postFinancialConnections(financialConnectionsReply(id, {}));
           } else {
-            reply(
+            postFinancialConnections(
               financialConnectionsReply(id, {
                 error: financialConnectionsFailure(error),
               })
@@ -375,6 +657,39 @@ export function EmbeddedComponent({
         } finally {
           pendingFinancialConnections.current = null;
         }
+        return;
+      }
+      if (message.type === 'callSupplementalFunction') {
+        // message.data is of type {[key]: {functionName: string; args: unknown[]; invocationId: string;}}
+      }
+      if (message.type === 'componentHeightChanged') {
+        if (!inline) {
+          return;
+        }
+        const height = parseComponentHeightChanged(message.data);
+        if (height === undefined || height === lastContentHeight.current) {
+          return;
+        }
+        lastContentHeight.current = height;
+        onContentHeightChange?.(height);
+        setContentHeight(height);
+        return;
+      }
+      if (message.type === 'sheetChanged') {
+        if (!inline) {
+          return;
+        }
+        const sheet = parseSheetChanged(message.data);
+        const host = hostRef.current;
+        if (!sheet || !host) {
+          return;
+        }
+        loadInlineHost().Commands.sheetChanged(
+          host,
+          sheet.sheetId,
+          sheet.height,
+          sheet.dismissible
+        );
         return;
       }
       if (message.type === 'onSetterFunctionCalled') {
@@ -392,50 +707,222 @@ export function EmbeddedComponent({
           return;
         }
         const name = callbackName(setter);
-        const fn = name
-          ? callbacks?.[name as keyof ConnectCallbacks]
-          : undefined;
-        fn?.(data?.value);
+        const fn =
+          callbacks &&
+          name !== null &&
+          Object.prototype.hasOwnProperty.call(callbacks, name)
+            ? callbacks[name as keyof ConnectCallbacks]
+            : undefined;
+        if (typeof fn === 'function') {
+          fn(data?.value);
+        } else if (setter) {
+          componentAnalytics.logUnrecognizedSetter(setter);
+        }
       }
     },
-    [callbacks, component, connect, onLoadError, onLoaderStart, onPageDidLoad]
+    [
+      bridgeToken,
+      callbacks,
+      component,
+      componentAnalytics,
+      connect,
+      finishAuth,
+      inline,
+      onContentHeightChange,
+      onLoadError,
+      onLoaderStart,
+      onPageDidLoad,
+      reply,
+    ]
   );
-  const source = useMemo(() => ({ uri: pageUrl }), [pageUrl]);
-  const onShouldStartLoadWithRequest = useCallback(
-    (request: { url: string }) => {
-      if (shouldLoadInWebView(request.url, pageUrl)) {
-        return true;
+  const reportInlineUnavailable = useCallback(() => {
+    setInlineHostState('failed');
+    onLoadError?.({
+      elementTagName: `stripe-connect-${component}`,
+      error: {
+        type: 'render_error',
+        message:
+          'Native sheets are unavailable, so this component cannot load inline.',
+      },
+    });
+  }, [component, onLoadError]);
+
+  useEffect(() => {
+    if (!isInlineHostRegistered && inlineHostState === 'pending') {
+      reportInlineUnavailable();
+    }
+  }, [isInlineHostRegistered, inlineHostState, reportInlineUnavailable]);
+
+  const onInlineHostAttach = useCallback(
+    (event: { nativeEvent: { attached: boolean } }) => {
+      if (inlineHostState !== 'pending') {
+        return;
       }
-      openExternalUrl(request.url);
-      return false;
+      if (event.nativeEvent.attached) {
+        setInlineHostState('attached');
+      } else {
+        reportInlineUnavailable();
+      }
     },
-    [pageUrl]
+    [inlineHostState, reportInlineUnavailable]
   );
-  const onOpenWindow = useCallback(
-    (event: { nativeEvent: { targetUrl: string } }) => {
-      openExternalUrl(event.nativeEvent.targetUrl);
+
+  const onInlineHostOpenUrl = useCallback(
+    (event: { nativeEvent: { url: string } }) => {
+      openExternalUrl(event.nativeEvent.url);
     },
     []
   );
 
-  return (
+  const onInlineLoadStart = useCallback(() => {
+    const host = hostRef.current;
+    if (!host) {
+      return;
+    }
+    loadInlineHost().Commands.resetSheets(host);
+  }, []);
+
+  const loadsComponentPage = !inline || inlineHostState === 'attached';
+  const source = useMemo(
+    () => (loadsComponentPage ? { uri: pageUrl } : { html: '' }),
+    [loadsComponentPage, pageUrl]
+  );
+  const shareCsv = useCallback((url: string) => {
+    const native = loadConnectAuthNative();
+    if (!native) {
+      return;
+    }
+    native
+      .downloadAndShareFile(url, null)
+      .then((result) => {
+        if (!result.success) {
+          console.warn('CSV export share failed:', result.error);
+        }
+      })
+      .catch((error) => {
+        console.warn('CSV export share failed:', error);
+      });
+  }, []);
+  const onShouldStartLoadWithRequest = useCallback(
+    (request: {
+      url: string;
+      navigationType?: string;
+      isTopFrame?: boolean;
+      mainDocumentURL?: string;
+    }) => {
+      const decision = decideNavigation(request, pageUrl);
+      if (decision === 'share') {
+        shareCsv(request.url);
+        return false;
+      }
+      if (decision === 'allow') {
+        return true;
+      }
+      if (decision === 'external') {
+        openExternalUrl(request.url);
+      }
+      return false;
+    },
+    [pageUrl, shareCsv]
+  );
+  const onOpenWindow = useCallback(
+    (event: { nativeEvent: { targetUrl: string } }) => {
+      if (isCsvExportUrl(event.nativeEvent.targetUrl)) {
+        shareCsv(event.nativeEvent.targetUrl);
+        return;
+      }
+      openExternalUrl(event.nativeEvent.targetUrl);
+    },
+    [shareCsv]
+  );
+  const onLayout = useCallback(() => {
+    if (hasBeenViewed.current) {
+      return;
+    }
+    hasBeenViewed.current = true;
+    componentAnalytics.logComponentViewed();
+  }, [componentAnalytics]);
+
+  const WebView = loadWebView();
+  const webView = (
     <WebView
-      ref={ref}
-      style={style}
+      ref={ref as never}
+      style={
+        inline
+          ? [
+              embeddedStyles.inlineWebView,
+              { height: Math.max(1, contentHeight) },
+            ]
+          : style
+      }
       source={source}
       userAgent={CONNECT_USER_AGENT}
-      // A WebView reload must initialize Connect.js with the current appearance, locale, fonts, and component props.
       injectedJavaScriptBeforeContentLoaded={injectedScript}
+      injectedJavaScriptBeforeContentLoadedForMainFrameOnly
+      startInLoadingState
+      renderLoading={() => (
+        <View style={embeddedStyles.fill}>
+          <ActivityIndicator color={textColor} />
+        </View>
+      )}
+      mediaCapturePermissionGrantType="grantIfSameHostElsePrompt"
+      allowsInlineMediaPlayback
+      mediaPlaybackRequiresUserAction={false}
       onMessage={onMessage}
       onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
       onOpenWindow={onOpenWindow}
+      onLayout={onLayout}
       originWhitelist={['*']}
+      {...(inline
+        ? {
+            javaScriptCanOpenWindowsAutomatically: true,
+            scrollEnabled: false,
+            onLoadStart:
+              Platform.OS === 'android' ? onInlineLoadStart : undefined,
+          }
+        : {})}
     />
+  );
+
+  if (!inline) {
+    return webView;
+  }
+  if (!isInlineHostRegistered) {
+    return null;
+  }
+
+  const InlineHost = loadInlineHost().default;
+  return (
+    <InlineHost
+      ref={hostRef}
+      style={[style, embeddedStyles.inlineContainer, { height: contentHeight }]}
+      connectJsOrigin={CONNECT_JS_ORIGIN}
+      scriptsRevision={scriptsRevision(injectedScript)}
+      sheetBackgroundColor={
+        connect.appearance?.variables?.colorBackground || '#FFFFFF'
+      }
+      onAttach={onInlineHostAttach}
+      onOpenUrl={onInlineHostOpenUrl}
+    >
+      {webView}
+    </InlineHost>
   );
 }
 
 export const embeddedStyles = StyleSheet.create({
   fill: {
     flex: 1,
+  },
+  inlineContainer: {
+    flexGrow: 0,
+    flexShrink: 0,
+    overflow: 'hidden',
+  },
+  inlineWebView: {
+    backgroundColor: 'transparent',
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
   },
 });

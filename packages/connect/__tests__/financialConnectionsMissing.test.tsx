@@ -1,6 +1,7 @@
 const mockInjectJavaScript = jest.fn();
 let webViewProps: {
   onMessage: (event: { nativeEvent: { data: string } }) => Promise<void>;
+  injectedJavaScriptBeforeContentLoaded: string;
 };
 
 jest.mock('react-native-webview', () => {
@@ -8,17 +9,32 @@ jest.mock('react-native-webview', () => {
   const { View } = require('react-native');
   return {
     WebView: React.forwardRef(
-      (
-        props: { onMessage: typeof webViewProps.onMessage },
-        ref: React.Ref<unknown>
-      ) => {
+      (props: typeof webViewProps, ref: React.Ref<unknown>) => {
         webViewProps = props;
         React.useImperativeHandle(ref, () => ({
           injectJavaScript: mockInjectJavaScript,
+          reload: jest.fn(),
         }));
         return React.createElement(View, { testID: 'connect-webview' });
       }
     ),
+  };
+});
+
+jest.mock('@stripe/react-native-core', () => {
+  const actual = jest.requireActual('@stripe/react-native-core');
+  return {
+    ...actual,
+    useStripeClient: jest.fn(() => null),
+    SYSTEM_INFO: {
+      sdkVersion: '0.0.0-test',
+      osVersion: '17.0',
+      deviceType: 'ios',
+      appName: 'HostApp',
+      appVersion: '1.2.3',
+      isNewArchitecture: true,
+      reactNativeVersion: '0.87.0',
+    },
   };
 });
 
@@ -55,6 +71,7 @@ function readReply(script: string) {
         pathname: '/v1.0/react_native_webview.html',
       },
       callSetterWithSerializableValue,
+      ReactNativeWebView: { documentId: 'doc_test' },
     },
   });
   return callSetterWithSerializableValue.mock.calls[0][0].value as {
@@ -62,10 +79,24 @@ function readReply(script: string) {
   };
 }
 
+function envelope(message: unknown): string {
+  const match = /var token = ("(?:\\.|[^"\\])*")/.exec(
+    webViewProps.injectedJavaScriptBeforeContentLoaded
+  );
+  if (!match?.[1]) {
+    throw new Error('missing bridge token');
+  }
+  return JSON.stringify({
+    token: JSON.parse(match[1]),
+    documentId: 'doc_test',
+    message: JSON.stringify(message),
+  });
+}
+
 async function send(message: unknown) {
   await act(async () => {
     await webViewProps.onMessage({
-      nativeEvent: { data: JSON.stringify(message) },
+      nativeEvent: { data: envelope(message) },
     });
   });
 }
