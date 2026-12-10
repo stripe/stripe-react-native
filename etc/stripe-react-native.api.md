@@ -1656,6 +1656,18 @@ export function ConnectAccountOnboarding(input: {
 export const ConnectComponentsProvider: (input: ConnectComponentsProviderProps) => JSX.Element;
 
 // @public
+export function ConnectNotificationBanner(input: {
+    collectionOptions?: CollectionOptions;
+    onNotificationsChange?: (input: {
+        total: number;
+        actionRequired: number;
+    }) => void;
+    onContentHeightChange?: (input: {
+        height: number;
+    }) => void;
+} & CommonComponentProps): React_2.JSX.Element;
+
+// @public
 export function ConnectPaymentDetails(input: {
     payment: string;
     onClose: () => void;

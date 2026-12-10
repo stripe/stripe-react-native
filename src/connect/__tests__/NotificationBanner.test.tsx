@@ -10,10 +10,9 @@ jest.mock('../../specs/NativeOnrampSdkModule', () => ({
 }));
 
 describe('ConnectNotificationBanner', () => {
-  it('is not exported from the package entry point while in preview', () => {
+  it('is exported from the package entry point', () => {
     const packageExports = jest.requireActual('../../index');
 
-    expect(typeof packageExports.ConnectPayouts).toBe('function');
-    expect(packageExports).not.toHaveProperty('ConnectNotificationBanner');
+    expect(typeof packageExports.ConnectNotificationBanner).toBe('function');
   });
 });
