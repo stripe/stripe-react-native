@@ -1,10 +1,10 @@
 import { FailedError } from '@stripe/react-native-core';
 import { useOnrampContext, waiterFor } from './provider';
+import { SESSION_DESTROYED } from './session';
 import type { OnrampSession, OnrampSource } from './types';
 
 const MISSING_SESSION =
   'This hook requires an Onramp session. Pass { onramp } or mount StripeOnrampProvider.';
-const DESTROYED = 'This Onramp session has been destroyed.';
 
 type ResolvedSource = {
   status: 'missing' | 'loading' | 'ready' | 'error' | 'destroyed';
@@ -24,7 +24,9 @@ function fromExplicit(source: OnrampSource): ResolvedSource {
       status: source.status,
       session: ready ? source : null,
       error: null,
-      wait: ready ? () => Promise.resolve(source) : rejectWith(DESTROYED),
+      wait: ready
+        ? () => Promise.resolve(source)
+        : rejectWith(SESSION_DESTROYED),
     };
   }
   return {

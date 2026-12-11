@@ -1,6 +1,6 @@
 import { FailedError, stripeErrorFromNative } from '@stripe/react-native-core';
 import { addCheckoutClientSecretListener, callNative } from './native';
-import { sessionInternals } from './session';
+import { SESSION_DESTROYED, sessionInternals } from './session';
 import type {
   CollectPaymentMethodSuccess,
   CryptoPaymentToken,
@@ -13,6 +13,32 @@ import type {
 
 const CHECKOUT_RUNNING = 'performCheckout is already running on this session.';
 const MISSING_DISPLAY_DATA = 'Missing payment method display data';
+
+// Checkouts still running on a live session, per onrampSessionId. A request
+// for an id with a live checkout belongs to that checkout, so an abandoned
+// listener leaves it alone.
+const liveCheckouts = new Map<string, { count: number }>();
+
+function retainLiveCheckout(onrampSessionId: string): () => void {
+  let live = liveCheckouts.get(onrampSessionId);
+  if (live == null) {
+    live = { count: 0 };
+    liveCheckouts.set(onrampSessionId, live);
+  }
+  live.count += 1;
+  const entry = live;
+  let released = false;
+  return () => {
+    if (released) {
+      return;
+    }
+    released = true;
+    entry.count -= 1;
+    if (entry.count === 0) {
+      liveCheckouts.delete(onrampSessionId);
+    }
+  };
+}
 
 /**
  * Preview. Whether Samsung Pay can collect a payment method. Resolves `true`
@@ -110,7 +136,9 @@ export async function getCryptoTokenDisplayData(
  * Preview. Runs checkout for an onramp session. `getCheckoutClientSecret`
  * runs when the native SDK asks for the checkout client secret. If it
  * throws, checkout rejects with that error. A second call on the same session
- * while one is running throws.
+ * while one is running throws. If the session ends while native still needs
+ * the client secret, checkout rejects with "This Onramp session has been
+ * destroyed."
  */
 export async function performCheckout(
   onramp: OnrampSession,
@@ -122,31 +150,70 @@ export async function performCheckout(
     throw new FailedError(CHECKOUT_RUNNING);
   }
   const { native } = internals;
-  let callbackError: unknown = null;
-  let hasCallbackError = false;
-  const subscription = addCheckoutClientSecretListener(native, () => {
+  // Set from callbacks, so it is held in an object rather than narrowed.
+  const outcome: { failure?: { error: unknown } } = {};
+  // Native asked for the secret and has not had an answer yet.
+  let requested = false;
+  // Native has the secret, so ending the session no longer fails checkout.
+  let answered = false;
+  let abandoned = false;
+  const provide = (clientSecret: string | null) => {
+    requested = false;
+    native.provideCheckoutClientSecret(clientSecret);
+  };
+  // The listener outlives the session: native can ask after teardown, and
+  // only an answer releases its wait.
+  const subscription = addCheckoutClientSecretListener(native, (event) => {
+    const requestedId = event?.onrampSessionId;
+    if (typeof requestedId === 'string' && requestedId !== onrampSessionId) {
+      return;
+    }
+    if (abandoned) {
+      if (!liveCheckouts.has(onrampSessionId)) {
+        native.provideCheckoutClientSecret(null);
+      }
+      return;
+    }
+    requested = true;
     // Start the call inside the chain so a synchronous throw becomes a rejection.
     Promise.resolve()
       .then(() => getCheckoutClientSecret(onrampSessionId))
       .then(
-        (clientSecret) => native.provideCheckoutClientSecret(clientSecret),
+        (clientSecret) => {
+          if (!abandoned) {
+            answered = true;
+            provide(clientSecret);
+          }
+        },
         (caught: unknown) => {
-          callbackError = caught;
-          hasCallbackError = true;
-          native.provideCheckoutClientSecret(null);
+          if (!abandoned) {
+            outcome.failure = { error: caught };
+            provide(null);
+          }
         }
       );
   });
-  const remove = () => subscription.remove();
-  internals.teardown.add(remove);
+  const releaseLiveCheckout = retainLiveCheckout(onrampSessionId);
+  const abandon = () => {
+    abandoned = true;
+    releaseLiveCheckout();
+    if (!answered) {
+      outcome.failure = { error: new FailedError(SESSION_DESTROYED) };
+    }
+    if (requested) {
+      provide(null);
+    }
+  };
+  internals.teardown.add(abandon);
   internals.checkoutRunning = true;
   try {
     await callNative(() => native.performCheckout(onrampSessionId));
   } catch (caught) {
-    throw hasCallbackError ? callbackError : caught;
+    throw outcome.failure != null ? outcome.failure.error : caught;
   } finally {
     internals.checkoutRunning = false;
-    internals.teardown.delete(remove);
-    remove();
+    internals.teardown.delete(abandon);
+    releaseLiveCheckout();
+    subscription.remove();
   }
 }

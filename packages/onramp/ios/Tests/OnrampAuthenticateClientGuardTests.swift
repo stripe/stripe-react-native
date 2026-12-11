@@ -327,10 +327,12 @@ private final class PendingCoordinatorCreations {
     }
 }
 
-/// Records whether `authenticateUserWithToken` was invoked; other coordinator entry points are unused.
-private final class TrackingOnrampCoordinator: CryptoOnrampCoordinating {
+/// Records whether `authenticateUserWithToken` was invoked, and runs `performCheckout` through
+/// `performCheckoutHandler`. Other coordinator entry points are unused.
+final class TrackingOnrampCoordinator: CryptoOnrampCoordinating {
     private(set) var authenticateUserWithTokenCalled = false
     private(set) var logOutCalled = false
+    var performCheckoutHandler: ((_ clientSecretProvider: @escaping (String) async throws -> String) async throws -> CheckoutResult)?
 
     func authenticateUserWithToken(_ linkAuthTokenClientSecret: String) async throws {
         authenticateUserWithTokenCalled = true
@@ -396,7 +398,8 @@ private final class TrackingOnrampCoordinator: CryptoOnrampCoordinating {
         authenticationContext: STPAuthenticationContext,
         onrampSessionClientSecretProvider: @escaping (_ onrampSessionId: String) async throws -> String
     ) async throws -> CheckoutResult {
-        fatalError("not used")
+        guard let performCheckoutHandler else { fatalError("not used") }
+        return try await performCheckoutHandler(onrampSessionClientSecretProvider)
     }
 
     func logOut() async throws { logOutCalled = true }

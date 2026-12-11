@@ -62,12 +62,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 private const val CHANGED_CLIENT_RESTORED =
   "Onramp configure changed PaymentConfiguration, so the SDK set it back to the installed client."
 private const val CONFIGURED_CLIENT_REPLACED =
   "Another client was installed after configureOnramp. Call configureOnramp again for the installed client."
 private const val REPLACED_BY_NEWER_CALL = "A newer call to the same Onramp method replaced this one."
+private const val CHECKOUT_CLIENT_SECRET_FAILED = "Failed to provide checkout client secret"
 
 @SuppressLint("RestrictedApi")
 @OptIn(ExperimentalCryptoOnramp::class, LinkControllerPreview::class)
@@ -109,7 +111,7 @@ class OnrampSdkModule(
   private var termsOfServicePromise: Promise? = null
   private var samsungPayAvailability = CompletableDeferred(false)
 
-  private var checkoutClientSecretDeferred: CompletableDeferred<String>? = null
+  private val checkoutClientSecretDeferred = AtomicReference<CompletableDeferred<String>?>(null)
   private val rnScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
   @ReactMethod
@@ -137,6 +139,7 @@ class OnrampSdkModule(
     super.invalidate()
     reactApplicationContext.removeLifecycleEventListener(this)
     rnScope.cancel()
+    failPendingCheckoutClientSecret()
     UiThreadUtil.runOnUiThread {
       clearOnrampPresenter()
       isOnrampConfigured = false
@@ -203,6 +206,7 @@ class OnrampSdkModule(
         .also { this.onrampCoordinator = it }
 
     configuredOnrampClient = null
+    failPendingCheckoutClientSecret()
     val configuringClient = ProcessClientGuard.CallClient(publishableKey, stripeAccountId)
     // The coordinator is shared, so only the latest configure may record its client.
     val generation = configureGeneration.incrementAndGet()
@@ -322,16 +326,25 @@ class OnrampSdkModule(
         termsOfServicePromise = null
       }.samsungPayIsReadyCallback { isReady, _ ->
         samsungPayAvailability.complete(isReady)
-      }.onrampSessionClientSecretProvider { sessionId ->
-        checkoutClientSecretDeferred = CompletableDeferred()
+      }.onrampSessionClientSecretProvider { sessionId -> requestCheckoutClientSecret(sessionId) }
 
-        val params = Arguments.createMap()
-        params.putString("onrampSessionId", sessionId)
+  // The wait is installed before JS is asked, so an answer given while the event is still being
+  // emitted completes it. A newer request fails the one it replaces.
+  internal suspend fun requestCheckoutClientSecret(
+    sessionId: String,
+    emit: (ReadableMap) -> Unit = eventEmitterCompat::emitOnCheckoutClientSecretRequested,
+  ): String {
+    val deferred = CompletableDeferred<String>()
+    checkoutClientSecretDeferred.getAndSet(deferred)?.completeExceptionally(
+      RuntimeException(CHECKOUT_CLIENT_SECRET_FAILED),
+    )
 
-        eventEmitterCompat.emitOnCheckoutClientSecretRequested(params)
+    val params = Arguments.createMap()
+    params.putString("onrampSessionId", sessionId)
+    emit(params)
 
-        checkoutClientSecretDeferred!!.await()
-      }
+    return deferred.await()
+  }
 
   @ReactMethod
   override fun isSamsungPaySupported(promise: Promise) {
@@ -807,13 +820,18 @@ class OnrampSdkModule(
   @ReactMethod
   override fun provideCheckoutClientSecret(clientSecret: String?) {
     if (clientSecret != null) {
-      checkoutClientSecretDeferred?.complete(clientSecret)
+      checkoutClientSecretDeferred.getAndSet(null)?.complete(clientSecret)
     } else {
-      checkoutClientSecretDeferred?.completeExceptionally(
-        RuntimeException("Failed to provide checkout client secret"),
-      )
+      failPendingCheckoutClientSecret()
     }
-    checkoutClientSecretDeferred = null
+  }
+
+  // A checkout waiting for its client secret has no JS left to answer it after a reload or a
+  // new configure, so it fails instead of waiting forever.
+  private fun failPendingCheckoutClientSecret() {
+    checkoutClientSecretDeferred.getAndSet(null)?.completeExceptionally(
+      RuntimeException(CHECKOUT_CLIENT_SECRET_FAILED),
+    )
   }
 
   @ReactMethod

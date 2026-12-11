@@ -206,6 +206,7 @@ RCT_EXPORT_METHOD(getCryptoTokenDisplayData:(nonnull NSDictionary *)token
 
 - (void)invalidate
 {
+  [OnrampSdkImpl.shared failPendingCheckoutClientSecret];
   [StripeSdkModule clearProcessClientOwnedBy:self];
   [super invalidate];
 }

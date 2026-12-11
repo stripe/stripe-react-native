@@ -30,6 +30,12 @@ import com.stripe.android.crypto.onramp.model.OnrampSubmitWalletOwnershipSignatu
 import com.stripe.android.crypto.onramp.model.OnrampTokenAuthenticationResult
 import com.stripe.android.crypto.onramp.model.OnrampUpdatePhoneNumberResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -168,6 +174,126 @@ class OnrampSdkModuleTest {
             "and pass a per-call client for connected-account work.",
           error.getString("message"),
         )
+      } finally {
+        module.invalidate()
+      }
+    }
+
+  @Test
+  fun invalidate_failsAPendingCheckoutClientSecretWait() =
+    withInstalledClient(KEY) {
+      val (module, _) = initialisedModule(KEY, null)
+      val pending = pendingCheckoutClientSecret(module)
+      module.invalidate()
+      assertFailedCheckoutClientSecret(pending)
+      assertNull(checkoutClientSecretDeferred(module))
+    }
+
+  @Test
+  fun configureOnramp_failsAPendingCheckoutClientSecretWaitOnceItPassesThePreChecks() =
+    withInstalledClient(KEY) {
+      val (module, _) = initialisedModule(KEY, null)
+      try {
+        val pending = pendingCheckoutClientSecret(module)
+        configure(module, null)
+        assertFailedCheckoutClientSecret(pending)
+        assertNull(checkoutClientSecretDeferred(module))
+      } finally {
+        module.invalidate()
+      }
+    }
+
+  @Test
+  fun requestCheckoutClientSecret_resolvesWithASecretProvidedDuringTheEmit() =
+    withInstalledClient(KEY) {
+      val (module, _) = initialisedModule(KEY, null)
+      try {
+        var requestedId: String? = null
+        val secret =
+          runBlocking {
+            module.requestCheckoutClientSecret("cos_1") { params ->
+              requestedId = params.getString("onrampSessionId")
+              module.provideCheckoutClientSecret("cos_secret")
+            }
+          }
+        assertEquals("cos_1", requestedId)
+        assertEquals("cos_secret", secret)
+        assertNull(checkoutClientSecretDeferred(module))
+      } finally {
+        module.invalidate()
+      }
+    }
+
+  @Test
+  fun requestCheckoutClientSecret_failsWhenJsAnswersWithoutASecret() =
+    withInstalledClient(KEY) {
+      val (module, _) = initialisedModule(KEY, null)
+      try {
+        val failure =
+          runCatching {
+            runBlocking {
+              module.requestCheckoutClientSecret("cos_1") { module.provideCheckoutClientSecret(null) }
+            }
+          }.exceptionOrNull()
+        assertEquals("Failed to provide checkout client secret", failure?.message)
+        assertNull(checkoutClientSecretDeferred(module))
+      } finally {
+        module.invalidate()
+      }
+    }
+
+  @Test
+  fun requestCheckoutClientSecret_failsTheRequestItReplaces() =
+    withInstalledClient(KEY) {
+      val (module, _) = initialisedModule(KEY, null)
+      try {
+        val first = waitingCheckoutClientSecret(module, "cos_1")
+        val second = waitingCheckoutClientSecret(module, "cos_2")
+        assertEquals("Failed to provide checkout client secret", failureMessage(first))
+        assertFalse(second.isCompleted)
+        module.provideCheckoutClientSecret("cos_secret")
+        assertEquals("cos_secret", runBlocking { second.await() })
+      } finally {
+        module.invalidate()
+      }
+    }
+
+  @Test
+  fun requestCheckoutClientSecret_failsWhenConfigureArrivesMidWait() =
+    withInstalledClient(KEY) {
+      val (module, _) = initialisedModule(KEY, null)
+      try {
+        val waiting = waitingCheckoutClientSecret(module, "cos_1")
+        configure(module, null)
+        assertEquals("Failed to provide checkout client secret", failureMessage(waiting))
+        assertNull(checkoutClientSecretDeferred(module))
+        module.provideCheckoutClientSecret("late_secret")
+        assertNull(checkoutClientSecretDeferred(module))
+      } finally {
+        module.invalidate()
+      }
+    }
+
+  @Test
+  fun requestCheckoutClientSecret_emitsWithoutAReactInstanceAndWaits() =
+    withInstalledClient(KEY) {
+      val (module, _) = initialisedModule(KEY, null)
+      val waiting = CoroutineScope(Dispatchers.Unconfined).async { module.requestCheckoutClientSecret("cos_1") }
+      assertFalse(waiting.isCompleted)
+      module.invalidate()
+      assertEquals("Failed to provide checkout client secret", failureMessage(waiting))
+    }
+
+  @Test
+  fun configureOnramp_leavesAPendingCheckoutClientSecretWaitWhenThePreChecksFail() =
+    withInstalledClient(KEY) {
+      val (module, _) = initialisedModule(KEY, null)
+      try {
+        val pending = pendingCheckoutClientSecret(module)
+        val error = requireNotNull(configure(module, JavaOnlyMap.of("publishableKey", OTHER_KEY)).getMap("error"))
+        assertEquals("client_mismatch", error.getString("stripeErrorCode"))
+        assertFalse(pending.isCompleted)
+        assertSame(pending, checkoutClientSecretDeferred(module))
       } finally {
         module.invalidate()
       }
@@ -783,6 +909,33 @@ class OnrampSdkModuleTest {
     setPrivateField(module, "onrampCoordinator", coordinator)
     setPrivateField(module, "configuredOnrampClient", ProcessClientGuard.CallClient(KEY, null))
   }
+
+  private fun pendingCheckoutClientSecret(module: OnrampSdkModule): CompletableDeferred<String> =
+    CompletableDeferred<String>().also { checkoutClientSecretSlot(module).set(it) }
+
+  // Starts a request whose emit does not answer; Unconfined runs it up to the await.
+  private fun waitingCheckoutClientSecret(
+    module: OnrampSdkModule,
+    sessionId: String,
+  ) = CoroutineScope(Dispatchers.Unconfined).async { module.requestCheckoutClientSecret(sessionId) {} }
+
+  private fun assertFailedCheckoutClientSecret(pending: CompletableDeferred<String>) {
+    assertTrue(pending.isCompleted)
+    val failure = runCatching { runBlocking { pending.await() } }.exceptionOrNull()
+    assertEquals("Failed to provide checkout client secret", failure?.message)
+  }
+
+  private fun failureMessage(request: Deferred<String>): String? {
+    assertTrue(request.isCompleted)
+    return runCatching { runBlocking { request.await() } }.exceptionOrNull()?.message
+  }
+
+  private fun checkoutClientSecretDeferred(module: OnrampSdkModule): Any? = checkoutClientSecretSlot(module).get()
+
+  @Suppress("UNCHECKED_CAST")
+  private fun checkoutClientSecretSlot(module: OnrampSdkModule): AtomicReference<CompletableDeferred<String>?> =
+    module.javaClass.getDeclaredField("checkoutClientSecretDeferred").apply { isAccessible = true }.get(module)
+      as AtomicReference<CompletableDeferred<String>?>
 
   private fun setPrivateField(
     owner: Any,

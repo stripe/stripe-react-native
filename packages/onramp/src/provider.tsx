@@ -11,7 +11,12 @@ import {
   useStripeClient,
   type StripeClient,
 } from '@stripe/react-native-core';
-import { createOnramp, linkSource, onSessionTeardown } from './session';
+import {
+  createOnramp,
+  linkSource,
+  onSessionTeardown,
+  SESSION_DESTROYED,
+} from './session';
 import { useLatest } from './useLatest';
 import type {
   CreateOnrampOptions,
@@ -23,7 +28,6 @@ import type {
 const MISSING_CLIENT =
   'StripeOnrampProvider requires a StripeClient. Pass client or mount StripeClientProvider.';
 const MISSING_PROVIDER = 'useOnramp requires StripeOnrampProvider.';
-const DESTROYED = 'This Onramp session has been destroyed.';
 
 export type OnrampContextValue = {
   result: UseOnrampResult;
@@ -186,7 +190,7 @@ export function StripeOnrampProvider({
       mounted.current = false;
       void Promise.resolve().then(() => {
         if (!mounted.current) {
-          pending.current!.reject(new FailedError(DESTROYED));
+          pending.current!.reject(new FailedError(SESSION_DESTROYED));
           resolveAll(reloadWaiters);
         }
       });
@@ -205,7 +209,7 @@ export function StripeOnrampProvider({
   const destroy = useCallback(async () => {
     cancelRun.current?.();
     cancelRun.current = null;
-    pending.current!.reject(new FailedError(DESTROYED));
+    pending.current!.reject(new FailedError(SESSION_DESTROYED));
     pending.current = deferred();
     resolveAll(reloadWaiters);
     setState({ status: 'destroyed', error: null, session: null });
@@ -226,7 +230,7 @@ export function StripeOnrampProvider({
         return Promise.reject(state.error);
       }
       if (state.status === 'destroyed') {
-        return Promise.reject(new FailedError(DESTROYED));
+        return Promise.reject(new FailedError(SESSION_DESTROYED));
       }
       return pending.current!.promise;
     };

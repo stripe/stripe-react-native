@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { DeviceEventEmitter } from 'react-native';
 import { act, renderHook } from '@testing-library/react-native';
 import {
   createStripeClient,
@@ -7,6 +8,7 @@ import {
 } from '@stripe/react-native-core';
 import {
   hasLinkAccount,
+  performCheckout,
   refreshLinkAuth,
   StripeOnrampProvider,
   useLogOut,
@@ -435,6 +437,34 @@ it('resolves a pending reload when the provider unmounts mid-reload', async () =
   await expect(reloaded).resolves.toBeUndefined();
   finish({});
   await act(flush);
+});
+
+it('releases a pending checkout client secret request when the provider unmounts', async () => {
+  let finish: (value: object) => void = () => {};
+  native.performCheckout.mockReturnValue(
+    new Promise((resolve) => {
+      finish = resolve;
+    })
+  );
+  const hook = mount();
+  await act(flush);
+  const ready = hook.result.current as Extract<
+    UseOnrampResult,
+    { status: 'ready' }
+  >;
+  const secret = jest.fn(() => new Promise<string>(() => {}));
+  const done = performCheckout(ready, 'cos_1', secret);
+  DeviceEventEmitter.emit('onCheckoutClientSecretRequested', {
+    onrampSessionId: 'cos_1',
+  });
+  await flush();
+  expect(secret).toHaveBeenCalledWith('cos_1');
+
+  hook.unmount();
+  await act(flush);
+  expect(native.provideCheckoutClientSecret).toHaveBeenCalledWith(null);
+  finish({ error: { code: 'Failed', message: 'No client secret' } });
+  await expect(done).rejects.toThrow('This Onramp session has been destroyed.');
 });
 
 describe('StrictMode', () => {

@@ -8,7 +8,7 @@ import {
 import { callNative, onrampNative, type OnrampNative } from './native';
 import type { CreateOnrampOptions, OnrampSession, OnrampSource } from './types';
 
-const DESTROYED = 'This Onramp session has been destroyed.';
+export const SESSION_DESTROYED = 'This Onramp session has been destroyed.';
 const NOT_A_SESSION =
   'Expected an Onramp session from createOnramp or a ready useOnramp result.';
 
@@ -68,8 +68,9 @@ async function createNow(
   options: CreateOnrampOptions
 ): Promise<OnrampSession> {
   const native = onrampNative();
-  // Android nulls the configured client at the start of configureOnramp, including
-  // when configure rejects. Drop the JS session first so it cannot stay ready.
+  // End the JS session first, whatever configure returns. Android clears its
+  // configured client once configure passes its pre-checks, so a configure that
+  // fails after that leaves no native session.
   if (activeSession != null) {
     teardownSession(activeSession);
   }
@@ -117,7 +118,7 @@ export function sessionInternals(source: OnrampSource): SessionInternals {
     throw new FailedError(NOT_A_SESSION);
   }
   if (internals.destroyed) {
-    throw new FailedError(DESTROYED);
+    throw new FailedError(SESSION_DESTROYED);
   }
   return internals;
 }

@@ -66,8 +66,39 @@ public class OnrampSdkImpl: NSObject, STPAuthenticationContext {
     }
 
     var cryptoOnrampCheckoutClientSecretContinuation: CheckedContinuation<String, Error>? {
-        get { onrampState.continuation }
-        set { onrampState.continuation = newValue }
+        onrampState.lock.withLock { onrampState.continuation }
+    }
+
+    /// Stores the wait for the checkout client secret. An earlier wait can no longer be answered, so it fails.
+    func storeCheckoutClientSecretContinuation(_ continuation: CheckedContinuation<String, Error>) {
+        let previous = onrampState.lock.withLock { () -> CheckedContinuation<String, Error>? in
+            let previous = onrampState.continuation
+            onrampState.continuation = continuation
+            return previous
+        }
+        previous?.resume(throwing: Self.checkoutClientSecretError())
+    }
+
+    private func takeCheckoutClientSecretContinuation() -> CheckedContinuation<String, Error>? {
+        onrampState.lock.withLock { () -> CheckedContinuation<String, Error>? in
+            let continuation = onrampState.continuation
+            onrampState.continuation = nil
+            return continuation
+        }
+    }
+
+    /// Fails a checkout that is waiting for its client secret. Called on module invalidate and when a
+    /// configure stores a new coordinator, because no JS is left to answer the wait.
+    @objc public func failPendingCheckoutClientSecret() {
+        takeCheckoutClientSecretContinuation()?.resume(throwing: Self.checkoutClientSecretError())
+    }
+
+    private static func checkoutClientSecretError() -> NSError {
+        NSError(
+            domain: ErrorType.Failed,
+            code: -1,
+            userInfo: [NSLocalizedDescriptionKey: "Failed to provide checkout client secret"]
+        )
     }
 
     private var onrampAdditionalSDKVersions: [SDKVersion] {
@@ -775,13 +806,15 @@ public class OnrampSdkImpl: NSObject, STPAuthenticationContext {
             }
             do {
                 let result = try await coordinator.performCheckout(onrampSessionId: onrampSessionId, authenticationContext: self) { [weak self] onrampSessionId in
-                    self?.emitter?.emitOnCheckoutClientSecretRequested(["onrampSessionId": onrampSessionId])
-
-                    let clientSecret = try await withCheckedThrowingContinuation { [weak self] continuation in
-                        self?.cryptoOnrampCheckoutClientSecretContinuation = continuation
+                    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
+                        guard let self else {
+                            continuation.resume(throwing: OnrampSdkImpl.checkoutClientSecretError())
+                            return
+                        }
+                        // Store before emitting, so an answer that arrives at once finds the wait.
+                        self.storeCheckoutClientSecretContinuation(continuation)
+                        self.emitter?.emitOnCheckoutClientSecretRequested(["onrampSessionId": onrampSessionId])
                     }
-
-                    return clientSecret
                 }
                 switch result {
                 case .completed:
@@ -799,17 +832,14 @@ public class OnrampSdkImpl: NSObject, STPAuthenticationContext {
 
     @objc(provideCheckoutClientSecret:)
     public func provideCheckoutClientSecret(clientSecret: String?) {
-        if let clientSecret {
-            cryptoOnrampCheckoutClientSecretContinuation?.resume(returning: clientSecret)
-        } else {
-            let error = NSError(
-                domain: ErrorType.Failed,
-                code: -1,
-                userInfo: [NSLocalizedDescriptionKey: "Failed to provide checkout client secret"]
-            )
-            cryptoOnrampCheckoutClientSecretContinuation?.resume(throwing: error)
+        guard let continuation = takeCheckoutClientSecretContinuation() else {
+            return
         }
-        cryptoOnrampCheckoutClientSecretContinuation = nil
+        if let clientSecret {
+            continuation.resume(returning: clientSecret)
+        } else {
+            continuation.resume(throwing: Self.checkoutClientSecretError())
+        }
     }
 
     @objc(onrampAuthorize:resolver:rejecter:)
@@ -918,6 +948,7 @@ public class OnrampSdkImpl: NSObject, STPAuthenticationContext {
     private func storeConfiguredOnramp(_ coordinator: CryptoOnrampCoordinating, client: NSDictionary?) {
         cryptoOnrampCoordinator = coordinator
         storedOnrampClient = client
+        failPendingCheckoutClientSecret()
     }
 
     /// Removes the configured coordinator and its client under one lock.

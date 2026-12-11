@@ -94,9 +94,11 @@ export async function callNative(
   return result ?? {};
 }
 
+export type CheckoutClientSecretRequest = { onrampSessionId?: unknown };
+
 export function addCheckoutClientSecretListener(
   native: OnrampNative,
-  handler: () => void
+  handler: (event?: CheckoutClientSecretRequest) => void
 ): EmitterSubscription {
   if (Platform.OS === 'ios') {
     return new NativeEventEmitter(native as never).addListener(

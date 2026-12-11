@@ -673,15 +673,226 @@ describe('wallet and checkout', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('removes the checkout listener when the session is destroyed', async () => {
+  describe('when the session ends during checkout', () => {
+    function pendingCheckout() {
+      let finish: (value: object) => void = () => {};
+      native.performCheckout.mockReturnValue(
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+      );
+      return (value: object) => finish(value);
+    }
+
+    function request(onrampSessionId = 'cos_4') {
+      DeviceEventEmitter.emit('onCheckoutClientSecretRequested', {
+        onrampSessionId,
+      });
+    }
+
+    const nativeFailure = {
+      error: {
+        code: 'Failed',
+        message: 'Failed to provide checkout client secret',
+      },
+    };
+
+    it('releases a request that is waiting on the app and drops the late secret', async () => {
+      const onramp = await session();
+      const finish = pendingCheckout();
+      let answer: (secret: string) => void = () => {};
+      const secret = jest.fn(
+        () =>
+          new Promise<string>((resolve) => {
+            answer = resolve;
+          })
+      );
+      const done = performCheckout(onramp, 'cos_4', secret);
+      request();
+      await flush();
+      expect(secret).toHaveBeenCalledWith('cos_4');
+
+      await onramp.destroy();
+      expect(native.provideCheckoutClientSecret).toHaveBeenCalledTimes(1);
+      expect(native.provideCheckoutClientSecret).toHaveBeenCalledWith(null);
+      answer('late_secret');
+      await flush();
+      expect(native.provideCheckoutClientSecret).toHaveBeenCalledTimes(1);
+
+      finish(nativeFailure);
+      await expect(done).rejects.toThrow(
+        'This Onramp session has been destroyed.'
+      );
+    });
+
+    it('keeps the destroyed error when the secret callback fails after teardown', async () => {
+      const onramp = await session();
+      const finish = pendingCheckout();
+      let fail: (error: Error) => void = () => {};
+      const done = performCheckout(
+        onramp,
+        'cos_4',
+        () =>
+          new Promise<string>((_resolve, reject) => {
+            fail = reject;
+          })
+      );
+      request();
+      await flush();
+      await onramp.destroy();
+      fail(new Error('server down'));
+      await flush();
+      expect(native.provideCheckoutClientSecret).toHaveBeenCalledTimes(1);
+      finish(nativeFailure);
+      await expect(done).rejects.toThrow(
+        'This Onramp session has been destroyed.'
+      );
+    });
+
+    it('answers a request that arrives after teardown with null', async () => {
+      const onramp = await session();
+      const finish = pendingCheckout();
+      const secret = jest.fn(async () => 'secret');
+      const done = performCheckout(onramp, 'cos_4', secret);
+      await onramp.destroy();
+      expect(native.provideCheckoutClientSecret).not.toHaveBeenCalled();
+
+      request();
+      await flush();
+      expect(secret).not.toHaveBeenCalled();
+      expect(native.provideCheckoutClientSecret).toHaveBeenCalledWith(null);
+      finish(nativeFailure);
+      await expect(done).rejects.toThrow(
+        'This Onramp session has been destroyed.'
+      );
+    });
+
+    it('resolves when native finishes checkout after teardown', async () => {
+      const onramp = await session();
+      const finish = pendingCheckout();
+      const done = performCheckout(onramp, 'cos_4', async () => 'secret');
+      request();
+      await flush();
+      await onramp.destroy();
+      finish({});
+      await expect(done).resolves.toBeUndefined();
+    });
+
+    it('reports the native failure when the session ends after native has the secret', async () => {
+      const onramp = await session();
+      const finish = pendingCheckout();
+      const done = performCheckout(onramp, 'cos_4', async () => 'secret');
+      request();
+      await flush();
+      expect(native.provideCheckoutClientSecret).toHaveBeenCalledWith('secret');
+      await onramp.destroy();
+      finish({ error: { code: 'Failed', message: 'Checkout declined' } });
+      await expect(done).rejects.toThrow('Checkout declined');
+    });
+
+    it('leaves a request to a newer session checking out the same onrampSessionId', async () => {
+      const onramp = await session();
+      const finishFirst = pendingCheckout();
+      const first = jest.fn(async () => 'first_secret');
+      const firstDone = performCheckout(onramp, 'cos_4', first);
+      const next = await session();
+      const finishNext = pendingCheckout();
+      const nextDone = performCheckout(
+        next,
+        'cos_4',
+        async () => 'next_secret'
+      );
+
+      request();
+      await flush();
+      expect(first).not.toHaveBeenCalled();
+      expect(native.provideCheckoutClientSecret).toHaveBeenCalledTimes(1);
+      expect(native.provideCheckoutClientSecret).toHaveBeenCalledWith(
+        'next_secret'
+      );
+
+      finishNext({});
+      await expect(nextDone).resolves.toBeUndefined();
+      finishFirst(nativeFailure);
+      await expect(firstDone).rejects.toThrow(
+        'This Onramp session has been destroyed.'
+      );
+    });
+
+    it('removes the listener once native settles', async () => {
+      const onramp = await session();
+      const finish = pendingCheckout();
+      const secret = jest.fn(async () => 'secret');
+      const done = performCheckout(onramp, 'cos_4', secret);
+      await onramp.destroy();
+      finish(nativeFailure);
+      await expect(done).rejects.toThrow('destroyed');
+      request();
+      await flush();
+      expect(secret).not.toHaveBeenCalled();
+      expect(native.provideCheckoutClientSecret).not.toHaveBeenCalled();
+    });
+
+    it('rejects a checkout when createOnramp replaces its session and fails', async () => {
+      const onramp = await session();
+      const finish = pendingCheckout();
+      const done = performCheckout(onramp, 'cos_4', async () => 'secret');
+      native.configureOnramp.mockResolvedValueOnce({
+        error: {
+          code: 'Failed',
+          message: 'Another client',
+          stripeErrorCode: 'client_mismatch',
+        },
+      });
+      await expect(session()).rejects.toMatchObject({
+        stripeErrorCode: 'client_mismatch',
+      });
+      request();
+      await flush();
+      expect(native.provideCheckoutClientSecret).toHaveBeenCalledWith(null);
+      finish(nativeFailure);
+      await expect(done).rejects.toThrow(
+        'This Onramp session has been destroyed.'
+      );
+    });
+
+    it('rejects a checkout when logOut ends its session', async () => {
+      const onramp = await session();
+      const finish = pendingCheckout();
+      const done = performCheckout(onramp, 'cos_4', async () => 'secret');
+      await logOut(onramp);
+      finish(nativeFailure);
+      await expect(done).rejects.toThrow(
+        'This Onramp session has been destroyed.'
+      );
+    });
+  });
+
+  it('ignores a request for another onramp session', async () => {
     const onramp = await session();
-    native.performCheckout.mockReturnValue(new Promise(() => {}));
-    const secret = jest.fn(async () => 'secret');
-    void performCheckout(onramp, 'cos_4', secret);
-    await onramp.destroy();
-    DeviceEventEmitter.emit('onCheckoutClientSecretRequested');
+    let finish: (value: object) => void = () => {};
+    native.performCheckout.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    const secret = jest.fn(async (id: string) => `secret_for_${id}`);
+    const done = performCheckout(onramp, 'cos_11', secret);
+    DeviceEventEmitter.emit('onCheckoutClientSecretRequested', {
+      onrampSessionId: 'cos_other',
+    });
     await flush();
     expect(secret).not.toHaveBeenCalled();
+    expect(native.provideCheckoutClientSecret).not.toHaveBeenCalled();
+    DeviceEventEmitter.emit('onCheckoutClientSecretRequested', {
+      onrampSessionId: 'cos_11',
+    });
+    await flush();
+    expect(native.provideCheckoutClientSecret).toHaveBeenCalledWith(
+      'secret_for_cos_11'
+    );
+    finish({});
+    await expect(done).resolves.toBeUndefined();
   });
 
   it('listens on DeviceEventEmitter on Android', async () => {
