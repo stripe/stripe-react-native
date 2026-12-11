@@ -16,6 +16,7 @@ export interface Result {
   lastSetupError: LastPaymentError | null;
   created: string | null;
   livemode: boolean;
+  /** @deprecated Use paymentMethod.id instead. */
   paymentMethodId: string | null;
   paymentMethod: PaymentMethod.Result | null;
   status: Status;
