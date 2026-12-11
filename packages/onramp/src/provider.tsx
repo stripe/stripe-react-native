@@ -11,9 +11,6 @@ import {
   useStripeClient,
   type StripeClient,
 } from '@stripe/react-native-core';
-// @internal on the client module. It is not on the core public entry.
-// eslint-disable-next-line no-restricted-imports
-import { compareClientToProcessClient } from '@stripe/react-native-core/src/client';
 import { createOnramp, linkSource, onSessionTeardown } from './session';
 import { useLatest } from './useLatest';
 import type {
@@ -25,8 +22,6 @@ import type {
 
 const MISSING_CLIENT =
   'StripeOnrampProvider requires a StripeClient. Pass client or mount StripeClientProvider.';
-const CLIENT_MISMATCH =
-  'StripeOnrampProvider can only use the installed Stripe client.';
 const MISSING_PROVIDER = 'useOnramp requires StripeOnrampProvider.';
 const DESTROYED = 'This Onramp session has been destroyed.';
 
@@ -96,7 +91,8 @@ async function resolveConfiguration(
  * Preview. Creates an Onramp session with {@link createOnramp} and provides it
  * to `useOnramp` and the Onramp hooks. Destroys it on unmount. A client prop,
  * or a nested client, that differs from the installed process client fails
- * with `client_mismatch` on iOS and Android. This does not install the client.
+ * with `client_mismatch`, because `createOnramp` fails with it on iOS and
+ * Android. This does not install the client.
  */
 export function StripeOnrampProvider({
   client: clientProp,
@@ -145,11 +141,6 @@ export function StripeOnrampProvider({
       try {
         if (client == null) {
           throw new FailedError(MISSING_CLIENT);
-        }
-        if (compareClientToProcessClient(client) === 'mismatch') {
-          throw new FailedError(CLIENT_MISMATCH, {
-            stripeErrorCode: 'client_mismatch',
-          });
         }
         const configuration = await resolveConfiguration(
           getConfigurationRef.current,

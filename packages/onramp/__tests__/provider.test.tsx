@@ -5,8 +5,6 @@ import {
   installStripeClient,
   useStripeClient,
 } from '@stripe/react-native-core';
-// eslint-disable-next-line no-restricted-imports
-import * as processClient from '@stripe/react-native-core/src/client';
 import {
   hasLinkAccount,
   refreshLinkAuth,
@@ -97,10 +95,15 @@ it('uses the StripeClientProvider client and a configuration getter', async () =
   expect(install).not.toHaveBeenCalled();
 });
 
-it('fails with client_mismatch when the provider client is not the process client', async () => {
-  const compare = jest
-    .spyOn(processClient, 'compareClientToProcessClient')
-    .mockReturnValue('mismatch');
+it('fails with client_mismatch when native configure rejects the provider client', async () => {
+  native.configureOnramp.mockResolvedValueOnce({
+    error: {
+      code: 'Failed',
+      message:
+        'configureOnramp on iOS can only use the installed Stripe client.',
+      stripeErrorCode: 'client_mismatch',
+    },
+  });
   const hook = mount();
   await act(flush);
   expect(hook.result.current.status).toBe('error');
@@ -108,10 +111,11 @@ it('fails with client_mismatch when the provider client is not the process clien
     code: 'Failed',
     stripeErrorCode: 'client_mismatch',
   });
-  expect(native.configureOnramp).not.toHaveBeenCalled();
+  expect(native.configureOnramp).toHaveBeenCalledWith(options, {
+    publishableKey: 'pk_test',
+  });
   expect(install).not.toHaveBeenCalled();
   expect(native.initialise).not.toHaveBeenCalled();
-  compare.mockRestore();
 });
 
 it('reports an error without a client', async () => {

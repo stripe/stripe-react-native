@@ -87,6 +87,8 @@ public class OnrampSdkImpl: NSObject, STPAuthenticationContext {
         guard isPublishableKeyAvailable(resolve) else {
             return
         }
+        // authenticateUserWithToken reads STPAPIClient.shared, so a coordinator on another client cannot finish Link auth.
+        if rejectNonProcessClient(client, surface: "configureOnramp", resolve: resolve) { return }
 
         let configuration = OnrampMappers.mapToOnrampConfiguration(config)
         let apiClient = CallAPIClients.client(for: client)
@@ -952,6 +954,8 @@ public class OnrampSdkImpl: NSObject, STPAuthenticationContext {
     }
 
     /// Same hard-fail as the payments module, without taking that module as a dependency.
+    /// `configureOnramp` rejects a non-process client before creating a coordinator.
+    /// `authenticateUserWithToken` checks again, for an install that lands after configure.
     func rejectNonProcessClient(_ client: NSDictionary?, surface: String, resolve: @escaping RCTPromiseResolveBlock) -> Bool {
         guard let process = StripeClientHolder.process else {
             resolve(OnrampErrors.missingInitError)

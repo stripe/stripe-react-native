@@ -28,11 +28,30 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
         super.tearDown()
     }
 
-    func test_authenticateUserWithToken_afterConfigureWithNonProcessClient_resolvesClientMismatch() {
+    func test_configureOnramp_withNonProcessClient_resolvesClientMismatchWithoutCreatingACoordinator() {
+        let sdk = OnrampSdkImpl()
+        var created = false
+        sdk.createOnrampCoordinator = { _, _, _ in
+            created = true
+            return TrackingOnrampCoordinator()
+        }
+
+        let error = invokeConfigureOnramp(sdk, client: nonProcessClient)
+
+        XCTAssertEqual(error?["code"] as? String, "Failed")
+        XCTAssertEqual(error?["stripeErrorCode"] as? String, "client_mismatch")
+        XCTAssertTrue((error?["message"] as? String)?.contains("configureOnramp") == true)
+        XCTAssertFalse(created)
+        XCTAssertNil(sdk.cryptoOnrampCoordinator)
+    }
+
+    func test_authenticateUserWithToken_afterAnInstallThatReplacesTheConfiguredClient_resolvesClientMismatch() {
         let coordinator = TrackingOnrampCoordinator()
         let sdk = OnrampSdkImpl()
         sdk.createOnrampCoordinator = { _, _, _ in coordinator }
-        invokeConfigureOnramp(sdk, client: nonProcessClient)
+        installProcess(nonProcessClient)
+        XCTAssertNil(invokeConfigureOnramp(sdk, client: nonProcessClient))
+        installProcess(["publishableKey": processKey])
 
         let error = resolveAuthenticate(sdk)
 
@@ -110,8 +129,8 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
         sdk.createOnrampCoordinator = { apiClient, _, _ in
             try await withCheckedThrowingContinuation { creations.add(apiClient: apiClient, continuation: $0) }
         }
-        let resolved = [processClient, nonProcessClient].map { client in
-            let configured = expectation(description: "configureOnramp \(client)")
+        let configure = { (client: NSDictionary) -> XCTestExpectation in
+            let configured = self.expectation(description: "configureOnramp \(client)")
             sdk.configureOnramp(
                 config: ["merchantDisplayName": "Onramp overlap"],
                 client: client,
@@ -120,6 +139,9 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
             )
             return configured
         }
+        var resolved = [configure(processClient)]
+        installProcess(nonProcessClient)
+        resolved.append(configure(nonProcessClient))
         await fulfillment(of: [creations.started], timeout: 1)
         let earlier = TrackingOnrampCoordinator()
         let later = TrackingOnrampCoordinator()
@@ -132,6 +154,7 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
 
         XCTAssertTrue((sdk.cryptoOnrampCoordinator as? TrackingOnrampCoordinator) === later)
         XCTAssertEqual(sdk.storedOnrampClient, nonProcessClient)
+        installProcess(processClient)
         let error = await resolveAuthenticateAsync(sdk).error
         XCTAssertEqual(error?["stripeErrorCode"] as? String, "client_mismatch")
         XCTAssertFalse(earlier.authenticateUserWithTokenCalled)
@@ -201,15 +224,27 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
         XCTAssertEqual(error?["message"] as? String, "Onramp is not configured.")
     }
 
-    private func invokeConfigureOnramp(_ sdk: OnrampSdkImpl, client: NSDictionary?) {
+    private func installProcess(_ client: NSDictionary) {
+        StripeClientHolder.installProcess(.init(
+            publishableKey: (client["publishableKey"] as? String) ?? "",
+            stripeAccountId: client["stripeAccountId"] as? String
+        ))
+    }
+
+    private func invokeConfigureOnramp(_ sdk: OnrampSdkImpl, client: NSDictionary?) -> NSDictionary? {
+        var resolved: NSDictionary?
         let configured = expectation(description: "configureOnramp")
         sdk.configureOnramp(
             config: ["merchantDisplayName": "Onramp auth guard"],
             client: client,
-            resolver: { _ in configured.fulfill() },
+            resolver: { value in
+                resolved = value as? NSDictionary
+                configured.fulfill()
+            },
             rejecter: { _, _, _ in }
         )
         wait(for: [configured], timeout: 1)
+        return resolved?["error"] as? NSDictionary
     }
 
     @MainActor

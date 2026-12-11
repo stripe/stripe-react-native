@@ -40,7 +40,13 @@ extension BridgeRunners {
     static let onrampRunners: [String: Runner] = [
         "OnrampSdk.configureOnramp": { fixture in
             let config = try require(fixture.dictionary("config"), "config")
-            // The only fixture is the call before initialise. Shared client state from
+            // A call client is checked against the installed process client.
+            if fixture.dictionary("client")?["publishableKey"] != nil {
+                return configuredResult { sdk, resolution in
+                    sdk.configureOnramp(config: config, client: fixture.dictionary("client"), resolver: resolution.resolve, rejecter: resolution.reject)
+                }
+            }
+            // The other fixtures are the call before initialise. Shared client state from
             // earlier fixtures would skip the missing-key rejection.
             let client = STPAPIClient.shared
             let saved = (client.publishableKey, StripeAPI.defaultPublishableKey)
