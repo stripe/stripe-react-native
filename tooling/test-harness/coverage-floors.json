@@ -30,7 +30,12 @@
     },
     "@stripe/react-native-financial-connections": {
       "dir": "packages/financial-connections",
-      "floor": null
+      "floor": {
+        "statements": 100,
+        "branches": 100,
+        "functions": 100,
+        "lines": 100
+      }
     },
     "@stripe/react-native-connect": {
       "dir": "packages/connect",
@@ -50,7 +55,10 @@
   },
   "scopeChanges": {},
   "floorResets": {
-    "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutGooglePayProbe.kt": "Jacoco measures 74.5% lines on the packages built on this branch (Issuing and Onramp)"
+    "ios/FinancialConnections.swift": "this source lives in packages/financial-connections/ios/StripeFinancialConnectionsClient.swift and xccov measures it there",
+    "android/src/main/java/com/reactnativestripesdk/CollectBankAccountLauncherManager.kt": "bank account collection lives in packages/financial-connections/android/src/main/java/com/reactnativestripe/financialconnections/StripeFinancialConnectionsModule.kt and Jacoco measures it there",
+    "android/src/main/java/com/reactnativestripesdk/FinancialConnectionsSheetManager.kt": "the sheet launcher lives in packages/financial-connections/android/src/main/java/com/reactnativestripe/financialconnections/StripeFinancialConnectionsModule.kt and Jacoco measures it there",
+    "android/src/main/java/com/reactnativestripesdk/utils/FinancialConnectionsMappers.kt": "this source lives in packages/financial-connections/android/src/main/java/com/reactnativestripe/financialconnections/FinancialConnectionsMappers.kt and Jacoco measures it there"
   },
   "native": {
     "ios": {
@@ -158,13 +166,9 @@
         "lines": 58.55,
         "functions": 39.28
       },
-      "ios/FinancialConnections.swift": {
-        "lines": 14.2,
-        "functions": 21.42
-      },
       "ios/Mappers+Verticals.swift": {
-        "lines": 98.14,
-        "functions": 98
+        "lines": 99.26,
+        "functions": 100
       },
       "ios/Mappers.swift": {
         "lines": 75.08,
@@ -287,16 +291,16 @@
         "functions": 6.66
       },
       "ios/StripeSdk.mm": {
-        "lines": 0,
-        "functions": 0
+        "lines": 27.08,
+        "functions": 21.42
       },
       "ios/StripeSdkEmitter.swift": {
         "lines": 0,
         "functions": 0
       },
       "ios/StripeSdkEventEmitterCompat.m": {
-        "lines": 30.35,
-        "functions": 7.14
+        "lines": 33.03,
+        "functions": 10.71
       },
       "ios/StripeSdkImpl+Checkout.swift": {
         "lines": 71.2,
@@ -319,8 +323,8 @@
         "functions": 52.72
       },
       "ios/StripeSdkImpl+Verticals.swift": {
-        "lines": 27.04,
-        "functions": 38.29
+        "lines": 77.28,
+        "functions": 73.94
       },
       "ios/StripeSdkImpl.swift": {
         "lines": 42.68,
@@ -349,6 +353,14 @@
       "packages/core/ios/StripeClientHolder.swift": {
         "lines": 95.09,
         "functions": 88.88
+      },
+      "packages/financial-connections/ios/StripeFinancialConnectionsClient.swift": {
+        "lines": 25.95,
+        "functions": 33.33
+      },
+      "packages/financial-connections/ios/StripeFinancialConnectionsModule.mm": {
+        "lines": 90.9,
+        "functions": 90
       },
       "ios/ConnectInline/ConnectInlineSheetCoordinator.swift": {
         "lines": 91.37,
@@ -577,6 +589,14 @@
       "packages/payments/ios/UIColorExtension.swift": {
         "lines": 82.35,
         "functions": 100
+      },
+      "packages/core/ios/IntentResultMappers.swift": {
+        "lines": 65.05,
+        "functions": 52.88
+      },
+      "packages/core/ios/StripeBridgeError.swift": {
+        "lines": 86.04,
+        "functions": 66.66
       }
     },
     "android": {
@@ -615,10 +635,6 @@
       "android/src/main/java/com/reactnativestripesdk/CardFormViewManager.kt": {
         "lines": 23.25,
         "functions": 29.41
-      },
-      "android/src/main/java/com/reactnativestripesdk/CollectBankAccountLauncherManager.kt": {
-        "lines": 24.07,
-        "functions": 42.85
       },
       "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineChromeClient.kt": {
         "lines": 0,
@@ -663,10 +679,6 @@
       "android/src/main/java/com/reactnativestripesdk/EventEmitterCompat.kt": {
         "lines": 35.38,
         "functions": 25
-      },
-      "android/src/main/java/com/reactnativestripesdk/FinancialConnectionsSheetManager.kt": {
-        "lines": 8.47,
-        "functions": 18.18
       },
       "android/src/main/java/com/reactnativestripesdk/FormCompleteEvent.kt": {
         "lines": 0,
@@ -915,6 +927,22 @@
       "android/src/main/java/com/reactnativestripesdk/utils/PostalCodeUtilities.kt": {
         "lines": 33.33,
         "functions": 33.33
+      },
+      "packages/financial-connections/android/src/main/java/com/reactnativestripe/financialconnections/FinancialConnectionsMappers.kt": {
+        "lines": 100,
+        "functions": 100
+      },
+      "packages/financial-connections/android/src/main/java/com/reactnativestripe/financialconnections/RequestChecks.kt": {
+        "lines": 100,
+        "functions": 100
+      },
+      "packages/financial-connections/android/src/main/java/com/reactnativestripe/financialconnections/StripeFinancialConnectionsModule.kt": {
+        "lines": 91.76,
+        "functions": 87.71
+      },
+      "packages/financial-connections/android/src/main/java/com/reactnativestripe/financialconnections/StripeFinancialConnectionsPackage.kt": {
+        "lines": 100,
+        "functions": 100
       },
       "android/src/main/java/com/reactnativestripesdk/utils/PromiseViewModel.kt": {
         "lines": 100,
@@ -1200,8 +1228,12 @@
         "lines": 100,
         "functions": 100
       },
-      "android/src/main/java/com/reactnativestripesdk/utils/FinancialConnectionsMappers.kt": {
-        "lines": 96.66,
+      "packages/core/android/src/main/java/com/reactnativestripe/core/IntentResultMappers.kt": {
+        "lines": 62.65,
+        "functions": 84.21
+      },
+      "packages/core/android/src/main/java/com/reactnativestripe/core/StripeBridgeError.kt": {
+        "lines": 40.98,
         "functions": 100
       }
     }
