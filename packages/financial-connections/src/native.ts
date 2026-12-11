@@ -21,7 +21,7 @@ const FINANCIAL_CONNECTIONS_EVENT = 'onFinancialConnectionsEvent';
 export type NativeEnvelope = {
   error?: unknown;
   session?: Session;
-  token?: BankAccountToken;
+  token?: BankAccountToken | null;
   paymentIntent?: PaymentIntent.Result;
   setupIntent?: SetupIntent.Result;
 } | null;

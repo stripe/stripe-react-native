@@ -33,7 +33,7 @@ const CONSENT_ERROR =
   'preCollectedConsent must include a non-empty consent string and a numeric collectedAt timestamp.';
 const MISSING_CLIENT = 'A StripeClient is required.';
 
-type PayloadKey = 'session' | 'token' | 'paymentIntent' | 'setupIntent';
+type PayloadKey = 'session' | 'paymentIntent' | 'setupIntent';
 type NativeClient = ReturnType<typeof resolveClientArgs>;
 
 function bridgeParams<T extends { onEvent?: unknown }>(
@@ -173,7 +173,7 @@ export async function collectFinancialConnectionsAccounts(
  * @param {StripeClient} client The StripeClient that runs the flow.
  * @param {string} clientSecret The client_secret of the [Financial Connections Session](https://stripe.com/docs/api/financial_connections/session).
  * @param {CollectBankAccountTokenParams} params Optional parameters.
- * @returns A promise that resolves to an object containing `session` and `token` fields.
+ * @returns A promise that resolves to an object containing `session` and `token` fields. `token` is `null` when the iOS SDK completes without one.
  * @throws {StripeError} If the flow fails, is canceled, or the parameters are invalid.
  */
 export async function collectBankAccountToken(
@@ -196,7 +196,7 @@ export async function collectBankAccountToken(
         'session',
         'Missing Financial Connections session'
       ),
-      token: payload(result, 'token', 'Missing bank account token'),
+      token: result?.token ?? null,
     };
   });
 }

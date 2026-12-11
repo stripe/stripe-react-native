@@ -31,7 +31,7 @@ const paymentIntent = await collectBankAccountForPayment(client, clientSecret, {
 });
 ```
 
-`collectFinancialConnectionsAccounts` resolves `{ session }`. `collectBankAccountToken` resolves `{ session, token }`. `collectBankAccountForPayment` and `verifyMicrodepositsForPayment` resolve the PaymentIntent. `collectBankAccountForSetup` and `verifyMicrodepositsForSetup` resolve the SetupIntent.
+`collectFinancialConnectionsAccounts` resolves `{ session }`. `collectBankAccountToken` resolves `{ session, token }`; `token` is `null` when the iOS SDK completes the session without a bank account token. `collectBankAccountForPayment` and `verifyMicrodepositsForPayment` resolve the PaymentIntent. `collectBankAccountForSetup` and `verifyMicrodepositsForSetup` resolve the SetupIntent.
 
 `useFinancialConnectionsAccountsSheet`, `useFinancialConnectionsTokenSheet`, `useCollectBankAccountForPayment`, and `useCollectBankAccountForSetup` report `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. Pass `{ client }`, or mount `StripeClientProvider`. `getConfiguration` runs when `enabled` is not `false`. `present()` resolves the session, token, or intent and throws `StripeError` on cancel or failure.
 

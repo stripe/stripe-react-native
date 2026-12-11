@@ -282,7 +282,7 @@ public class StripeFinancialConnectionsClient: NSObject {
           case .completed(result: let completed):
             resolve([
               "session": mapSession(completed.session),
-              "token": mapToken(completed.token),
+              "token": completed.token.map { mapToken($0) as Any } ?? NSNull(),
             ])
           case .canceled:
             resolve(fcError("Canceled", canceledFlow))
@@ -575,12 +575,12 @@ func mapSession(_ session: StripeAPI.FinancialConnectionsSession) -> NSDictionar
   ]
 }
 
-func mapToken(_ token: StripeAPI.BankAccountToken?) -> NSDictionary {
+func mapToken(_ token: StripeAPI.BankAccountToken) -> NSDictionary {
   [
-    "bankAccount": mapBankAccount(token?.bankAccount) ?? NSNull(),
-    "livemode": token?.livemode ?? false,
-    "id": token?.id ?? NSNull(),
-    "used": token?.used ?? false,
+    "bankAccount": mapBankAccount(token.bankAccount) ?? NSNull(),
+    "livemode": token.livemode,
+    "id": token.id,
+    "used": token.used,
     "type": "BankAccount",
     "created": NSNull(),
   ]

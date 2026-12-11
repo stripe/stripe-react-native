@@ -257,8 +257,8 @@ export type CollectFinancialConnectionsAccountsResult = {
 export type CollectBankAccountTokenResult = {
   /** The updated Financial Connections Session object. */
   session: Session;
-  /** The Stripe token object associated with the bank account. */
-  token: BankAccountToken;
+  /** The Stripe token object associated with the bank account, or `null` when the iOS SDK completes without one. */
+  token: BankAccountToken | null;
 };
 
 export type FinancialConnectionsAccountsSheetConfiguration =

@@ -309,9 +309,17 @@ describe('financial connections functions', () => {
     native.collectBankAccountToken.mockResolvedValue({ session });
     await expect(
       collectBankAccountToken(client('pk_missing_token'), 'fcsess_secret')
+    ).resolves.toEqual({ session, token: null });
+    native.collectBankAccountToken.mockResolvedValue({ session, token: null });
+    await expect(
+      collectBankAccountToken(client('pk_null_token'), 'fcsess_secret')
+    ).resolves.toEqual({ session, token: null });
+    native.collectBankAccountToken.mockResolvedValue({ token: null });
+    await expect(
+      collectBankAccountToken(client('pk_missing_session'), 'fcsess_secret')
     ).rejects.toMatchObject({
       code: 'Failed',
-      message: 'Missing bank account token',
+      message: 'Missing Financial Connections session',
     });
 
     native.collectBankAccount.mockResolvedValue({});
