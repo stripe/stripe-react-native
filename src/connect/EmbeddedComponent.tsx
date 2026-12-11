@@ -450,8 +450,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     platformIdOverride: overrides?.platformId,
     apiKeyOverride: overrides?.apiKey,
     livemodeOverride: overrides?.livemode,
-    // Tells Connect.js to render inline. Omitted for other components.
-    mobileInline: inline ? true : undefined,
+    mobileInline: inline,
   };
 
   const hash = Object.entries(hashParams)
