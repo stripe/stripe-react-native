@@ -179,6 +179,144 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
         XCTAssertEqual(error?["message"] as? String, "Onramp is not configured.")
     }
 
+    @MainActor
+    func test_onrampWalletMethods_withAConfiguredCoordinator_resolveTheCoordinatorResult() async throws {
+        let coordinator = TrackingOnrampCoordinator()
+        coordinator.ownershipChallenge = try ownershipChallenge()
+        coordinator.consumerWallet = try consumerWallet()
+
+        let registered = await resolveConfigured(coordinator) { sdk, resolve, reject in
+            sdk.registerWalletAddress(
+                address: "0xabc",
+                network: "ethereum",
+                resolver: resolve,
+                rejecter: reject
+            )
+        }
+        XCTAssertNil(registered["error"])
+        XCTAssertEqual(coordinator.registeredWalletAddress, "0xabc")
+        XCTAssertEqual(coordinator.registeredWalletNetwork?.rawValue, "ethereum")
+
+        let deleted = await resolveConfigured(coordinator) { sdk, resolve, reject in
+            sdk.deleteWalletAddress(
+                walletId: "wal_1",
+                resolver: resolve,
+                rejecter: reject
+            )
+        }
+        XCTAssertNil(deleted["error"])
+        XCTAssertEqual(coordinator.deletedWalletId, "wal_1")
+
+        let challenged = await resolveConfigured(coordinator) { sdk, resolve, reject in
+            sdk.getWalletOwnershipChallenge(
+                walletAddress: "0x1234",
+                network: "solana",
+                resolver: resolve,
+                rejecter: reject
+            )
+        }
+        XCTAssertNil(challenged["error"])
+        XCTAssertEqual(coordinator.challengedWalletAddress, "0x1234")
+        XCTAssertEqual(coordinator.challengedWalletNetwork?.rawValue, "solana")
+        XCTAssertEqual(nestedString(challenged, "challenge", "challengeId"), "cwoc_123")
+        XCTAssertEqual(nestedString(challenged, "challenge", "message"), "Sign this exact message")
+
+        let submitted = await resolveConfigured(coordinator) { sdk, resolve, reject in
+            sdk.submitWalletOwnershipSignature(
+                challengeId: "cwoc_123",
+                signature: "sig",
+                resolver: resolve,
+                rejecter: reject
+            )
+        }
+        XCTAssertNil(submitted["error"])
+        XCTAssertEqual(coordinator.submittedChallengeId, "cwoc_123")
+        XCTAssertEqual(coordinator.submittedSignature, "sig")
+        XCTAssertEqual(nestedString(submitted, "consumerWallet", "id"), "ccw_123")
+        XCTAssertEqual(nestedBool(submitted, "consumerWallet", "verifiedOwnership"), true)
+    }
+
+    @MainActor
+    func test_onrampWalletMethods_whenTheCoordinatorThrows_resolveFailed() async {
+        let coordinator = TrackingOnrampCoordinator()
+        coordinator.walletError = NSError(domain: "OnrampWalletTests", code: 1)
+
+        let registered = await resolveConfigured(coordinator) { sdk, resolve, reject in
+            sdk.registerWalletAddress(
+                address: "0xabc",
+                network: "ethereum",
+                resolver: resolve,
+                rejecter: reject
+            )
+        }
+        assertFailed(registered)
+        XCTAssertEqual(coordinator.registeredWalletAddress, "0xabc")
+
+        let deleted = await resolveConfigured(coordinator) { sdk, resolve, reject in
+            sdk.deleteWalletAddress(
+                walletId: "wal_1",
+                resolver: resolve,
+                rejecter: reject
+            )
+        }
+        assertFailed(deleted)
+        XCTAssertEqual(coordinator.deletedWalletId, "wal_1")
+
+        let challenged = await resolveConfigured(coordinator) { sdk, resolve, reject in
+            sdk.getWalletOwnershipChallenge(
+                walletAddress: "0x1234",
+                network: "solana",
+                resolver: resolve,
+                rejecter: reject
+            )
+        }
+        assertFailed(challenged)
+        XCTAssertEqual(coordinator.challengedWalletAddress, "0x1234")
+
+        let submitted = await resolveConfigured(coordinator) { sdk, resolve, reject in
+            sdk.submitWalletOwnershipSignature(
+                challengeId: "cwoc_123",
+                signature: "sig",
+                resolver: resolve,
+                rejecter: reject
+            )
+        }
+        assertFailed(submitted)
+        XCTAssertEqual(coordinator.submittedChallengeId, "cwoc_123")
+    }
+
+    @MainActor
+    func test_registerWalletAddress_withInvalidNetwork_resolvesUnknown() async {
+        let resolved = await resolveConfigured(TrackingOnrampCoordinator()) { sdk, resolve, reject in
+            sdk.registerWalletAddress(
+                address: "0xabc",
+                network: "not-a-network",
+                resolver: resolve,
+                rejecter: reject
+            )
+        }
+
+        let error = resolved["error"] as? NSDictionary
+        XCTAssertEqual(error?["code"] as? String, ErrorType.Unknown)
+        XCTAssertEqual(error?["message"] as? String, "Invalid network: not-a-network")
+    }
+
+    @MainActor
+    func test_getWalletOwnershipChallenge_withInvalidNetwork_resolvesUnknown() async {
+        let resolved = await resolveConfigured(TrackingOnrampCoordinator()) { sdk, resolve, reject in
+            sdk.getWalletOwnershipChallenge(
+                walletAddress: "0x1234",
+                network: "not-a-network",
+                resolver: resolve,
+                rejecter: reject
+            )
+        }
+
+        let error = resolved["error"] as? NSDictionary
+        XCTAssertEqual(error?["code"] as? String, ErrorType.Unknown)
+        XCTAssertEqual(error?["message"] as? String, "Invalid network: not-a-network")
+    }
+
     private func invokeConfigureOnramp(_ sdk: StripeSdkImpl, client: NSDictionary?) {
         let configured = expectation(description: "configureOnramp")
         sdk.configureOnramp(
@@ -217,6 +355,85 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
         )
         wait(for: [expectation], timeout: 1)
         return resolved?["error"] as? NSDictionary
+    }
+
+    @MainActor
+    private func resolveConfigured(
+        _ coordinator: TrackingOnrampCoordinator,
+        _ call: (StripeSdkImpl, @escaping RCTPromiseResolveBlock, @escaping RCTPromiseRejectBlock) -> Void
+    ) async -> NSDictionary {
+        let sdk = configuredSdk(coordinator: coordinator, storedClient: nil)
+        return await withCheckedContinuation { continuation in
+            call(
+                sdk,
+                { value in
+                    continuation.resume(returning: value as? NSDictionary ?? [:])
+                },
+                { _, _, _ in
+                    continuation.resume(returning: [:])
+                }
+            )
+        }
+    }
+
+    private func assertFailed(_ resolved: NSDictionary) {
+        let error = resolved["error"] as? NSDictionary
+        XCTAssertEqual(error?["code"] as? String, ErrorType.Failed)
+    }
+
+    private func nestedString(_ resolved: NSDictionary, _ key: String, _ field: String) -> String? {
+        nestedValue(resolved, key)?[field] as? String
+    }
+
+    private func nestedBool(_ resolved: NSDictionary, _ key: String, _ field: String) -> Bool? {
+        let value = nestedValue(resolved, key)?[field]
+        if let bool = value as? Bool {
+            return bool
+        }
+        return (value as? NSNumber)?.boolValue
+    }
+
+    private func nestedValue(_ resolved: NSDictionary, _ key: String) -> NSDictionary? {
+        if let map = resolved[key] as? NSDictionary {
+            return map
+        }
+        guard let map = resolved[key] as? [String: Any] else {
+            return nil
+        }
+        return map as NSDictionary
+    }
+
+    private func ownershipChallenge() throws -> WalletOwnershipChallenge {
+        try JSONDecoder().decode(
+            WalletOwnershipChallenge.self,
+            from: Data(
+                """
+                {
+                  "challenge_id": "cwoc_123",
+                  "wallet_address": "0x1234",
+                  "network": "solana",
+                  "message": "Sign this exact message",
+                  "expires_at": "2026-07-15T16:00:00Z"
+                }
+                """.utf8
+            )
+        )
+    }
+
+    private func consumerWallet() throws -> CryptoConsumerWallet {
+        try JSONDecoder().decode(
+            CryptoConsumerWallet.self,
+            from: Data(
+                """
+                {
+                  "id": "ccw_123",
+                  "wallet_address": "0xabcd",
+                  "network": "ethereum",
+                  "verified_ownership": true
+                }
+                """.utf8
+            )
+        )
     }
 
     private func resolveAuthenticate(_ sdk: StripeSdkImpl) -> NSDictionary? {
@@ -270,9 +487,19 @@ private final class PendingCoordinatorCreations {
     }
 }
 
-/// Records whether `authenticateUserWithToken` was invoked; other coordinator entry points are unused.
+/// Records whether `authenticateUserWithToken` was invoked, and the wallet calls the verticals tests make.
 private final class TrackingOnrampCoordinator: CryptoOnrampCoordinating {
     private(set) var authenticateUserWithTokenCalled = false
+    var walletError: Error?
+    var ownershipChallenge: WalletOwnershipChallenge?
+    var consumerWallet: CryptoConsumerWallet?
+    private(set) var registeredWalletAddress: String?
+    private(set) var registeredWalletNetwork: CryptoNetwork?
+    private(set) var deletedWalletId: String?
+    private(set) var challengedWalletAddress: String?
+    private(set) var challengedWalletNetwork: CryptoNetwork?
+    private(set) var submittedChallengeId: String?
+    private(set) var submittedSignature: String?
 
     func authenticateUserWithToken(_ linkAuthTokenClientSecret: String) async throws {
         authenticateUserWithTokenCalled = true
@@ -318,14 +545,43 @@ private final class TrackingOnrampCoordinator: CryptoOnrampCoordinating {
         fatalError("not used")
     }
 
-    func registerWalletAddress(walletAddress: String, network: CryptoNetwork) async throws { fatalError("not used") }
-    func deleteWalletAddress(walletId: String) async throws { fatalError("not used") }
+    func registerWalletAddress(walletAddress: String, network: CryptoNetwork) async throws {
+        registeredWalletAddress = walletAddress
+        registeredWalletNetwork = network
+        if let walletError {
+            throw walletError
+        }
+    }
+
+    func deleteWalletAddress(walletId: String) async throws {
+        deletedWalletId = walletId
+        if let walletError {
+            throw walletError
+        }
+    }
+
     func getWalletOwnershipChallenge(walletAddress: String, network: CryptoNetwork) async throws -> WalletOwnershipChallenge {
-        fatalError("not used")
+        challengedWalletAddress = walletAddress
+        challengedWalletNetwork = network
+        if let walletError {
+            throw walletError
+        }
+        guard let ownershipChallenge else {
+            throw NSError(domain: "OnrampWalletTests", code: 2)
+        }
+        return ownershipChallenge
     }
 
     func submitWalletOwnershipSignature(challengeId: String, signature: String) async throws -> CryptoConsumerWallet {
-        fatalError("not used")
+        submittedChallengeId = challengeId
+        submittedSignature = signature
+        if let walletError {
+            throw walletError
+        }
+        guard let consumerWallet else {
+            throw NSError(domain: "OnrampWalletTests", code: 2)
+        }
+        return consumerWallet
     }
 
     func createCryptoPaymentToken() async throws -> String { fatalError("not used") }
