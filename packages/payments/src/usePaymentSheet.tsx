@@ -240,7 +240,7 @@ function useSheet(
         if (result.status === 'selected') {
           setPaymentOption(result.paymentOption);
           setStatus('selected');
-        } else if (result.status === 'failed') {
+        } else if (result.status === 'failed' || result.status === 'canceled') {
           setStatus('selected');
         } else {
           setStatus('ready');

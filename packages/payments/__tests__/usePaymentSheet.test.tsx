@@ -962,6 +962,56 @@ describe('useFlowController', () => {
     );
   });
 
+  it('keeps the selection when confirm is canceled so a later confirm reaches native', async () => {
+    const stripe = client('pk_flow_confirm_cancel');
+    native.initPaymentSheet.mockResolvedValue({
+      paymentOption: { label: 'Card', image: 'img' },
+    });
+    const { result } = renderHook(() =>
+      useFlowController({
+        client: stripe,
+        getConfiguration: async () => flowConfiguration(),
+      })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('selected');
+    expect(result.current.paymentOption).toEqual({
+      label: 'Card',
+      image: 'img',
+    });
+
+    const confirmsBefore = native.confirmPaymentSheetPayment.mock.calls.length;
+    native.confirmPaymentSheetPayment.mockResolvedValueOnce({
+      error: {
+        code: 'Canceled',
+        message: 'The payment flow has been canceled',
+      },
+    });
+    await act(async () => {
+      await expect(result.current.confirm()).resolves.toEqual({
+        status: 'canceled',
+      });
+    });
+    expect(result.current.status).toBe('selected');
+    expect(result.current.paymentOption).toEqual({
+      label: 'Card',
+      image: 'img',
+    });
+
+    native.confirmPaymentSheetPayment.mockResolvedValueOnce({});
+    await act(async () => {
+      await expect(result.current.confirm()).resolves.toEqual({
+        status: 'completed',
+      });
+    });
+    expect(native.confirmPaymentSheetPayment.mock.calls.length).toBe(
+      confirmsBefore + 2
+    );
+    expect(result.current.status).toBe('ready');
+  });
+
   it('keeps the payment option returned by update', async () => {
     const stripe = client('pk_flow_option');
     native.initPaymentSheet.mockResolvedValueOnce({
