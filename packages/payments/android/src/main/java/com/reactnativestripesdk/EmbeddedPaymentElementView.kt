@@ -61,6 +61,11 @@ class EmbeddedPaymentElementView(
     var awaitingResult: Boolean = false
   }
 
+  private data class SubmittedUpdate(
+    val confirmSurfaceId: String?,
+    val updateRequestId: String?,
+  )
+
   private sealed interface Event {
     data class Configure(
       val configuration: EmbeddedPaymentElement.Configuration,
@@ -71,6 +76,7 @@ class EmbeddedPaymentElementView(
     data class Update(
       val intentConfiguration: PaymentSheet.IntentConfiguration,
       val confirmSurfaceId: String?,
+      val updateRequestId: String?,
     ) : Event
 
     data class Confirm(
@@ -96,11 +102,13 @@ class EmbeddedPaymentElementView(
   var confirmSurfaceId: String? = null
 
   /**
-   * Commands that have not finished, keyed by the surface captured at enqueue.
+   * Confirms that have not finished, keyed by the surface captured at enqueue.
    * Releasing a stale completion only removes its own key.
    */
   private val confirmCounts = mutableMapOf<String?, Int>()
-  private val updateCounts = mutableMapOf<String?, Int>()
+
+  /** Updates that have not finished, keyed by the ids their completion must carry. */
+  private val submittedUpdates = mutableMapOf<SubmittedUpdate, Int>()
 
   /** Confirm commands in enqueue order. A result applies to the head entry only. */
   private val submittedConfirms = ArrayDeque<SubmittedConfirm>()
@@ -140,23 +148,30 @@ class EmbeddedPaymentElementView(
     )
   }
 
-  private fun trackCount(
-    counts: MutableMap<String?, Int>,
-    surfaceId: String?,
+  private fun <K> trackCount(
+    counts: MutableMap<K, Int>,
+    key: K,
   ) {
-    counts[surfaceId] = (counts[surfaceId] ?: 0) + 1
+    counts[key] = (counts[key] ?: 0) + 1
   }
 
-  private fun releaseCount(
-    counts: MutableMap<String?, Int>,
-    surfaceId: String?,
+  private fun <K> releaseCount(
+    counts: MutableMap<K, Int>,
+    key: K,
   ) {
-    val count = counts[surfaceId] ?: return
+    val count = counts[key] ?: return
     if (count <= 1) {
-      counts.remove(surfaceId)
+      counts.remove(key)
     } else {
-      counts[surfaceId] = count - 1
+      counts[key] = count - 1
     }
+  }
+
+  private fun releaseUpdate(
+    surfaceId: String?,
+    updateRequestId: String?,
+  ) {
+    releaseCount(submittedUpdates, SubmittedUpdate(surfaceId, updateRequestId))
   }
 
   /**
@@ -223,11 +238,11 @@ class EmbeddedPaymentElementView(
    */
   private fun failInFlightEmbeddedCommands(surface: String) {
     val confirms = confirmCounts.values.sum()
-    val updates = updateCounts.values.sum()
+    val updates = submittedUpdates.flatMap { (entry, count) -> List(count) { entry } }
     confirmCounts.clear()
-    updateCounts.clear()
+    submittedUpdates.clear()
     submittedConfirms.forEach { it.retired = true }
-    if (confirms == 0 && updates == 0) {
+    if (confirms == 0 && updates.isEmpty()) {
       return
     }
     val module = runCatching { requireStripePaymentsModule() }.getOrNull() ?: return
@@ -240,12 +255,13 @@ class EmbeddedPaymentElementView(
         }
       module.eventEmitter.emitEmbeddedPaymentElementFormSheetConfirmComplete(payload)
     }
-    repeat(updates) {
+    updates.forEach { entry ->
       val payload =
         Arguments.createMap().apply {
           putString("status", "failed")
           putString("message", EMBEDDED_INACTIVE_MESSAGE)
-          putString("confirmSurfaceId", surface)
+          putString("confirmSurfaceId", entry.confirmSurfaceId ?: surface)
+          putUpdateRequestId(entry.updateRequestId)
         }
       module.eventEmitter.emitEmbeddedPaymentElementUpdateComplete(payload)
     }
@@ -563,14 +579,14 @@ class EmbeddedPaymentElementView(
 
           is Event.Update -> {
             if (ev.confirmSurfaceId != confirmSurfaceId) {
-              releaseCount(updateCounts, ev.confirmSurfaceId)
+              releaseUpdate(ev.confirmSurfaceId, ev.updateRequestId)
               return@collect
             }
 
             val elemConfig = latestElementConfig
             if (elemConfig == null) {
-              releaseCount(updateCounts, ev.confirmSurfaceId)
-              emitUpdateMissingConfiguration(ev.confirmSurfaceId)
+              releaseUpdate(ev.confirmSurfaceId, ev.updateRequestId)
+              emitUpdateMissingConfiguration(ev.confirmSurfaceId, ev.updateRequestId)
               return@collect
             }
 
@@ -580,7 +596,7 @@ class EmbeddedPaymentElementView(
                 configuration = elemConfig,
               )
 
-            if (!handleUpdateResult(ev.confirmSurfaceId, result)) {
+            if (!handleUpdateResult(ev.confirmSurfaceId, ev.updateRequestId, result)) {
               return@collect
             }
             latestIntentConfig =
@@ -691,37 +707,42 @@ class EmbeddedPaymentElementView(
 
   /**
    * Returns false when [capturedSurfaceId] is no longer the active surface.
-   * That completion is dropped and does not change another surface's count.
+   * That completion is dropped and releases only its own in-flight entry.
    */
   private fun handleUpdateResult(
     capturedSurfaceId: String?,
+    updateRequestId: String?,
     result: EmbeddedPaymentElement.ConfigureResult,
   ): Boolean {
+    releaseUpdate(capturedSurfaceId, updateRequestId)
     if (capturedSurfaceId != confirmSurfaceId) {
-      releaseCount(updateCounts, capturedSurfaceId)
       return false
     }
-    releaseCount(updateCounts, capturedSurfaceId)
     when (result) {
       is EmbeddedPaymentElement.ConfigureResult.Succeeded -> {
         val payload =
           Arguments.createMap().apply {
             putString("status", "succeeded")
             capturedSurfaceId?.let { putString("confirmSurfaceId", it) }
+            putUpdateRequestId(updateRequestId)
           }
         requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementUpdateComplete(payload)
       }
       is EmbeddedPaymentElement.ConfigureResult.Failed -> {
-        emitUpdateFailed(result.error, capturedSurfaceId)
+        emitUpdateFailed(result.error, capturedSurfaceId, updateRequestId)
       }
     }
     return true
   }
 
-  private fun emitUpdateMissingConfiguration(surfaceId: String?) {
+  private fun emitUpdateMissingConfiguration(
+    surfaceId: String?,
+    updateRequestId: String?,
+  ) {
     emitUpdateFailed(
       IllegalStateException("Cannot update: no element configuration exists"),
       surfaceId,
+      updateRequestId,
     )
   }
 
@@ -729,29 +750,39 @@ class EmbeddedPaymentElementView(
     emitEmbeddedLoadingFailed(error)
   }
 
-  fun reportUpdateLoadingFailed(error: Throwable) {
-    emitUpdateFailed(error)
+  fun reportUpdateLoadingFailed(
+    error: Throwable,
+    updateRequestId: String? = null,
+  ) {
+    emitUpdateFailed(error, updateRequestId = updateRequestId)
   }
 
   private fun emitUpdateFailed(
     error: Throwable,
     surfaceId: String? = confirmSurfaceId,
+    updateRequestId: String? = null,
   ) {
     emitEmbeddedLoadingFailed(error, surfaceId, failureKind = "update")
-    emitUpdateCompleteFailed(error, surfaceId)
+    emitUpdateCompleteFailed(error, surfaceId, updateRequestId)
   }
 
   private fun emitUpdateCompleteFailed(
     error: Throwable,
     surfaceId: String? = confirmSurfaceId,
+    updateRequestId: String? = null,
   ) {
     val payload =
       Arguments.createMap().apply {
         putString("status", "failed")
         putString("message", error.localizedMessage ?: error.toString())
         surfaceId?.let { putString("confirmSurfaceId", it) }
+        putUpdateRequestId(updateRequestId)
       }
     requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementUpdateComplete(payload)
+  }
+
+  private fun WritableMap.putUpdateRequestId(updateRequestId: String?) {
+    updateRequestId?.takeIf { it.isNotEmpty() }?.let { putString("updateRequestId", it) }
   }
 
   private fun emitConfirmFailed(
@@ -798,14 +829,17 @@ class EmbeddedPaymentElementView(
     return true
   }
 
-  fun update(intentConfig: PaymentSheet.IntentConfiguration) {
+  fun update(
+    intentConfig: PaymentSheet.IntentConfiguration,
+    updateRequestId: String? = null,
+  ) {
     if (reportUninstalledCallClient(failureKind = "update")) {
-      emitUpdateCompleteFailed(IllegalStateException(MISSING_INIT_MESSAGE))
+      emitUpdateCompleteFailed(IllegalStateException(MISSING_INIT_MESSAGE), updateRequestId = updateRequestId)
       return
     }
     val surface = confirmSurfaceId
-    trackCount(updateCounts, surface)
-    events.trySend(Event.Update(intentConfig, surface))
+    trackCount(submittedUpdates, SubmittedUpdate(surface, updateRequestId))
+    events.trySend(Event.Update(intentConfig, surface, updateRequestId))
   }
 
   fun confirm() {

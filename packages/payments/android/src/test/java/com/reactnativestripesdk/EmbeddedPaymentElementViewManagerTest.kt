@@ -15,6 +15,7 @@ import com.reactnativestripesdk.utils.readableMapOf
 import com.stripe.android.core.ApiConfiguration
 import com.stripe.android.core.ApiConfigurationPreview
 import com.stripe.android.paymentelement.EmbeddedPaymentElement
+import com.stripe.android.paymentsheet.PaymentSheet
 import kotlinx.coroutines.channels.Channel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -485,9 +486,66 @@ class EmbeddedPaymentElementViewManagerTest {
       assertEquals("embedded-update", update.confirmSurfaceId)
       assertEquals(emptyList<LoadingFailure>(), other.loadingFailures)
       assertEquals(emptyList<CompletionEvent>(), other.updateCompletions)
+      assertNull(update.updateRequestId)
+
+      manager.update(fixture.view, """{"updateRequestId":""}""")
+      manager.update(fixture.view, """{"updateRequestId":null}""")
+
+      assertEquals(3, fixture.updateCompletions.size)
+      assertEquals("failed", fixture.updateCompletions[1].status)
+      assertNull(fixture.updateCompletions[1].updateRequestId)
+      assertEquals("failed", fixture.updateCompletions[2].status)
+      assertNull(fixture.updateCompletions[2].updateRequestId)
+      assertEquals(
+        listOf(false, false, false),
+        fixture.updateCompletePayloads.map { (it as ReadableMap).hasKey("updateRequestId") },
+      )
     } finally {
       fixture.close()
       other.close()
+    }
+  }
+
+  @Test
+  fun update_InvalidIntentWithUpdateRequestId_CompletesThatUpdate() {
+    val manager = EmbeddedPaymentElementViewManager()
+    val fixture = embeddedElementFixture()
+    try {
+      fixture.view.adoptConfirmSurface("embedded-update")
+
+      manager.update(fixture.view, """{"updateRequestId":"update-bad"}""")
+
+      val update = fixture.updateCompletions.single()
+      assertEquals("failed", update.status)
+      assertEquals(MISSING_MODE_MESSAGE, update.message)
+      assertEquals("embedded-update", update.confirmSurfaceId)
+      assertEquals("update-bad", update.updateRequestId)
+    } finally {
+      fixture.close()
+    }
+  }
+
+  @Test
+  fun update_ValidIntentWithUpdateRequestId_QueuesTheIdOutsideTheIntent() {
+    val manager = EmbeddedPaymentElementViewManager()
+    val fixture = embeddedElementFixture()
+    try {
+      fixture.view.adoptConfirmSurface("embedded-update")
+
+      manager.update(
+        fixture.view,
+        """{"mode":{"type":"payment","amount":1234,"currencyCode":"usd"},"updateRequestId":"update-9"}""",
+      )
+
+      val queued = dispatchedUpdates(fixture.view).single()
+      assertEquals("update-9", ReflectionHelpers.getField<String>(queued, "updateRequestId"))
+      assertEquals("embedded-update", ReflectionHelpers.getField<String>(queued, "confirmSurfaceId"))
+      val intent = ReflectionHelpers.getField<PaymentSheet.IntentConfiguration>(queued, "intentConfiguration")
+      val mode = ReflectionHelpers.getField<PaymentSheet.IntentConfiguration.Mode.Payment>(intent, "mode")
+      assertEquals(1234L, ReflectionHelpers.getField<Long>(mode, "amount"))
+      assertEquals(emptyList<CompletionEvent>(), fixture.updateCompletions)
+    } finally {
+      fixture.close()
     }
   }
 
@@ -528,6 +586,41 @@ class EmbeddedPaymentElementViewManagerTest {
         assertEquals("failed", confirm.status)
         assertEquals(MISSING_INIT_MESSAGE, confirm.error)
         assertEquals("embedded-surface-1", confirm.confirmSurfaceId)
+      } finally {
+        fixture.close()
+      }
+    } finally {
+      setHolderFields(publishableKey = savedKey, stripeAccountId = savedAccount)
+    }
+  }
+
+  @Test
+  fun update_UninstalledCallClient_CompletesWithTheUpdateRequestId() {
+    val savedKey = StripeClientHolder.publishableKey
+    val savedAccount = StripeClientHolder.stripeAccountId
+    setHolderFields(publishableKey = null, stripeAccountId = null)
+    try {
+      val manager = EmbeddedPaymentElementViewManager()
+      val fixture = embeddedElementFixture()
+      try {
+        fixture.view.callClient = ProcessClientGuard.CallClient("pk_test_uninstalled", null)
+        fixture.view.confirmSurfaceId = "embedded-surface-1"
+
+        manager.update(
+          fixture.view,
+          """{"mode":{"type":"payment","amount":1000,"currencyCode":"usd"},"updateRequestId":"update-u"}""",
+        )
+
+        assertEquals(emptyList<String>(), pendingEventNames(fixture.view))
+        assertEquals(
+          LoadingFailure(MISSING_INIT_MESSAGE, confirmSurfaceId = "embedded-surface-1", failureKind = "update"),
+          fixture.loadingFailures.single(),
+        )
+        val update = fixture.updateCompletions.single()
+        assertEquals("failed", update.status)
+        assertEquals(MISSING_INIT_MESSAGE, update.message)
+        assertEquals("embedded-surface-1", update.confirmSurfaceId)
+        assertEquals("update-u", update.updateRequestId)
       } finally {
         fixture.close()
       }
@@ -661,6 +754,14 @@ class EmbeddedPaymentElementViewManagerTest {
       .toList()
   }
 
+  /** Drains the view's event channel and returns each update it queued. */
+  private fun dispatchedUpdates(view: EmbeddedPaymentElementView): List<Any> {
+    val events: Channel<*> = ReflectionHelpers.getField(view, "events")
+    return generateSequence { events.tryReceive().getOrNull() }
+      .filter { it.javaClass.simpleName == "Update" }
+      .toList()
+  }
+
   private fun apiKey(view: EmbeddedPaymentElementView): String? =
     requireNotNull(apiConfiguration(view.latestElementConfig)).publishableKey
 
@@ -678,6 +779,7 @@ class EmbeddedPaymentElementViewManagerTest {
     val message: String?,
     val error: String?,
     val confirmSurfaceId: String?,
+    val updateRequestId: String?,
   )
 
   private fun completionEvent(data: Any?): CompletionEvent {
@@ -687,6 +789,7 @@ class EmbeddedPaymentElementViewManagerTest {
       message = map.optionalString("message"),
       error = map.optionalString("error"),
       confirmSurfaceId = map.optionalString("confirmSurfaceId"),
+      updateRequestId = map.optionalString("updateRequestId"),
     )
   }
 

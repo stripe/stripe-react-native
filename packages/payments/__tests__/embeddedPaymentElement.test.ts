@@ -1186,6 +1186,8 @@ describe('createEmbeddedPaymentElement', () => {
     DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
       status: 'succeeded',
       confirmSurfaceId: surfaceA,
+      updateRequestId: JSON.parse(viewA.update.mock.calls[0][0])
+        .updateRequestId,
     });
     await expect(updating).resolves.toBe('succeeded');
     expect(elementA.status).toBe('ready');
@@ -1278,17 +1280,22 @@ describe('createEmbeddedPaymentElement', () => {
       expect.stringContaining('"amount":20')
     );
     expect(viewB.update).not.toHaveBeenCalled();
+    const updateRequestId = JSON.parse(
+      viewA.update.mock.calls[0][0]
+    ).updateRequestId;
     DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
       status: 'canceled',
       confirmSurfaceId:
         embeddedPaymentElementViewProps(elementB)?.configuration
           .confirmSurfaceId,
+      updateRequestId,
     });
     DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
       status: 'succeeded',
       confirmSurfaceId:
         embeddedPaymentElementViewProps(elementA)?.configuration
           .confirmSurfaceId,
+      updateRequestId,
     });
     await expect(updating).resolves.toBe('succeeded');
     expect(embeddedPaymentElementViewProps(elementA)?.client).toEqual(
@@ -1309,13 +1316,89 @@ describe('createEmbeddedPaymentElement', () => {
     expect(native.clearEmbeddedPaymentOption).not.toHaveBeenCalled();
   });
 
+  it('pairs each overlapping Android update with its own completion', async () => {
+    Platform.OS = 'android';
+    const element = await createEmbeddedPaymentElement(client(), ready);
+    const surface = embeddedSurfaceId();
+    const view = { confirm: jest.fn(), update: jest.fn(), clear: jest.fn() };
+    attachEmbeddedPaymentElementView(element, view);
+    const amount = (value: number) => ({
+      mode: {
+        type: 'payment' as const,
+        amount: value,
+        currencyCode: 'USD',
+        captureMethod: 'Automatic' as const,
+      },
+    });
+    const sent = (index: number) =>
+      JSON.parse(view.update.mock.calls[index][0]);
+    const complete = (payload: Record<string, unknown>) =>
+      DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
+        confirmSurfaceId: surface,
+        ...payload,
+      });
+    const committedAmount = async (index: number) => {
+      const followUp = element.update({});
+      const body = sent(index);
+      complete({ status: 'succeeded', updateRequestId: body.updateRequestId });
+      await expect(followUp).resolves.toBe('succeeded');
+      return body.mode.amount;
+    };
+
+    const updateA = element.update(amount(200));
+    const updateB = element.update(amount(300));
+    const idA = sent(0).updateRequestId;
+    const idB = sent(1).updateRequestId;
+    expect(typeof idA).toBe('string');
+    expect(idA).not.toBe(idB);
+    expect(sent(0).mode.amount).toBe(200);
+    expect(sent(1).mode.amount).toBe(300);
+    let bSettled = false;
+    void updateB.then(() => {
+      bSettled = true;
+    });
+    complete({ status: 'succeeded', updateRequestId: idA });
+    await expect(updateA).resolves.toBe('canceled');
+    await settled();
+    expect(bSettled).toBe(false);
+    complete({
+      status: 'failed',
+      message: 'configure failed',
+      updateRequestId: idB,
+    });
+    await expect(updateB).resolves.toBe('failed');
+    expect(await committedAmount(2)).toBe(1099);
+
+    const updateC = element.update(amount(200));
+    const updateD = element.update(amount(300));
+    const idC = sent(3).updateRequestId;
+    const idD = sent(4).updateRequestId;
+    let cSettled = false;
+    void updateC.then(() => {
+      cSettled = true;
+    });
+    DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
+      status: 'succeeded',
+      confirmSurfaceId: 'embedded-other',
+      updateRequestId: idC,
+    });
+    await settled();
+    expect(cSettled).toBe(false);
+    complete({ status: 'failed', updateRequestId: idC });
+    complete({ status: 'succeeded', updateRequestId: idD });
+    await expect(updateC).resolves.toBe('canceled');
+    await expect(updateD).resolves.toBe('succeeded');
+    expect(await committedAmount(5)).toBe(300);
+  });
+
   it('settles an in-flight Android update as canceled on destroy', async () => {
     Platform.OS = 'android';
     const element = await createEmbeddedPaymentElement(client(), ready);
+    const update = jest.fn();
     attachEmbeddedPaymentElementView(element, {
       confirm: () => undefined,
       clear: () => undefined,
-      update: () => undefined,
+      update,
     });
     const before = embeddedEmitter().listenerCount(
       'embeddedPaymentElementUpdateComplete'
@@ -1336,6 +1419,13 @@ describe('createEmbeddedPaymentElement', () => {
     expect(
       embeddedEmitter().listenerCount('embeddedPaymentElementUpdateComplete')
     ).toBe(before);
+    DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
+      status: 'succeeded',
+      confirmSurfaceId: surface,
+      updateRequestId: JSON.parse(update.mock.calls[0][0]).updateRequestId,
+    });
+    await expect(updating).resolves.toBe('canceled');
+    expect(element.status).toBe('destroyed');
     DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
       message: 'after canceled update',
       confirmSurfaceId: surface,
@@ -2038,11 +2128,12 @@ describe('createEmbeddedPaymentElement', () => {
     attachEmbeddedPaymentElementView(element, {
       confirm: () => undefined,
       clear: () => undefined,
-      update: () => {
+      update: (intentJson: string) => {
         DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
           confirmSurfaceId:
             embeddedPaymentElementViewProps(element)?.configuration
               .confirmSurfaceId,
+          updateRequestId: JSON.parse(intentJson).updateRequestId,
           error: {
             code: 'Failed',
             stripeErrorCode: 'client_mismatch',

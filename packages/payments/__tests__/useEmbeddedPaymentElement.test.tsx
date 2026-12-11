@@ -482,11 +482,8 @@ describe('useEmbeddedPaymentElement', () => {
       await Promise.resolve();
     });
     expect(result.current.status).toBe('ready');
-    attachEmbeddedPaymentElementView(result.current, {
-      confirm: jest.fn(),
-      update: jest.fn(),
-      clear: jest.fn(),
-    });
+    const view = { confirm: jest.fn(), update: jest.fn(), clear: jest.fn() };
+    attachEmbeddedPaymentElementView(result.current, view);
     const confirmSurfaceId = embeddedPaymentElementViewProps(result.current)
       ?.configuration.confirmSurfaceId;
     let updating: Promise<unknown> = Promise.resolve();
@@ -509,6 +506,8 @@ describe('useEmbeddedPaymentElement', () => {
       DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
         status: 'failed',
         confirmSurfaceId,
+        updateRequestId: JSON.parse(view.update.mock.calls[0][0])
+          .updateRequestId,
       });
       await expect(updating).resolves.toBe('failed');
     });

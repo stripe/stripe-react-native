@@ -104,6 +104,11 @@ async function element(): Promise<EmbeddedPaymentElementController> {
   );
 }
 
+function dispatchedUpdateRequestId(): string {
+  const call = dispatch.mock.calls.find(([, command]) => command === 'update');
+  return JSON.parse(call[2][0]).updateRequestId;
+}
+
 describe('EmbeddedPaymentElementView', () => {
   it('renders nothing until the hook has a controller', async () => {
     const stripe = createStripeClient({ publishableKey: 'pk_view_hook' });
@@ -271,6 +276,7 @@ describe('EmbeddedPaymentElementView', () => {
       confirmSurfaceId:
         embeddedPaymentElementViewProps(controller)?.configuration
           .confirmSurfaceId,
+      updateRequestId: dispatchedUpdateRequestId(),
     });
     await expect(updating).resolves.toBe('succeeded');
     expect(
@@ -416,17 +422,20 @@ describe('EmbeddedPaymentElementView', () => {
     expect(dispatch).toHaveBeenCalledWith(tagB, 'update', [
       expect.stringContaining('"amount":20'),
     ]);
+    const updateRequestId = dispatchedUpdateRequestId();
     DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
       status: 'canceled',
       confirmSurfaceId:
         embeddedPaymentElementViewProps(controllerA)?.configuration
           .confirmSurfaceId,
+      updateRequestId,
     });
     DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
       status: 'succeeded',
       confirmSurfaceId:
         embeddedPaymentElementViewProps(controllerB)?.configuration
           .confirmSurfaceId,
+      updateRequestId,
     });
     await expect(updatingB).resolves.toBe('succeeded');
     await controllerB.clear();

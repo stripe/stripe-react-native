@@ -234,15 +234,23 @@ class EmbeddedPaymentElementViewManager :
     intentConfigurationJson: String?,
   ) {
     intentConfigurationJson?.let { json ->
+      var updateRequestId: String? = null
       runCatching {
         val jsonObject = JSONObject(json)
+        updateRequestId =
+          if (jsonObject.has("updateRequestId") && !jsonObject.isNull("updateRequestId")) {
+            jsonObject.getString("updateRequestId").takeIf { it.isNotEmpty() }
+          } else {
+            null
+          }
+        jsonObject.remove("updateRequestId")
         val cfg = jsonToWritableMap(jsonObject)
         parseIntentConfiguration(cfg)
       }.onSuccess { intentConfig ->
-        view.update(intentConfig)
+        view.update(intentConfig, updateRequestId)
       }.onFailure { error ->
         view.latestIntentConfig = null
-        view.reportUpdateLoadingFailed(error)
+        view.reportUpdateLoadingFailed(error, updateRequestId)
       }
     }
   }

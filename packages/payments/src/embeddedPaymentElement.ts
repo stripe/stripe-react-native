@@ -100,6 +100,7 @@ type EmbeddedSession = {
 let iosEmitter: InstanceType<typeof NativeEventEmitter> | null = null;
 let liveIosEmbedded: EmbeddedSession | null = null;
 let embeddedSurfaceSequence = 0;
+let embeddedUpdateSequence = 0;
 const viewProps = new WeakMap<EmbeddedPaymentElementController, ViewProps>();
 const androidViews = new WeakMap<
   EmbeddedPaymentElementController,
@@ -109,6 +110,11 @@ const androidViews = new WeakMap<
 function nextEmbeddedSurfaceId(): string {
   embeddedSurfaceSequence += 1;
   return `embedded-${embeddedSurfaceSequence}`;
+}
+
+function nextEmbeddedUpdateRequestId(): string {
+  embeddedUpdateSequence += 1;
+  return `update-${embeddedUpdateSequence}`;
 }
 
 // High-water mark. A failed or stale create leaves this value in place.
@@ -626,6 +632,7 @@ type AndroidUpdateSettler = (payload: AndroidUpdateSettlement) => void;
 
 function waitForAndroidUpdate(
   confirmSurfaceId: string,
+  updateRequestId: string,
   pendingAndroidUpdates: Set<AndroidUpdateSettler>,
   run: () => void
 ): Promise<unknown> {
@@ -649,7 +656,10 @@ function waitForAndroidUpdate(
     subscription = embeddedEmitter().addListener(
       'embeddedPaymentElementUpdateComplete',
       (payload) => {
-        if (payload?.confirmSurfaceId !== confirmSurfaceId) {
+        if (
+          payload?.confirmSurfaceId !== confirmSurfaceId ||
+          payload?.updateRequestId !== updateRequestId
+        ) {
           return;
         }
         finish(payload);
@@ -797,8 +807,12 @@ export async function createEmbeddedPaymentElement(
   ): Promise<unknown> {
     if (Platform.OS === 'android') {
       const view = androidViewFor(controller);
-      return waitForAndroidUpdate(confirmSurfaceId, pendingAndroidUpdates, () =>
-        view.update(JSON.stringify(intent))
+      const updateRequestId = nextEmbeddedUpdateRequestId();
+      return waitForAndroidUpdate(
+        confirmSurfaceId,
+        updateRequestId,
+        pendingAndroidUpdates,
+        () => view.update(JSON.stringify({ ...intent, updateRequestId }))
       );
     }
     return callNative((native) =>

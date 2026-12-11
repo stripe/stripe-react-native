@@ -601,7 +601,8 @@ class EmbeddedPaymentElementSurfaceTest {
       ).isFalse()
       assertThat(harness.updateCompletions.map { it.status to it.confirmSurfaceId })
         .containsExactly("failed" to "surface-old")
-      assertThat(inFlightCounts(harness.view, "updateCounts")["surface-new"]).isEqualTo(1)
+      assertThat(harness.updateCompletions.single().updateRequestId).isNull()
+      assertThat(inFlightUpdates(harness.view)).containsExactly("surface-new" to null)
 
       harness.view.adoptConfirmSurface("surface-third")
 
@@ -610,6 +611,70 @@ class EmbeddedPaymentElementSurfaceTest {
         .inOrder()
       assertThat(harness.updateCompletions.map { it.message })
         .containsExactly(EMBEDDED_INACTIVE, EMBEDDED_INACTIVE)
+    } finally {
+      harness.close()
+    }
+  }
+
+  @Test
+  fun overlappingUpdatesCompleteWithTheirOwnIds() = runTest {
+    val harness = surfaceHarness()
+    try {
+      harness.view.confirmSurfaceId = "surface-a"
+      harness.view.update(paymentIntent(), "update-a")
+      harness.view.update(paymentIntent(), "update-b")
+      val first = takeEvent(harness.view)
+      val second = takeEvent(harness.view)
+      assertThat(ReflectionHelpers.getField<String>(first, "updateRequestId")).isEqualTo("update-a")
+      assertThat(ReflectionHelpers.getField<String>(second, "updateRequestId")).isEqualTo("update-b")
+
+      assertThat(
+        invokeUpdateResult(
+          harness.view,
+          "surface-a",
+          mock(EmbeddedPaymentElement.ConfigureResult.Succeeded::class.java),
+          "update-a",
+        ),
+      ).isTrue()
+      assertThat(
+        invokeUpdateResult(harness.view, "surface-a", configureFailure("configure failed"), "update-b"),
+      ).isTrue()
+
+      assertThat(harness.updateCompletions.map { Triple(it.status, it.confirmSurfaceId, it.updateRequestId) })
+        .containsExactly(
+          Triple("succeeded", "surface-a", "update-a"),
+          Triple("failed", "surface-a", "update-b"),
+        ).inOrder()
+      assertThat(inFlightUpdates(harness.view)).isEmpty()
+      assertThat(harness.loadingFailures.map { it.hasKey("updateRequestId") }).containsExactly(false)
+    } finally {
+      harness.close()
+    }
+  }
+
+  @Test
+  fun surfaceHandoffFailsEachInFlightUpdateWithItsOwnId() = runTest {
+    val harness = surfaceHarness()
+    try {
+      harness.view.confirmSurfaceId = "surface-a"
+      harness.view.update(paymentIntent(), "update-a")
+      harness.view.update(paymentIntent(), "update-b")
+
+      harness.view.adoptConfirmSurface("surface-b")
+
+      assertThat(harness.updateCompletions.map { Triple(it.status, it.confirmSurfaceId, it.updateRequestId) })
+        .containsExactly(
+          Triple("failed", "surface-a", "update-a"),
+          Triple("failed", "surface-a", "update-b"),
+        ).inOrder()
+      assertThat(harness.updateCompletions.map { it.message })
+        .containsExactly(EMBEDDED_INACTIVE, EMBEDDED_INACTIVE)
+
+      assertThat(
+        invokeUpdateResult(harness.view, "surface-a", configureFailure("late"), "update-a"),
+      ).isFalse()
+      assertThat(harness.updateCompletions).hasSize(2)
+      assertThat(harness.loadingFailures).isEmpty()
     } finally {
       harness.close()
     }
@@ -676,6 +741,14 @@ class EmbeddedPaymentElementSurfaceTest {
     field: String,
   ): Map<*, *> = ReflectionHelpers.getField(view, field)
 
+  private fun inFlightUpdates(view: EmbeddedPaymentElementView): List<Pair<String?, String?>> =
+    ReflectionHelpers.getField<Map<*, *>>(view, "submittedUpdates").flatMap { (entry, count) ->
+      List(count as Int) {
+        ReflectionHelpers.getField<String?>(entry, "confirmSurfaceId") to
+          ReflectionHelpers.getField<String?>(entry, "updateRequestId")
+      }
+    }
+
   private fun invokeBeginConfirm(
     view: EmbeddedPaymentElementView,
     submitted: Any,
@@ -703,15 +776,17 @@ class EmbeddedPaymentElementSurfaceTest {
     view: EmbeddedPaymentElementView,
     capturedSurfaceId: String?,
     result: EmbeddedPaymentElement.ConfigureResult,
+    updateRequestId: String? = null,
   ): Boolean {
     val method =
       EmbeddedPaymentElementView::class.java.getDeclaredMethod(
         "handleUpdateResult",
         String::class.java,
+        String::class.java,
         EmbeddedPaymentElement.ConfigureResult::class.java,
       )
     method.isAccessible = true
-    return method.invoke(view, capturedSurfaceId, result) as Boolean
+    return method.invoke(view, capturedSurfaceId, updateRequestId, result) as Boolean
   }
 
   private fun invokeConfigureResult(
@@ -870,6 +945,7 @@ class EmbeddedPaymentElementSurfaceTest {
       confirmSurfaceId = payload.textOrNull("confirmSurfaceId"),
       error = payload.textOrNull("error"),
       message = payload.textOrNull("message"),
+      updateRequestId = payload.textOrNull("updateRequestId"),
     )
 
   private fun ReadableMap.textOrNull(key: String): String? =
@@ -880,6 +956,7 @@ class EmbeddedPaymentElementSurfaceTest {
     val confirmSurfaceId: String?,
     val error: String?,
     val message: String?,
+    val updateRequestId: String?,
   )
 
   private class SurfaceHarness(
