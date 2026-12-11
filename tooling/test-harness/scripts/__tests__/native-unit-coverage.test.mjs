@@ -247,7 +247,11 @@ test('the repo unit plan covers every SDK module that has unit tests', () => {
     )
   );
   assert.equal(invocation.args.includes('--offline'), false);
-  assert.equal(invocation.args.length, invocation.modules.length * 2);
+  assert.equal(invocation.args.length, invocation.modules.length * 2 + 1);
+  assert.equal(
+    invocation.args.at(-1),
+    ':stripe_react-native-payments:verifyPaymentsGuards'
+  );
   for (const mod of invocation.modules) {
     assert.ok(invocation.args.includes(`${mod.project}:testDebugUnitTest`));
     assert.ok(
@@ -269,6 +273,29 @@ test('the repo unit plan covers every SDK module that has unit tests', () => {
   );
   assert.equal(source.includes('--offline'), false);
   assert.equal(source.includes('shell:'), false);
+});
+
+test('the payments guard task joins the gradle invocation only when payments has unit tests', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'android-guards-'));
+  const settingsDir = path.join(root, 'example/android');
+  fs.mkdirSync(settingsDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(settingsDir, 'settings.gradle'),
+    "def paymentsProjectPath = ':stripe_react-native-payments'\nproject(paymentsProjectPath).projectDir = new File(settingsDir, '../../packages/payments/android')\n"
+  );
+  assert.deepEqual(androidUnitInvocation(root).args, []);
+
+  const testFile = path.join(
+    root,
+    'packages/payments/android/src/test/java/PaymentsTest.kt'
+  );
+  fs.mkdirSync(path.dirname(testFile), { recursive: true });
+  fs.writeFileSync(testFile, 'class PaymentsTest\n');
+  assert.deepEqual(androidUnitInvocation(root).args, [
+    ':stripe_react-native-payments:testDebugUnitTest',
+    ':stripe_react-native-payments:createDebugUnitTestCoverageReport',
+    ':stripe_react-native-payments:verifyPaymentsGuards',
+  ]);
 });
 
 test('android coverage scope includes core when legacy unit tests measure it', () => {

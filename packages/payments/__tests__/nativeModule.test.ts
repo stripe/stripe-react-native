@@ -8,45 +8,6 @@ function readRepo(relativePath: string): string {
   return fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
 }
 
-const paymentsGuardFixture = path.join(__dirname, 'gradle', 'guards');
-
-function runPaymentsGradle(properties: string[]): {
-  status: number;
-  output: string;
-} {
-  const gradlew = path.join(repoRoot, 'example/android/gradlew');
-  try {
-    const stdout = execFileSync(
-      gradlew,
-      [
-        '-p',
-        paymentsGuardFixture,
-        ':payments:help',
-        ...properties,
-        '--console=plain',
-      ],
-      {
-        cwd: repoRoot,
-        encoding: 'utf8',
-        env: process.env,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        maxBuffer: 10 * 1024 * 1024,
-      }
-    );
-    return { status: 0, output: stdout };
-  } catch (error) {
-    const failed = error as {
-      status?: number;
-      stdout?: string;
-      stderr?: string;
-    };
-    return {
-      status: failed.status ?? 1,
-      output: `${failed.stdout ?? ''}\n${failed.stderr ?? ''}`,
-    };
-  }
-}
-
 const paymentsPackage = JSON.parse(
   readRepo('packages/payments/package.json')
 ) as {
@@ -520,27 +481,43 @@ describe('payments native module', () => {
     ).toBe(true);
   });
 
-  it('rejects a disabled new architecture when the payments library is configured', () => {
-    const result = runPaymentsGradle([
-      '-PnewArchEnabled=false',
-      '-PextMinSdk=24',
-    ]);
-    expect(result.status).not.toBe(0);
-    expect(result.output).toContain(
-      'stripe-react-native-payments requires the React Native new architecture. Set newArchEnabled=true in android/gradle.properties.'
+  it('wires verifyPaymentsGuards into the Android unit lanes (wiring check; the task runs the guards)', () => {
+    const gradle = readRepo('packages/payments/android/build.gradle');
+    expect(gradle).toContain(
+      'throw new GradleException("stripe-react-native-payments requires the React Native new architecture. Set newArchEnabled=true in android/gradle.properties.")'
     );
-  }, 180000);
+    expect(gradle).toContain('if (configuredMinSdk < libraryMinSdk) {');
+    expect(gradle).toContain(
+      'throw new GradleException("stripe-react-native-payments requires Android minSdk ${libraryMinSdk} or higher (configured ${configuredMinSdk}). Raise minSdkVersion in your app.")'
+    );
+    expect(gradle).toContain('tasks.register("verifyPaymentsGuards")');
+    expect(gradle).toContain(
+      'requireFailure(runFixture(["-PnewArchEnabled=false", "-PextMinSdk=${libraryMinSdk}"]), newArchMessage)'
+    );
+    expect(gradle).toContain(
+      'requireFailure(runFixture(["-PnewArchEnabled=true", "-PextMinSdk=23"]), minSdkMessage)'
+    );
 
-  it('rejects minSdk 23 when the payments library is configured', () => {
-    const result = runPaymentsGradle([
-      '-PnewArchEnabled=true',
-      '-PextMinSdk=23',
-    ]);
-    expect(result.status).not.toBe(0);
-    expect(result.output).toContain(
-      'stripe-react-native-payments requires Android minSdk 24 or higher (configured 23). Raise minSdkVersion in your app.'
+    const bitrise = readRepo('bitrise.yml');
+    const start = bitrise.indexOf('\n  unit-test-android:\n');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const next = bitrise.slice(start + 1).search(/\n {2}[^ \n]/);
+    const workflow = bitrise.slice(
+      start,
+      next < 0 ? undefined : start + 1 + next
     );
-  }, 180000);
+    expect(workflow).toMatch(
+      /title: Verify Payments Android Guards[\s\S]*?cd "\$BITRISE_SOURCE_DIR\/example\/android"\n\s*\.\/gradlew :stripe_react-native-payments:verifyPaymentsGuards\n/
+    );
+
+    const unitScript = readRepo('scripts/test-unit-android.mjs');
+    expect(unitScript).toContain(
+      "const PAYMENTS_PROJECT = ':stripe_react-native-payments';"
+    );
+    expect(unitScript).toContain(
+      'args.push(`${PAYMENTS_PROJECT}:verifyPaymentsGuards`);'
+    );
+  });
 
   it('marks the package ready for the gate once the native module is published', () => {
     const gate = JSON.parse(readRepo('tooling/package-gate/packages.json')) as {

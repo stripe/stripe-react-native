@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const LEGACY_PROJECT = ':stripe_stripe-react-native';
+const PAYMENTS_PROJECT = ':stripe_react-native-payments';
 
 function relHasUnitTest(dir) {
   const testDir = path.join(dir, 'src', 'test');
@@ -55,6 +56,9 @@ export function androidUnitInvocation(repoRoot) {
   for (const mod of modules) {
     args.push(`${mod.project}:testDebugUnitTest`);
     args.push(`${mod.project}:createDebugUnitTestCoverageReport`);
+  }
+  if (modules.some((mod) => mod.project === PAYMENTS_PROJECT)) {
+    args.push(`${PAYMENTS_PROJECT}:verifyPaymentsGuards`);
   }
   return {
     command: path.join(settingsDir, 'gradlew'),

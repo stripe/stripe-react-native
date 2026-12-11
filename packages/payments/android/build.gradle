@@ -121,3 +121,59 @@ dependencies {
   testImplementation "androidx.test:core:1.4.0"
   testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.6.0"
 }
+
+def paymentsGuardsRepo = file("${projectDir}/../../..")
+def paymentsGuardsGradlew = new File(paymentsGuardsRepo, "example/android/gradlew")
+def paymentsGuardsFixture = file("${projectDir}/../__tests__/gradle/guards")
+
+tasks.register("verifyPaymentsGuards") {
+  description = "Runs the payments new-architecture and minSdk guard fixtures."
+  inputs.file(file("${projectDir}/build.gradle"))
+  inputs.files({ paymentsGuardsFixture.isDirectory() ? paymentsGuardsFixture : [] })
+  inputs.files({ paymentsGuardsGradlew.isFile() ? paymentsGuardsGradlew : [] })
+  outputs.file(layout.buildDirectory.file("payments-guards/result.txt"))
+  doLast {
+    if (!paymentsGuardsFixture.isDirectory() || !paymentsGuardsGradlew.isFile()) {
+      throw new GradleException("verifyPaymentsGuards needs ${paymentsGuardsFixture} and ${paymentsGuardsGradlew}")
+    }
+    def resultFile = layout.buildDirectory.file("payments-guards/result.txt").get().asFile
+    resultFile.parentFile.mkdirs()
+    def projectCacheDir = new File(resultFile.parentFile, "project-cache")
+    def log = new StringBuilder()
+
+    def runFixture = { List<String> args ->
+      def command = ([
+        paymentsGuardsGradlew.absolutePath,
+        "-p",
+        paymentsGuardsFixture.absolutePath,
+        "--project-cache-dir",
+        projectCacheDir.absolutePath,
+        ":payments:help",
+        "--console=plain",
+        "--no-daemon",
+      ] + args).collect { it.toString() }
+      def process = new ProcessBuilder(command as String[])
+        .directory(paymentsGuardsRepo)
+        .redirectErrorStream(true)
+        .start()
+      def output = process.inputStream.getText("UTF-8")
+      def status = process.waitFor()
+      log.append("\n\$ ${args.join(' ')}\nstatus=${status}\n${output}\n")
+      return [status: status, output: output]
+    }
+
+    def requireFailure = { result, String needle ->
+      if (result.status == 0 || !result.output.contains(needle)) {
+        throw new GradleException("payments guard fixture expected a non-zero exit and '${needle}'\n${result.output}")
+      }
+    }
+
+    def newArchMessage = "stripe-react-native-payments requires the React Native new architecture. Set newArchEnabled=true in android/gradle.properties."
+    def minSdkMessage = "stripe-react-native-payments requires Android minSdk ${libraryMinSdk} or higher (configured 23). Raise minSdkVersion in your app."
+
+    requireFailure(runFixture(["-PnewArchEnabled=false", "-PextMinSdk=${libraryMinSdk}"]), newArchMessage)
+    requireFailure(runFixture(["-PnewArchEnabled=true", "-PextMinSdk=23"]), minSdkMessage)
+
+    resultFile.setText(log.toString(), "UTF-8")
+  }
+}

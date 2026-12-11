@@ -171,6 +171,13 @@ workflows:
                 cd "$BITRISE_SOURCE_DIR/example/android"
                 ./gradlew :stripe_stripe-react-native:verifyPlatformFloor
       - script@1:
+          title: Verify Payments Android Guards
+          inputs:
+            - content: |-
+                set -euo pipefail
+                cd "$BITRISE_SOURCE_DIR/example/android"
+                ./gradlew :stripe_react-native-payments:verifyPaymentsGuards
+      - script@1:
           title: Pre-download Robolectric SDKs
           inputs:
             - content: |-
