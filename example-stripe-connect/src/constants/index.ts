@@ -13,7 +13,7 @@ import type {
 import { APPEARANCE_PRESETS } from './appearancePresets';
 
 export const DEFAULT_BACKEND_URL =
-  'https://stripe-connect-mobile-example-v1.stripedemos.com/';
+  'https://stripe-mobile-example-ci-backends.vercelapp.stripe.dev/connect/';
 
 // Configuration objects for onboarding settings with labels
 const FIELD_OPTIONS_CONFIG: Record<FieldOption | 'default', string> = {

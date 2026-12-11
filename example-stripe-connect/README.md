@@ -164,7 +164,7 @@ Choose from pre-configured demo accounts:
 
 #### 3. API Server Settings
 - **Backend URL** - Configure the API server endpoint
-- **Default**: `https://stripe-connect-mobile-example-v1.stripedemos.com/`
+- **Default**: `https://stripe-mobile-example-ci-backends.vercelapp.stripe.dev/connect/`
 - **Reset to default** - Restore default backend URL
 
 ### Appearance Configuration
@@ -222,7 +222,7 @@ Stack Navigator
 ### Backend Integration
 
 The app communicates with a remote backend server:
-- **Default URL**: `https://stripe-connect-mobile-example-v1.stripedemos.com/`
+- **Default URL**: `https://stripe-mobile-example-ci-backends.vercelapp.stripe.dev/connect/`
 - **Endpoints**:
   - `GET /app_info` - Returns publishable key and available merchants
   - `POST /account_session` - Creates account session for embedded components
@@ -276,7 +276,7 @@ When the app launches for the first time (no saved settings):
 - Account ID: From API response
 
 **Backend Settings:**
-- Backend URL: `https://stripe-connect-mobile-example-v1.stripedemos.com/`
+- Backend URL: `https://stripe-mobile-example-ci-backends.vercelapp.stripe.dev/connect/`
 
 **Appearance Settings:**
 - Selected Preset: Default (empty configuration)

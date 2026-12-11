@@ -19,6 +19,7 @@
     "@tanstack/react-query": "^5.90.11",
     "expo": "~54.0.25",
     "expo-asset": "~12.0.12",
+    "expo-build-properties": "~1.0.10",
     "expo-constants": "^18.0.10",
     "expo-file-system": "~19.0.21",
     "expo-linking": "^8.0.9",

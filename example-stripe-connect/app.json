@@ -18,6 +18,9 @@
       "bundleIdentifier": "com.stripe.StripeConnect-Example.rn",
       "infoPlist": {
         "NSCameraUsageDescription": "This app uses the camera to take a picture of your identity documents"
+      },
+      "config": {
+        "usesNonExemptEncryption": false
       }
     },
     "android": {
@@ -34,7 +37,15 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "useFrameworks": "dynamic"
+          }
+        }
+      ]
     ]
   }
 }
