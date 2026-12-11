@@ -42,7 +42,12 @@
     },
     "@stripe/react-native-onramp": {
       "dir": "packages/onramp",
-      "floor": null
+      "floor": {
+        "statements": 100,
+        "branches": 100,
+        "functions": 100,
+        "lines": 100
+      }
     }
   },
   "unmeasured": {

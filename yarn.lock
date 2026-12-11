@@ -3737,6 +3737,12 @@ __metadata:
 "@stripe/react-native-onramp@workspace:packages/onramp":
   version: 0.0.0-use.local
   resolution: "@stripe/react-native-onramp@workspace:packages/onramp"
+  dependencies:
+    "@stripe/react-native-core": "npm:0.0.0"
+    "@stripe/react-native-payments": "npm:0.0.0"
+  peerDependencies:
+    react: "*"
+    react-native: ">=0.82.0"
   languageName: unknown
   linkType: soft
 

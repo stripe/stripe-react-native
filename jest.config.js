@@ -22,7 +22,7 @@ module.exports = async () => {
     ],
     testPathIgnorePatterns: [
       '/node_modules/',
-      '<rootDir>/packages/(?!core/|payments/|financial-connections/|connect/|issuing/)',
+      '<rootDir>/packages/(?!core/|onramp/|payments/|financial-connections/|connect/|issuing/)',
       '<rootDir>/tooling/',
       '<rootDir>/examples/',
     ],
