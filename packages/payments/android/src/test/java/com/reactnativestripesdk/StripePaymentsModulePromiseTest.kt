@@ -397,6 +397,34 @@ class StripePaymentsModulePromiseTest {
   }
 
   @Test
+  fun failCustomPaymentWaiters_failsOnlyTheEmbeddedSurface() = runTest {
+    runWithModule { module ->
+      val embedded = StripePaymentsModule.ConfirmSurface.EMBEDDED
+      val dropped = module.prepareCustomPaymentMethodResult(embedded, surfaceId = "surface-drop")
+      val other = module.prepareCustomPaymentMethodResult(embedded, surfaceId = "surface-other")
+      val sheet =
+        module.prepareCustomPaymentMethodResult(
+          StripePaymentsModule.ConfirmSurface.PAYMENT_SHEET,
+          surfaceId = "sheet-1",
+        )
+
+      module.failCustomPaymentWaiters("surface-drop", embedded, EMBEDDED_INACTIVE)
+
+      val failed = dropped.getCompleted() as ReadableMap
+      assertThat(failed.getString("status")).isEqualTo("failed")
+      assertThat(failed.getString("error")).isEqualTo(EMBEDDED_INACTIVE)
+      assertThat(failed.getString("confirmSurfaceId")).isEqualTo("surface-drop")
+      assertThat(other.isCompleted).isFalse()
+      assertThat(sheet.isCompleted).isFalse()
+
+      module.failCustomPaymentWaiters(null, embedded, EMBEDDED_INACTIVE)
+
+      assertThat((other.getCompleted() as ReadableMap).getString("status")).isEqualTo("failed")
+      assertThat(sheet.isCompleted).isFalse()
+    }
+  }
+
+  @Test
   fun releaseConfirmationTokenWaiter_completesWithTheInactiveError() = runTest {
     runWithModule { module ->
       val token = module.beginConfirmationTokenWaiter("req-token", "embedded-1")
@@ -1365,6 +1393,7 @@ class StripePaymentsModulePromiseTest {
     const val SECOND_PLATFORM_PAY_KEY = "pk_test_platform_pay_second"
     const val SECOND_PLATFORM_PAY_ACCOUNT = "acct_platform_pay_second"
     const val CONFIRM_CLIENT_KEY = "pk_test_confirm_payment"
+    const val EMBEDDED_INACTIVE = "This Embedded Payment Element is no longer active."
   }
 
   /**

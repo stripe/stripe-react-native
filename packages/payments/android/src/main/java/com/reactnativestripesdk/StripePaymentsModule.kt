@@ -230,6 +230,39 @@ class StripePaymentsModule(
     failWaiters(confirmationTokenWaiters, surfaceId, message)
   }
 
+  /** A null [surfaceId] fails every custom-payment waiter of [surface]. */
+  fun failCustomPaymentWaiters(
+    surfaceId: String?,
+    surface: ConfirmSurface,
+    message: String,
+  ) {
+    val matching =
+      synchronized(confirmWaitersLock) {
+        val found =
+          customPaymentResultQueue.filter { waiter ->
+            waiter.surface == surface && (surfaceId == null || waiter.surfaceId == surfaceId)
+          }
+        found.forEach { waiter ->
+          customPaymentResultQueue.remove(waiter)
+          if (customPaymentSlots[waiter.surface] === waiter.deferred) {
+            customPaymentSlots.remove(waiter.surface)
+          }
+        }
+        found
+      }
+    matching.forEach { waiter ->
+      if (!waiter.deferred.isCompleted) {
+        waiter.deferred.complete(
+          Arguments.createMap().apply {
+            putString("status", "failed")
+            putString("error", message)
+            waiter.surfaceId?.let { putString("confirmSurfaceId", it) }
+          },
+        )
+      }
+    }
+  }
+
   private fun beginWaiter(
     waiters: ArrayDeque<ConfirmWaiter>,
     requestId: String,

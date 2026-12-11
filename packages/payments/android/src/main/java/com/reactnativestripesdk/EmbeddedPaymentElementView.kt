@@ -39,7 +39,9 @@ import com.stripe.android.paymentelement.rememberEmbeddedPaymentElement
 import com.stripe.android.paymentsheet.CreateIntentResult
 import com.stripe.android.paymentsheet.PaymentSheet
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.consumeAsFlow
@@ -121,6 +123,16 @@ class EmbeddedPaymentElementView(
   var customPaymentMethodInitDelayMs = CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS
   private val events = Channel<Event>(Channel.UNLIMITED)
 
+  /**
+   * Not the composition scope: disposing the composition must not cancel a
+   * custom-payment confirm before Stripe gets a result.
+   */
+  private val customPaymentJob = SupervisorJob()
+  private val customPaymentScope = CoroutineScope(customPaymentJob + Dispatchers.Main)
+
+  @Volatile
+  private var customPaymentDropped = false
+
   fun setUseConfirmationTokenCallback(value: Boolean) {
     useConfirmationTokenCallback.value = value
   }
@@ -139,13 +151,21 @@ class EmbeddedPaymentElementView(
   }
 
   fun abandonConfirmWaiters() {
-    val surface = confirmSurfaceId ?: return
-    failInFlightEmbeddedCommands(surface)
-    confirmSurfaceId = null
-    runCatching { requireStripePaymentsModule() }.getOrNull()?.failConfirmWaiters(
-      surface,
-      EMBEDDED_INACTIVE_MESSAGE,
-    )
+    customPaymentDropped = true
+    val surface = confirmSurfaceId
+    if (surface != null) {
+      failInFlightEmbeddedCommands(surface)
+      confirmSurfaceId = null
+      runCatching { requireStripePaymentsModule() }.getOrNull()?.let { module ->
+        module.failConfirmWaiters(surface, EMBEDDED_INACTIVE_MESSAGE)
+        module.failCustomPaymentWaiters(
+          surface,
+          StripePaymentsModule.ConfirmSurface.EMBEDDED,
+          EMBEDDED_INACTIVE_MESSAGE,
+        )
+      }
+    }
+    customPaymentJob.cancel()
   }
 
   private fun <K> trackCount(
@@ -341,6 +361,16 @@ class EmbeddedPaymentElementView(
           customPaymentMethod: PaymentSheet.CustomPaymentMethod,
           billingDetails: PaymentMethod.BillingDetails,
           ->
+          // No finishCurrent() here: this call started no activity, and finishCurrent() closes
+          // whichever custom-payment activity the process holds.
+          if (customPaymentDropped) {
+            CustomPaymentMethodResultHandler.handleCustomPaymentMethodResult(
+              reactContext,
+              CustomPaymentMethodResult.failed(displayMessage = EMBEDDED_INACTIVE_MESSAGE),
+            )
+            return@remember
+          }
+
           // Launch a transparent Activity to ensure React Native UI can appear on top of the Stripe proxy activity.
           try {
             val intent =
@@ -366,30 +396,40 @@ class EmbeddedPaymentElementView(
           val keepJsAwakeTask =
             KeepJsAwakeTask(reactContext.reactApplicationContext).apply { start() }
 
-          CoroutineScope(Dispatchers.Main).launch {
+          // UNDISPATCHED enters the try before launch returns, so a later drop always reaches finally.
+          customPaymentScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var delivered = false
+            var emittedSurfaceId: String? = null
+            var delayElapsed = false
+
+            fun deliver(result: CustomPaymentMethodResult) {
+              if (delivered) return
+              delivered = true
+              keepJsAwakeTask.stop()
+              CustomPaymentMethodResultHandler.handleCustomPaymentMethodResult(reactContext, result)
+            }
+            val inactive = CustomPaymentMethodResult.failed(displayMessage = EMBEDDED_INACTIVE_MESSAGE)
             try {
               // Give the CustomPaymentMethodActivity a moment to fully initialize
               delay(customPaymentMethodInitDelayMs)
+              delayElapsed = true
 
               val callbackTarget = confirmCallbackTarget()
               if (callbackTarget.inactive) {
-                keepJsAwakeTask.stop()
-                CustomPaymentMethodResultHandler.handleCustomPaymentMethodResult(
-                  reactContext,
-                  CustomPaymentMethodResult.failed(displayMessage = EMBEDDED_INACTIVE_MESSAGE),
-                )
+                deliver(inactive)
                 return@launch
               }
 
               val customPayload = mapFromCustomPaymentMethod(customPaymentMethod, billingDetails)
-              callbackTarget.surfaceId?.let { customPayload.putString("confirmSurfaceId", it) }
+              callbackTarget.surfaceId?.let {
+                customPayload.putString("confirmSurfaceId", it)
+                emittedSurfaceId = it
+              }
               val resultFromJs =
                 stripeSdkModule.awaitCustomPaymentMethodConfirmHandlerResult(
                   customPayload,
                   StripePaymentsModule.ConfirmSurface.EMBEDDED,
                 )
-
-              keepJsAwakeTask.stop()
 
               val status = resultFromJs.getString("status")
 
@@ -411,14 +451,22 @@ class EmbeddedPaymentElementView(
                       .failed(displayMessage = "Unknown status")
                 }
 
-              // Return result to Stripe SDK.
-              CustomPaymentMethodResultHandler.handleCustomPaymentMethodResult(
-                reactContext,
-                nativeResult,
-              )
+              deliver(nativeResult)
             } finally {
-              // Clean up the transparent activity
-              CustomPaymentMethodActivity.finishCurrent()
+              if (!delivered) {
+                emittedSurfaceId?.let { id ->
+                  runCatching { requireStripePaymentsModule() }.getOrNull()?.failCustomPaymentWaiters(
+                    id,
+                    StripePaymentsModule.ConfirmSurface.EMBEDDED,
+                    EMBEDDED_INACTIVE_MESSAGE,
+                  )
+                }
+                deliver(inactive)
+              }
+              // Inside the delay, the activity this call started may not be current yet.
+              if (delayElapsed) {
+                CustomPaymentMethodActivity.finishCurrent()
+              }
             }
           }
         }

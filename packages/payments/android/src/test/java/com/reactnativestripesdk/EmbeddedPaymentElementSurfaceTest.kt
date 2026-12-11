@@ -12,6 +12,7 @@ import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.facebook.react.uimanager.DisplayMetricsHolder
 import com.facebook.react.uimanager.ThemedReactContext
 import com.google.common.truth.Truth.assertThat
+import com.reactnativestripesdk.utils.KeepJsAwakeTask
 import com.stripe.android.model.ConfirmationToken
 import com.stripe.android.model.PaymentMethod
 import com.stripe.android.paymentelement.ConfirmCustomPaymentMethodCallback
@@ -29,12 +30,14 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.MockedStatic
 import org.mockito.Mockito.RETURNS_SELF
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockConstruction
 import org.mockito.Mockito.mockStatic
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.withSettings
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -42,6 +45,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.LooperMode
 import org.robolectric.util.ReflectionHelpers
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @LooperMode(LooperMode.Mode.PAUSED)
@@ -440,6 +444,128 @@ class EmbeddedPaymentElementSurfaceTest {
   }
 
   @Test
+  fun droppingWhileAwaitingJsFailsStripe() = runTest {
+    val harness = surfaceHarness(autoCompleteCustomPayment = false)
+    val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    try {
+      harness.bridge.onHostResume(activity.get())
+      harness.view.confirmSurfaceId = "surface-drop"
+      val callback = composeCustomPaymentCallback(harness, activity.get())
+      harness.view.customPaymentMethodInitDelayMs = 0L
+      val results = mutableListOf<CustomPaymentMethodResult>()
+      mockConstruction(KeepJsAwakeTask::class.java).use { keepAwake ->
+        recordCustomPaymentResults(results).use {
+          confirmCustomPayment(callback)
+          assertThat(harness.customPayloads.single().getString("confirmSurfaceId")).isEqualTo("surface-drop")
+
+          EmbeddedPaymentElementViewManager().onDropViewInstance(harness.view)
+          shadowOf(Looper.getMainLooper()).idle()
+
+          assertInactive(results.single())
+          verify(keepAwake.constructed().single()).stop()
+          assertThat(harness.customPayloads).hasSize(1)
+
+          confirmCustomPayment(callback)
+          shadowOf(Looper.getMainLooper()).idle()
+
+          assertThat(results).hasSize(2)
+          assertInactive(results[1])
+          assertThat(harness.customPayloads).hasSize(1)
+          assertThat(keepAwake.constructed()).hasSize(1)
+        }
+      }
+    } finally {
+      harness.close()
+      if (!activity.get().isDestroyed) {
+        activity.pause().stop().destroy()
+      }
+    }
+  }
+
+  @Test
+  fun droppingDuringCustomPaymentDelayFailsStripeAndEmitsNothing() = runTest {
+    val harness = surfaceHarness(autoCompleteCustomPayment = false)
+    val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    try {
+      harness.bridge.onHostResume(activity.get())
+      harness.view.confirmSurfaceId = "surface-drop"
+      val callback = composeCustomPaymentCallback(harness, activity.get())
+      val results = mutableListOf<CustomPaymentMethodResult>()
+      mockConstruction(KeepJsAwakeTask::class.java).use { keepAwake ->
+        recordCustomPaymentResults(results).use {
+          confirmCustomPayment(callback)
+          EmbeddedPaymentElementViewManager().onDropViewInstance(harness.view)
+          shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150))
+
+          assertThat(harness.customPayloads).isEmpty()
+          assertInactive(results.single())
+          verify(keepAwake.constructed().single()).stop()
+
+          shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150))
+
+          assertThat(harness.customPayloads).isEmpty()
+          assertThat(results).hasSize(1)
+          verify(keepAwake.constructed().single()).stop()
+
+          val sheet =
+            harness.module.prepareCustomPaymentMethodResult(
+              StripePaymentsModule.ConfirmSurface.PAYMENT_SHEET,
+              surfaceId = "sheet-1",
+            )
+          val other =
+            harness.module.prepareCustomPaymentMethodResult(
+              StripePaymentsModule.ConfirmSurface.EMBEDDED,
+              surfaceId = "surface-other",
+            )
+          shadowOf(Looper.getMainLooper()).idle()
+          assertThat(sheet.isCompleted).isFalse()
+          assertThat(other.isCompleted).isFalse()
+        }
+      }
+    } finally {
+      harness.close()
+      if (!activity.get().isDestroyed) {
+        activity.pause().stop().destroy()
+      }
+    }
+  }
+
+  @Test
+  fun droppingAfterJsCompletedStillDeliversOneFailedResult() = runTest {
+    val harness = surfaceHarness(autoCompleteCustomPayment = false)
+    val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    try {
+      harness.bridge.onHostResume(activity.get())
+      harness.view.confirmSurfaceId = "surface-drop"
+      val callback = composeCustomPaymentCallback(harness, activity.get())
+      harness.view.customPaymentMethodInitDelayMs = 0L
+      val results = mutableListOf<CustomPaymentMethodResult>()
+      mockConstruction(KeepJsAwakeTask::class.java).use {
+        recordCustomPaymentResults(results).use {
+          confirmCustomPayment(callback)
+          assertThat(harness.customPayloads.single().getString("confirmSurfaceId")).isEqualTo("surface-drop")
+
+          val promise = FakePromise()
+          harness.module.customPaymentMethodResultCallback(
+            JavaOnlyMap.of("status", "completed", "confirmSurfaceId", "surface-drop"),
+            promise,
+          )
+          assertThat(promise.resolveCalls.awaitItem().value).isNull()
+          EmbeddedPaymentElementViewManager().onDropViewInstance(harness.view)
+          shadowOf(Looper.getMainLooper()).idle()
+
+          assertInactive(results.single())
+        }
+      }
+    } finally {
+      harness.close()
+      if (!activity.get().isDestroyed) {
+        activity.pause().stop().destroy()
+      }
+    }
+  }
+
+  @Test
   fun secondConfirmDoesNotStayAheadOfTheInFlightResult() = runTest {
     val harness = surfaceHarness()
     try {
@@ -806,6 +932,60 @@ class EmbeddedPaymentElementSurfaceTest {
 
   private fun <T> any(type: Class<T>): T = org.mockito.Mockito.any(type)
 
+  private fun composeCustomPaymentCallback(
+    harness: SurfaceHarness,
+    activity: FragmentActivity,
+  ): ConfirmCustomPaymentMethodCallback {
+    val element = mock(EmbeddedPaymentElement::class.java)
+    org.mockito.Mockito.`when`(element.paymentOption).thenReturn(hangingPaymentOptions())
+    val customCallbacks = mutableListOf<ConfirmCustomPaymentMethodCallback>()
+    EmbeddedPaymentElementKtxStub.compose(element) {
+      mockConstruction(
+        EmbeddedPaymentElement.Builder::class.java,
+        withSettings().defaultAnswer(RETURNS_SELF),
+      ) { builder, _ ->
+        doAnswer { invocation ->
+          customCallbacks.add(invocation.getArgument(0))
+          invocation.mock
+        }.`when`(builder).confirmCustomPaymentMethodCallback(
+          any(ConfirmCustomPaymentMethodCallback::class.java),
+        )
+      }.use {
+        activity.setContentView(harness.view)
+        shadowOf(Looper.getMainLooper()).idle()
+      }
+    }
+    return customCallbacks.single()
+  }
+
+  private fun recordCustomPaymentResults(
+    results: MutableList<CustomPaymentMethodResult>,
+  ): MockedStatic<CustomPaymentMethodResultHandler> =
+    mockStatic(CustomPaymentMethodResultHandler::class.java).also { handler ->
+      handler
+        .`when`<Unit> {
+          CustomPaymentMethodResultHandler.handleCustomPaymentMethodResult(
+            any(android.content.Context::class.java),
+            any(CustomPaymentMethodResult::class.java),
+          )
+        }.thenAnswer { invocation ->
+          results.add(invocation.getArgument(1))
+          Unit
+        }
+    }
+
+  private fun confirmCustomPayment(callback: ConfirmCustomPaymentMethodCallback) {
+    callback.onConfirmCustomPaymentMethod(
+      PaymentSheet.CustomPaymentMethod("cpmt_drop", null as String?, false),
+      PaymentMethod.BillingDetails(),
+    )
+  }
+
+  private fun assertInactive(result: CustomPaymentMethodResult) {
+    assertThat(result.javaClass.simpleName).isEqualTo("Failed")
+    assertThat(ReflectionHelpers.getField<String>(result, "displayMessage")).isEqualTo(EMBEDDED_INACTIVE)
+  }
+
   private fun hangingPaymentOptions(): StateFlow<EmbeddedPaymentElement.PaymentOptionDisplayData> =
     object : StateFlow<EmbeddedPaymentElement.PaymentOptionDisplayData> {
       override val replayCache: List<EmbeddedPaymentElement.PaymentOptionDisplayData> = emptyList()
@@ -821,7 +1001,7 @@ class EmbeddedPaymentElementSurfaceTest {
   private fun errorMessage(deferred: kotlinx.coroutines.CompletableDeferred<ReadableMap>): String? =
     (deferred.getCompleted() as ReadableMap).getMap("error")?.getString("message")
 
-  private fun surfaceHarness(): SurfaceHarness {
+  private fun surfaceHarness(autoCompleteCustomPayment: Boolean = true): SurfaceHarness {
     val app = RuntimeEnvironment.getApplication()
     DisplayMetricsHolder.initDisplayMetricsIfNotInitialized(app)
     val rowPayloads = mutableListOf<ReadableMap>()
@@ -897,6 +1077,7 @@ class EmbeddedPaymentElementSurfaceTest {
                     }
                     "onCustomPaymentMethodConfirmHandlerCallback" -> {
                       customPayloads.add(payload)
+                      if (!autoCompleteCustomPayment) return
                       val promise = FakePromise()
                       sidePromises.add(promise)
                       holder[0]!!.customPaymentMethodResultCallback(
