@@ -23,6 +23,14 @@ import com.stripe.android.core.reactnative.ReactNativeSdkInternal
 import com.stripe.android.exception.CardException
 import com.stripe.android.model.RadarSession
 
+/**
+ * The issuing module writes PushProvisioningActivity.API_VERSION here.
+ * Root and core constants forward to this field and do not look that class up.
+ */
+@JvmField
+@field:Volatile
+var publishedIssuingApiVersion: String = ""
+
 @ReactModule(name = StripeSdkModule.NAME)
 @OptIn(ReactNativeSdkInternal::class)
 class StripeSdkModule(
@@ -55,20 +63,11 @@ class StripeSdkModule(
       } catch (_: Exception) {
         null
       }
-    val issuing =
-      try {
-        Class
-          .forName("com.stripe.android.pushProvisioning.PushProvisioningActivity")
-          .getField("API_VERSION")
-          .get(null) as? String ?: ""
-      } catch (_: Throwable) {
-        ""
-      }
     return mutableMapOf(
       "API_VERSIONS" to
         mapOf(
           "CORE" to ApiVersion.API_VERSION_CODE,
-          "ISSUING" to issuing,
+          "ISSUING" to publishedIssuingApiVersion,
         ),
       "SYSTEM_INFO" to
         mapOf(

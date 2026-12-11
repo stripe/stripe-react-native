@@ -38,7 +38,12 @@
     },
     "@stripe/react-native-issuing": {
       "dir": "packages/issuing",
-      "floor": null
+      "floor": {
+        "statements": 100,
+        "branches": 100,
+        "functions": 100,
+        "lines": 100
+      }
     },
     "@stripe/react-native-onramp": {
       "dir": "packages/onramp",
@@ -349,6 +354,26 @@
       "packages/core/ios/StripeClientHolder.swift": {
         "lines": 95.09,
         "functions": 88.88
+      },
+      "packages/issuing/ios/IssuingAddToWalletButtonView.swift": {
+        "lines": 76.51,
+        "functions": 66.66
+      },
+      "packages/issuing/ios/IssuingWallet.swift": {
+        "lines": 70.37,
+        "functions": 70
+      },
+      "packages/issuing/ios/StripeIssuingClient.swift": {
+        "lines": 81.57,
+        "functions": 25
+      },
+      "packages/issuing/ios/StripeIssuingModule.mm": {
+        "lines": 0,
+        "functions": 0
+      },
+      "packages/issuing/ios/StripeIssuingAddToWalletButtonComponentView.mm": {
+        "lines": 0,
+        "functions": 0
       },
       "ios/ConnectInline/ConnectInlineSheetCoordinator.swift": {
         "lines": 91.37,
@@ -1203,6 +1228,34 @@
       "android/src/main/java/com/reactnativestripesdk/utils/FinancialConnectionsMappers.kt": {
         "lines": 96.66,
         "functions": 100
+      },
+      "packages/issuing/android/src/main/java/com/reactnativestripe/issuing/AddToWalletButtonManager.kt": {
+        "lines": 100,
+        "functions": 100
+      },
+      "packages/issuing/android/src/main/java/com/reactnativestripe/issuing/AddToWalletButtonView.kt": {
+        "lines": 100,
+        "functions": 96.77
+      },
+      "packages/issuing/android/src/main/java/com/reactnativestripe/issuing/EphemeralKeyProvider.kt": {
+        "lines": 100,
+        "functions": 100
+      },
+      "packages/issuing/android/src/main/java/com/reactnativestripe/issuing/IssuingWallet.kt": {
+        "lines": 100,
+        "functions": 100
+      },
+      "packages/issuing/android/src/main/java/com/reactnativestripe/issuing/ProvisionButton.kt": {
+        "lines": 100,
+        "functions": 100
+      },
+      "packages/issuing/android/src/main/java/com/reactnativestripe/issuing/StripeIssuingModule.kt": {
+        "lines": 89.18,
+        "functions": 96.66
+      },
+      "packages/issuing/android/src/main/java/com/reactnativestripe/issuing/StripeIssuingPackage.kt": {
+        "lines": 0,
+        "functions": 0
       }
     }
   }

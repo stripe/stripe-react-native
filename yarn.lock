@@ -3731,6 +3731,11 @@ __metadata:
 "@stripe/react-native-issuing@workspace:packages/issuing":
   version: 0.0.0-use.local
   resolution: "@stripe/react-native-issuing@workspace:packages/issuing"
+  dependencies:
+    "@stripe/react-native-core": "npm:0.0.0"
+  peerDependencies:
+    react: "*"
+    react-native: ">=0.82.0"
   languageName: unknown
   linkType: soft
 

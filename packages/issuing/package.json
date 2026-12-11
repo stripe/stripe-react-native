@@ -1,12 +1,61 @@
 {
   "name": "@stripe/react-native-issuing",
   "version": "0.0.0",
-  "private": true,
-  "description": "Private shell. Does not export the legacy package.",
+  "description": "Issuing digital wallet push provisioning for Stripe React Native. The platform floor comes from @stripe/react-native-core.",
+  "repository": "https://github.com/stripe/stripe-react-native",
+  "license": "MIT",
+  "main": "src/index.ts",
+  "types": "types/index.d.ts",
+  "react-native": "src/index.ts",
+  "source": "src/index.ts",
+  "files": [
+    "src",
+    "types",
+    "android/build.gradle",
+    "android/proguard-rules.txt",
+    "android/src/main",
+    "ios/*.h",
+    "ios/*.m",
+    "ios/*.mm",
+    "ios/*.swift",
+    "stripe-react-native-issuing.podspec",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
-    "lint": "yarn run -T eslint --ignore-path ../../.gitignore --no-error-on-unmatched-pattern \"**/*.{js,ts,tsx}\"",
-    "test": "yarn run -T jest --passWithNoTests",
+    "build": "yarn run -T tsc --noEmit -p tsconfig.json",
+    "lint": "yarn run -T eslint --ignore-path ../../.gitignore --ignore-pattern babel.config.js --no-error-on-unmatched-pattern \"**/*.{js,ts,tsx}\"",
+    "test": "yarn run -T jest --config ../../jest.config.js packages/issuing/__tests__/ --coverage=false",
     "pack": "yarn pack",
     "gate": "node ../../tooling/package-gate/scripts/gate.mjs ."
+  },
+  "nx": {
+    "includedScripts": [
+      "build",
+      "lint",
+      "test",
+      "pack",
+      "gate"
+    ]
+  },
+  "dependencies": {
+    "@stripe/react-native-core": "0.0.0"
+  },
+  "peerDependencies": {
+    "react": "*",
+    "react-native": ">=0.82.0"
+  },
+  "codegenConfig": {
+    "name": "rnstripeissuing",
+    "type": "all",
+    "jsSrcsDir": "src/specs",
+    "android": {
+      "javaPackageName": "com.reactnativestripe.issuing"
+    },
+    "ios": {
+      "componentProvider": {
+        "StripeIssuingAddToWalletButton": "StripeIssuingAddToWalletButtonComponentView"
+      }
+    }
   }
 }
