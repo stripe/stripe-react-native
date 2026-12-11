@@ -1,7 +1,8 @@
+import PassKit
 @testable import stripe_react_native
-@testable import StripeReactNativePayments
 @_spi(ExperimentalAllowsRemovalOfLastSavedPaymentMethodAPI) @_spi(ReactNativeSDK) @_spi(CardFundingFilteringPrivatePreview) import StripePaymentSheet
 import StripeReactNativeCore
+@testable import StripeReactNativePayments
 import XCTest
 
 class PaymentSheetUtilsTests: XCTestCase {
@@ -1099,6 +1100,212 @@ class PaymentSheetCallClientTests: XCTestCase {
             XCTFail("failed status without a message should use the fallback")
         }
     }
+}
+
+final class ApplePayOrderTrackingTests: XCTestCase {
+    private var savedMerchant: String?
+
+    override func setUp() {
+        super.setUp()
+        savedMerchant = StripeClientHolder.merchantIdentifier
+        StripeClientHolder.setMerchantIdentifier("merchant.com.order-tracking")
+    }
+
+    override func tearDown() {
+        StripeClientHolder.setMerchantIdentifier(savedMerchant)
+        super.tearDown()
+    }
+
+    private func applePayParams(setOrderTracking: Bool = true) -> NSMutableDictionary {
+        let params: NSMutableDictionary = [
+            "merchantCountryCode": "US",
+            "request": ["type": "PaymentRequest"],
+        ]
+        if setOrderTracking {
+            params["setOrderTracking"] = true
+        }
+        return params
+    }
+
+    func test_presenceMarkerControlsTheAuthorizationHandler() {
+        let sdk = StripeSdkImpl()
+        XCTAssertNotNil(
+            sdk.buildCustomerHandlersForPaymentSheet(applePayParams: applePayParams(), confirmSurfaceId: "payment-sheet-1")?
+                .authorizationResultHandler
+        )
+        let unmarked = sdk.buildCustomerHandlersForPaymentSheet(
+            applePayParams: applePayParams(setOrderTracking: false),
+            confirmSurfaceId: "payment-sheet-1"
+        )
+        XCTAssertNotNil(unmarked)
+        XCTAssertNil(unmarked?.authorizationResultHandler)
+        let withoutRequest = applePayParams()
+        withoutRequest.removeObject(forKey: "request")
+        XCTAssertNil(sdk.buildCustomerHandlersForPaymentSheet(applePayParams: withoutRequest, confirmSurfaceId: "payment-sheet-1"))
+    }
+
+    @MainActor
+    private func waitForOrderTrackingEvent(_ sdk: StripeSdkImpl, _ emitter: OrderTrackingEmitter) async {
+        let deadline = Date().addingTimeInterval(5)
+        while emitter.eventCount == 0 || sdk.orderTrackingHandler == nil {
+            if Date() > deadline {
+                XCTFail("authorization handler did not emit onOrderTrackingCallback")
+                return
+            }
+            await Task.yield()
+        }
+    }
+
+    @MainActor
+    private func authorize(
+        _ handler: @escaping PaymentSheet.ApplePayConfiguration.Handlers.AuthorizationResultHandler,
+        sdk: StripeSdkImpl,
+        emitter: OrderTrackingEmitter,
+        webServiceUrl: String
+    ) async -> PKPaymentAuthorizationResult {
+        let pending = Task {
+            await handler(PKPaymentAuthorizationResult(status: .success, errors: nil))
+        }
+        await waitForOrderTrackingEvent(sdk, emitter)
+        sdk.configureOrderTracking(
+            orderTypeIdentifier: "com.example.order",
+            orderIdentifier: "order_1",
+            webServiceUrl: webServiceUrl,
+            authenticationToken: "token_1",
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        return await pending.value
+    }
+
+    @MainActor
+    func test_authorizationHandlerEmitsTheSurfaceAndResumesWithOrderDetails() async throws {
+        let sdk = StripeSdkImpl()
+        let emitter = OrderTrackingEmitter()
+        sdk.emitter = emitter
+        let handler = try XCTUnwrap(
+            sdk.buildCustomerHandlersForPaymentSheet(applePayParams: applePayParams(), confirmSurfaceId: "payment-sheet-1")?
+                .authorizationResultHandler
+        )
+
+        let result = await authorize(handler, sdk: sdk, emitter: emitter, webServiceUrl: "https://example.com/orders")
+
+        XCTAssertEqual(emitter.payloads.count, 1)
+        XCTAssertEqual(emitter.payloads.first as NSDictionary?, ["confirmSurfaceId": "payment-sheet-1"])
+        XCTAssertEqual(emitter.bareCount, 0)
+        if #available(iOS 16.0, *) {
+            XCTAssertEqual(result.orderDetails?.orderIdentifier, "order_1")
+        }
+        XCTAssertNil(sdk.orderTrackingHandler)
+    }
+
+    @MainActor
+    func test_emptyWebServiceUrlResumesWithoutOrderDetails() async throws {
+        let sdk = StripeSdkImpl()
+        let emitter = OrderTrackingEmitter()
+        sdk.emitter = emitter
+        let handler = try XCTUnwrap(
+            sdk.buildCustomerHandlersForPaymentSheet(applePayParams: applePayParams(), confirmSurfaceId: "payment-sheet-1")?
+                .authorizationResultHandler
+        )
+
+        let result = await authorize(handler, sdk: sdk, emitter: emitter, webServiceUrl: "")
+
+        if #available(iOS 16.0, *) {
+            XCTAssertNil(result.orderDetails)
+        }
+        XCTAssertNil(sdk.orderTrackingHandler)
+    }
+
+    @MainActor
+    func test_missingSurfaceUsesTheBareEvent() async throws {
+        let sdk = StripeSdkImpl()
+        let emitter = OrderTrackingEmitter()
+        sdk.emitter = emitter
+        let handler = try XCTUnwrap(
+            sdk.buildCustomerHandlersForPaymentSheet(applePayParams: applePayParams(), confirmSurfaceId: nil)?
+                .authorizationResultHandler
+        )
+
+        _ = await authorize(handler, sdk: sdk, emitter: emitter, webServiceUrl: "")
+
+        XCTAssertEqual(emitter.bareCount, 1)
+        XCTAssertTrue(emitter.payloads.isEmpty)
+    }
+
+    @MainActor
+    func test_paymentSheetConfigurationPassesItsSurfaceToTheHandler() async throws {
+        let sdk = StripeSdkImpl()
+        let emitter = OrderTrackingEmitter()
+        sdk.emitter = emitter
+        let built = sdk.buildPaymentSheetConfiguration(params: [
+            "merchantDisplayName": "Order tracking",
+            "confirmSurfaceId": "payment-sheet-7",
+            "applePay": applePayParams(),
+        ])
+        XCTAssertNil(built.error)
+        let handler = try XCTUnwrap(built.configuration?.applePay?.customHandlers?.authorizationResultHandler)
+
+        _ = await authorize(handler, sdk: sdk, emitter: emitter, webServiceUrl: "")
+
+        XCTAssertEqual(emitter.payloads.first as NSDictionary?, ["confirmSurfaceId": "payment-sheet-7"])
+    }
+
+    @MainActor
+    func test_embeddedConfigurationPassesItsSurfaceToTheHandler() async throws {
+        let sdk = StripeSdkImpl()
+        let emitter = OrderTrackingEmitter()
+        sdk.emitter = emitter
+        let built = sdk.buildEmbeddedPaymentElementConfiguration(params: [
+            "merchantDisplayName": "Order tracking",
+            "confirmSurfaceId": "embedded-3",
+            "applePay": applePayParams(),
+        ])
+        XCTAssertNil(built.error)
+        let handler = try XCTUnwrap(built.configuration?.applePay?.customHandlers?.authorizationResultHandler)
+
+        _ = await authorize(handler, sdk: sdk, emitter: emitter, webServiceUrl: "")
+
+        XCTAssertEqual(emitter.payloads.first as NSDictionary?, ["confirmSurfaceId": "embedded-3"])
+    }
+}
+
+private final class OrderTrackingEmitter: NSObject, StripeSdkEmitter {
+    private let lock = NSLock()
+    private var recordedPayloads: [[String: Any]] = []
+    private var recordedBareCount = 0
+
+    var payloads: [[String: Any]] { lock.withLock { recordedPayloads } }
+    var bareCount: Int { lock.withLock { recordedBareCount } }
+    var eventCount: Int { lock.withLock { recordedPayloads.count + recordedBareCount } }
+
+    func emitOnOrderTrackingCallback() { lock.withLock { recordedBareCount += 1 } }
+    func emitOnOrderTrackingCallbackPayload(_ payload: [String: Any]) { lock.withLock { recordedPayloads.append(payload) } }
+    func emitCheckoutServerUpdateRequested(_ value: [String: Any]) {}
+    func emitOnConfirmHandlerCallback(_ value: [String: Any]) {}
+    func emitOnPlatformPayConfirmHandlerCallback(_ value: [String: Any]) {}
+    func emitOnConfirmationTokenHandlerCallback(_ value: [String: Any]) {}
+    func emitOnFinancialConnectionsEvent(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterFetchPaymentMethodsCallback() {}
+    func emitOnCustomerAdapterAttachPaymentMethodCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterDetachPaymentMethodCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterSetSelectedPaymentOptionCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterFetchSelectedPaymentOptionCallback() {}
+    func emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback() {}
+    func emitOnCustomerSessionProviderSetupIntentClientSecret() {}
+    func emitOnCustomerSessionProviderCustomerSessionClientSecret(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementDidUpdateHeight(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementWillPresent() {}
+    func emitEmbeddedPaymentElementDidUpdatePaymentOption(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementFormSheetConfirmComplete(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementRowSelectionImmediateAction() {}
+    func emitEmbeddedPaymentElementLoadingFailed(_ value: [String: Any]) {}
+    func emitOnCustomPaymentMethodConfirmHandlerCallback(_ value: [String: Any]) {}
+    func emitPaymentMethodMessagingElementDidUpdateHeight(_ value: [String: Any]) {}
+    func emitPaymentMethodMessagingElementConfigureResult(_ value: [String: Any]) {}
+    func emitCheckoutControllerDidUpdate(_ value: [String: Any]) {}
+    func emitCheckoutControllerDidSelectPaymentOption(_ value: [String: Any]) {}
+    func emitCheckoutExpressCheckoutDidComplete(_ value: [String: Any]) {}
 }
 
 private final class CustomPaymentPayloadEmitter: NSObject, StripeSdkEmitter {

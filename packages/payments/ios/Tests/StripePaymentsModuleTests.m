@@ -209,6 +209,7 @@ static NSObject *StripePaymentsSharedImpl(void)
     @{@"selector" : @"emitOnPlatformPayConfirmHandlerCallback:", @"event" : @"onPlatformPayConfirmHandlerCallback", @"sendsArgument" : @YES},
     @{@"selector" : @"emitOnConfirmationTokenHandlerCallback:", @"event" : @"onConfirmationTokenHandlerCallback", @"sendsArgument" : @YES},
     @{@"selector" : @"emitOnOrderTrackingCallback", @"event" : @"onOrderTrackingCallback", @"sendsArgument" : @NO},
+    @{@"selector" : @"emitOnOrderTrackingCallbackPayload:", @"event" : @"onOrderTrackingCallback", @"sendsArgument" : @YES},
     @{@"selector" : @"emitOnCustomerAdapterFetchPaymentMethodsCallback", @"event" : @"onCustomerAdapterFetchPaymentMethodsCallback", @"sendsArgument" : @NO},
     @{@"selector" : @"emitOnCustomerAdapterAttachPaymentMethodCallback:", @"event" : @"onCustomerAdapterAttachPaymentMethodCallback", @"sendsArgument" : @YES},
     @{@"selector" : @"emitOnCustomerAdapterDetachPaymentMethodCallback:", @"event" : @"onCustomerAdapterDetachPaymentMethodCallback", @"sendsArgument" : @YES},

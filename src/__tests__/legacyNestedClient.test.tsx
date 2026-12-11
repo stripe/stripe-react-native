@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   AppRegistry,
+  DeviceEventEmitter,
   NativeModules,
   Platform,
   TurboModuleRegistry,
@@ -19,7 +20,7 @@ import { useStripe } from '../hooks/useStripe';
 import { useLinkController } from '../hooks/useLinkController';
 import { useOnramp } from '../hooks/useOnramp';
 import { useCheckoutElements } from '../hooks/useCheckoutElements';
-import { confirmPayment } from '../functions';
+import { confirmPayment, initPaymentSheet } from '../functions';
 import { CustomerSheet } from '../components/CustomerSheet';
 import { NativeStripePaymentsModule as NativePayments } from '@stripe/react-native-payments';
 import NativeStripeSdk from '../specs/NativeStripeSdkModule';
@@ -107,6 +108,7 @@ jest.mock(
       initPaymentSheet: jest.fn(async () => ({})),
       presentPaymentSheet: jest.fn(async () => ({})),
       confirmPaymentSheetPayment: jest.fn(async () => ({})),
+      configureOrderTracking: jest.fn(async () => undefined),
       confirmPlatformPay: jest.fn(async () => ({
         paymentIntent: { id: 'pi_native' },
       })),
@@ -1109,4 +1111,36 @@ it('imperative confirmPayment still calls native under a nested provider', async
   );
 
   await waitFor(() => expect(mockConfirmPayment).toHaveBeenCalledTimes(1));
+});
+
+describe('legacy initPaymentSheet order tracking', () => {
+  async function initWithOrderTracking(): Promise<jest.Mock> {
+    const setOrderTracking = jest.fn();
+    await initPaymentSheet({
+      merchantDisplayName: 'Test',
+      returnURL: 'example://stripe',
+      applePay: { merchantCountryCode: 'US', setOrderTracking },
+    } as any);
+    return setOrderTracking;
+  }
+
+  it('ignores an event tagged for a payments surface', async () => {
+    const setOrderTracking = await initWithOrderTracking();
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: 'payment-sheet-1',
+    });
+    expect(setOrderTracking).not.toHaveBeenCalled();
+  });
+
+  it('answers an untagged event with configureOrderTracking', async () => {
+    const setOrderTracking = await initWithOrderTracking();
+    DeviceEventEmitter.emit('onOrderTrackingCallback');
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: '',
+    });
+    expect(setOrderTracking).toHaveBeenCalledTimes(2);
+    expect(setOrderTracking).toHaveBeenCalledWith(
+      NativePayments.configureOrderTracking
+    );
+  });
 });

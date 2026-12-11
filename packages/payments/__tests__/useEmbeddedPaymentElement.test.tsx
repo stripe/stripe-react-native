@@ -101,7 +101,6 @@ afterEach(() => {
   // Retired embedded responders stay registered for the process lifetime.
   // Clearing confirm events would drop them while retiredEmbeddedSubs stays set.
   [
-    'onOrderTrackingCallback',
     'embeddedPaymentElementFormSheetConfirmComplete',
     'embeddedPaymentElementRowSelectionImmediateAction',
     'embeddedPaymentElementDidUpdatePaymentOption',

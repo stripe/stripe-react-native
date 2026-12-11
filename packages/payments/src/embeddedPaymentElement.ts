@@ -327,8 +327,12 @@ function nativeConfiguration(
     params.rowSelectionBehavior = { type: rowSelectionBehavior.type };
   }
   if (applePay) {
-    const applePayRest = { ...applePay };
+    const applePayRest: Record<string, unknown> = { ...applePay };
+    const hadOrderTracking = Boolean(applePay.setOrderTracking);
     delete applePayRest.setOrderTracking;
+    if (hadOrderTracking) {
+      applePayRest.setOrderTracking = true;
+    }
     params.applePay = applePayRest;
   }
   if (customPaymentMethodConfiguration) {
@@ -351,8 +355,10 @@ const MAX_RETIRED_EMBEDDED_SURFACES = 32;
 const retiredEmbeddedSurfaces = new Set<string>();
 let retiredEmbeddedSubs: EmitterSubscription[] = [];
 
-function payloadSurface(payload: Record<string, unknown>): string | null {
-  return typeof payload.confirmSurfaceId === 'string'
+function payloadSurface(
+  payload: Record<string, unknown> | null | undefined
+): string | null {
+  return typeof payload?.confirmSurfaceId === 'string'
     ? payload.confirmSurfaceId
     : null;
 }
@@ -417,6 +423,13 @@ function attachRetiredEmbeddedResponders(): void {
         });
       }
     ),
+    emitter.addListener('onOrderTrackingCallback', (payload) => {
+      const id = payloadSurface(payload);
+      if (id == null || !retiredEmbeddedSurfaces.has(id)) {
+        return;
+      }
+      void nativeSdk().configureOrderTracking('', '', '', '');
+    }),
   ];
 }
 
@@ -1160,26 +1173,59 @@ function bindListeners(
 
   const setOrderTracking = options.applePay?.setOrderTracking;
   if (setOrderTracking) {
-    listen('onOrderTrackingCallback', () => {
-      setOrderTracking(
-        (
-          orderTypeIdentifier,
-          orderIdentifier,
-          webServiceUrl,
-          authenticationToken
-        ) => {
-          if (!isCurrent()) {
+    listen(
+      'onOrderTrackingCallback',
+      (payload) => {
+        // One process-wide orderTrackingHandler. Answer only this confirmSurfaceId; an event without one has no owner.
+        if (payloadSurface(payload) !== confirmSurfaceId) {
+          return;
+        }
+        let answered = false;
+        const answer = (
+          orderTypeIdentifier: string,
+          orderIdentifier: string,
+          webServiceUrl: string,
+          authenticationToken: string
+        ): void => {
+          if (answered) {
             return;
           }
+          answered = true;
           void sdk.configureOrderTracking(
             orderTypeIdentifier,
             orderIdentifier,
             webServiceUrl,
             authenticationToken
           );
+        };
+        const release = (): void => answer('', '', '', '');
+        try {
+          const returned: unknown = setOrderTracking(
+            (
+              orderTypeIdentifier,
+              orderIdentifier,
+              webServiceUrl,
+              authenticationToken
+            ) => {
+              if (!isCurrent()) {
+                release();
+                return;
+              }
+              answer(
+                orderTypeIdentifier,
+                orderIdentifier,
+                webServiceUrl,
+                authenticationToken
+              );
+            }
+          );
+          void Promise.resolve(returned).catch(release);
+        } catch {
+          release();
         }
-      );
-    });
+      },
+      confirms
+    );
   }
 
   if (options.formSheetAction?.type === 'confirm') {

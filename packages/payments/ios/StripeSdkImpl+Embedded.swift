@@ -480,7 +480,10 @@ extension StripeSdkImpl {
           merchantCountryCode: applePayParams["merchantCountryCode"] as? String,
           paymentSummaryItems: applePayParams["cartItems"] as? [[String: Any]],
           buttonType: applePayParams["buttonType"] as? NSNumber,
-          customHandlers: buildCustomerHandlersForPaymentSheet(applePayParams: applePayParams)
+          customHandlers: buildCustomerHandlersForPaymentSheet(
+            applePayParams: applePayParams,
+            confirmSurfaceId: params["confirmSurfaceId"] as? String
+          )
         )
       } catch {
         return(error: Errors.createError(ErrorType.Failed, error.localizedDescription), configuration: nil)

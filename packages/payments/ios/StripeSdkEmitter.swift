@@ -7,6 +7,8 @@ import Foundation
     func emitOnConfirmationTokenHandlerCallback(_ value: [String: Any])
     func emitOnFinancialConnectionsEvent(_ value: [String: Any])
     func emitOnOrderTrackingCallback()
+    @objc(emitOnOrderTrackingCallbackPayload:)
+    optional func emitOnOrderTrackingCallbackPayload(_ payload: [String: Any])
     func emitOnCustomerAdapterFetchPaymentMethodsCallback()
     func emitOnCustomerAdapterAttachPaymentMethodCallback(_ value: [String: Any])
     func emitOnCustomerAdapterDetachPaymentMethodCallback(_ value: [String: Any])

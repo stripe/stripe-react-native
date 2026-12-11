@@ -12,15 +12,20 @@ import {
   type StripeClient,
 } from '@stripe/react-native-core';
 import {
+  createEmbeddedPaymentElement,
   createFlowController,
   createPaymentSheet,
   resetPaymentSheetCustomer,
 } from '../src';
-import type { CreatePaymentSheetOptions } from '../src';
+import type {
+  CreateEmbeddedPaymentElementOptions,
+  CreatePaymentSheetOptions,
+} from '../src';
 
 const getEnforcing = TurboModuleRegistry.getEnforcing.bind(TurboModuleRegistry);
 
 const native = {
+  createEmbeddedPaymentElement: jest.fn(),
   initPaymentSheet: jest.fn(),
   presentPaymentSheet: jest.fn(),
   confirmPaymentSheetPayment: jest.fn(),
@@ -75,6 +80,30 @@ function sheetSurfaceId(): string {
   return params.confirmSurfaceId;
 }
 
+type OrderTrackingCompletion = (
+  orderTypeIdentifier: string,
+  orderIdentifier: string,
+  webServiceUrl: string,
+  authenticationToken: string
+) => void;
+
+const embeddedReady: CreateEmbeddedPaymentElementOptions = {
+  merchantDisplayName: 'Example Ltd.',
+  returnURL: 'myapp://stripe-redirect',
+  intent: { mode: paymentMode(), onConfirm: jest.fn() },
+};
+
+function embeddedSurfaceId(): string {
+  const calls = native.createEmbeddedPaymentElement.mock.calls;
+  const configuration = calls[calls.length - 1]?.[1] as {
+    confirmSurfaceId?: string;
+  };
+  if (typeof configuration?.confirmSurfaceId !== 'string') {
+    throw new Error('missing confirmSurfaceId');
+  }
+  return configuration.confirmSurfaceId;
+}
+
 function emitSheetConfirm(payload: Record<string, unknown>): void {
   DeviceEventEmitter.emit('onConfirmHandlerCallback', {
     confirmSurfaceId: sheetSurfaceId(),
@@ -94,6 +123,7 @@ function emitSheetConfirmationToken(payload: Record<string, unknown>): void {
 beforeEach(() => {
   Platform.OS = 'android';
   Object.values(native).forEach((method) => method.mockReset());
+  native.createEmbeddedPaymentElement.mockResolvedValue(null);
   native.initPaymentSheet.mockResolvedValue({});
   native.presentPaymentSheet.mockResolvedValue({});
   native.confirmPaymentSheetPayment.mockResolvedValue({});
@@ -114,8 +144,7 @@ beforeEach(() => {
 
 afterEach(() => {
   // Retired payment responders stay registered for the process lifetime.
-  // Clearing these events would drop them while retiredPaymentSubs stays set.
-  DeviceEventEmitter.removeAllListeners('onOrderTrackingCallback');
+  // Clearing payment events would drop them while retiredPaymentSubs stays set.
   jest.restoreAllMocks();
 });
 
@@ -386,7 +415,7 @@ describe('createPaymentSheet', () => {
     expect(native.initPaymentSheet).toHaveBeenCalledTimes(1);
   });
 
-  it('forwards apple pay fields without the order-tracking function', async () => {
+  it('forwards apple pay fields and a boolean order-tracking marker', async () => {
     const setOrderTracking = jest.fn();
     await createPaymentSheet(client(), {
       ...ready,
@@ -404,13 +433,25 @@ describe('createPaymentSheet', () => {
         customFlow: false,
         confirmSurfaceId: expect.any(String),
         controllerId: expect.any(String),
-        applePay: { merchantCountryCode: 'US' },
+        applePay: { merchantCountryCode: 'US', setOrderTracking: true },
         customPaymentMethodConfiguration: {
           initialSelectedCustomPaymentMethodId: 'cpmt_1',
         },
       },
       resolveClientArgs(client())
     );
+  });
+
+  it('omits the order-tracking marker when no callback is passed', async () => {
+    await createPaymentSheet(client(), {
+      ...ready,
+      applePay: { merchantCountryCode: 'US' },
+    });
+    const params = native.initPaymentSheet.mock.calls[0][0] as {
+      applePay: Record<string, unknown>;
+    };
+    expect(params.applePay).toEqual({ merchantCountryCode: 'US' });
+    expect(params.applePay).not.toHaveProperty('setOrderTracking');
   });
 
   it('throws a StripeError for a null client and leaves the live sheet ready', async () => {
@@ -802,6 +843,28 @@ describe('createFlowController', () => {
     expect(native.intentCreationCallback).toHaveBeenCalledWith({
       confirmRequestId: 'req-sheet',
       clientSecret: 'pi_created_secret_value',
+    });
+  });
+
+  it('keeps the order-tracking marker on create and update', async () => {
+    const controller = await createFlowController(client(), {
+      merchantDisplayName: 'Example Ltd.',
+      returnURL: 'myapp://stripe-redirect',
+      applePay: { merchantCountryCode: 'US', setOrderTracking: jest.fn() },
+      intent: { mode: paymentMode(), onConfirm: jest.fn() },
+    });
+    await expect(controller.update({ mode: paymentMode(200) })).resolves.toBe(
+      'succeeded'
+    );
+    expect(native.initPaymentSheet).toHaveBeenCalledTimes(2);
+    for (const [params] of native.initPaymentSheet.mock.calls) {
+      expect(params).toMatchObject({
+        customFlow: true,
+        applePay: { merchantCountryCode: 'US', setOrderTracking: true },
+      });
+    }
+    expect(native.initPaymentSheet.mock.calls[1][0]).toMatchObject({
+      intentConfiguration: { mode: { amount: 200 } },
     });
   });
 
@@ -1310,11 +1373,16 @@ describe('createFlowController', () => {
       applePay: { setOrderTracking },
       customPaymentMethodConfiguration: { confirmCustomPaymentMethodCallback },
     });
+    expect(native.initPaymentSheet.mock.calls[0][0]).toMatchObject({
+      applePay: { setOrderTracking: true },
+    });
     DeviceEventEmitter.emit('onCustomPaymentMethodConfirmHandlerCallback', {
       customPaymentMethod: { id: 'cpmt_1' },
       billingDetails: { name: 'Ada' },
     });
-    DeviceEventEmitter.emit('onOrderTrackingCallback');
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: sheetSurfaceId(),
+    });
     await settled();
     expect(confirmCustomPaymentMethodCallback).toHaveBeenCalledWith(
       { id: 'cpmt_1' },
@@ -2062,40 +2130,180 @@ describe('createFlowController', () => {
     expect(second.status).toBe('ready');
   });
 
-  it('does not configure order tracking after the sheet is destroyed', async () => {
-    let complete:
-      | ((
-          orderTypeIdentifier: string,
-          orderIdentifier: string,
-          webServiceUrl: string,
-          authenticationToken: string
-        ) => void)
-      | undefined;
-    const setOrderTracking = jest.fn(
-      (
-        completion: (
-          orderTypeIdentifier: string,
-          orderIdentifier: string,
-          webServiceUrl: string,
-          authenticationToken: string
-        ) => void
-      ) => {
-        complete = completion;
-      }
-    );
+  it('releases order tracking with empty values when the sheet is destroyed after the event', async () => {
+    let complete: OrderTrackingCompletion | undefined;
+    const setOrderTracking = jest.fn((completion: OrderTrackingCompletion) => {
+      complete = completion;
+    });
     const sheet = await createPaymentSheet(client(), {
       ...ready,
       applePay: { setOrderTracking },
     });
-    DeviceEventEmitter.emit('onOrderTrackingCallback');
+    const surface = sheetSurfaceId();
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: surface,
+    });
     expect(setOrderTracking).toHaveBeenCalledTimes(1);
     expect(native.configureOrderTracking).not.toHaveBeenCalled();
     await sheet.destroy();
     complete?.('type', 'order', 'https://example.com', 'token');
-    DeviceEventEmitter.emit('onOrderTrackingCallback');
+    complete?.('type', 'order', 'https://example.com', 'token');
+    await settled();
+    expect(native.configureOrderTracking).toHaveBeenCalledTimes(1);
+    expect(native.configureOrderTracking).toHaveBeenCalledWith('', '', '', '');
+    expect(native.configureOrderTracking).not.toHaveBeenCalledWith(
+      'type',
+      'order',
+      'https://example.com',
+      'token'
+    );
+
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: surface,
+    });
     await settled();
     expect(setOrderTracking).toHaveBeenCalledTimes(1);
+    expect(native.configureOrderTracking).toHaveBeenCalledTimes(2);
+    expect(native.configureOrderTracking).toHaveBeenLastCalledWith(
+      '',
+      '',
+      '',
+      ''
+    );
+  });
+
+  it('releases order tracking for a sheet destroyed before the event', async () => {
+    const setOrderTracking = jest.fn();
+    const sheet = await createPaymentSheet(client(), {
+      ...ready,
+      applePay: { setOrderTracking },
+    });
+    const surface = sheetSurfaceId();
+    await sheet.destroy();
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: surface,
+    });
+    await settled();
+    expect(setOrderTracking).not.toHaveBeenCalled();
+    expect(native.configureOrderTracking).toHaveBeenCalledTimes(1);
+    expect(native.configureOrderTracking).toHaveBeenCalledWith('', '', '', '');
+  });
+
+  it('releases order tracking once when the merchant callback throws', async () => {
+    let complete: OrderTrackingCompletion | undefined;
+    const setOrderTracking = jest.fn((completion: OrderTrackingCompletion) => {
+      complete = completion;
+      throw new Error('order failed');
+    });
+    await createPaymentSheet(client(), {
+      ...ready,
+      applePay: { setOrderTracking },
+    });
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: sheetSurfaceId(),
+    });
+    complete?.('type', 'order', 'https://example.com', 'token');
+    await settled();
+    expect(native.configureOrderTracking).toHaveBeenCalledTimes(1);
+    expect(native.configureOrderTracking).toHaveBeenCalledWith('', '', '', '');
+  });
+
+  it('releases order tracking when the merchant callback rejects', async () => {
+    const setOrderTracking = jest.fn(() =>
+      Promise.reject(new Error('order failed'))
+    );
+    await createPaymentSheet(client(), {
+      ...ready,
+      applePay: { setOrderTracking },
+    });
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: sheetSurfaceId(),
+    });
+    await settled();
+    await settled();
+    expect(native.configureOrderTracking).toHaveBeenCalledTimes(1);
+    expect(native.configureOrderTracking).toHaveBeenCalledWith('', '', '', '');
+  });
+
+  it('ignores an order-tracking event without a surface id', async () => {
+    const setOrderTracking = jest.fn();
+    await createPaymentSheet(client(), {
+      ...ready,
+      applePay: { setOrderTracking },
+    });
+    DeviceEventEmitter.emit('onOrderTrackingCallback');
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {});
+    await settled();
+    expect(setOrderTracking).not.toHaveBeenCalled();
     expect(native.configureOrderTracking).not.toHaveBeenCalled();
+  });
+
+  it('answers order tracking only on the surface named by the event', async () => {
+    const sheetTracking = jest.fn((completion: OrderTrackingCompletion) =>
+      completion('sheet', 'order', 'https://example.com', 'token')
+    );
+    const embeddedTracking = jest.fn((completion: OrderTrackingCompletion) =>
+      completion('embedded', 'order', 'https://example.com', 'token')
+    );
+    await createPaymentSheet(client(), {
+      ...ready,
+      applePay: { setOrderTracking: sheetTracking },
+    });
+    const sheetSurface = sheetSurfaceId();
+    const element = await createEmbeddedPaymentElement(client(), {
+      ...embeddedReady,
+      applePay: { setOrderTracking: embeddedTracking },
+    });
+    const embeddedSurface = embeddedSurfaceId();
+
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: sheetSurface,
+    });
+    expect(sheetTracking).toHaveBeenCalledTimes(1);
+    expect(embeddedTracking).not.toHaveBeenCalled();
+    expect(native.configureOrderTracking).toHaveBeenLastCalledWith(
+      'sheet',
+      'order',
+      'https://example.com',
+      'token'
+    );
+
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: embeddedSurface,
+    });
+    expect(sheetTracking).toHaveBeenCalledTimes(1);
+    expect(embeddedTracking).toHaveBeenCalledTimes(1);
+    expect(native.configureOrderTracking).toHaveBeenLastCalledWith(
+      'embedded',
+      'order',
+      'https://example.com',
+      'token'
+    );
+    await element.destroy();
+  });
+
+  it('releases a retired sheet order-tracking event while an embedded element stays current', async () => {
+    const sheetTracking = jest.fn();
+    const embeddedTracking = jest.fn();
+    const sheet = await createPaymentSheet(client(), {
+      ...ready,
+      applePay: { setOrderTracking: sheetTracking },
+    });
+    const sheetSurface = sheetSurfaceId();
+    const element = await createEmbeddedPaymentElement(client(), {
+      ...embeddedReady,
+      applePay: { setOrderTracking: embeddedTracking },
+    });
+    await sheet.destroy();
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: sheetSurface,
+    });
+    await settled();
+    expect(sheetTracking).not.toHaveBeenCalled();
+    expect(embeddedTracking).not.toHaveBeenCalled();
+    expect(native.configureOrderTracking).toHaveBeenCalledTimes(1);
+    expect(native.configureOrderTracking).toHaveBeenCalledWith('', '', '', '');
+    await element.destroy();
   });
 
   it('reports SHEET_INACTIVE when onConfirm rejects after destroy', async () => {

@@ -116,7 +116,6 @@ afterEach(() => {
   // Retired embedded responders stay registered for the process lifetime.
   // Clearing confirm events would drop them while retiredEmbeddedSubs stays set.
   [
-    'onOrderTrackingCallback',
     'embeddedPaymentElementFormSheetConfirmComplete',
     'embeddedPaymentElementRowSelectionImmediateAction',
     'embeddedPaymentElementDidUpdatePaymentOption',
@@ -716,7 +715,7 @@ describe('createEmbeddedPaymentElement', () => {
         embeddedViewDisplaysMandateText: false,
         formSheetAction: { type: 'confirm' },
         rowSelectionBehavior: { type: 'immediateAction' },
-        applePay: { merchantCountryCode: 'US' },
+        applePay: { merchantCountryCode: 'US', setOrderTracking: true },
         customPaymentMethodConfiguration: {
           customPaymentMethods: [{ id: 'cpmt_1' }],
         },
@@ -736,7 +735,9 @@ describe('createEmbeddedPaymentElement', () => {
       customPaymentMethod: { id: 'cpmt_1' },
       billingDetails: { name: 'Ada' },
     });
-    DeviceEventEmitter.emit('onOrderTrackingCallback');
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: surface,
+    });
     await settled();
     expect(onFormSheetConfirmComplete).toHaveBeenCalledWith({
       status: 'completed',
@@ -793,6 +794,120 @@ describe('createEmbeddedPaymentElement', () => {
       }),
       expect.any(Object)
     );
+  });
+
+  it('ignores an order-tracking event without a surface id or for an unknown surface', async () => {
+    Platform.OS = 'android';
+    const setOrderTracking = jest.fn();
+    const element = await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      applePay: { setOrderTracking },
+    });
+    const retired = await createEmbeddedPaymentElement(client(), ready);
+    await retired.destroy();
+    expect(element.status).toBe('ready');
+    DeviceEventEmitter.emit('onOrderTrackingCallback');
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {});
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: 'embedded-unknown',
+    });
+    await settled();
+    expect(setOrderTracking).not.toHaveBeenCalled();
+    expect(native.configureOrderTracking).not.toHaveBeenCalled();
+    await element.destroy();
+  });
+
+  it('releases order tracking with empty values for a destroyed element', async () => {
+    const setOrderTracking = jest.fn();
+    const element = await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      applePay: { setOrderTracking },
+    });
+    const surface = embeddedSurfaceId();
+    await element.destroy();
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: surface,
+    });
+    await settled();
+    expect(setOrderTracking).not.toHaveBeenCalled();
+    expect(native.configureOrderTracking).toHaveBeenCalledTimes(1);
+    expect(native.configureOrderTracking).toHaveBeenCalledWith('', '', '', '');
+  });
+
+  it('releases order tracking when the element is destroyed before the completion', async () => {
+    let complete:
+      | ((
+          orderTypeIdentifier: string,
+          orderIdentifier: string,
+          webServiceUrl: string,
+          authenticationToken: string
+        ) => void)
+      | undefined;
+    const setOrderTracking = jest.fn(
+      (completion: NonNullable<typeof complete>) => {
+        complete = completion;
+      }
+    );
+    const element = await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      applePay: { setOrderTracking },
+    });
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: embeddedSurfaceId(),
+    });
+    await element.destroy();
+    complete?.('type', 'order', 'https://example.com', 'token');
+    await settled();
+    expect(setOrderTracking).toHaveBeenCalledTimes(1);
+    expect(native.configureOrderTracking).toHaveBeenCalledTimes(1);
+    expect(native.configureOrderTracking).toHaveBeenCalledWith('', '', '', '');
+  });
+
+  it('releases order tracking once when the merchant callback throws', async () => {
+    let complete:
+      | ((
+          orderTypeIdentifier: string,
+          orderIdentifier: string,
+          webServiceUrl: string,
+          authenticationToken: string
+        ) => void)
+      | undefined;
+    const setOrderTracking = jest.fn(
+      (completion: NonNullable<typeof complete>) => {
+        complete = completion;
+        throw new Error('order failed');
+      }
+    );
+    const element = await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      applePay: { setOrderTracking },
+    });
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: embeddedSurfaceId(),
+    });
+    complete?.('type', 'order', 'https://example.com', 'token');
+    await settled();
+    expect(native.configureOrderTracking).toHaveBeenCalledTimes(1);
+    expect(native.configureOrderTracking).toHaveBeenCalledWith('', '', '', '');
+    await element.destroy();
+  });
+
+  it('releases order tracking when the merchant callback rejects', async () => {
+    const setOrderTracking = jest.fn(() =>
+      Promise.reject(new Error('order failed'))
+    );
+    const element = await createEmbeddedPaymentElement(client(), {
+      ...ready,
+      applePay: { setOrderTracking },
+    });
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: embeddedSurfaceId(),
+    });
+    await settled();
+    await settled();
+    expect(native.configureOrderTracking).toHaveBeenCalledTimes(1);
+    expect(native.configureOrderTracking).toHaveBeenCalledWith('', '', '', '');
+    await element.destroy();
   });
 
   it('resolves update results and keeps the previous handler when update fails', async () => {

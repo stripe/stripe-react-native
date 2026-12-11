@@ -449,7 +449,14 @@ export const initPaymentSheet = async (
     orderTrackingCallbackListener?.remove();
     orderTrackingCallbackListener = addListener(
       'onOrderTrackingCallback',
-      () => {
+      (payload: void | { confirmSurfaceId?: string }) => {
+        // TODO: Remove this guard when src/functions.ts no longer registers onOrderTrackingCallback.
+        if (
+          payload?.confirmSurfaceId != null &&
+          payload.confirmSurfaceId !== ''
+        ) {
+          return;
+        }
         orderTrackingCallback(NativePayments.configureOrderTracking);
       }
     );

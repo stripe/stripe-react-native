@@ -217,8 +217,12 @@ function nativeParams(
     params.intentConfiguration = intentConfiguration;
   }
   if (applePay) {
-    const applePayRest = { ...applePay };
+    const applePayRest: Record<string, unknown> = { ...applePay };
+    const hadOrderTracking = Boolean(applePay.setOrderTracking);
     delete applePayRest.setOrderTracking;
+    if (hadOrderTracking) {
+      applePayRest.setOrderTracking = true;
+    }
     params.applePay = applePayRest;
   }
   if (customPaymentMethodConfiguration) {
@@ -254,8 +258,10 @@ const MAX_RETIRED_PAYMENT_SURFACES = 32;
 const retiredPaymentSurfaces = new Set<string>();
 let retiredPaymentSubs: EmitterSubscription[] | null = null;
 
-function payloadSurface(payload: Record<string, unknown>): string | null {
-  return typeof payload.confirmSurfaceId === 'string'
+function payloadSurface(
+  payload: Record<string, unknown> | null | undefined
+): string | null {
+  return typeof payload?.confirmSurfaceId === 'string'
     ? payload.confirmSurfaceId
     : null;
 }
@@ -320,6 +326,13 @@ function attachRetiredPaymentResponders(): void {
         });
       }
     ),
+    emitter.addListener('onOrderTrackingCallback', (payload) => {
+      const id = payloadSurface(payload);
+      if (id == null || !retiredPaymentSurfaces.has(id)) {
+        return;
+      }
+      void nativeSdk().configureOrderTracking('', '', '', '');
+    }),
   ];
 }
 
@@ -371,33 +384,14 @@ async function deliverClientSecret(
   }
 }
 
-type SheetListeners = {
-  ephemeral: EmitterSubscription[];
-  retained: EmitterSubscription[];
-};
-
 function bindListeners(
   sdk: NativeSdk,
   options: CreatePaymentSheetOptions,
   isCurrent: () => boolean,
   confirmSurfaceId: string
-): SheetListeners {
+): EmitterSubscription[] {
   const emitter = sheetEmitter();
-  const ephemeral: EmitterSubscription[] = [];
   const retained: EmitterSubscription[] = [];
-  const listen = (
-    event: string,
-    handler: (payload: Record<string, unknown>) => void
-  ): void => {
-    ephemeral.push(
-      emitter.addListener(event, (payload) => {
-        if (!isCurrent()) {
-          return;
-        }
-        handler(payload);
-      })
-    );
-  };
   const retain = (
     event: string,
     handler: (payload: Record<string, unknown>) => void
@@ -583,28 +577,57 @@ function bindListeners(
 
   const setOrderTracking = options.applePay?.setOrderTracking;
   if (setOrderTracking) {
-    listen('onOrderTrackingCallback', () => {
-      setOrderTracking(
-        (
+    retain('onOrderTrackingCallback', (payload) => {
+      // One process-wide orderTrackingHandler. Answer only this confirmSurfaceId; an event without one has no owner.
+      if (payloadSurface(payload) !== confirmSurfaceId) {
+        return;
+      }
+      let answered = false;
+      const answer = (
+        orderTypeIdentifier: string,
+        orderIdentifier: string,
+        webServiceUrl: string,
+        authenticationToken: string
+      ): void => {
+        if (answered) {
+          return;
+        }
+        answered = true;
+        void sdk.configureOrderTracking(
           orderTypeIdentifier,
           orderIdentifier,
           webServiceUrl,
           authenticationToken
-        ) => {
-          if (!isCurrent()) {
-            return;
-          }
-          void sdk.configureOrderTracking(
+        );
+      };
+      const release = (): void => answer('', '', '', '');
+      try {
+        const returned: unknown = setOrderTracking(
+          (
             orderTypeIdentifier,
             orderIdentifier,
             webServiceUrl,
             authenticationToken
-          );
-        }
-      );
+          ) => {
+            if (!isCurrent()) {
+              release();
+              return;
+            }
+            answer(
+              orderTypeIdentifier,
+              orderIdentifier,
+              webServiceUrl,
+              authenticationToken
+            );
+          }
+        );
+        void Promise.resolve(returned).catch(release);
+      } catch {
+        release();
+      }
     });
   }
-  return { ephemeral, retained };
+  return retained;
 }
 
 function warnMissingReturnURL(
@@ -682,25 +705,12 @@ function createController(
   let status: PaymentSheetLifecycle = 'ready';
   let current = options;
   let paymentOption = initialPaymentOption;
-  let ephemeral: EmitterSubscription[] = [];
   let retained: EmitterSubscription[] = [];
   let updateGeneration = 0;
 
-  function removeSubscriptions(
-    subscriptions: EmitterSubscription[]
-  ): EmitterSubscription[] {
-    subscriptions.forEach((subscription) => subscription.remove());
-    return [];
-  }
-
   function clearListeners(): void {
-    ephemeral = removeSubscriptions(ephemeral);
-    retained = removeSubscriptions(retained);
-  }
-
-  function assignListeners(next: SheetListeners): void {
-    ephemeral = next.ephemeral;
-    retained = next.retained;
+    retained.forEach((subscription) => subscription.remove());
+    retained = [];
   }
 
   const session: SheetSession = {
@@ -710,8 +720,7 @@ function createController(
       }
       status = 'destroyed';
       retirePaymentSurface(confirmSurfaceId);
-      ephemeral = removeSubscriptions(ephemeral);
-      retained = removeSubscriptions(retained);
+      clearListeners();
       if (livePaymentSheet === session) {
         livePaymentSheet = null;
       }
@@ -719,9 +728,7 @@ function createController(
   };
   livePaymentSheet = session;
   const isCurrent = (): boolean => livePaymentSheet === session;
-  assignListeners(
-    bindListeners(nativeSdk(), current, isCurrent, confirmSurfaceId)
-  );
+  retained = bindListeners(nativeSdk(), current, isCurrent, confirmSurfaceId);
 
   function requireLive(): void {
     if (status === 'destroyed') {
@@ -795,9 +802,7 @@ function createController(
     paymentOption = returned;
     current = next;
     clearListeners();
-    assignListeners(
-      bindListeners(nativeSdk(), current, isCurrent, confirmSurfaceId)
-    );
+    retained = bindListeners(nativeSdk(), current, isCurrent, confirmSurfaceId);
     return 'succeeded';
   };
 

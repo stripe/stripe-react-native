@@ -1439,21 +1439,18 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
+        guard let pending = orderTrackingHandler else { return }
         #if compiler(>=5.7)
-        if #available(iOS 16.0, *) {
-            if let orderTrackingHandler = self.orderTrackingHandler {
-                if let url = URL(string: webServiceUrl) {
-                    orderTrackingHandler.result.orderDetails = PKPaymentOrderDetails(
-                        orderTypeIdentifier: orderTypeIdentifier,
-                        orderIdentifier: orderIdentifier,
-                        webServiceURL: url,
-                        authenticationToken: authenticationToken)
-                }
-                orderTrackingHandler.handler(orderTrackingHandler.result)
-                self.orderTrackingHandler = nil
-            }
+        if #available(iOS 16.0, *), let url = URL(string: webServiceUrl) {
+            pending.result.orderDetails = PKPaymentOrderDetails(
+                orderTypeIdentifier: orderTypeIdentifier,
+                orderIdentifier: orderIdentifier,
+                webServiceURL: url,
+                authenticationToken: authenticationToken)
         }
         #endif
+        pending.handler(pending.result)
+        orderTrackingHandler = nil
     }
 
     public func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {

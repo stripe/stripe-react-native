@@ -46,7 +46,10 @@ extension StripeSdkImpl {
                     merchantCountryCode: applePayParams["merchantCountryCode"] as? String,
                     paymentSummaryItems: applePayParams["cartItems"] as? [[String: Any]],
                     buttonType: applePayParams["buttonType"] as? NSNumber,
-                    customHandlers: buildCustomerHandlersForPaymentSheet(applePayParams: applePayParams)
+                    customHandlers: buildCustomerHandlersForPaymentSheet(
+                        applePayParams: applePayParams,
+                        confirmSurfaceId: params["confirmSurfaceId"] as? String
+                    )
                 )
             } catch {
                 return(error: Errors.createError(ErrorType.Failed, error.localizedDescription), configuration: nil)
@@ -673,7 +676,10 @@ extension StripeSdkImpl {
         }
     }
 
-    func buildCustomerHandlersForPaymentSheet(applePayParams: NSDictionary) -> PaymentSheet.ApplePayConfiguration.Handlers? {
+    func buildCustomerHandlersForPaymentSheet(
+        applePayParams: NSDictionary,
+        confirmSurfaceId: String?
+    ) -> PaymentSheet.ApplePayConfiguration.Handlers? {
         if applePayParams["request"] == nil {
             return nil
         }
@@ -683,11 +689,11 @@ extension StripeSdkImpl {
             }
             return { result in
                 await withCheckedContinuation { continuation in
-                    // Set the handler first: this will be called from JS land after we `emitOnOrderTrackingCallback()`.
+                    // Set the handler first: this will be called from JS land after we emit the order tracking event.
                     self.orderTrackingHandler = (result, { result in
                         continuation.resume(returning: result)
                     })
-                    self.emitter?.emitOnOrderTrackingCallback()
+                    self.emitOrderTracking(confirmSurfaceId: confirmSurfaceId)
                 }
             }
         }()
@@ -700,6 +706,17 @@ extension StripeSdkImpl {
             }
             return request
         }, authorizationResultHandler: authorizationResultHandler)
+    }
+
+    func emitOrderTracking(confirmSurfaceId: String?) {
+        let payload = StripeSdkImpl.payload([:], confirmSurfaceId: confirmSurfaceId)
+        guard let emitter else { return }
+        let selector = #selector(StripeSdkEmitter.emitOnOrderTrackingCallbackPayload(_:))
+        if !payload.isEmpty, let object = emitter as? NSObjectProtocol, object.responds(to: selector) {
+            emitter.emitOnOrderTrackingCallbackPayload?(payload)
+            return
+        }
+        emitter.emitOnOrderTrackingCallback()
     }
 
     internal static func mapToCollectionMode(str: String?) -> PaymentSheet.BillingDetailsCollectionConfiguration.CollectionMode {

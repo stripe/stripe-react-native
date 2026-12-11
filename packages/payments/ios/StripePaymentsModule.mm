@@ -93,6 +93,10 @@ RCT_EXTERN void RCTRegisterModule(Class);
 {
   [self sendEventWithName:@"onOrderTrackingCallback" body:@{}];
 }
+- (void)emitOnOrderTrackingCallbackPayload:(NSDictionary *)value
+{
+  [self sendEventWithName:@"onOrderTrackingCallback" body:value ?: @{}];
+}
 - (void)emitOnCustomerAdapterFetchPaymentMethodsCallback
 {
   [self sendEventWithName:@"onCustomerAdapterFetchPaymentMethodsCallback" body:@{}];
