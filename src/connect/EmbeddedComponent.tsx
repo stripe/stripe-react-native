@@ -1215,7 +1215,7 @@ const DEFAULT_FONT =
 // any value runs as script in the Connect page. injectedObjectScript serves the
 // same object safely there. On Android before 13.13.1 the prop is served from a
 // Java method, which is safe, and the page doesn't see injectedObjectScript's
-// definition, so the prop is still needed. An unknown version keeps the prop.
+// definition, so the prop is still needed.
 // https://github.com/react-native-webview/react-native-webview/issues/3957
 // https://github.com/react-native-webview/react-native-webview/issues/3942
 // TODO: Remove injectedJavaScriptObject and this check once the minimum
@@ -1226,6 +1226,10 @@ function shouldPassInjectedJavaScriptObject(
   if (Platform.OS !== 'android') return false;
 
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(webViewVersion ?? '');
+  // Preserve the native getter required by older Android RNW versions when
+  // version detection fails, including versions outside the X.Y.Z format.
+  // Security trade-off: if the actual RNW version is >=13.13.1, this retains
+  // its unsafe object serializer. Prefer legacy compatibility in this case.
   if (!match) return true;
 
   const [major, minor, patch] = match.slice(1).map(Number) as [
