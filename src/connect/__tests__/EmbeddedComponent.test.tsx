@@ -50,10 +50,28 @@ jest.mock('../../specs/NativeStripeSdkModule', () =>
   })
 );
 
-jest.mock('@stripe/react-native-financial-connections', () => ({
-  collectBankAccountToken: jest.fn(),
-  collectFinancialConnectionsAccounts: jest.fn(),
-}));
+jest.mock('@stripe/react-native-financial-connections', () => {
+  const collectBankAccountToken = jest.fn();
+  const collectFinancialConnectionsAccounts = jest.fn();
+  const api = {
+    collectBankAccountToken,
+    collectFinancialConnectionsAccounts,
+  };
+  // The factory runs once, when this file first imports the package. Jest
+  // then caches that result, including inside isolateModules, so the flag
+  // has to be checked on the read that the async bridge handler performs.
+  return new Proxy(api, {
+    get(target, prop, receiver) {
+      const marker = globalThis as { __FC_PACKAGE_MISSING__?: boolean };
+      if (marker.__FC_PACKAGE_MISSING__) {
+        throw new Error(
+          "Cannot find module '@stripe/react-native-financial-connections'"
+        );
+      }
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+});
 
 import React from 'react';
 import { render, waitFor, act, cleanup } from '@testing-library/react-native';
@@ -2119,6 +2137,59 @@ describe('EmbeddedComponent', () => {
       await openFinancialConnections();
 
       expectUnexpectedError('Rejected');
+    });
+
+    it('reports Financial Connections as not installed when the package cannot be required', async () => {
+      const marker = globalThis as { __FC_PACKAGE_MISSING__?: boolean };
+      marker.__FC_PACKAGE_MISSING__ = true;
+      try {
+        await jest.isolateModulesAsync(async () => {
+          mockLoadWebView = true;
+          const {
+            EmbeddedComponent: IsolatedComponent,
+          } = require('../EmbeddedComponent');
+          const {
+            ConnectComponentsProvider: IsolatedProvider,
+            loadConnectAndInitialize: loadIsolated,
+          } = require('../ConnectComponentsProvider');
+          render(
+            React.createElement(
+              IsolatedProvider,
+              { connectInstance: loadIsolated(mockInitParams) },
+              React.createElement(IsolatedComponent, {
+                component: 'account-onboarding',
+                onLoaderStart: jest.fn(),
+                onLoadError: jest.fn(),
+                onPageDidLoad: jest.fn(),
+              })
+            )
+          );
+          await act(async () => {
+            sendBridgeMessage({
+              type: 'openFinancialConnections',
+              data: {
+                id: 'request',
+                clientSecret: 'client_secret',
+                connectedAccountId: 'connected_account',
+              },
+            });
+          });
+        });
+      } finally {
+        delete marker.__FC_PACKAGE_MISSING__;
+      }
+
+      expect(getLastFinancialConnectionsResult()).toEqual({
+        id: 'request',
+        financialConnectionsSession: null,
+        token: null,
+        error: {
+          code: 'FinancialConnectionsUnavailable',
+          message:
+            'Install @stripe/react-native-financial-connections to link a bank account.',
+        },
+      });
+      expect(collectBankAccountToken).not.toHaveBeenCalled();
     });
   });
 

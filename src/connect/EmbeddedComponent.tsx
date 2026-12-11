@@ -834,7 +834,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
             id,
             {
               error: {
-                code: 'FinancialConnectionsNotInstalled',
+                code: 'FinancialConnectionsUnavailable',
                 message:
                   'Install @stripe/react-native-financial-connections to link a bank account.',
               },
