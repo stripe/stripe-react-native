@@ -325,6 +325,14 @@ test('loadConfig lists core as ready with probes/core.tsx', () => {
   assert.equal(core.expo.probe, 'probes/core.tsx');
 });
 
+test('loadConfig lists onramp as ready with probes/onramp.tsx', () => {
+  const onramp = loadConfig().packages.find((pkg) => pkg.alias === 'onramp');
+  assert.ok(onramp);
+  assert.equal(onramp.name, '@stripe/react-native-onramp');
+  assert.equal(onramp.status, 'ready');
+  assert.equal(onramp.expo.probe, 'probes/onramp.tsx');
+});
+
 test('the gate process exits 0 for a shell expo run', () => {
   const result = spawnSync(
     process.execPath,

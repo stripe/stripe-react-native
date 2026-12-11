@@ -237,12 +237,13 @@ export async function expoSmoke({
   };
 
   try {
-    const tarballs = packagesToInstall(pkg, allPackages).map((p) => {
+    const tarballs = [];
+    for (const p of packagesToInstall(pkg, allPackages)) {
       const dir = path.resolve(repoRoot, p.dir);
       const cached = packedTarballs?.get(dir);
-      if (cached) return cached;
-      return pack(dir, packDir);
-    });
+      const tarball = cached ?? pack(dir, packDir);
+      tarballs.push(tarball);
+    }
     notes.push(`Expo SDK ${settings.expoSdk}, template ${settings.template}`);
 
     const created = await step(
