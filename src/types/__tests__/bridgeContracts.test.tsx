@@ -3,7 +3,8 @@
  * the public API, and the test asserts the exact arguments that reach the
  * TurboModule. The native halves live in ios/Tests/BridgeContractTests.swift
  * and android/.../bridgecontracts/BridgeContractTest.kt; the fixture types
- * are checked by packages/bridge-contracts/scripts/check.mjs.
+ * are checked by packages/bridge-contracts/scripts/check.mjs. Fixtures for
+ * other modules run in their package's tests.
  */
 import fs from 'fs';
 import path from 'path';
@@ -39,7 +40,6 @@ import { PlatformPayButton } from '../../components/PlatformPayButton';
 import { AddToWalletButton } from '../../components/AddToWalletButton';
 import NativeAddToWalletButton from '../../specs/NativeAddToWalletButton';
 import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
-import NativeOnrampSdk from '../../specs/NativeOnrampSdkModule';
 import * as stripe from '../../functions';
 import {
   configureStripe,
@@ -54,7 +54,6 @@ import { createCustomerSheet } from '../../../packages/payments/src/customerShee
 // eslint-disable-next-line import/no-relative-packages
 import { createFlowController } from '../../../packages/payments/src/paymentSheet';
 import { createCheckoutElements } from '../../checkout/createCheckoutElements';
-import { useOnramp } from '../../hooks/useOnramp';
 import { useEmbeddedPaymentElement } from '../EmbeddedPaymentElement';
 import { CaptureMethod, type IntentConfiguration } from '../PaymentSheet';
 import pjson from '../../../package.json';
@@ -92,13 +91,14 @@ jest.mock(
   '@stripe/react-native-payments/src/specs/NativeStripePaymentsModule',
   () => mockTurboModule()
 );
-jest.mock('../../specs/NativeOnrampSdkModule', () => mockTurboModule());
 
 type Fixture = {
   method: string;
   platforms?: Array<'ios' | 'android'>;
   input: Record<string, any>;
 };
+
+const rootModules = new Set(['StripeSdk', 'StripePayments', 'component']);
 
 const fixturesDir = path.join(
   __dirname,
@@ -118,7 +118,8 @@ const fixtures = fs
     fixture: JSON.parse(
       fs.readFileSync(path.join(fixturesDir, name), 'utf8')
     ) as Fixture,
-  }));
+  }))
+  .filter(({ fixture }) => rootModules.has(fixture.method.split(/[.:]/)[0]));
 
 /** Fixture input as an app would pass it: "$function" becomes a function. */
 function toJs(value: any): any {
@@ -145,7 +146,6 @@ function fromNative(value: any): any {
 }
 
 const native = NativeStripeSdk as unknown as Record<string, jest.Mock>;
-const onramp = NativeOnrampSdk as unknown as Record<string, jest.Mock>;
 
 type RecordedMethods = {
   mockMethods: Record<string, jest.Mock>;
@@ -160,9 +160,6 @@ const recorded = {
     '../../specs/NativeStripeSdkModule'
   ).mockMethods,
   StripePayments: paymentsModule.mockMethods,
-  OnrampSdk: jest.requireMock<RecordedMethods>(
-    '../../specs/NativeOnrampSdkModule'
-  ).mockMethods,
 };
 
 /** Parameter count of each spec method, as codegen reads it for the native signature. */
@@ -194,7 +191,6 @@ const specArities = {
   StripePayments: specArity(
     'packages/payments/src/specs/NativeStripePaymentsModule.ts'
   ),
-  OnrampSdk: specArity('src/specs/NativeOnrampSdkModule.ts'),
 };
 
 /**
@@ -266,26 +262,6 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
       }
       await createStripeClient(client).createRadarSession();
       return { mock: native.createRadarSession, args: [client] };
-    },
-    'OnrampSdk.initialise': async ({ params }) => {
-      await withPlatform('android', async () => {
-        const client = createStripeClient({
-          publishableKey: params.publishableKey,
-          stripeAccountId: params.stripeAccountId,
-        });
-        await installStripeClient(client);
-      });
-      const { appInfo } = onramp.initialise.mock.calls[0][0];
-      return {
-        mock: onramp.initialise,
-        args: [
-          {
-            publishableKey: params.publishableKey,
-            stripeAccountId: params.stripeAccountId,
-            appInfo,
-          },
-        ],
-      };
     },
     'StripePayments.createPaymentMethod': async ({ params, options }) => {
       await stripe.createPaymentMethod(toJs(params), toJs(options));
@@ -656,17 +632,6 @@ async function checkoutController() {
 }
 
 function checkoutAndVerticalAdapters(): typeof adapters {
-  const onrampCall =
-    (
-      run: (hook: ReturnType<typeof useOnramp>, input: any) => Promise<unknown>,
-      nativeMethod: string,
-      params: string[]
-    ) =>
-    async (input: Record<string, any>) => {
-      const { result } = renderHook(() => useOnramp());
-      await run(result.current, input);
-      return { mock: onramp[nativeMethod], args: params.map((p) => input[p]) };
-    };
   return {
     'StripePayments.createCheckout': async ({ params }) => {
       await createCheckoutElements(toJs(params)).catch(() => undefined);
@@ -714,43 +679,6 @@ function checkoutAndVerticalAdapters(): typeof adapters {
       await stripe.isCardInWallet(toJs(params));
       return { mock: native.isCardInWallet, args: [params] };
     },
-    'OnrampSdk.configureOnramp': onrampCall(
-      (hook, { config }) => hook.configure(toJs(config)),
-      'configureOnramp',
-      ['config']
-    ),
-    'OnrampSdk.registerLinkUser': onrampCall(
-      (hook, { info }) => hook.registerLinkUser(toJs(info)),
-      'registerLinkUser',
-      ['info']
-    ),
-    'OnrampSdk.attachKycInfo': onrampCall(
-      (hook, { kycInfo }) => hook.attachKycInfo(toJs(kycInfo)),
-      'attachKycInfo',
-      ['kycInfo']
-    ),
-    'OnrampSdk.submitIdentifiers': onrampCall(
-      (hook, { identifiers }) => hook.submitIdentifiers(toJs(identifiers)),
-      'submitIdentifiers',
-      ['identifiers']
-    ),
-    'OnrampSdk.presentKycInfoVerification': onrampCall(
-      (hook, { updatedAddress }) =>
-        hook.presentKycInfoVerification(toJs(updatedAddress)),
-      'presentKycInfoVerification',
-      ['updatedAddress']
-    ),
-    'OnrampSdk.collectPaymentMethod': onrampCall(
-      (hook, { paymentMethod, platformPayParams }) =>
-        hook.collectPaymentMethod(paymentMethod, toJs(platformPayParams)),
-      'collectPaymentMethod',
-      ['paymentMethod', 'platformPayParams']
-    ),
-    'OnrampSdk.getCryptoTokenDisplayData': onrampCall(
-      (hook, { token }) => hook.getCryptoTokenDisplayData(toJs(token)),
-      'getCryptoTokenDisplayData',
-      ['token']
-    ),
     'StripePayments.initLinkController': async ({ params }) => {
       const configuration = toJs(params);
       const linkClient = createStripeClient({
@@ -964,7 +892,6 @@ async function withPlatform<T>(
 
 const originalGetEnforcing =
   TurboModuleRegistry.getEnforcing.bind(TurboModuleRegistry);
-const originalGet = TurboModuleRegistry.get.bind(TurboModuleRegistry);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -980,12 +907,6 @@ beforeEach(() => {
     }
     return originalGetEnforcing(name);
   }) as typeof TurboModuleRegistry.getEnforcing);
-  jest.spyOn(TurboModuleRegistry, 'get').mockImplementation(((name: string) => {
-    if (name === 'OnrampSdk') {
-      return NativeOnrampSdk;
-    }
-    return originalGet(name);
-  }) as typeof TurboModuleRegistry.get);
   (native.createRadarSession as jest.Mock).mockResolvedValue({
     id: 'rse_bridge',
   });
@@ -996,7 +917,6 @@ afterEach(() => {
     expect([
       ...arityMismatches('StripeSdk', recorded.StripeSdk),
       ...arityMismatches('StripePayments', recorded.StripePayments),
-      ...arityMismatches('OnrampSdk', recorded.OnrampSdk),
     ]).toEqual([]);
   } finally {
     jest.restoreAllMocks();
@@ -1010,12 +930,9 @@ it('finds the shared fixtures', () => {
 it('reports a native call whose argument count differs from the spec', () => {
   const createToken = jest.fn();
   createToken({ type: 'Card' });
-  const configureOnramp = jest.fn();
-  configureOnramp({}, null);
   expect(arityMismatches('StripePayments', { createToken })).toEqual([
     'StripePayments.createToken called with 1 arguments; the spec declares 2',
   ]);
-  expect(arityMismatches('OnrampSdk', { configureOnramp })).toEqual([]);
 });
 
 /**
@@ -1076,8 +993,6 @@ function collectSourceNativeCalls(
     true
   );
   const receivers: Record<string, keyof typeof specArities> = {
-    NativeOnrampSdk: 'OnrampSdk',
-    requireOnrampModule: 'OnrampSdk',
     nativeUnextracted: 'StripeSdk',
     ...extraReceivers,
   };
@@ -1094,8 +1009,6 @@ function collectSourceNativeCalls(
       local === 'NativeStripeSdkModule'
     ) {
       receivers[local] = 'StripeSdk';
-    } else if (from.endsWith('NativeOnrampSdkModule')) {
-      receivers[local] = 'OnrampSdk';
     }
   });
   const visit = (node: ts.Node) => {
@@ -1170,7 +1083,6 @@ const callClientMethods = new Set([
   'StripePayments.initCustomerSheet',
   'StripePayments.createEmbeddedPaymentElement',
   'StripePayments.createCheckout',
-  'OnrampSdk.configureOnramp',
 ]);
 
 describe.each(fixtures)('$name', ({ fixture }) => {

@@ -18,14 +18,12 @@ import {
 } from '@stripe/react-native-core';
 import { useStripe } from '../hooks/useStripe';
 import { useLinkController } from '../hooks/useLinkController';
-import { useOnramp } from '../hooks/useOnramp';
 import { useCheckoutElements } from '../hooks/useCheckoutElements';
 import { confirmPayment, initPaymentSheet } from '../functions';
 import { CustomerSheet } from '../components/CustomerSheet';
 import { NativeStripePaymentsModule as NativePayments } from '@stripe/react-native-payments';
 import NativeStripeSdk from '../specs/NativeStripeSdkModule';
-import NativeOnrampSdk from '../specs/NativeOnrampSdkModule';
-import { Onramp, PlatformPay } from '../types';
+import { PlatformPay } from '../types';
 
 const mockCreateRadarSession = jest.fn(async () => ({ id: 'rse_nested' }));
 
@@ -39,43 +37,6 @@ jest.mock(
     },
   })
 );
-
-jest.mock('../specs/NativeOnrampSdkModule', () => ({
-  __esModule: true,
-  default: {
-    isSamsungPaySupported: jest.fn(async () => true),
-    configureOnramp: jest.fn(async () => ({})),
-    hasLinkAccount: jest.fn(async () => ({ hasLinkAccount: false })),
-    registerLinkUser: jest.fn(async () => ({ customerId: 'cus_1' })),
-    registerWalletAddress: jest.fn(async () => ({})),
-    deleteWalletAddress: jest.fn(async () => ({})),
-    getWalletOwnershipChallenge: jest.fn(async () => ({ challenge: {} })),
-    submitWalletOwnershipSignature: jest.fn(async () => ({ wallet: {} })),
-    attachKycInfo: jest.fn(async () => ({})),
-    retrieveMissingIdentifiers: jest.fn(async () => ({ identifiers: [] })),
-    submitIdentifiers: jest.fn(async () => ({ complete: true })),
-    presentUserAttestation: jest.fn(async () => ({ status: 'Confirmed' })),
-    fulfillKycRequirements: jest.fn(async () => ({ status: 'NotRequired' })),
-    presentTermsAndConditionsIfNeeded: jest.fn(async () => ({
-      status: 'NotRequired',
-    })),
-    presentTermsOfServiceIfNeeded: jest.fn(async () => ({
-      status: 'NotRequired',
-    })),
-    presentKycInfoVerification: jest.fn(async () => ({ status: 'Confirmed' })),
-    updatePhoneNumber: jest.fn(async () => ({})),
-    authenticateUserWithToken: jest.fn(async () => ({})),
-    verifyIdentity: jest.fn(async () => ({})),
-    collectPaymentMethod: jest.fn(async () => ({ displayData: {} })),
-    createCryptoPaymentToken: jest.fn(async () => ({ cryptoPaymentToken: {} })),
-    performCheckout: jest.fn(async () => ({})),
-    provideCheckoutClientSecret: jest.fn(),
-    onrampAuthorize: jest.fn(async () => ({ status: 'succeeded' })),
-    getCryptoTokenDisplayData: jest.fn(async () => ({ displayData: {} })),
-    logout: jest.fn(async () => ({})),
-    getConstants: () => ({}),
-  },
-}));
 
 jest.mock(
   '@stripe/react-native-payments/src/specs/NativeStripePaymentsModule',
@@ -252,44 +213,6 @@ const mockConfirmLinkControllerSetupIntent =
 const mockInitCustomerSheet = NativePayments.initCustomerSheet as jest.Mock;
 const mockCreateCheckout = NativePayments.createCheckout as jest.Mock;
 
-const onrampSdk = NativeOnrampSdk!;
-const mockIsSamsungPaySupported = onrampSdk.isSamsungPaySupported as jest.Mock;
-const mockConfigureOnramp = onrampSdk.configureOnramp as jest.Mock;
-const mockHasLinkAccount = onrampSdk.hasLinkAccount as jest.Mock;
-const mockRegisterLinkUser = onrampSdk.registerLinkUser as jest.Mock;
-const mockRegisterWalletAddress = onrampSdk.registerWalletAddress as jest.Mock;
-const mockDeleteWalletAddress = onrampSdk.deleteWalletAddress as jest.Mock;
-const mockGetWalletOwnershipChallenge =
-  onrampSdk.getWalletOwnershipChallenge as jest.Mock;
-const mockSubmitWalletOwnershipSignature =
-  onrampSdk.submitWalletOwnershipSignature as jest.Mock;
-const mockAttachKycInfo = onrampSdk.attachKycInfo as jest.Mock;
-const mockRetrieveMissingIdentifiers =
-  onrampSdk.retrieveMissingIdentifiers as jest.Mock;
-const mockSubmitIdentifiers = onrampSdk.submitIdentifiers as jest.Mock;
-const mockPresentUserAttestation =
-  onrampSdk.presentUserAttestation as jest.Mock;
-const mockFulfillKycRequirements =
-  onrampSdk.fulfillKycRequirements as jest.Mock;
-const mockPresentTermsAndConditionsIfNeeded =
-  onrampSdk.presentTermsAndConditionsIfNeeded as jest.Mock;
-const mockPresentTermsOfServiceIfNeeded =
-  onrampSdk.presentTermsOfServiceIfNeeded as jest.Mock;
-const mockPresentKycInfoVerification =
-  onrampSdk.presentKycInfoVerification as jest.Mock;
-const mockUpdatePhoneNumber = onrampSdk.updatePhoneNumber as jest.Mock;
-const mockAuthenticateUserWithToken =
-  onrampSdk.authenticateUserWithToken as jest.Mock;
-const mockVerifyIdentity = onrampSdk.verifyIdentity as jest.Mock;
-const mockCollectPaymentMethod = onrampSdk.collectPaymentMethod as jest.Mock;
-const mockCreateCryptoPaymentToken =
-  onrampSdk.createCryptoPaymentToken as jest.Mock;
-const mockPerformCheckout = onrampSdk.performCheckout as jest.Mock;
-const mockOnrampAuthorize = onrampSdk.onrampAuthorize as jest.Mock;
-const mockGetCryptoTokenDisplayData =
-  onrampSdk.getCryptoTokenDisplayData as jest.Mock;
-const mockOnrampLogout = onrampSdk.logout as jest.Mock;
-
 const clientMismatchError = {
   code: 'Failed',
   stripeErrorCode: 'client_mismatch',
@@ -334,31 +257,6 @@ function clearNativeMocks() {
   mockConfirmLinkControllerSetupIntent.mockClear();
   mockInitCustomerSheet.mockClear();
   mockCreateCheckout.mockClear();
-  mockIsSamsungPaySupported.mockClear();
-  mockConfigureOnramp.mockClear();
-  mockHasLinkAccount.mockClear();
-  mockRegisterLinkUser.mockClear();
-  mockRegisterWalletAddress.mockClear();
-  mockDeleteWalletAddress.mockClear();
-  mockGetWalletOwnershipChallenge.mockClear();
-  mockSubmitWalletOwnershipSignature.mockClear();
-  mockAttachKycInfo.mockClear();
-  mockRetrieveMissingIdentifiers.mockClear();
-  mockSubmitIdentifiers.mockClear();
-  mockPresentUserAttestation.mockClear();
-  mockFulfillKycRequirements.mockClear();
-  mockPresentTermsAndConditionsIfNeeded.mockClear();
-  mockPresentTermsOfServiceIfNeeded.mockClear();
-  mockPresentKycInfoVerification.mockClear();
-  mockUpdatePhoneNumber.mockClear();
-  mockAuthenticateUserWithToken.mockClear();
-  mockVerifyIdentity.mockClear();
-  mockCollectPaymentMethod.mockClear();
-  mockCreateCryptoPaymentToken.mockClear();
-  mockPerformCheckout.mockClear();
-  mockOnrampAuthorize.mockClear();
-  mockGetCryptoTokenDisplayData.mockClear();
-  mockOnrampLogout.mockClear();
   mockCreateRadarSession.mockClear();
 }
 
@@ -385,7 +283,6 @@ afterEach(() => {
 
 type StripeApi = ReturnType<typeof useStripe>;
 type LinkApi = ReturnType<typeof useLinkController>;
-type OnrampApi = ReturnType<typeof useOnramp>;
 
 const platformPayParams = {
   applePay: {
@@ -402,8 +299,8 @@ const bankAccountCollectParams = {
 
 type GuardedNestedCase = {
   id: string;
-  hook: 'stripe' | 'link' | 'onramp';
-  run: (api: StripeApi | LinkApi | OnrampApi) => Promise<unknown>;
+  hook: 'stripe' | 'link';
+  run: (api: StripeApi | LinkApi) => Promise<unknown>;
   nativeMock: jest.Mock;
 };
 
@@ -601,163 +498,6 @@ const guardedNestedMismatchCases: GuardedNestedCase[] = [
       (api as LinkApi).confirmLinkControllerSetupIntent('seti_secret'),
     nativeMock: mockConfirmLinkControllerSetupIntent,
   },
-  {
-    id: 'useOnramp.configure',
-    hook: 'onramp',
-    run: (api) =>
-      (api as OnrampApi).configure({
-        merchantDisplayName: 'Test',
-        appearance: {},
-      }),
-    nativeMock: mockConfigureOnramp,
-  },
-  {
-    id: 'useOnramp.hasLinkAccount',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).hasLinkAccount('user@example.com'),
-    nativeMock: mockHasLinkAccount,
-  },
-  {
-    id: 'useOnramp.registerLinkUser',
-    hook: 'onramp',
-    run: (api) =>
-      (api as OnrampApi).registerLinkUser({
-        email: 'user@example.com',
-        phone: '+12125551234',
-        country: 'US',
-      }),
-    nativeMock: mockRegisterLinkUser,
-  },
-  {
-    id: 'useOnramp.registerWalletAddress',
-    hook: 'onramp',
-    run: (api) =>
-      (api as OnrampApi).registerWalletAddress(
-        '0xabc',
-        Onramp.CryptoNetwork.ethereum
-      ),
-    nativeMock: mockRegisterWalletAddress,
-  },
-  {
-    id: 'useOnramp.deleteWalletAddress',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).deleteWalletAddress('wal_1'),
-    nativeMock: mockDeleteWalletAddress,
-  },
-  {
-    id: 'useOnramp.getWalletOwnershipChallenge',
-    hook: 'onramp',
-    run: (api) =>
-      (api as OnrampApi).getWalletOwnershipChallenge(
-        '0xabc',
-        Onramp.CryptoNetwork.ethereum
-      ),
-    nativeMock: mockGetWalletOwnershipChallenge,
-  },
-  {
-    id: 'useOnramp.submitWalletOwnershipSignature',
-    hook: 'onramp',
-    run: (api) =>
-      (api as OnrampApi).submitWalletOwnershipSignature('ch_1', 'sig'),
-    nativeMock: mockSubmitWalletOwnershipSignature,
-  },
-  {
-    id: 'useOnramp.attachKycInfo',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).attachKycInfo({ firstName: 'A' }),
-    nativeMock: mockAttachKycInfo,
-  },
-  {
-    id: 'useOnramp.retrieveMissingIdentifiers',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).retrieveMissingIdentifiers(),
-    nativeMock: mockRetrieveMissingIdentifiers,
-  },
-  {
-    id: 'useOnramp.submitIdentifiers',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).submitIdentifiers([]),
-    nativeMock: mockSubmitIdentifiers,
-  },
-  {
-    id: 'useOnramp.presentUserAttestation',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).presentUserAttestation(),
-    nativeMock: mockPresentUserAttestation,
-  },
-  {
-    id: 'useOnramp.fulfillKycRequirements',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).fulfillKycRequirements(),
-    nativeMock: mockFulfillKycRequirements,
-  },
-  {
-    id: 'useOnramp.presentTermsAndConditionsIfNeeded',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).presentTermsAndConditionsIfNeeded(),
-    nativeMock: mockPresentTermsAndConditionsIfNeeded,
-  },
-  {
-    id: 'useOnramp.presentTermsOfServiceIfNeeded',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).presentTermsOfServiceIfNeeded(),
-    nativeMock: mockPresentTermsOfServiceIfNeeded,
-  },
-  {
-    id: 'useOnramp.presentKycInfoVerification',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).presentKycInfoVerification(null),
-    nativeMock: mockPresentKycInfoVerification,
-  },
-  {
-    id: 'useOnramp.authenticateUserWithToken',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).authenticateUserWithToken('lat_secret'),
-    nativeMock: mockAuthenticateUserWithToken,
-  },
-  {
-    id: 'useOnramp.updatePhoneNumber',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).updatePhoneNumber('+12125551234'),
-    nativeMock: mockUpdatePhoneNumber,
-  },
-  {
-    id: 'useOnramp.verifyIdentity',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).verifyIdentity(),
-    nativeMock: mockVerifyIdentity,
-  },
-  {
-    id: 'useOnramp.collectPaymentMethod',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).collectPaymentMethod('Card'),
-    nativeMock: mockCollectPaymentMethod,
-  },
-  {
-    id: 'useOnramp.createCryptoPaymentToken',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).createCryptoPaymentToken(),
-    nativeMock: mockCreateCryptoPaymentToken,
-  },
-  {
-    id: 'useOnramp.performCheckout',
-    hook: 'onramp',
-    run: (api) =>
-      (api as OnrampApi).performCheckout('cos_1', async () => 'cs_secret'),
-    nativeMock: mockPerformCheckout,
-  },
-  {
-    id: 'useOnramp.authorize',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).authorize('lai_1'),
-    nativeMock: mockOnrampAuthorize,
-  },
-  {
-    id: 'useOnramp.logOut',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).logOut(),
-    nativeMock: mockOnrampLogout,
-  },
 ];
 
 describe.each(guardedNestedMismatchCases)(
@@ -765,12 +505,7 @@ describe.each(guardedNestedMismatchCases)(
   ({ id, hook, run, nativeMock }) => {
     it('short-circuits without calling native', async () => {
       const wrapper = nestedProviders(`pk_${id}_root`, `pk_${id}_nested`);
-      const useHook =
-        hook === 'stripe'
-          ? useStripe
-          : hook === 'link'
-            ? useLinkController
-            : useOnramp;
+      const useHook = hook === 'stripe' ? useStripe : useLinkController;
       const { result } = renderHook(() => useHook(), { wrapper });
       // renderHook copies the hook result in an effect, and the root provider
       // mounts children only after initialise resolves. Waiting on initialise
@@ -797,8 +532,7 @@ describe.each(guardedNestedMismatchCases)(
 
 const noClientNestedCases: {
   id: string;
-  hook: 'stripe' | 'onramp';
-  run: (api: StripeApi | OnrampApi) => Promise<unknown>;
+  run: (api: StripeApi) => Promise<unknown>;
   nativeMock: jest.Mock;
   nativeArgs: unknown[];
   nativeResult: unknown;
@@ -806,7 +540,6 @@ const noClientNestedCases: {
 }[] = [
   {
     id: 'canAddCardToWallet',
-    hook: 'stripe',
     run: (api) =>
       (api as StripeApi).canAddCardToWallet({
         primaryAccountIdentifier: 'id',
@@ -826,7 +559,6 @@ const noClientNestedCases: {
   },
   {
     id: 'resetPaymentSheetCustomer',
-    hook: 'stripe',
     run: (api) => (api as StripeApi).resetPaymentSheetCustomer(),
     nativeMock: mockResetPaymentSheetCustomer,
     nativeArgs: [],
@@ -835,7 +567,6 @@ const noClientNestedCases: {
   },
   {
     id: 'updatePlatformPaySheet',
-    hook: 'stripe',
     run: (api) =>
       (api as StripeApi).updatePlatformPaySheet({
         applePay: {
@@ -867,43 +598,20 @@ const noClientNestedCases: {
   },
   {
     id: 'openPlatformPaySetup',
-    hook: 'stripe',
     run: (api) => (api as StripeApi).openPlatformPaySetup(),
     nativeMock: mockOpenApplePaySetup,
     nativeArgs: [],
     nativeResult: undefined,
     expected: undefined,
   },
-  {
-    id: 'useOnramp.isSamsungPaySupported',
-    hook: 'onramp',
-    run: (api) => (api as OnrampApi).isSamsungPaySupported(),
-    nativeMock: mockIsSamsungPaySupported,
-    nativeArgs: [],
-    nativeResult: true,
-    expected: true,
-  },
-  {
-    id: 'useOnramp.getCryptoTokenDisplayData',
-    hook: 'onramp',
-    run: (api) =>
-      (api as OnrampApi).getCryptoTokenDisplayData({
-        paymentMethodType: 'Card',
-      } as any),
-    nativeMock: mockGetCryptoTokenDisplayData,
-    nativeArgs: [{ paymentMethodType: 'Card' }],
-    nativeResult: { displayData: { label: 'Visa 4242' } },
-    expected: { displayData: { label: 'Visa 4242' } },
-  },
 ];
 
 describe.each(noClientNestedCases)(
   'no-client legacy hook call under a differing nested provider ($id)',
-  ({ id, hook, run, nativeMock, nativeArgs, nativeResult, expected }) => {
+  ({ id, run, nativeMock, nativeArgs, nativeResult, expected }) => {
     it('calls native and returns its result', async () => {
       nativeMock.mockResolvedValueOnce(nativeResult);
-      const useHook = hook === 'stripe' ? useStripe : useOnramp;
-      const { result } = renderHook(() => useHook(), {
+      const { result } = renderHook(() => useStripe(), {
         wrapper: nestedProviders(`pk_${id}_root`, `pk_${id}_nested`),
       });
       await waitFor(() => {
@@ -1016,28 +724,6 @@ it('useLinkController initLinkController returns client_mismatch under a nested 
 
   expect(initResult!).toEqual({ error: clientMismatchError });
   expect(mockInitLinkController).not.toHaveBeenCalled();
-});
-
-it('useOnramp configure returns client_mismatch under a nested provider without calling native', async () => {
-  const mockConfigure = onrampSdk.configureOnramp as jest.Mock;
-  const { result } = renderHook(() => useOnramp(), {
-    wrapper: nestedProviders('pk_onramp_root', 'pk_onramp_nested'),
-  });
-  await waitFor(() => {
-    expect(initialise).toHaveBeenCalledTimes(1);
-    expect(result.current).not.toBeNull();
-  });
-
-  let configureResult: Awaited<ReturnType<typeof result.current.configure>>;
-  await act(async () => {
-    configureResult = await result.current.configure({
-      merchantDisplayName: 'Test',
-      appearance: {},
-    });
-  });
-
-  expect(configureResult!).toEqual({ error: clientMismatchError });
-  expect(mockConfigure).not.toHaveBeenCalled();
 });
 
 it('CustomerSheet Component reports client_mismatch when visible under a nested provider without calling native', async () => {
