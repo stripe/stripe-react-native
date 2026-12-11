@@ -110,6 +110,9 @@ class EmbeddedPaymentElementViewManager :
   ) {
     val readableMap = cfg.asMapOrNull() ?: return
 
+    if (readableMap.hasKey("confirmSurfaceId")) {
+      view.adoptConfirmSurface(readableMap.getString("confirmSurfaceId"))
+    }
     view.setUseConfirmationTokenCallback(readableMap.hasKey("confirmationTokenConfirmHandler"))
 
     runCatching { parseIntentConfiguration(readableMap) }

@@ -12,6 +12,10 @@ import {
   type StripeClient,
 } from '@stripe/react-native-core';
 import { useEmbeddedPaymentElement } from '../src';
+import {
+  attachEmbeddedPaymentElementView,
+  embeddedPaymentElementViewProps,
+} from '../src/embeddedPaymentElement';
 import type { CreateEmbeddedPaymentElementOptions } from '../src';
 
 jest.mock('@stripe/react-native-core', () => {
@@ -319,6 +323,8 @@ describe('useEmbeddedPaymentElement', () => {
     await act(async () => {
       DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
         message: 'element failed',
+        confirmSurfaceId: configuration.confirmSurfaceId,
+        failureKind: 'configure',
       });
     });
     expect(result.current.status).toBe('error');
@@ -326,6 +332,8 @@ describe('useEmbeddedPaymentElement', () => {
     await act(async () => {
       DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
         message: 'element failed again',
+        confirmSurfaceId: configuration.confirmSurfaceId,
+        failureKind: 'configure',
       });
     });
     expect(result.current.error?.message).toBe('element failed again');
@@ -350,12 +358,16 @@ describe('useEmbeddedPaymentElement', () => {
 
   it('keeps ready when a load failure arrives during update', async () => {
     const stripe = client('pk_update_fail');
-    native.updateEmbeddedPaymentElement.mockImplementation(async () => {
-      DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
-        message: 'update failed',
-      });
-      return null;
-    });
+    native.updateEmbeddedPaymentElement.mockImplementation(
+      async (intent: { confirmSurfaceId: string }) => {
+        DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
+          message: 'update failed',
+          confirmSurfaceId: intent.confirmSurfaceId,
+          failureKind: 'update',
+        });
+        return null;
+      }
+    );
     const { result } = renderHook(() =>
       useEmbeddedPaymentElement({
         client: stripe,
@@ -379,6 +391,156 @@ describe('useEmbeddedPaymentElement', () => {
     });
     expect(result.current.status).toBe('ready');
     expect(result.current.error).toBeNull();
+  });
+
+  it('sends only the Android hook whose surface failed to error', async () => {
+    Platform.OS = 'android';
+    const clientA = client('pk_android_a');
+    const clientB = client('pk_android_b');
+    const first = renderHook(() =>
+      useEmbeddedPaymentElement({
+        client: clientA,
+        getConfiguration: async () => ready,
+      })
+    );
+    const second = renderHook(() =>
+      useEmbeddedPaymentElement({
+        client: clientB,
+        getConfiguration: async () => ready,
+      })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(first.result.current.status).toBe('ready');
+    expect(second.result.current.status).toBe('ready');
+    const firstSurface = embeddedPaymentElementViewProps(first.result.current)
+      ?.configuration.confirmSurfaceId;
+    await act(async () => {
+      DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
+        message: 'first failed',
+        confirmSurfaceId: firstSurface,
+        failureKind: 'configure',
+      });
+    });
+    expect(first.result.current.status).toBe('error');
+    expect(first.result.current.error?.message).toBe('first failed');
+    expect(second.result.current.status).toBe('ready');
+    expect(second.result.current.error).toBeNull();
+    expect(second.result.current.controller?.status).toBe('ready');
+  });
+
+  it('keeps a ready iOS hook when a second hook fails to create', async () => {
+    const clientA = client('pk_ios_a');
+    const clientB = client('pk_ios_b');
+    const first = renderHook(() =>
+      useEmbeddedPaymentElement({
+        client: clientA,
+        getConfiguration: async () => ready,
+      })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(first.result.current.status).toBe('ready');
+    native.createEmbeddedPaymentElement.mockImplementationOnce(
+      async (_intent, configuration: { confirmSurfaceId: string }) => {
+        DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
+          message: 'second failed',
+          confirmSurfaceId: configuration.confirmSurfaceId,
+          failureKind: 'configure',
+        });
+        return null;
+      }
+    );
+    const second = renderHook(() =>
+      useEmbeddedPaymentElement({
+        client: clientB,
+        getConfiguration: async () => ready,
+      })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(second.result.current.status).toBe('error');
+    expect(second.result.current.error?.message).toBe('second failed');
+    expect(first.result.current.status).toBe('ready');
+    expect(first.result.current.error).toBeNull();
+    expect(first.result.current.controller?.status).toBe('ready');
+  });
+
+  it('keeps the hook ready when an Android update reports failure', async () => {
+    Platform.OS = 'android';
+    const stripe = client('pk_android_update');
+    const { result } = renderHook(() =>
+      useEmbeddedPaymentElement({
+        client: stripe,
+        getConfiguration: async () => ready,
+      })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    attachEmbeddedPaymentElementView(result.current, {
+      confirm: jest.fn(),
+      update: jest.fn(),
+      clear: jest.fn(),
+    });
+    const confirmSurfaceId = embeddedPaymentElementViewProps(result.current)
+      ?.configuration.confirmSurfaceId;
+    let updating: Promise<unknown> = Promise.resolve();
+    act(() => {
+      updating = result.current.update({
+        mode: {
+          type: 'payment',
+          amount: 6,
+          currencyCode: 'USD',
+          captureMethod: 'Automatic',
+        },
+      });
+    });
+    await act(async () => {
+      DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
+        message: 'Stripe has not been initialized.',
+        confirmSurfaceId,
+        failureKind: 'update',
+      });
+      DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
+        status: 'failed',
+        confirmSurfaceId,
+      });
+      await expect(updating).resolves.toBe('failed');
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.error).toBeNull();
+  });
+
+  it('sends the Android hook to error on a configure failure for its surface', async () => {
+    Platform.OS = 'android';
+    const stripe = client('pk_android_configure');
+    const { result } = renderHook(() =>
+      useEmbeddedPaymentElement({
+        client: stripe,
+        getConfiguration: async () => ready,
+      })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    const confirmSurfaceId = embeddedPaymentElementViewProps(result.current)
+      ?.configuration.confirmSurfaceId;
+    await act(async () => {
+      DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
+        message: 'configure failed',
+        confirmSurfaceId,
+        failureKind: 'configure',
+      });
+    });
+    expect(result.current.status).toBe('error');
+    expect(result.current.error?.message).toBe('configure failed');
+    expect(result.current.controller).toBeNull();
   });
 
   it('rejects confirm, update, clear, and reload while disabled', async () => {
@@ -415,6 +577,12 @@ describe('useEmbeddedPaymentElement', () => {
     await act(async () => {
       DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
         message: 'ignored',
+        confirmSurfaceId: (
+          native.createEmbeddedPaymentElement.mock.calls[0]?.[1] as {
+            confirmSurfaceId?: string;
+          }
+        ).confirmSurfaceId,
+        failureKind: 'configure',
       });
       DeviceEventEmitter.emit('embeddedPaymentElementDidUpdatePaymentOption', {
         paymentOption: { label: 'Card', image: 'img' },
@@ -641,6 +809,35 @@ describe('useEmbeddedPaymentElement', () => {
       await Promise.resolve();
     });
     expect(native.createEmbeddedPaymentElement).not.toHaveBeenCalled();
+  });
+
+  it('ignores a load failure for the replaced element while a reload is loading', async () => {
+    const stripe = client('pk_reload_stale_failure');
+    const getConfiguration = jest
+      .fn()
+      .mockResolvedValueOnce(ready)
+      .mockImplementationOnce(() => new Promise(() => undefined));
+    const { result } = renderHook(() =>
+      useEmbeddedPaymentElement({ client: stripe, getConfiguration })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    const replacedSurface = createSurface(0);
+    act(() => {
+      void result.current.reload();
+    });
+    expect(result.current.status).toBe('loading');
+    await act(async () => {
+      DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
+        message: 'replaced element failed',
+        confirmSurfaceId: replacedSurface,
+        failureKind: 'configure',
+      });
+    });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.error).toBeNull();
   });
 
   it('resolves reload when the next load fails', async () => {

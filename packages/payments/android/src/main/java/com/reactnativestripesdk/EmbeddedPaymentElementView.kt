@@ -65,6 +65,7 @@ class EmbeddedPaymentElementView(
     data class Configure(
       val configuration: EmbeddedPaymentElement.Configuration,
       val intentConfiguration: PaymentSheet.IntentConfiguration,
+      val confirmSurfaceId: String?,
     ) : Event
 
     data class Update(
@@ -552,6 +553,7 @@ class EmbeddedPaymentElementView(
         when (ev) {
           is Event.Configure -> {
             handleConfigureResult(
+              ev.confirmSurfaceId,
               embedded.configure(
                 intentConfiguration = ev.intentConfiguration,
                 configuration = ev.configuration,
@@ -675,18 +677,15 @@ class EmbeddedPaymentElementView(
     requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementDidUpdateHeight(params)
   }
 
-  private fun handleConfigureResult(result: EmbeddedPaymentElement.ConfigureResult) {
+  private fun handleConfigureResult(
+    capturedSurfaceId: String?,
+    result: EmbeddedPaymentElement.ConfigureResult,
+  ) {
+    if (capturedSurfaceId != confirmSurfaceId) return
     when (result) {
       is EmbeddedPaymentElement.ConfigureResult.Succeeded -> reportHeightChange(1f)
-      is EmbeddedPaymentElement.ConfigureResult.Failed -> {
-        val err = result.error
-        val msg = err.localizedMessage ?: err.toString()
-        val payload =
-          Arguments.createMap().apply {
-            putString("message", msg)
-          }
-        requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementLoadingFailed(payload)
-      }
+      is EmbeddedPaymentElement.ConfigureResult.Failed ->
+        emitEmbeddedLoadingFailed(result.error, surfaceId = capturedSurfaceId, failureKind = "configure")
     }
   }
 
@@ -738,7 +737,7 @@ class EmbeddedPaymentElementView(
     error: Throwable,
     surfaceId: String? = confirmSurfaceId,
   ) {
-    emitEmbeddedLoadingFailed(error)
+    emitEmbeddedLoadingFailed(error, surfaceId, failureKind = "update")
     emitUpdateCompleteFailed(error, surfaceId)
   }
 
@@ -768,19 +767,24 @@ class EmbeddedPaymentElementView(
     requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementFormSheetConfirmComplete(payload)
   }
 
-  private fun emitEmbeddedLoadingFailed(error: Throwable) {
-    val msg = error.localizedMessage ?: error.toString()
+  private fun emitEmbeddedLoadingFailed(
+    error: Throwable,
+    surfaceId: String? = confirmSurfaceId,
+    failureKind: String = "configure",
+  ) {
     val payload =
       Arguments.createMap().apply {
-        putString("message", msg)
+        putString("message", error.localizedMessage ?: error.toString())
+        putString("failureKind", failureKind)
+        surfaceId?.takeIf { it.isNotEmpty() }?.let { putString("confirmSurfaceId", it) }
       }
     requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementLoadingFailed(payload)
   }
 
-  fun reportUninstalledCallClient(): Boolean {
+  fun reportUninstalledCallClient(failureKind: String = "configure"): Boolean {
     if (callClient == null || !StripeClientHolder.installed().publishableKey.isNullOrEmpty()) return false
     latestElementConfig = null
-    reportConfigurationLoadingFailed(IllegalStateException(MISSING_INIT_MESSAGE))
+    emitEmbeddedLoadingFailed(IllegalStateException(MISSING_INIT_MESSAGE), failureKind = failureKind)
     return true
   }
 
@@ -790,12 +794,12 @@ class EmbeddedPaymentElementView(
     intentConfig: PaymentSheet.IntentConfiguration,
   ): Boolean {
     if (reportUninstalledCallClient()) return false
-    events.trySend(Event.Configure(config, intentConfig))
+    events.trySend(Event.Configure(config, intentConfig, confirmSurfaceId))
     return true
   }
 
   fun update(intentConfig: PaymentSheet.IntentConfiguration) {
-    if (reportUninstalledCallClient()) {
+    if (reportUninstalledCallClient(failureKind = "update")) {
       emitUpdateCompleteFailed(IllegalStateException(MISSING_INIT_MESSAGE))
       return
     }

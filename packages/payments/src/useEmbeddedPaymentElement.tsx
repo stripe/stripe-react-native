@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FailedError, useStripeClient } from '@stripe/react-native-core';
 import {
   createEmbeddedPaymentElement,
+  embeddedPaymentElementViewProps,
   subscribeEmbeddedLoadFailure,
 } from './embeddedPaymentElement';
 import type { IntentConfiguration } from './types/paymentSheet';
@@ -27,6 +28,7 @@ export function useEmbeddedPaymentElement(
   const getConfigurationRef = useRef(options.getConfiguration);
   getConfigurationRef.current = options.getConfiguration;
   const handleRef = useRef<EmbeddedPaymentElementController | null>(null);
+  const loadSurfaceRef = useRef<string | null>(null);
   const loadToken = useRef(0);
   const reloadWaiters = useRef<Array<() => void>>([]);
   const [generation, setGeneration] = useState(0);
@@ -98,19 +100,22 @@ export function useEmbeddedPaymentElement(
   };
 
   useEffect(() => {
-    return subscribeEmbeddedLoadFailure((failure) => {
-      if (!enabledRef.current) {
-        return;
+    return subscribeEmbeddedLoadFailure(
+      () => loadSurfaceRef.current,
+      (failure) => {
+        if (!enabledRef.current) {
+          return;
+        }
+        const current = handleRef.current;
+        handleRef.current = null;
+        setController(null);
+        setError(failure);
+        setLiveStatus('error');
+        if (current) {
+          void current.destroy();
+        }
       }
-      const current = handleRef.current;
-      handleRef.current = null;
-      setController(null);
-      setError(failure);
-      setLiveStatus('error');
-      if (current) {
-        void current.destroy();
-      }
-    });
+    );
   }, [setLiveStatus]);
 
   useEffect(() => {
@@ -145,6 +150,8 @@ export function useEmbeddedPaymentElement(
           return;
         }
         handleRef.current = created;
+        loadSurfaceRef.current = embeddedPaymentElementViewProps(created)
+          ?.configuration.confirmSurfaceId as string;
         setController(created);
         setPaymentOption(created.paymentOption);
         setError(null);
@@ -170,6 +177,7 @@ export function useEmbeddedPaymentElement(
     })();
     return () => {
       alive = false;
+      loadSurfaceRef.current = null;
       const current = handleRef.current;
       handleRef.current = null;
       setController(null);

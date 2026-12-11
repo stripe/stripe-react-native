@@ -186,6 +186,23 @@ describe('createEmbeddedPaymentElement', () => {
     expect(onPaymentOptionChange).toHaveBeenCalledWith(null);
   });
 
+  it('tags the view intent configuration with the element surface', async () => {
+    const element = await createEmbeddedPaymentElement(client(), ready);
+    const props = embeddedPaymentElementViewProps(element);
+    expect(props?.intentConfiguration).toEqual({
+      mode: {
+        type: 'payment',
+        amount: 1099,
+        currencyCode: 'USD',
+        captureMethod: 'Automatic',
+      },
+      confirmHandler: true,
+      confirmSurfaceId: embeddedSurfaceId(),
+    });
+    expect(props?.configuration.confirmSurfaceId).toBe(embeddedSurfaceId());
+    await element.destroy();
+  });
+
   it('rejects an empty merchant display name, a missing intent, and both confirm handlers', async () => {
     await expect(
       createEmbeddedPaymentElement(client(), {
@@ -260,12 +277,16 @@ describe('createEmbeddedPaymentElement', () => {
     const onConfirm = jest.fn(async () => ({
       clientSecret: 'pi_should_not_secret',
     }));
-    native.createEmbeddedPaymentElement.mockImplementation(async () => {
-      DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
-        message: 'bad appearance',
-      });
-      return null;
-    });
+    native.createEmbeddedPaymentElement.mockImplementation(
+      async (_intent, configuration: { confirmSurfaceId: string }) => {
+        DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
+          message: 'bad appearance',
+          confirmSurfaceId: configuration.confirmSurfaceId,
+          failureKind: 'configure',
+        });
+        return null;
+      }
+    );
     await expect(
       createEmbeddedPaymentElement(client(), {
         ...ready,
@@ -286,10 +307,15 @@ describe('createEmbeddedPaymentElement', () => {
       }
     ).confirmSurfaceId;
     expect(typeof failedSurface).toBe('string');
-    native.createEmbeddedPaymentElement.mockImplementation(async () => {
-      DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {});
-      return null;
-    });
+    native.createEmbeddedPaymentElement.mockImplementation(
+      async (_intent, configuration: { confirmSurfaceId: string }) => {
+        DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
+          confirmSurfaceId: configuration.confirmSurfaceId,
+          failureKind: 'configure',
+        });
+        return null;
+      }
+    );
     const secondConfirm = jest.fn();
     await expect(
       createEmbeddedPaymentElement(client(), {
@@ -311,6 +337,52 @@ describe('createEmbeddedPaymentElement', () => {
     expect(onConfirm).not.toHaveBeenCalled();
     expect(secondConfirm).not.toHaveBeenCalled();
     expect(native.intentCreationCallback).not.toHaveBeenCalled();
+    native.createEmbeddedPaymentElement.mockImplementation(async () => {
+      DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
+        message: 'unaddressed',
+        failureKind: 'configure',
+      });
+      return null;
+    });
+    const unaddressed = await createEmbeddedPaymentElement(client(), ready);
+    expect(unaddressed.status).toBe('ready');
+  });
+
+  it('rejects only the in-flight create whose surface failed', async () => {
+    const pending: Array<() => void> = [];
+    native.createEmbeddedPaymentElement.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          pending.push(() => resolve(null));
+        })
+    );
+    const first = createEmbeddedPaymentElement(client(), ready);
+    const second = createEmbeddedPaymentElement(client(), ready);
+    const [firstSurface, secondSurface] =
+      native.createEmbeddedPaymentElement.mock.calls.map(
+        (call) => (call[1] as { confirmSurfaceId: string }).confirmSurfaceId
+      );
+    expect(firstSurface).not.toBe(secondSurface);
+    DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
+      message: 'second failed',
+      confirmSurfaceId: secondSurface,
+      failureKind: 'configure',
+    });
+    const outcomes = Promise.allSettled([first, second]);
+    pending.forEach((release) => release());
+    const [firstOutcome, secondOutcome] = await outcomes;
+    // iOS lets only the newest create adopt, so the older one is inactive
+    // rather than carrying the newer create's failure.
+    expect(firstOutcome).toMatchObject({
+      status: 'rejected',
+      reason: {
+        message: 'This Embedded Payment Element is no longer active.',
+      },
+    });
+    expect(secondOutcome).toMatchObject({
+      status: 'rejected',
+      reason: { code: 'Failed', message: 'second failed' },
+    });
   });
 
   it('throws when native create resolves an error or rejects', async () => {
@@ -1017,12 +1089,15 @@ describe('createEmbeddedPaymentElement', () => {
   });
 
   it('ignores a load failure raised while an update is in flight', async () => {
-    const handler = jest.fn();
-    const stop = subscribeEmbeddedLoadFailure(handler);
     const element = await createEmbeddedPaymentElement(client(), ready);
+    const surface = embeddedSurfaceId();
+    const handler = jest.fn();
+    const stop = subscribeEmbeddedLoadFailure(surface, handler);
     native.updateEmbeddedPaymentElement.mockImplementation(async () => {
       DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
         message: 'during update',
+        confirmSurfaceId: surface,
+        failureKind: 'update',
       });
       return null;
     });
@@ -1038,12 +1113,110 @@ describe('createEmbeddedPaymentElement', () => {
     ).resolves.toBe('failed');
     expect(handler).not.toHaveBeenCalled();
     DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
+      message: 'other surface',
+      confirmSurfaceId: 'embedded-other',
+      failureKind: 'configure',
+    });
+    expect(handler).not.toHaveBeenCalled();
+    DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
       message: 'after update',
+      confirmSurfaceId: surface,
+      failureKind: 'configure',
     });
     expect(handler).toHaveBeenCalledTimes(1);
     expect(handler.mock.calls[0][0]).toMatchObject({ message: 'after update' });
     stop();
     await element.destroy();
+  });
+
+  it('scopes an Android configure failure to the element that failed', async () => {
+    Platform.OS = 'android';
+    const elementA = await createEmbeddedPaymentElement(client(), ready);
+    const surfaceA = embeddedSurfaceId();
+    const elementB = await createEmbeddedPaymentElement(client(), ready);
+    const surfaceB = embeddedSurfaceId();
+    const handlerA = jest.fn();
+    const handlerB = jest.fn();
+    const stopA = subscribeEmbeddedLoadFailure(surfaceA, handlerA);
+    const stopB = subscribeEmbeddedLoadFailure(surfaceB, handlerB);
+    DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
+      message: 'A failed',
+      confirmSurfaceId: surfaceA,
+      failureKind: 'configure',
+    });
+    expect(handlerA).toHaveBeenCalledTimes(1);
+    expect(handlerA.mock.calls[0][0]).toMatchObject({ message: 'A failed' });
+    expect(handlerB).not.toHaveBeenCalled();
+    expect(elementA.status).toBe('ready');
+    expect(elementB.status).toBe('ready');
+    stopA();
+    stopB();
+  });
+
+  it('settles an in-flight Android update when another element fails to configure', async () => {
+    Platform.OS = 'android';
+    const elementA = await createEmbeddedPaymentElement(client(), ready);
+    const surfaceA = embeddedSurfaceId();
+    const elementB = await createEmbeddedPaymentElement(client(), ready);
+    const surfaceB = embeddedSurfaceId();
+    const viewA = { confirm: jest.fn(), update: jest.fn(), clear: jest.fn() };
+    const viewB = { confirm: jest.fn(), update: jest.fn(), clear: jest.fn() };
+    attachEmbeddedPaymentElementView(elementA, viewA);
+    attachEmbeddedPaymentElementView(elementB, viewB);
+    const handlerA = jest.fn();
+    const handlerB = jest.fn();
+    const stopA = subscribeEmbeddedLoadFailure(surfaceA, handlerA);
+    const stopB = subscribeEmbeddedLoadFailure(surfaceB, handlerB);
+    const updating = elementA.update({
+      mode: {
+        type: 'payment',
+        amount: 7,
+        currencyCode: 'USD',
+        captureMethod: 'Automatic',
+      },
+    });
+    DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
+      message: 'B failed',
+      confirmSurfaceId: surfaceB,
+      failureKind: 'configure',
+    });
+    expect(handlerB).toHaveBeenCalledTimes(1);
+    expect(handlerB.mock.calls[0][0]).toMatchObject({ message: 'B failed' });
+    expect(handlerA).not.toHaveBeenCalled();
+    DeviceEventEmitter.emit('embeddedPaymentElementUpdateComplete', {
+      status: 'succeeded',
+      confirmSurfaceId: surfaceA,
+    });
+    await expect(updating).resolves.toBe('succeeded');
+    expect(elementA.status).toBe('ready');
+    stopA();
+    stopB();
+  });
+
+  it('keeps a ready iOS element when a second create fails', async () => {
+    const elementA = await createEmbeddedPaymentElement(client(), ready);
+    const surfaceA = embeddedSurfaceId();
+    const handlerA = jest.fn();
+    const stopA = subscribeEmbeddedLoadFailure(surfaceA, handlerA);
+    native.createEmbeddedPaymentElement.mockImplementation(
+      async (_intent, configuration: { confirmSurfaceId: string }) => {
+        DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
+          message: 'B failed',
+          confirmSurfaceId: configuration.confirmSurfaceId,
+          failureKind: 'configure',
+        });
+        return null;
+      }
+    );
+    await expect(
+      createEmbeddedPaymentElement(client(), ready)
+    ).rejects.toMatchObject({ code: 'Failed', message: 'B failed' });
+    expect(handlerA).not.toHaveBeenCalled();
+    expect(elementA.status).toBe('ready');
+    native.createEmbeddedPaymentElement.mockResolvedValue(null);
+    await createEmbeddedPaymentElement(client(), ready);
+    expect(elementA.status).toBe('destroyed');
+    stopA();
   });
 
   it('dispatches Android confirm, update, and clear to that controller view', async () => {
@@ -1155,8 +1328,9 @@ describe('createEmbeddedPaymentElement', () => {
         captureMethod: 'Automatic',
       },
     });
+    const surface = embeddedSurfaceId();
     const handler = jest.fn();
-    const stop = subscribeEmbeddedLoadFailure(handler);
+    const stop = subscribeEmbeddedLoadFailure(surface, handler);
     await element.destroy();
     await expect(updating).resolves.toBe('canceled');
     expect(
@@ -1164,6 +1338,8 @@ describe('createEmbeddedPaymentElement', () => {
     ).toBe(before);
     DeviceEventEmitter.emit('embeddedPaymentElementLoadingFailed', {
       message: 'after canceled update',
+      confirmSurfaceId: surface,
+      failureKind: 'configure',
     });
     expect(handler).toHaveBeenCalledTimes(1);
     expect(handler.mock.calls[0][0]).toMatchObject({

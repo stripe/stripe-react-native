@@ -100,7 +100,6 @@ type EmbeddedSession = {
 let iosEmitter: InstanceType<typeof NativeEventEmitter> | null = null;
 let liveIosEmbedded: EmbeddedSession | null = null;
 let embeddedSurfaceSequence = 0;
-let embeddedUpdatesInFlight = 0;
 const viewProps = new WeakMap<EmbeddedPaymentElementController, ViewProps>();
 const androidViews = new WeakMap<
   EmbeddedPaymentElementController,
@@ -200,12 +199,20 @@ export function embeddedPaymentElementViewProps(
 }
 
 export function subscribeEmbeddedLoadFailure(
+  confirmSurfaceId: string | (() => string | null),
   handler: (error: Error) => void
 ): () => void {
+  const surface =
+    typeof confirmSurfaceId === 'function'
+      ? confirmSurfaceId
+      : () => confirmSurfaceId;
   const subscription = embeddedEmitter().addListener(
     'embeddedPaymentElementLoadingFailed',
     (payload) => {
-      if (embeddedUpdatesInFlight > 0) {
+      if (
+        payload.confirmSurfaceId !== surface() ||
+        payload.failureKind === 'update'
+      ) {
         return;
       }
       handler(loadError(payload));
@@ -688,9 +695,12 @@ export async function createEmbeddedPaymentElement(
   let updateGeneration = 0;
   const pendingAndroidUpdates = new Set<AndroidUpdateSettler>();
   let failure: Error | null = null;
-  const stopLoadWatch = subscribeEmbeddedLoadFailure((error) => {
-    failure = error;
-  });
+  const stopLoadWatch = subscribeEmbeddedLoadFailure(
+    confirmSurfaceId,
+    (error) => {
+      failure = error;
+    }
+  );
 
   function dropBoundListeners(): void {
     dropSubscriptions(bound.lifecycle);
@@ -826,7 +836,6 @@ export async function createEmbeddedPaymentElement(
     };
     assertEmbeddedOptions(next);
     const generation = ++updateGeneration;
-    embeddedUpdatesInFlight += 1;
     try {
       const raw = await nativeUpdate(nativeIntent(next.intent));
       throwClientMismatch(raw);
@@ -864,8 +873,6 @@ export async function createEmbeddedPaymentElement(
         throw error;
       }
       return 'failed';
-    } finally {
-      embeddedUpdatesInFlight -= 1;
     }
   };
 
@@ -900,7 +907,7 @@ export async function createEmbeddedPaymentElement(
   };
   viewProps.set(controller, {
     configuration: nativeConfiguration(current, confirmSurfaceId),
-    intentConfiguration: nativeIntent(current.intent),
+    intentConfiguration: { ...nativeIntent(current.intent), confirmSurfaceId },
     client: nativeClient,
   });
   if (Platform.OS === 'ios') {

@@ -107,14 +107,14 @@ extension StripeSdkImpl {
       intentConfiguration = builtIntentConfig
     case .failure(let error):
       releaseReservedEmbeddedGeneration(generation)
-      emitLoadingFailed(message: error.message)
+      emitLoadingFailed(message: error.message, confirmSurfaceId: confirmSurfaceId, failureKind: "configure")
       resolve(nil)
       return
     }
 
     guard var configuration = buildEmbeddedPaymentElementConfiguration(params: configuration, client: client).configuration else {
       releaseReservedEmbeddedGeneration(generation)
-      emitLoadingFailed(message: "Invalid configuration")
+      emitLoadingFailed(message: "Invalid configuration", confirmSurfaceId: confirmSurfaceId, failureKind: "configure")
       resolve(nil)
       return
     }
@@ -139,7 +139,7 @@ extension StripeSdkImpl {
         }
       } catch {
         releaseReservedEmbeddedGeneration(generation)
-        emitLoadingFailed(error: error)
+        emitLoadingFailed(error: error, confirmSurfaceId: confirmSurfaceId, failureKind: "configure")
         // Resolve so the JS hook can finish loading; loading errors are
         // surfaced through the embeddedPaymentElementLoadingFailed event.
         resolve(nil)
@@ -182,18 +182,30 @@ extension StripeSdkImpl {
   }
 
   @nonobjc
-  private func emitLoadingFailed(message: String) {
-    self.emitter?.emitEmbeddedPaymentElementLoadingFailed(["message": message])
+  private func emitLoadingFailed(message: String, confirmSurfaceId: String?, failureKind: String) {
+    var payload: [String: Any] = [
+      "message": message,
+      "failureKind": failureKind,
+    ]
+    if let confirmSurfaceId, !confirmSurfaceId.isEmpty {
+      payload["confirmSurfaceId"] = confirmSurfaceId
+    }
+    self.emitter?.emitEmbeddedPaymentElementLoadingFailed(payload)
   }
 
   @nonobjc
-  private func emitLoadingFailed(error: Error) {
-    emitLoadingFailed(message: error.localizedDescription)
+  private func emitLoadingFailed(error: Error, confirmSurfaceId: String?, failureKind: String) {
+    emitLoadingFailed(
+      message: error.localizedDescription,
+      confirmSurfaceId: confirmSurfaceId,
+      failureKind: failureKind
+    )
   }
 
   @nonobjc
-  private func resolveEmbeddedUpdateResult(
+  func resolveEmbeddedUpdateResult(
     _ updateResult: EmbeddedPaymentElement.UpdateResult,
+    confirmSurfaceId: String?,
     resolve: @escaping RCTPromiseResolveBlock
   ) {
     switch updateResult {
@@ -202,7 +214,7 @@ extension StripeSdkImpl {
     case .canceled:
       resolve(["status": "canceled"])
     case .failed(let error):
-      self.emitter?.emitEmbeddedPaymentElementLoadingFailed(["message": error.localizedDescription])
+      emitLoadingFailed(error: error, confirmSurfaceId: confirmSurfaceId, failureKind: "update")
       // We don't resolve with an error b/c loading errors are handled via the embeddedPaymentElementLoadingFailed event
       resolve(nil)
     }
@@ -289,7 +301,7 @@ extension StripeSdkImpl {
         return
       }
 
-      self.resolveEmbeddedUpdateResult(updateResult, resolve: resolve)
+      self.resolveEmbeddedUpdateResult(updateResult, confirmSurfaceId: requestedSurface, resolve: resolve)
     }
   }
 

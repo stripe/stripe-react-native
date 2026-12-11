@@ -189,6 +189,7 @@ class EmbeddedPaymentElementViewManagerTest {
     val manager = EmbeddedPaymentElementViewManager()
     val fixture = embeddedElementFixture()
     try {
+      fixture.view.adoptConfirmSurface("embedded-a")
       val config =
         readableMapOf(
           "merchantDisplayName" to "Test Merchant",
@@ -199,10 +200,13 @@ class EmbeddedPaymentElementViewManagerTest {
         )
       manager.setConfiguration(fixture.view, DynamicFromObject(config))
       assertNull(fixture.view.latestElementConfig)
-      assertEquals(1, fixture.loadingFailedMessages.size)
       assertEquals(
-        "Encountered an error when setting a custom font: Failed to find font: missing_font",
-        fixture.loadingFailedMessages.single(),
+        LoadingFailure(
+          "Encountered an error when setting a custom font: Failed to find font: missing_font",
+          confirmSurfaceId = "embedded-a",
+          failureKind = "configure",
+        ),
+        fixture.loadingFailures.single(),
       )
     } finally {
       fixture.close()
@@ -241,10 +245,27 @@ class EmbeddedPaymentElementViewManagerTest {
       val intentConfig = readableMapOf()
       manager.setIntentConfiguration(fixture.view, DynamicFromObject(intentConfig))
       assertNull(fixture.view.latestIntentConfig)
-      assertEquals(1, fixture.loadingFailedMessages.size)
       assertEquals(
-        "If `intentConfiguration` is provided, `intentConfiguration.mode` is required",
-        fixture.loadingFailedMessages.single(),
+        LoadingFailure(MISSING_MODE_MESSAGE, confirmSurfaceId = null, failureKind = "configure"),
+        fixture.loadingFailures.single(),
+      )
+    } finally {
+      fixture.close()
+    }
+  }
+
+  @Test
+  fun setIntentConfiguration_MissingModeWithSurface_EmitsLoadingFailedForThatSurface() {
+    val manager = EmbeddedPaymentElementViewManager()
+    val fixture = embeddedElementFixture()
+    try {
+      val intentConfig = readableMapOf("confirmSurfaceId" to "embedded-intent")
+      manager.setIntentConfiguration(fixture.view, DynamicFromObject(intentConfig))
+      assertNull(fixture.view.latestIntentConfig)
+      assertEquals("embedded-intent", fixture.view.confirmSurfaceId)
+      assertEquals(
+        LoadingFailure(MISSING_MODE_MESSAGE, confirmSurfaceId = "embedded-intent", failureKind = "configure"),
+        fixture.loadingFailures.single(),
       )
     } finally {
       fixture.close()
@@ -444,22 +465,29 @@ class EmbeddedPaymentElementViewManagerTest {
   fun update_InvalidIntentConfiguration_ClearsLatestIntentConfigAndCompletesWithFailure() {
     val manager = EmbeddedPaymentElementViewManager()
     val fixture = embeddedElementFixture()
+    val other = embeddedElementFixture()
     try {
+      fixture.view.adoptConfirmSurface("embedded-update")
+      other.view.adoptConfirmSurface("embedded-other")
       manager.setIntentConfiguration(fixture.view, DynamicFromObject(validIntentConfiguration()))
       assertNotNull(fixture.view.latestIntentConfig)
 
       manager.update(fixture.view, "{}")
 
-      val message =
-        "If `intentConfiguration` is provided, `intentConfiguration.mode` is required"
       assertNull(fixture.view.latestIntentConfig)
-      assertEquals(message, fixture.loadingFailedMessages.single())
+      assertEquals(
+        LoadingFailure(MISSING_MODE_MESSAGE, confirmSurfaceId = "embedded-update", failureKind = "update"),
+        fixture.loadingFailures.single(),
+      )
       val update = fixture.updateCompletions.single()
       assertEquals("failed", update.status)
-      assertEquals(message, update.message)
-      assertNull(update.confirmSurfaceId)
+      assertEquals(MISSING_MODE_MESSAGE, update.message)
+      assertEquals("embedded-update", update.confirmSurfaceId)
+      assertEquals(emptyList<LoadingFailure>(), other.loadingFailures)
+      assertEquals(emptyList<CompletionEvent>(), other.updateCompletions)
     } finally {
       fixture.close()
+      other.close()
     }
   }
 
@@ -483,7 +511,13 @@ class EmbeddedPaymentElementViewManagerTest {
 
         assertNull(fixture.view.latestElementConfig)
         assertEquals(emptyList<String>(), pendingEventNames(fixture.view))
-        assertEquals(listOf(MISSING_INIT_MESSAGE, MISSING_INIT_MESSAGE), fixture.loadingFailedMessages)
+        assertEquals(
+          listOf(
+            LoadingFailure(MISSING_INIT_MESSAGE, confirmSurfaceId = "embedded-surface-1", failureKind = "update"),
+            LoadingFailure(MISSING_INIT_MESSAGE, confirmSurfaceId = "embedded-surface-1", failureKind = "configure"),
+          ),
+          fixture.loadingFailures,
+        )
 
         val update = fixture.updateCompletions.single()
         assertEquals("failed", update.status)
@@ -505,6 +539,7 @@ class EmbeddedPaymentElementViewManagerTest {
   private class EmbeddedElementFixture(
     val view: EmbeddedPaymentElementView,
     val loadingFailedMessages: MutableList<String>,
+    val loadingFailures: MutableList<LoadingFailure>,
     val updateCompletePayloads: MutableList<Any?>,
     val updateCompletions: MutableList<CompletionEvent>,
     val confirmCompletions: MutableList<CompletionEvent>,
@@ -519,6 +554,7 @@ class EmbeddedPaymentElementViewManagerTest {
     val app = RuntimeEnvironment.getApplication()
     DisplayMetricsHolder.initDisplayMetricsIfNotInitialized(app)
     val loadingFailedMessages = mutableListOf<String>()
+    val loadingFailures = mutableListOf<LoadingFailure>()
     val updateCompletePayloads = mutableListOf<Any?>()
     val updateCompletions = mutableListOf<CompletionEvent>()
     val confirmCompletions = mutableListOf<CompletionEvent>()
@@ -540,7 +576,15 @@ class EmbeddedPaymentElementViewManagerTest {
                   data: Any?,
                 ) {
                   if (eventName == "embeddedPaymentElementLoadingFailed") {
-                    loadingFailedMessages.add((data as ReadableMap).getString("message")!!)
+                    val map = data as ReadableMap
+                    loadingFailedMessages.add(map.getString("message")!!)
+                    loadingFailures.add(
+                      LoadingFailure(
+                        map.getString("message"),
+                        confirmSurfaceId = map.optionalString("confirmSurfaceId"),
+                        failureKind = map.optionalString("failureKind"),
+                      ),
+                    )
                   } else if (eventName == "embeddedPaymentElementUpdateComplete") {
                     updateCompletePayloads.add(data)
                     if (data is ReadableMap) {
@@ -563,6 +607,7 @@ class EmbeddedPaymentElementViewManagerTest {
     return EmbeddedElementFixture(
       view,
       loadingFailedMessages,
+      loadingFailures,
       updateCompletePayloads,
       updateCompletions,
       confirmCompletions,
@@ -622,6 +667,12 @@ class EmbeddedPaymentElementViewManagerTest {
   private fun apiAccount(view: EmbeddedPaymentElementView): String? =
     requireNotNull(apiConfiguration(view.latestElementConfig)).stripeAccountId
 
+  private data class LoadingFailure(
+    val message: String?,
+    val confirmSurfaceId: String?,
+    val failureKind: String?,
+  )
+
   private data class CompletionEvent(
     val status: String?,
     val message: String?,
@@ -657,6 +708,8 @@ class EmbeddedPaymentElementViewManagerTest {
   }
 
   private companion object {
+    const val MISSING_MODE_MESSAGE =
+      "If `intentConfiguration` is provided, `intentConfiguration.mode` is required"
     const val MISSING_INIT_MESSAGE =
       "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
   }

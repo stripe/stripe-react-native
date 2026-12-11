@@ -31,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.RETURNS_SELF
 import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockConstruction
 import org.mockito.Mockito.mockStatic
@@ -614,6 +615,42 @@ class EmbeddedPaymentElementSurfaceTest {
     }
   }
 
+  @Test
+  fun staleConfigureFailureIsDropped() = runTest {
+    val harness = surfaceHarness()
+    try {
+      harness.view.confirmSurfaceId = "surface-live"
+      invokeConfigureResult(harness.view, "surface-old", configureFailure("configure failed"))
+
+      assertThat(harness.loadingFailures).isEmpty()
+    } finally {
+      harness.close()
+    }
+  }
+
+  @Test
+  fun liveConfigureFailureEmitsLoadingFailedForItsSurface() = runTest {
+    val harness = surfaceHarness()
+    try {
+      harness.view.confirmSurfaceId = "surface-live"
+      invokeConfigureResult(harness.view, "surface-live", configureFailure("configure failed"))
+
+      assertThat(
+        harness.loadingFailures.map {
+          Triple(it.textOrNull("message"), it.textOrNull("confirmSurfaceId"), it.textOrNull("failureKind"))
+        },
+      ).containsExactly(Triple("configure failed", "surface-live", "configure"))
+    } finally {
+      harness.close()
+    }
+  }
+
+  private fun configureFailure(message: String): EmbeddedPaymentElement.ConfigureResult.Failed {
+    val failed = mock(EmbeddedPaymentElement.ConfigureResult.Failed::class.java)
+    doReturn(IllegalStateException(message)).`when`(failed).error
+    return failed
+  }
+
   private fun paymentIntent(): PaymentSheet.IntentConfiguration =
     PaymentSheet.IntentConfiguration(
       PaymentSheet.IntentConfiguration.Mode.Payment(
@@ -677,6 +714,21 @@ class EmbeddedPaymentElementSurfaceTest {
     return method.invoke(view, capturedSurfaceId, result) as Boolean
   }
 
+  private fun invokeConfigureResult(
+    view: EmbeddedPaymentElementView,
+    capturedSurfaceId: String?,
+    result: EmbeddedPaymentElement.ConfigureResult,
+  ) {
+    val method =
+      EmbeddedPaymentElementView::class.java.getDeclaredMethod(
+        "handleConfigureResult",
+        String::class.java,
+        EmbeddedPaymentElement.ConfigureResult::class.java,
+      )
+    method.isAccessible = true
+    method.invoke(view, capturedSurfaceId, result)
+  }
+
   private fun <T> any(type: Class<T>): T = org.mockito.Mockito.any(type)
 
   private fun hangingPaymentOptions(): StateFlow<EmbeddedPaymentElement.PaymentOptionDisplayData> =
@@ -703,6 +755,7 @@ class EmbeddedPaymentElementSurfaceTest {
     val customPayloads = mutableListOf<ReadableMap>()
     val confirmCompletions = mutableListOf<SurfaceCompletion>()
     val updateCompletions = mutableListOf<SurfaceCompletion>()
+    val loadingFailures = mutableListOf<ReadableMap>()
     val sidePromises = mutableListOf<FakePromise>()
     val holder = arrayOfNulls<StripePaymentsModule>(1)
     val bridge =
@@ -738,6 +791,7 @@ class EmbeddedPaymentElementSurfaceTest {
                       confirmCompletions.add(surfaceCompletion(payload))
                     "embeddedPaymentElementUpdateComplete" ->
                       updateCompletions.add(surfaceCompletion(payload))
+                    "embeddedPaymentElementLoadingFailed" -> loadingFailures.add(payload)
                     "onConfirmHandlerCallback" -> {
                       confirmPayloads.add(payload)
                       val promise = FakePromise()
@@ -805,6 +859,7 @@ class EmbeddedPaymentElementSurfaceTest {
       customPayloads,
       confirmCompletions,
       updateCompletions,
+      loadingFailures,
       sidePromises,
     )
   }
@@ -837,6 +892,7 @@ class EmbeddedPaymentElementSurfaceTest {
     val customPayloads: MutableList<ReadableMap>,
     val confirmCompletions: MutableList<SurfaceCompletion>,
     val updateCompletions: MutableList<SurfaceCompletion>,
+    val loadingFailures: MutableList<ReadableMap>,
     val sidePromises: MutableList<FakePromise>,
   ) {
     fun close() {
