@@ -8,11 +8,12 @@
 # A file list that contains none of those objects is forwarded unchanged,
 # unless it also contains an object this wrapper reexports.
 #
-# StripeApplePay and StripePaymentSheet are automatic libraries. Keep
-# -reexport_framework when Name.framework exists on a -F path. Otherwise
-# reexport Name.o from that -F directory or from the products directory
-# that contains it, and drop that same path from the link file list so the
-# linker sees it once. StripePaymentsUI stays -reexport_framework.
+# StripeApplePay, StripePaymentSheet, and StripePaymentsUI are automatic
+# libraries. Keep -reexport_framework when Name.framework exists on a -F
+# path. Otherwise reexport Name.o from that -F directory or from the
+# products directory that contains it, and drop that same path from the
+# link file list so the linker sees it once. Expo emits StripePaymentsUI.o
+# with no StripePaymentsUI.framework on the -F path.
 
 set -e
 
@@ -67,7 +68,7 @@ input=()
 reexport_objects=()
 for arg in "$@"; do
   case "$arg" in
-    -Wl,-reexport_framework,StripeApplePay|-Wl,-reexport_framework,StripePaymentSheet)
+    -Wl,-reexport_framework,StripeApplePay|-Wl,-reexport_framework,StripePaymentSheet|-Wl,-reexport_framework,StripePaymentsUI)
       choose_reexport "${arg##*,}"
       input+=("$reexport_choice")
       case "$reexport_choice" in

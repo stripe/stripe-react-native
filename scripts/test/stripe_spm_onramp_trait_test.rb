@@ -506,6 +506,29 @@ class StripeSpmOnrampTraitTest < Minitest::Test
         File.read(recorded).split("\n")
       )
 
+      FileUtils.rm_rf(File.join(frameworks, 'StripePaymentsUI.framework'))
+      FileUtils.touch(File.join(products, 'StripePaymentsUI.o'))
+      assert(system(
+        { 'DT_TOOLCHAIN_DIR' => dir },
+        script,
+        '-filelist', plain,
+        "-F#{frameworks}",
+        '-Wl,-reexport_framework,StripeApplePay',
+        '-Wl,-reexport_framework,StripePaymentSheet',
+        '-Wl,-reexport_framework,StripePaymentsUI'
+      ))
+      assert_equal(
+        [
+          '-filelist', plain,
+          "-F#{frameworks}",
+          "-Wl,-reexport_library,#{products}/StripeApplePay.o",
+          "-Wl,-reexport_library,#{products}/StripePaymentSheet.o",
+          "-Wl,-reexport_library,#{products}/StripePaymentsUI.o"
+        ],
+        File.read(recorded).split("\n")
+      )
+      refute_includes(File.read(recorded), '-reexport_framework')
+
       payments = File.join(dir, 'payments.list')
       File.write(payments, "/keep/App.o\n/objs/StripePayments.o\n")
       assert(system(
@@ -573,6 +596,36 @@ class StripeSpmOnrampTraitTest < Minitest::Test
       assert_includes(args, '-Wl,-reexport_framework,StripePaymentsUI')
       refute_includes(args, '-Wl,-reexport_framework,StripeApplePay')
       refute_includes(args, '-Wl,-reexport_framework,StripePaymentSheet')
+
+      FileUtils.rm_rf(File.join(frameworks, 'StripePaymentsUI.framework'))
+      FileUtils.touch(File.join(products, 'StripePaymentsUI.o'))
+      File.write(list, <<~LIST)
+        /keep/App.o
+        #{products}/StripeApplePay.o
+        #{products}/StripePaymentSheet.o
+        #{products}/StripePaymentsUI.o
+      LIST
+      assert(system(
+        { 'DT_TOOLCHAIN_DIR' => dir },
+        script,
+        '-filelist', list,
+        "-F#{frameworks}",
+        '-Wl,-reexport_framework,StripeApplePay',
+        '-Wl,-reexport_framework,StripePaymentSheet',
+        '-Wl,-reexport_framework,StripePaymentsUI'
+      ))
+
+      args = File.read(recorded).split("\n")
+      filtered = args[args.index('-filelist') + 1]
+      refute_equal(list, filtered)
+      listed = File.read(filtered).lines.map(&:strip)
+      assert_equal(['/keep/App.o'], listed)
+      %w[StripeApplePay StripePaymentSheet StripePaymentsUI].each do |name|
+        object = "#{products}/#{name}.o"
+        assert_equal(1, args.count { |arg| arg == "-Wl,-reexport_library,#{object}" })
+        refute_includes(listed, object)
+        refute_includes(args, "-Wl,-reexport_framework,#{name}")
+      end
     end
   end
 end
