@@ -85,6 +85,10 @@ describe('issuing native module', () => {
       /CORE_PRODUCTS = %w\[\s*StripeFinancialConnections\s*\]\.freeze/
     );
     expect(spm).not.toMatch(/CORE_PRODUCTS = %w\[[^\]]*StripeIssuing/);
+    expect(spm).toContain(
+      'watched = %w[StripePayments StripePaymentSheet StripePaymentsUI StripeApplePay StripeIssuing]'
+    );
+    expect(spm).not.toContain('if [ -L "$BINARY" ]');
     const umbrellaPodspec = readRepo('stripe-react-native.podspec');
     expect(umbrellaPodspec).not.toContain("dependency 'StripeIssuing'");
     expect(umbrellaPodspec).not.toContain('StripeIssuing.modulemap');

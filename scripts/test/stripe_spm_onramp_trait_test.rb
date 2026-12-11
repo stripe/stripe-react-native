@@ -30,11 +30,16 @@ class StripeSpmOnrampTraitTest < Minitest::Test
   end
 
   class FakeNativeTarget
-    attr_reader :name, :package_product_dependencies
+    attr_reader :name, :package_product_dependencies, :dependencies
 
     def initialize(name)
       @name = name
       @package_product_dependencies = []
+      @dependencies = []
+    end
+
+    def add_dependency(target)
+      @dependencies << target unless @dependencies.include?(target)
     end
   end
 
@@ -188,7 +193,12 @@ class StripeSpmOnrampTraitTest < Minitest::Test
       payments_native.package_product_dependencies << FakeProduct.new(product)
     end
 
-    pods_project = FakePodsProject.new([umbrella_native, core_native, payments_native])
+    issuing_native = FakeNativeTarget.new('stripe-react-native-issuing')
+    issuing_config = Struct.new(:build_settings).new({})
+    issuing_native.define_singleton_method(:build_configurations) { [issuing_config] }
+    issuing_native.package_product_dependencies << FakeProduct.new('StripeIssuing')
+
+    pods_project = FakePodsProject.new([umbrella_native, core_native, payments_native, issuing_native])
     root = Object.new
     root.define_singleton_method(:package_references) { [package] }
     pods_project.define_singleton_method(:root_object) { root }
@@ -208,6 +218,21 @@ class StripeSpmOnrampTraitTest < Minitest::Test
     assert_equal(script, core_config.build_settings['LDPLUSPLUS'])
     assert_equal(script, payments_config.build_settings['LD'])
     assert_equal(script, payments_config.build_settings['LDPLUSPLUS'])
+    assert_equal(script, issuing_config.build_settings['LD'])
+    assert_equal(script, issuing_config.build_settings['LDPLUSPLUS'])
+    assert_equal(
+      "$(inherited) #{StripeSPM::PAYMENTS_POD_LINK_MARKER}",
+      issuing_config.build_settings['OTHER_LDFLAGS']
+    )
+    assert_equal(
+      "$(inherited) $(PODS_CONFIGURATION_BUILD_DIR)/#{StripeSPM::PAYMENTS_POD_NAME}",
+      issuing_config.build_settings['FRAMEWORK_SEARCH_PATHS']
+    )
+    assert_equal([payments_native], issuing_native.dependencies)
+    assert_empty(payments_native.dependencies)
+    assert_nil(payments_config.build_settings['OTHER_LDFLAGS'])
+    assert_nil(core_config.build_settings['OTHER_LDFLAGS'])
+    assert_equal(['StripeIssuing'], issuing_native.package_product_dependencies.map(&:product_name))
     assert_nil(umbrella_config.build_settings['LD'])
     assert_nil(umbrella_config.build_settings['LDPLUSPLUS'])
   ensure
@@ -240,6 +265,44 @@ class StripeSpmOnrampTraitTest < Minitest::Test
     script = File.expand_path('../../packages/core/stripe_spm_link.sh', __dir__)
     assert_equal(script, core_config.build_settings['LD'])
     assert_equal(script, core_config.build_settings['LDPLUSPLUS'])
+  ensure
+    StripeSPM.instance_variable_set(:@version, nil)
+  end
+
+  def test_apply_pods_project_leaves_the_issuing_link_unmarked_without_the_payments_pod
+    StripeSPM.activate!('27.0.0')
+    package = FakePackage.new
+    package.define_singleton_method(:repositoryURL) { StripeSPM.package_url }
+
+    core_native = FakeNativeTarget.new(StripeSPM::CORE_POD_NAME)
+    core_config = Struct.new(:build_settings).new({})
+    core_native.define_singleton_method(:build_configurations) { [core_config] }
+    core_native.package_product_dependencies << FakeProduct.new('StripePayments')
+
+    issuing_native = FakeNativeTarget.new('stripe-react-native-issuing')
+    issuing_config = Struct.new(:build_settings).new({})
+    issuing_native.define_singleton_method(:build_configurations) { [issuing_config] }
+    issuing_native.package_product_dependencies << FakeProduct.new('StripeIssuing')
+
+    pods_project = FakePodsProject.new([core_native, issuing_native])
+    root = Object.new
+    root.define_singleton_method(:package_references) { [package] }
+    pods_project.define_singleton_method(:root_object) { root }
+
+    core_target = Object.new
+    core_target.define_singleton_method(:pod_name) { StripeSPM::CORE_POD_NAME }
+    core_target.define_singleton_method(:build_as_dynamic_framework?) { true }
+    installer = FakeInstaller.new(pods_project)
+    installer.define_singleton_method(:pod_targets) { [core_target] }
+
+    StripeSPM.apply_pods_project(installer)
+
+    script = File.expand_path('../../packages/core/stripe_spm_link.sh', __dir__)
+    assert_equal(script, issuing_config.build_settings['LD'])
+    assert_nil(issuing_config.build_settings['OTHER_LDFLAGS'])
+    assert_nil(issuing_config.build_settings['FRAMEWORK_SEARCH_PATHS'])
+    assert_empty(issuing_native.dependencies)
+    assert_equal(['StripeIssuing'], issuing_native.package_product_dependencies.map(&:product_name))
   ensure
     StripeSPM.instance_variable_set(:@version, nil)
   end
@@ -437,6 +500,26 @@ class StripeSpmOnrampTraitTest < Minitest::Test
         File.read(args[1]).lines.map(&:strip)
       )
 
+      # Payments pod installed: the issuing link drops StripePaymentsUI.o too.
+      both = File.join(dir, 'both.list')
+      File.write(both, File.read(payments))
+      assert(system(
+        { 'DT_TOOLCHAIN_DIR' => dir },
+        script,
+        '-filelist',
+        both,
+        StripeSPM::PAYMENTS_POD_LINK_MARKER,
+        'keep.o'
+      ))
+      both_args = File.read(recorded).split("\n")
+      refute_includes(both_args, StripeSPM::PAYMENTS_POD_LINK_MARKER)
+      assert_equal('-filelist', both_args[0])
+      assert_equal('keep.o', both_args[2])
+      assert_equal(StripeSPM::PAYMENTS_UI_RESOLUTION_FLAG, both_args[3])
+      assert_equal(4, both_args.length)
+      assert_equal(['/keep/App.o'], File.read(both_args[1]).lines.map(&:strip))
+      refute_includes(File.read(both_args[1]), 'StripePaymentsUI.o')
+
       core_only = File.join(dir, 'core-only.list')
       File.write(core_only, "/objs/StripeCore.o\n/keep/Other.o\n")
       assert(system({ 'DT_TOOLCHAIN_DIR' => dir }, script, '-filelist', core_only, 'keep.o'))
@@ -448,6 +531,25 @@ class StripeSpmOnrampTraitTest < Minitest::Test
       File.write(plain, "/keep/App.o\n/objs/StripePaymentsUI.o\n")
       assert(system({ 'DT_TOOLCHAIN_DIR' => dir }, script, '-filelist', plain, 'keep.o'))
       assert_equal(['-filelist', plain, 'keep.o'], File.read(recorded).split("\n"))
+      assert_equal("/keep/App.o\n/objs/StripePaymentsUI.o\n", File.read(plain))
+
+      assert(system(
+        { 'DT_TOOLCHAIN_DIR' => dir },
+        script,
+        '-filelist',
+        plain,
+        StripeSPM::PAYMENTS_POD_LINK_MARKER,
+        'keep.o'
+      ))
+      marked = File.read(recorded).split("\n")
+      refute_includes(marked, StripeSPM::PAYMENTS_POD_LINK_MARKER)
+      assert_equal('-filelist', marked[0])
+      refute_equal(plain, marked[1])
+      assert_equal('keep.o', marked[2])
+      assert_equal(StripeSPM::PAYMENTS_UI_RESOLUTION_FLAG, marked[3])
+      assert_equal(4, marked.length)
+      assert_equal(['/keep/App.o'], File.read(marked[1]).lines.map(&:strip))
+      refute_includes(File.read(marked[1]), 'StripePaymentsUI.o')
       assert_equal("/keep/App.o\n/objs/StripePaymentsUI.o\n", File.read(plain))
     end
   end
