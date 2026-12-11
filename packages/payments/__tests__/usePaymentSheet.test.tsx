@@ -101,6 +101,36 @@ function flowPatch() {
   };
 }
 
+const notConfigured = {
+  error: {
+    code: 'Failed',
+    message:
+      'FlowController is not configured, or has a configuration update in flight.',
+  },
+};
+
+async function renderSelectedFlow(publishableKey: string) {
+  const stripe = client(publishableKey);
+  native.initPaymentSheet.mockResolvedValueOnce({
+    paymentOption: { label: 'Card', image: 'img' },
+  });
+  const hook = renderHook(() =>
+    useFlowController({
+      client: stripe,
+      getConfiguration: async () => flowConfiguration(),
+    })
+  );
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(hook.result.current.status).toBe('selected');
+  expect(hook.result.current.paymentOption).toEqual({
+    label: 'Card',
+    image: 'img',
+  });
+  return hook.result;
+}
+
 beforeEach(() => {
   contextClient.mockReset();
   contextClient.mockReturnValue(null);
@@ -963,25 +993,7 @@ describe('useFlowController', () => {
   });
 
   it('keeps the selection when confirm is canceled so a later confirm reaches native', async () => {
-    const stripe = client('pk_flow_confirm_cancel');
-    native.initPaymentSheet.mockResolvedValue({
-      paymentOption: { label: 'Card', image: 'img' },
-    });
-    const { result } = renderHook(() =>
-      useFlowController({
-        client: stripe,
-        getConfiguration: async () => flowConfiguration(),
-      })
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(result.current.status).toBe('selected');
-    expect(result.current.paymentOption).toEqual({
-      label: 'Card',
-      image: 'img',
-    });
-
+    const result = await renderSelectedFlow('pk_flow_confirm_cancel');
     const confirmsBefore = native.confirmPaymentSheetPayment.mock.calls.length;
     native.confirmPaymentSheetPayment.mockResolvedValueOnce({
       error: {
@@ -1010,6 +1022,310 @@ describe('useFlowController', () => {
       confirmsBefore + 2
     );
     expect(result.current.status).toBe('ready');
+  });
+
+  it('keeps the option from a present dismissed with a selection', async () => {
+    const result = await renderSelectedFlow('pk_flow_dismiss_option');
+    native.presentPaymentSheet.mockResolvedValueOnce({
+      paymentOption: { label: 'Visa', image: 'visa' },
+      didCancel: true,
+    });
+    await act(async () => {
+      await expect(result.current.present()).resolves.toEqual({
+        status: 'selected',
+        paymentOption: { label: 'Visa', image: 'visa' },
+      });
+    });
+    expect(result.current.status).toBe('selected');
+    expect(result.current.paymentOption).toEqual({
+      label: 'Visa',
+      image: 'visa',
+    });
+    const confirmsBefore = native.confirmPaymentSheetPayment.mock.calls.length;
+    await act(async () => {
+      await expect(result.current.confirm()).resolves.toEqual({
+        status: 'completed',
+      });
+    });
+    expect(native.confirmPaymentSheetPayment.mock.calls.length).toBe(
+      confirmsBefore + 1
+    );
+  });
+
+  it('stays selected when present fails after a selection', async () => {
+    const result = await renderSelectedFlow('pk_flow_present_failed');
+    native.presentPaymentSheet.mockResolvedValueOnce(notConfigured);
+    await act(async () => {
+      await expect(result.current.present()).resolves.toEqual({
+        status: 'failed',
+        error: expect.objectContaining({
+          code: 'Failed',
+          message: notConfigured.error.message,
+        }),
+      });
+    });
+    expect(result.current.status).toBe('selected');
+    expect(result.current.paymentOption).toEqual({
+      label: 'Card',
+      image: 'img',
+    });
+    const confirmsBefore = native.confirmPaymentSheetPayment.mock.calls.length;
+    await act(async () => {
+      await expect(result.current.confirm()).resolves.toEqual({
+        status: 'completed',
+      });
+    });
+    expect(native.confirmPaymentSheetPayment.mock.calls.length).toBe(
+      confirmsBefore + 1
+    );
+  });
+
+  it('clears the option and returns to ready when present times out', async () => {
+    const result = await renderSelectedFlow('pk_flow_present_timeout');
+    native.presentPaymentSheet.mockResolvedValueOnce({
+      error: { code: 'Timeout', message: 'The payment has timed out.' },
+    });
+    await act(async () => {
+      await expect(result.current.present()).resolves.toEqual({
+        status: 'failed',
+        error: expect.objectContaining({ code: 'Timeout' }),
+      });
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.paymentOption).toBeUndefined();
+    const confirmsBefore = native.confirmPaymentSheetPayment.mock.calls.length;
+    await expect(result.current.confirm()).rejects.toMatchObject({
+      message: 'Payment Sheet is not ready to confirm.',
+    });
+    expect(native.confirmPaymentSheetPayment.mock.calls.length).toBe(
+      confirmsBefore
+    );
+
+    const presentsBefore = native.presentPaymentSheet.mock.calls.length;
+    native.presentPaymentSheet.mockResolvedValueOnce({
+      paymentOption: { label: 'Visa', image: 'visa' },
+    });
+    await act(async () => {
+      await expect(result.current.present()).resolves.toEqual({
+        status: 'selected',
+        paymentOption: { label: 'Visa', image: 'visa' },
+      });
+    });
+    expect(native.presentPaymentSheet.mock.calls.length).toBe(
+      presentsBefore + 1
+    );
+  });
+
+  it('clears the option when present is canceled without a selection, and a later failed present stays ready', async () => {
+    const result = await renderSelectedFlow('pk_flow_present_canceled');
+    native.presentPaymentSheet.mockResolvedValueOnce({
+      error: {
+        code: 'Canceled',
+        message: 'The payment option selection flow has been canceled',
+      },
+    });
+    await act(async () => {
+      await expect(result.current.present()).resolves.toEqual({
+        status: 'canceled',
+      });
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.paymentOption).toBeUndefined();
+    await expect(result.current.confirm()).rejects.toMatchObject({
+      message: 'Payment Sheet is not ready to confirm.',
+    });
+
+    native.presentPaymentSheet.mockResolvedValueOnce(notConfigured);
+    await act(async () => {
+      await expect(result.current.present()).resolves.toMatchObject({
+        status: 'failed',
+      });
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.paymentOption).toBeUndefined();
+    await expect(result.current.confirm()).rejects.toMatchObject({
+      message: 'Payment Sheet is not ready to confirm.',
+    });
+    expect(native.confirmPaymentSheetPayment).not.toHaveBeenCalled();
+  });
+
+  it('stays ready when present fails with no prior selection', async () => {
+    const stripe = client('pk_flow_present_failed_ready');
+    const { result } = renderHook(() =>
+      useFlowController({
+        client: stripe,
+        getConfiguration: async () => flowConfiguration(),
+      })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    native.presentPaymentSheet.mockResolvedValueOnce(notConfigured);
+    await act(async () => {
+      await expect(result.current.present()).resolves.toMatchObject({
+        status: 'failed',
+      });
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.paymentOption).toBeUndefined();
+    await expect(result.current.confirm()).rejects.toMatchObject({
+      message: 'Payment Sheet is not ready to confirm.',
+    });
+    expect(native.confirmPaymentSheetPayment).not.toHaveBeenCalled();
+  });
+
+  it('keeps the option from update when a later present fails', async () => {
+    const stripe = client('pk_flow_update_then_failed');
+    const { result } = renderHook(() =>
+      useFlowController({
+        client: stripe,
+        getConfiguration: async () => flowConfiguration(),
+      })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('ready');
+    native.initPaymentSheet.mockResolvedValueOnce({
+      paymentOption: { label: 'Visa', image: 'visa' },
+    });
+    await act(async () => {
+      await result.current.update(flowPatch());
+    });
+    expect(result.current.status).toBe('selected');
+
+    native.presentPaymentSheet.mockResolvedValueOnce(notConfigured);
+    await act(async () => {
+      await expect(result.current.present()).resolves.toMatchObject({
+        status: 'failed',
+      });
+    });
+    expect(result.current.status).toBe('selected');
+    expect(result.current.paymentOption).toEqual({
+      label: 'Visa',
+      image: 'visa',
+    });
+    const confirmsBefore = native.confirmPaymentSheetPayment.mock.calls.length;
+    await act(async () => {
+      await expect(result.current.confirm()).resolves.toEqual({
+        status: 'completed',
+      });
+    });
+    expect(native.confirmPaymentSheetPayment.mock.calls.length).toBe(
+      confirmsBefore + 1
+    );
+  });
+
+  it('keeps the option returned by confirm when a later present fails', async () => {
+    const result = await renderSelectedFlow('pk_flow_confirm_option_failed');
+    native.confirmPaymentSheetPayment.mockResolvedValueOnce({
+      paymentOption: { label: 'Bank', image: 'bank' },
+    });
+    await act(async () => {
+      await result.current.confirm();
+    });
+    expect(result.current.status).toBe('selected');
+
+    native.presentPaymentSheet.mockResolvedValueOnce(notConfigured);
+    await act(async () => {
+      await expect(result.current.present()).resolves.toMatchObject({
+        status: 'failed',
+      });
+    });
+    expect(result.current.status).toBe('selected');
+    expect(result.current.paymentOption).toEqual({
+      label: 'Bank',
+      image: 'bank',
+    });
+  });
+
+  it('stays ready when confirm completes and then present fails', async () => {
+    const result = await renderSelectedFlow('pk_flow_completed_then_failed');
+    await act(async () => {
+      await expect(result.current.confirm()).resolves.toEqual({
+        status: 'completed',
+      });
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.paymentOption).toEqual({
+      label: 'Card',
+      image: 'img',
+    });
+
+    const confirmsBefore = native.confirmPaymentSheetPayment.mock.calls.length;
+    const presentsBefore = native.presentPaymentSheet.mock.calls.length;
+    native.presentPaymentSheet.mockResolvedValueOnce(notConfigured);
+    await act(async () => {
+      await expect(result.current.present()).resolves.toMatchObject({
+        status: 'failed',
+      });
+    });
+    expect(native.presentPaymentSheet.mock.calls.length).toBe(
+      presentsBefore + 1
+    );
+    expect(result.current.status).toBe('ready');
+    expect(result.current.paymentOption).toEqual({
+      label: 'Card',
+      image: 'img',
+    });
+    await expect(result.current.confirm()).rejects.toMatchObject({
+      message: 'Payment Sheet is not ready to confirm.',
+    });
+    expect(native.confirmPaymentSheetPayment.mock.calls.length).toBe(
+      confirmsBefore
+    );
+  });
+
+  it('keeps the status written by an update that settles while a failing present is open', async () => {
+    const result = await renderSelectedFlow('pk_flow_update_during_present');
+    let releaseUpdate: (value: object) => void = () => undefined;
+    native.initPaymentSheet.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseUpdate = resolve;
+        })
+    );
+    let updating: Promise<unknown> = Promise.resolve();
+    act(() => {
+      updating = result.current.update(flowPatch());
+    });
+
+    let releasePresent: (value: object) => void = () => undefined;
+    native.presentPaymentSheet.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releasePresent = resolve;
+        })
+    );
+    let presented: Promise<unknown> = Promise.resolve();
+    act(() => {
+      presented = result.current.present();
+    });
+    expect(result.current.status).toBe('presenting');
+
+    await act(async () => {
+      releaseUpdate({});
+      await updating;
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.paymentOption).toBeUndefined();
+
+    await act(async () => {
+      releasePresent({
+        error: {
+          code: 'Failed',
+          message: 'This Payment Sheet is no longer active.',
+        },
+      });
+      await presented;
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.paymentOption).toBeUndefined();
+    await expect(result.current.confirm()).rejects.toMatchObject({
+      message: 'Payment Sheet is not ready to confirm.',
+    });
+    expect(native.confirmPaymentSheetPayment).not.toHaveBeenCalled();
   });
 
   it('keeps the payment option returned by update', async () => {

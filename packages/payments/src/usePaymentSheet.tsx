@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FailedError, useStripeClient } from '@stripe/react-native-core';
+import {
+  FailedError,
+  TimeoutError,
+  useStripeClient,
+} from '@stripe/react-native-core';
 import { createFlowController, createPaymentSheet } from './paymentSheet';
 import type {
   FlowController,
@@ -183,11 +187,18 @@ function useSheet(
       try {
         const result = await current.present(presentOptions);
         if (stillCurrent(current, started)) {
-          if (flow && result.status === 'selected') {
+          const timedOut =
+            result.status === 'failed' && result.error instanceof TimeoutError;
+          if (!flow || result.status === 'completed') {
+            setStatus('ready');
+          } else if (result.status === 'selected') {
             setPaymentOption(result.paymentOption);
             setStatus('selected');
-          } else {
+          } else if (result.status === 'canceled' || timedOut) {
+            setPaymentOption(undefined);
             setStatus('ready');
+          } else if (statusRef.current === 'presenting') {
+            setStatus(liveStatus === 'selected' ? 'selected' : 'ready');
           }
         }
         return result;
