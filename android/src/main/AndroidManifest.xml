@@ -10,7 +10,7 @@
             android:excludeFromRecents="true"
             android:noHistory="true" />
 
-        <!-- Interceptor for stripe-connect:// deep links -->
+        <!-- Handles stripe-connect:// links addressed to this app's application ID -->
         <activity
             android:name=".StripeConnectDeepLinkInterceptorActivity"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
@@ -22,7 +22,7 @@
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="stripe-connect"/>
+                <data android:scheme="stripe-connect" android:host="${applicationId}" />
             </intent-filter>
         </activity>
 

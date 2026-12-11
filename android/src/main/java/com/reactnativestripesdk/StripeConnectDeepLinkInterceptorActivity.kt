@@ -6,15 +6,16 @@ import android.os.Bundle
 import android.util.Log
 
 /**
- * Transparent interceptor Activity that captures stripe-connect:// deep links
+ * Transparent Activity that captures stripe-connect:// deep links addressed to this app
  * before they reach React Native's Linking module.
  *
  * This prevents Expo Router from receiving the URL and dismissing the current screen.
  * The URL is stored in StripeSdkModule's internal storage and retrieved via polling.
  *
  * HOW IT WORKS:
- * 1. Android launches this Activity when a stripe-connect:// URL is opened
- * 2. onCreate() extracts the URL and stores it via StripeSdkModule.storeStripeConnectDeepLink()
+ * 1. Android launches this Activity when a stripe-connect://<applicationId> URL is opened
+ * 2. onCreate() stores the URL via StripeSdkModule.storeStripeConnectDeepLink() if its host
+ *    is this app's package name
  * 3. Launches an Intent to bring the main app to the foreground
  * 4. The Activity immediately finishes without showing any UI
  * 5. JavaScript polls for URLs via NativeStripeSdk.pollAndClearPendingStripeConnectUrls()
@@ -24,25 +25,29 @@ import android.util.Log
  * - android:exported="true" - allows deep links from outside the app
  * - android:launchMode="singleTask" - reuses existing instance if available
  * - android:theme="@android:style/Theme.Translucent.NoTitleBar" - transparent UI
- * - Intent filter for stripe-connect:// scheme
+ * - Intent filter for the stripe-connect scheme with the app's ${applicationId} as host
  *
  * USER IMPACT:
  * - Zero configuration required by users
- * - Works automatically for all package names
  * - No MainActivity override needed
+ * - Apps must not register the stripe-connect scheme themselves
  */
 class StripeConnectDeepLinkInterceptorActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
     // Extract the deep link URL from the Intent
-    val url = intent?.data?.toString()
+    val uri = intent?.data
 
-    if (url != null && url.startsWith("stripe-connect://")) {
+    // The manifest filter already scopes links to this app, but explicit intents skip it.
+    if (
+      uri?.scheme == "stripe-connect" &&
+      uri.host.equals(applicationContext.packageName, ignoreCase = true)
+    ) {
       // Store in SDK's internal storage (thread-safe)
-      StripeSdkModule.storeStripeConnectDeepLink(url)
+      StripeSdkModule.storeStripeConnectDeepLink(uri.toString())
     } else {
-      Log.w(TAG, "Unexpected URL scheme in StripeConnectDeepLinkInterceptor: $url")
+      Log.w(TAG, "Ignoring link not addressed to this app")
     }
 
     // Bring the main app back to the foreground

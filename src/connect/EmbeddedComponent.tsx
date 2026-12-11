@@ -290,17 +290,11 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
 
   // Android deep link polling mechanism (Android-only)
   //
-  // PROBLEM: On Android, completing auth in Custom Tabs causes a stripe-connect:// deep link
-  // that gets broadcast to React Native's Linking module, which triggers Expo Router and
-  // dismisses the current screen.
-  //
-  // SOLUTION: This polling mechanism intercepts the deep link before Expo Router receives it:
-  // 1. MainActivity.onNewIntent() captures stripe-connect:// URLs and stores them
-  // 2. This effect polls for pending URLs while auth is active
-  // 3. URLs are processed directly and never broadcast to Expo Router
-  // 4. Deduplication prevents the same URL from being processed twice
-  //
-  // This preserves the navigation stack and prevents unwanted screen dismissals.
+  // On Android, completing auth in Custom Tabs returns to the app via a
+  // stripe-connect://<applicationId> deep link. StripeConnectDeepLinkInterceptorActivity
+  // stores it natively, so it never reaches React Native's Linking module (and Expo Router).
+  // This effect polls for stored URLs while an auth session is pending, completes the
+  // session with the URL, and skips URLs it has already handled.
   useEffect(() => {
     if (Platform.OS !== 'android') return;
 
@@ -1116,6 +1110,17 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     [contentHeight]
   );
 
+  // On Android the return link is addressed to the app's own package name.
+  const nativeApplicationId = useMemo(
+    () =>
+      Platform.OS === 'android'
+        ? NativeStripeSdk.getConstants().SYSTEM_INFO?.applicationId
+        : undefined,
+    []
+  );
+  const applicationId =
+    nativeApplicationId || overrides?.applicationId || undefined;
+
   const injectedObject = useMemo(
     () => ({
       initParams: {
@@ -1124,9 +1129,9 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
         fonts,
       },
       initComponentProps: componentProps,
-      appInfo: { applicationId: overrides?.applicationId },
+      appInfo: { applicationId },
     }),
-    [appearance, locale, fonts, componentProps, overrides?.applicationId]
+    [appearance, locale, fonts, componentProps, applicationId]
   );
 
   const injectedObjectScript = useMemo(

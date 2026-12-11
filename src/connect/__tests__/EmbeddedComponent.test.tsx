@@ -1,5 +1,8 @@
 // Mock dependencies BEFORE imports
-import { mockCreateNativeStripeSdkMock } from '../testUtils';
+import {
+  mockCreateNativeStripeSdkMock,
+  mockNativeConstants,
+} from '../testUtils';
 
 const mockInjectJavaScript = jest.fn();
 const mockReload = jest.fn();
@@ -48,6 +51,8 @@ jest.mock('../../specs/NativeStripeSdkModule', () =>
     collectBankAccountToken: jest.fn(),
     collectFinancialConnectionsAccounts: jest.fn(),
     openAuthenticatedWebView: jest.fn(),
+    pollAndClearPendingStripeConnectUrls: jest.fn(),
+    authWebViewDeepLinkHandled: jest.fn(() => Promise.resolve()),
     downloadAndShareFile: jest.fn(),
   })
 );
@@ -1223,6 +1228,91 @@ describe('EmbeddedComponent', () => {
       });
     });
 
+    // Makes the native module report the given application ID (or none).
+    const setNativeApplicationId = (applicationId: string | undefined) => {
+      (NativeStripeSdk.getConstants as jest.Mock).mockReturnValue({
+        ...mockNativeConstants,
+        SYSTEM_INFO: { ...mockNativeConstants.SYSTEM_INFO, applicationId },
+      });
+    };
+
+    afterEach(() => {
+      (NativeStripeSdk.getConstants as jest.Mock).mockReturnValue(
+        mockNativeConstants
+      );
+    });
+
+    const initWithOverrideApplicationId = (applicationId: string) => {
+      connectInstance = loadConnectAndInitialize({
+        ...mockInitParams,
+        overrides: { applicationId },
+      } as StripeConnectInitParams);
+    };
+
+    const injectedAppInfo = () =>
+      readInjectedObject(mockWebViewProps.injectedJavaScriptBeforeContentLoaded)
+        .appInfo;
+
+    it('injects the native application ID on android', async () => {
+      setNativeApplicationId('com.example.host');
+      await renderWithWebView('android', '13.13.0');
+
+      expect(injectedAppInfo()).toEqual({ applicationId: 'com.example.host' });
+    });
+
+    it('prefers the native application ID over the override on android', async () => {
+      setNativeApplicationId('com.example.host');
+      initWithOverrideApplicationId('com.example.other');
+      await renderWithWebView('android', '13.13.0');
+
+      expect(injectedAppInfo()).toEqual({ applicationId: 'com.example.host' });
+    });
+
+    it.each([[undefined], ['']])(
+      'falls back to the override on android when the native application ID is %p',
+      async (nativeId) => {
+        setNativeApplicationId(nativeId);
+        initWithOverrideApplicationId('com.example.other');
+        await renderWithWebView('android', '13.13.0');
+
+        expect(injectedAppInfo()).toEqual({
+          applicationId: 'com.example.other',
+        });
+      }
+    );
+
+    it.each([[undefined], ['']])(
+      'omits the application ID on android when the native one is %p and there is no override',
+      async (nativeId) => {
+        setNativeApplicationId(nativeId);
+        await renderWithWebView('android', '13.13.0');
+
+        expect(injectedAppInfo()).toEqual({});
+      }
+    );
+
+    it('keeps using the override and ignores the native ID on ios', async () => {
+      setNativeApplicationId('com.example.host');
+      initWithOverrideApplicationId('com.example.other');
+      await renderWithWebView('ios', '14.0.1');
+
+      expect(injectedAppInfo()).toEqual({ applicationId: 'com.example.other' });
+    });
+
+    it('omits the application ID on ios when there is no override', async () => {
+      setNativeApplicationId('com.example.host');
+      await renderWithWebView('ios', '14.0.1');
+
+      expect(injectedAppInfo()).toEqual({});
+    });
+
+    it('omits the application ID on android when getConstants has no SYSTEM_INFO', async () => {
+      (NativeStripeSdk.getConstants as jest.Mock).mockReturnValue({});
+      await renderWithWebView('android', '13.13.0');
+
+      expect(injectedAppInfo()).toEqual({});
+    });
+
     it('passes the default font family in the script too', async () => {
       await renderWithWebView('android', '13.13.0');
 
@@ -2098,6 +2188,107 @@ describe('EmbeddedComponent', () => {
       ).toHaveBeenCalled();
       expect(
         runScript(script, FOREIGN_LOCATION).callSetterWithSerializableValue
+      ).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Android authenticated web view return', () => {
+    const returnUrl = 'stripe-connect://com.example.app';
+    let previousPlatform: typeof Platform.OS;
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      previousPlatform = Platform.OS;
+      Platform.OS = 'android' as any;
+    });
+
+    afterEach(() => {
+      Platform.OS = previousPlatform;
+      jest.useRealTimers();
+    });
+
+    it('completes the pending auth with a polled URL, without using Linking', async () => {
+      (NativeStripeSdk.openAuthenticatedWebView as jest.Mock).mockResolvedValue(
+        undefined
+      );
+      (
+        NativeStripeSdk.pollAndClearPendingStripeConnectUrls as jest.Mock
+      ).mockResolvedValue([returnUrl]);
+      const openUrl = jest.spyOn(Linking, 'openURL');
+      const addLinkingListener = jest.spyOn(Linking, 'addEventListener');
+      mockLoadWebView = true;
+      renderComponent();
+      await waitFor(() => expect(webViewOnMessage).toBeDefined());
+
+      await act(async () => {
+        sendBridgeMessage({
+          type: 'openAuthenticatedWebView',
+          data: { id: 'auth_1', url: 'https://connect.stripe.com/start' },
+        });
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+      });
+
+      const script =
+        mockInjectJavaScript.mock.calls[
+          mockInjectJavaScript.mock.calls.length - 1
+        ]?.[0];
+      expect(script).toContain('returnedFromAuthenticatedWebView');
+      expect(script).toContain(
+        JSON.stringify({ id: 'auth_1', url: returnUrl })
+      );
+      expect(NativeStripeSdk.authWebViewDeepLinkHandled).toHaveBeenCalledWith(
+        'auth_1'
+      );
+      expect(openUrl).not.toHaveBeenCalled();
+      expect(addLinkingListener).not.toHaveBeenCalled();
+    });
+
+    it('ignores a polled URL that is not a stripe-connect link and keeps the auth pending', async () => {
+      (NativeStripeSdk.openAuthenticatedWebView as jest.Mock).mockResolvedValue(
+        undefined
+      );
+      const poll =
+        NativeStripeSdk.pollAndClearPendingStripeConnectUrls as jest.Mock;
+      poll.mockResolvedValueOnce(['https://example.com/return']);
+      poll.mockResolvedValue([]);
+      mockLoadWebView = true;
+      renderComponent();
+      await waitFor(() => expect(webViewOnMessage).toBeDefined());
+      await act(async () => {
+        sendBridgeMessage({
+          type: 'openAuthenticatedWebView',
+          data: { id: 'auth_1', url: 'https://connect.stripe.com/start' },
+        });
+      });
+      mockInjectJavaScript.mockClear();
+
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(poll).toHaveBeenCalledTimes(1);
+      expect(mockInjectJavaScript).not.toHaveBeenCalled();
+      expect(NativeStripeSdk.authWebViewDeepLinkHandled).not.toHaveBeenCalled();
+
+      poll.mockResolvedValueOnce([returnUrl]);
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(mockInjectJavaScript).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not poll when no auth is pending', async () => {
+      mockLoadWebView = true;
+      renderComponent();
+      await waitFor(() => expect(webViewOnMessage).toBeDefined());
+
+      await act(async () => {
+        jest.advanceTimersByTime(2000);
+      });
+
+      expect(
+        NativeStripeSdk.pollAndClearPendingStripeConnectUrls
       ).not.toHaveBeenCalled();
     });
   });
