@@ -349,8 +349,8 @@
         "functions": 0
       },
       "packages/connect/ios/ConnectAuthenticatedWebView.swift": {
-        "lines": 0,
-        "functions": 0
+        "lines": 29.25,
+        "functions": 43.75
       },
       "packages/connect/ios/ConnectInline/ConnectInlineSheetCoordinator.swift": {
         "lines": 91.37,
@@ -369,8 +369,8 @@
         "functions": 81.25
       },
       "packages/connect/ios/ConnectPresenter.swift": {
-        "lines": 0,
-        "functions": 0
+        "lines": 100,
+        "functions": 100
       },
       "packages/connect/ios/NavigationBarView.swift": {
         "lines": 0,
@@ -385,8 +385,8 @@
         "functions": 12.5
       },
       "packages/connect/ios/StripeConnectModule.mm": {
-        "lines": 0,
-        "functions": 0
+        "lines": 87.5,
+        "functions": 85.71
       },
       "packages/connect/ios/UIColorExtension.swift": {
         "lines": 0,
@@ -903,8 +903,8 @@
         "functions": 100
       },
       "packages/connect/android/src/main/java/com/reactnativestripe/connect/StripeConnectDeepLinkInterceptorActivity.kt": {
-        "lines": 0,
-        "functions": 0
+        "lines": 70.58,
+        "functions": 100
       },
       "packages/connect/native/android/src/main/java/com/reactnativestripesdk/NavigationBarManager.kt": {
         "lines": 0,
@@ -1219,16 +1219,16 @@
         "functions": 100
       },
       "packages/connect/android/src/main/java/com/reactnativestripe/connect/StripeConnectAuth.kt": {
-        "lines": 2.08,
-        "functions": 8.69
+        "lines": 89.43,
+        "functions": 95.45
       },
       "packages/connect/android/src/main/java/com/reactnativestripe/connect/StripeConnectFileProvider.kt": {
         "lines": 0,
         "functions": 0
       },
       "packages/connect/android/src/main/java/com/reactnativestripe/connect/StripeConnectPackage.kt": {
-        "lines": 26.31,
-        "functions": 40
+        "lines": 100,
+        "functions": 100
       }
     }
   }

@@ -14,6 +14,24 @@ class StripeConnectPackageTest {
   @Test
   fun theConnectPackagePublishesItsViews() {
     val connectViews = StripeConnectPackage().createViewManagers(context).map { it.name }
-    assertThat(connectViews).containsAtLeast("NavigationBar", "StripeConnectInlineHost")
+    assertThat(connectViews).containsExactly("NavigationBar", "StripeConnectInlineHost")
+  }
+
+  @Test
+  fun getModuleReturnsTheModuleOnlyForStripeConnect() {
+    val connectPackage = StripeConnectPackage()
+    assertThat(connectPackage.getModule("StripeConnect", context)).isInstanceOf(StripeConnectModule::class.java)
+    assertThat(connectPackage.getModule("StripePayments", context)).isNull()
+  }
+
+  @Test
+  fun reactModuleInfoProviderPublishesTheTurboModuleName() {
+    val infos = StripeConnectPackage().getReactModuleInfoProvider().getReactModuleInfos()
+    assertThat(infos.keys).containsExactly("StripeConnect")
+    val info = infos.getValue("StripeConnect")
+    assertThat(info.name).isEqualTo("StripeConnect")
+    assertThat(info.className).isEqualTo(StripeConnectModule::class.java.name)
+    assertThat(info.isTurboModule).isTrue()
+    assertThat(info.needsEagerInit).isFalse()
   }
 }
