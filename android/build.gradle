@@ -129,6 +129,7 @@ android {
   }
 
   sourceSets.test.java.srcDir "src/sharedTest/java"
+  sourceSets.test.java.srcDir "${projectDir}/../packages/bridge-contracts/android/java"
 
   buildTypes {
     debug {

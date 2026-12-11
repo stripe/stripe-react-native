@@ -16,6 +16,7 @@ detekt {
     ignoredVariants = []
     parallel = true
     autoCorrect = isDetektFormat
+    source.from(file("../packages/bridge-contracts/android/java"))
 }
 
 tasks.register('detektFormat') {
