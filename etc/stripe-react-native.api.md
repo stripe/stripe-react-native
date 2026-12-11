@@ -27,26 +27,6 @@ import type { ViewProps } from 'react-native';
 import { ViewStyle } from 'react-native';
 
 // @public (undocumented)
-type Account = {
-    id: string;
-    livemode: boolean;
-    displayName: string | null;
-    status: AccountStatus;
-    institutionName: string;
-    last4: string | null;
-    created: number;
-    balance: Balance | null;
-    balanceRefresh: BalanceRefresh | null;
-    category: Category;
-    subcategory: Subcategory;
-    permissions: Array<Permission> | null;
-    supportedPaymentMethodTypes: Array<PaymentMethodType>;
-};
-
-// @public (undocumented)
-type AccountStatus = 'active' | 'inactive' | 'disconnected';
-
-// @public (undocumented)
 export interface Address {
     // (undocumented)
     city?: string;
@@ -452,31 +432,6 @@ interface BacsDebitResult {
 }
 
 // @public (undocumented)
-type Balance = {
-    asOf: number;
-    type: BalanceType;
-    cash: {
-        available: Map<String, number> | null;
-    };
-    credit: {
-        used: Map<String, number> | null;
-    };
-    current: Map<String, number>;
-};
-
-// @public (undocumented)
-type BalanceRefresh = {
-    status: BalanceRefreshStatus;
-    lastAttemptedAt: number;
-};
-
-// @public (undocumented)
-type BalanceRefreshStatus = 'failed' | 'pending' | 'succeeded';
-
-// @public (undocumented)
-type BalanceType = 'cash' | 'credit';
-
-// @public (undocumented)
 interface BancontactParams {
     // (undocumented)
     paymentMethodData: {
@@ -524,16 +479,6 @@ interface BankAccount {
 
 // @public (undocumented)
 type BankAccountStatus = 'Errored' | 'New' | 'Validated' | 'VerificationFailed' | 'Verified';
-
-// @public (undocumented)
-type BankAccountToken = {
-    bankAccount: BankAccount | null;
-    livemode: boolean;
-    id: string | null;
-    used: boolean;
-    type: 'BankAccount';
-    created: number | null;
-};
 
 // @public (undocumented)
 type BillieParams = {
@@ -918,9 +863,6 @@ type CashAppParams_2 = {
         billingDetails?: BillingDetails;
     };
 };
-
-// @public (undocumented)
-type Category = 'cash' | 'credit' | 'investment' | 'other';
 
 // @public
 export interface CheckmarkConfig {
@@ -1320,77 +1262,6 @@ export interface ClientSecretProvider {
     provideCustomerSessionClientSecret(): Promise<CustomerSessionClientSecret>;
     provideSetupIntentClientSecret(): Promise<string>;
 }
-
-// @public (undocumented)
-export enum CollectBankAccountError {
-    // (undocumented)
-    Canceled = "Canceled",
-    // (undocumented)
-    Failed = "Failed",
-    // (undocumented)
-    Unknown = "Unknown"
-}
-
-// @public (undocumented)
-export type CollectBankAccountForPaymentResult = {
-    paymentIntent: PaymentIntent.Result;
-    error?: undefined;
-} | {
-    paymentIntent?: undefined;
-    error: StripeError<CollectBankAccountError>;
-};
-
-// @public (undocumented)
-export type CollectBankAccountForSetupResult = {
-    setupIntent: SetupIntent.Result;
-    error?: undefined;
-} | {
-    setupIntent?: undefined;
-    error: StripeError<CollectBankAccountError>;
-};
-
-// @public (undocumented)
-type CollectBankAccountParams = {
-    paymentMethodType: 'USBankAccount';
-    paymentMethodData: {
-        billingDetails: {
-            name: string;
-            email?: string;
-        };
-    };
-    style?: UserInterfaceStyle;
-    onEvent?: (event: FinancialConnectionsEvent) => void;
-    preCollectedConsent?: PreCollectedConsent;
-};
-
-// @public (undocumented)
-type CollectBankAccountParams_2 = {
-    paymentMethodType: 'USBankAccount';
-    paymentMethodData: {
-        billingDetails: {
-            name: string;
-            email?: string;
-        };
-        mandateData?: MandateData;
-        metadata?: MetaData;
-    };
-};
-
-// @public (undocumented)
-type CollectBankAccountTokenParams = {
-    style?: UserInterfaceStyle;
-    onEvent?: (event: FinancialConnectionsEvent) => void;
-    connectedAccountId?: string;
-    preCollectedConsent?: PreCollectedConsent;
-};
-
-// @public (undocumented)
-type CollectFinancialConnectionsAccountsParams = {
-    style?: UserInterfaceStyle;
-    onEvent?: (event: FinancialConnectionsEvent) => void;
-    connectedAccountId?: string;
-    preCollectedConsent?: PreCollectedConsent;
-};
 
 // @public (undocumented)
 export enum CollectionMode {
@@ -2091,6 +1962,7 @@ export interface EmbeddedPaymentElementConfiguration {
     removeSavedPaymentMethodMessage?: string;
     returnURL?: string;
     rowSelectionBehavior?: EmbeddedRowSelectionBehavior;
+    // Warning: (ae-forgotten-export) The symbol "UserInterfaceStyle" needs to be exported by the entry point index.d.ts
     style?: UserInterfaceStyle;
 }
 
@@ -2154,86 +2026,6 @@ type FieldName = 'CardNumber' | 'Cvc' | 'ExpiryDate' | 'PostalCode';
 
 // @public (undocumented)
 type FieldName_2 = 'CardNumber' | 'Cvc' | 'ExpiryDate' | 'PostalCode';
-
-declare namespace FinancialConnections {
-    export {
-        PreCollectedConsent,
-        CollectFinancialConnectionsAccountsParams,
-        SessionResult,
-        TokenResult_2 as TokenResult,
-        Session,
-        BankAccountToken,
-        Account,
-        AccountStatus,
-        Category,
-        PaymentMethodType,
-        Subcategory,
-        Permission,
-        Balance,
-        BalanceRefresh,
-        BalanceType,
-        BalanceRefreshStatus,
-        FinancialConnectionsSheetError,
-        FinancialConnectionsEvent,
-        FinancialConnectionsEventName,
-        FinancialConnectionsEventMetadata,
-        FinancialConnectionsEventErrorCode
-    }
-}
-export { FinancialConnections }
-
-// @public (undocumented)
-type FinancialConnectionsEvent = {
-    name: FinancialConnectionsEventName;
-    financialConnectionsSessionId: string;
-    metadata: FinancialConnectionsEventMetadata;
-};
-
-// @public (undocumented)
-enum FinancialConnectionsEventErrorCode {
-    AccountNumbersUnavailable = "account_numbers_unavailable",
-    AccountsUnavailable = "accounts_unavailable",
-    AuthorizationFailed = "authorization_failed",
-    FailedBotDetection = "failed_bot_detection",
-    InstitutionTimeout = "institution_timeout",
-    InstitutionUnavailablePlanned = "institution_unavailable_planned",
-    InstitutionUnavailableUnplanned = "institution_unavailable_unplanned",
-    NoDebitableAccount = "no_debitable_account",
-    NoEligibleAccounts = "no_eligible_accounts",
-    SessionExpired = "session_expired",
-    UnexpectedError = "unexpected_error",
-    WebBrowserUnavailable = "web_browser_unavailable"
-}
-
-// @public (undocumented)
-type FinancialConnectionsEventMetadata = {
-    manualEntry?: boolean;
-    institutionName?: string;
-    errorCode?: FinancialConnectionsEventErrorCode;
-};
-
-// @public (undocumented)
-enum FinancialConnectionsEventName {
-    AccountsSelected = "accounts_selected",
-    Cancel = "cancel",
-    ConsentAcquired = "consent_acquired",
-    Error = "error",
-    FlowLaunchedInBrowser = "flow_launched_in_browser",
-    InstitutionAuthorized = "institution_authorized",
-    InstitutionSelected = "institution_selected",
-    ManualEntryInitiated = "manual_entry_initiated",
-    Open = "open",
-    SearchInitiated = "search_initiated",
-    Success = "success"
-}
-
-// @public (undocumented)
-enum FinancialConnectionsSheetError {
-    // (undocumented)
-    Canceled = "Canceled",
-    // (undocumented)
-    Failed = "Failed"
-}
 
 // @public
 export interface FlatConfig {
@@ -3232,8 +3024,7 @@ declare namespace PaymentIntent {
         PayPalParams,
         CashAppParams,
         RevolutPayParams,
-        PayByBankParams,
-        CollectBankAccountParams_2 as CollectBankAccountParams
+        PayByBankParams
     }
 }
 export { PaymentIntent }
@@ -3273,9 +3064,7 @@ declare namespace PaymentMethod {
         IdealResult,
         SepaDebitResult,
         USBankAccountResult,
-        Type,
-        CollectBankAccountParams,
-        CollectBankAccountTokenParams
+        Type
     }
 }
 export { PaymentMethod }
@@ -3396,9 +3185,6 @@ type PaymentMethodResult = {
     shippingContact?: undefined;
     error: StripeError<PlatformPayError>;
 };
-
-// @public (undocumented)
-type PaymentMethodType = 'us_bank_account' | 'link';
 
 // @public (undocumented)
 export type PaymentMethodTypesConfiguration = {
@@ -3550,9 +3336,6 @@ export type PayWithGooglePayResult = {
 };
 
 // @public (undocumented)
-type Permission = 'balances' | 'ownership' | 'paymentMethod' | 'transactions' | 'accountNumbers';
-
-// @public (undocumented)
 interface Placeholders {
     // (undocumented)
     cvc?: string;
@@ -3649,12 +3432,6 @@ export enum PlatformPayError {
     // (undocumented)
     Unknown = "Unknown"
 }
-
-// @public
-type PreCollectedConsent = {
-    consent: string;
-    collectedAt: number;
-};
 
 // @public
 export const presentLinkController: () => Promise<LinkController.PresentResult>;
@@ -4019,23 +3796,6 @@ interface SepaParams_2 {
     paymentMethodType: 'SepaDebit';
 }
 
-// @public (undocumented)
-type Session = {
-    id: string;
-    clientSecret: string;
-    livemode: boolean;
-    accounts: Array<Account>;
-};
-
-// @public (undocumented)
-type SessionResult = {
-    session: Session;
-    error?: undefined;
-} | {
-    session?: undefined;
-    error: StripeError<FinancialConnectionsSheetError>;
-};
-
 declare namespace SetupIntent {
     export {
         Result_4 as Result,
@@ -4312,9 +4072,6 @@ interface Styles_3 {
     textErrorColor?: string;
 }
 
-// @public (undocumented)
-type Subcategory = 'checking' | 'creditCard' | 'lineOfCredit' | 'mortgage' | 'other' | 'savings';
-
 // @public
 type SubmitIdentifiersResult = {
     completed: boolean;
@@ -4404,17 +4161,6 @@ type TokenResult = {
     token?: undefined;
     shippingContact?: undefined;
     error: StripeError<PlatformPayError>;
-};
-
-// @public (undocumented)
-type TokenResult_2 = {
-    session: Session;
-    token: BankAccountToken;
-    error?: undefined;
-} | {
-    session?: undefined;
-    token?: undefined;
-    error: StripeError<FinancialConnectionsSheetError>;
 };
 
 // @public (undocumented)
@@ -4692,43 +4438,6 @@ type VerifyKycResult = {
     error: CryptoOnrampError;
 };
 
-// @public (undocumented)
-export enum VerifyMicrodepositsError {
-    // (undocumented)
-    Canceled = "Canceled",
-    // (undocumented)
-    Failed = "Failed",
-    // (undocumented)
-    Unknown = "Unknown"
-}
-
-// @public (undocumented)
-export type VerifyMicrodepositsForPaymentResult = {
-    paymentIntent: PaymentIntent.Result;
-    error?: undefined;
-} | {
-    paymentIntent?: undefined;
-    error: StripeError<VerifyMicrodepositsError>;
-};
-
-// @public (undocumented)
-export type VerifyMicrodepositsForSetupResult = {
-    setupIntent: SetupIntent.Result;
-    error?: undefined;
-} | {
-    setupIntent?: undefined;
-    error: StripeError<VerifyMicrodepositsError>;
-};
-
-// @public (undocumented)
-export type VerifyMicrodepositsParams = {
-    amounts: number[];
-    descriptorCode?: undefined;
-} | {
-    amounts?: undefined;
-    descriptorCode: string;
-};
-
 // @public
 type VoidResult = {
     error?: CryptoOnrampError;
@@ -4787,8 +4496,7 @@ interface WeChatPayParams_2 {
 // src/connect/connectTypes.ts:218:3 - (ae-forgotten-export) The symbol "CssFontSource" needs to be exported by the entry point index.d.ts
 // src/connect/connectTypes.ts:218:3 - (ae-forgotten-export) The symbol "CustomFontSource" needs to be exported by the entry point index.d.ts
 // src/types/PaymentIntent.ts:282:5 - (ae-forgotten-export) The symbol "MetaData" needs to be exported by the entry point index.d.ts
-// src/types/PaymentMethod.ts:77:9 - (ae-forgotten-export) The symbol "MetaData_2" needs to be exported by the entry point index.d.ts
-// src/types/PaymentMethod.ts:314:3 - (ae-forgotten-export) The symbol "UserInterfaceStyle" needs to be exported by the entry point index.d.ts
+// src/types/PaymentMethod.ts:73:9 - (ae-forgotten-export) The symbol "MetaData_2" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

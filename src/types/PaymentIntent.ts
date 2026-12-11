@@ -285,7 +285,8 @@ export type AffirmParams = {
 
 /**
  * If paymentMethodData is null, it is assumed that the bank account details have already been attached
- * via `collectBankAccountForPayment` or `collectBankAccountForSetup`.
+ * via `collectBankAccountForPayment` or `collectBankAccountForSetup` from
+ * `@stripe/react-native-financial-connections`.
  */
 export type USBankAccountParams = {
   paymentMethodType: 'USBankAccount';
@@ -333,18 +334,6 @@ export type PayByBankParams = {
   paymentMethodType: 'PayByBank';
   paymentMethodData?: {
     billingDetails?: BillingDetails;
-    mandateData?: MandateData;
-    metadata?: MetaData;
-  };
-};
-
-export type CollectBankAccountParams = {
-  paymentMethodType: 'USBankAccount';
-  paymentMethodData: {
-    billingDetails: {
-      name: string;
-      email?: string;
-    };
     mandateData?: MandateData;
     metadata?: MetaData;
   };

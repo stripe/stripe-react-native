@@ -5,11 +5,7 @@ import type {
   BankAcccountType,
 } from './Token';
 import type { FutureUsage } from './PaymentIntent';
-import type { BillingDetails, UserInterfaceStyle } from './Common';
-import type {
-  FinancialConnectionsEvent,
-  PreCollectedConsent,
-} from './FinancialConnections';
+import type { BillingDetails } from './Common';
 
 export interface Result {
   id: string;
@@ -195,7 +191,8 @@ export type AffirmParams = {
 
 /**
  * If paymentMethodData is null, it is assumed that the bank account details have already been attached
- * via `collectBankAccountForPayment` or `collectBankAccountForSetup`.
+ * via `collectBankAccountForPayment` or `collectBankAccountForSetup` from
+ * `@stripe/react-native-financial-connections`.
  */
 export type USBankAccountParams = {
   paymentMethodType: 'USBankAccount';
@@ -301,36 +298,3 @@ export type Type =
   | 'PayPal'
   | 'PayByBank'
   | 'Unknown';
-
-export type CollectBankAccountParams = {
-  paymentMethodType: 'USBankAccount';
-  paymentMethodData: {
-    billingDetails: {
-      name: string;
-      email?: string;
-    };
-  };
-  /** iOS only. Style options for colors in Financial Connections. By default, the bank account collector will automatically switch between light and dark mode compatible colors based on device settings. */
-  style?: UserInterfaceStyle;
-  /** An optional event listener to receive @type {FinancialConnectionEvent} for specific events during the process of a user connecting their financial accounts. */
-  onEvent?: (event: FinancialConnectionsEvent) => void;
-  /**
-   * Optional evidence that the customer accepted the text issued through a
-   * Consent object.
-   */
-  preCollectedConsent?: PreCollectedConsent;
-};
-
-export type CollectBankAccountTokenParams = {
-  /** iOS only. Style options for colors in Financial Connections. By default, the bank account collector will automatically switch between light and dark mode compatible colors based on device settings. */
-  style?: UserInterfaceStyle;
-  /** An optional event listener to receive @type {FinancialConnectionEvent} for specific events during the process of a user connecting their financial accounts. */
-  onEvent?: (event: FinancialConnectionsEvent) => void;
-  /** Optional connected account ID. Used for Stripe Connect embedded components. */
-  connectedAccountId?: string;
-  /**
-   * Optional evidence that the customer accepted the text issued through a
-   * Consent object.
-   */
-  preCollectedConsent?: PreCollectedConsent;
-};

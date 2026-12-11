@@ -34,4 +34,20 @@
   XCTAssertEqualObjects(emitter.lastBody, body);
 }
 
+- (void)testEmitsConfirmHandlerCallback
+{
+  PlatformPayRecordingEmitter *emitter = [[PlatformPayRecordingEmitter alloc] init];
+  NSDictionary *body = @{@"paymentMethod" : @{@"id" : @"pm_test"}, @"shouldSavePaymentMethod" : @NO};
+  [emitter emitOnConfirmHandlerCallback:body];
+  XCTAssertEqualObjects(emitter.lastName, @"onConfirmHandlerCallback");
+  XCTAssertEqualObjects(emitter.lastBody, body);
+}
+
+- (void)testDoesNotSupportFinancialConnectionsEvents
+{
+  StripeSdkEventEmitterCompat *emitter = [[StripeSdkEventEmitterCompat alloc] init];
+  XCTAssertFalse([[emitter supportedEvents] containsObject:@"onFinancialConnectionsEvent"]);
+  XCTAssertFalse([emitter respondsToSelector:NSSelectorFromString(@"emitOnFinancialConnectionsEvent:")]);
+}
+
 @end

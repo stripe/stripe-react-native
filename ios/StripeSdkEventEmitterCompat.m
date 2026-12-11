@@ -17,7 +17,6 @@
     @"onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback",
     @"onCustomerSessionProviderSetupIntentClientSecret",
     @"onCustomerSessionProviderCustomerSessionClientSecret",
-    @"onFinancialConnectionsEvent",
     @"embeddedPaymentElementDidUpdateHeight",
     @"embeddedPaymentElementWillPresent",
     @"embeddedPaymentElementDidUpdatePaymentOption",
@@ -48,11 +47,6 @@
 - (void)emitOnConfirmationTokenHandlerCallback:(NSDictionary *)value
 {
   [self sendEventWithName:@"onConfirmationTokenHandlerCallback" body:value];
-}
-
-- (void)emitOnFinancialConnectionsEvent:(NSDictionary *)value
-{
-  [self sendEventWithName:@"onFinancialConnectionsEvent" body:value];
 }
 
 - (void)emitOnOrderTrackingCallback

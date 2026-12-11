@@ -37,8 +37,9 @@ import type {
   LoaderStart,
   StripeConnectInitParams,
 } from './connectTypes';
-import type { FinancialConnections, StripeError } from '../types';
-import { FinancialConnectionsSheetError } from '../types/FinancialConnections';
+import type { StripeError } from '../types';
+import type { BankAccount } from '../types/Token';
+import type { Session } from '@stripe/react-native-financial-connections';
 import { ComponentAnalyticsClient } from './analytics/ComponentAnalyticsClient';
 import {
   buildInjectedObjectScript,
@@ -224,7 +225,7 @@ type StripeConnectInitParamsInternal = StripeConnectInitParams & {
 
 type EmbeddedFinancialConnectionsResult =
   | {
-      session: FinancialConnections.Session;
+      session: Session;
       token: ReturnType<typeof toStripeJsBankAccountToken> | null;
       error?: undefined;
     }
@@ -888,11 +889,9 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
             handleFinancialConnectionsResult(
               id,
               {
-                session: result.session as FinancialConnections.Session,
+                session: result.session as Session,
                 token: result.token
-                  ? toStripeJsBankAccountToken(
-                      result.token as FinancialConnections.BankAccountToken
-                    )
+                  ? toStripeJsBankAccountToken(result.token as BankAccountToken)
                   : null,
               },
               documentId
@@ -905,7 +904,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
               'code' in unexpectedError
                 ? String((unexpectedError as { code?: unknown }).code)
                 : undefined;
-            if (code === FinancialConnectionsSheetError.Canceled) {
+            if (code === 'Canceled') {
               handleFinancialConnectionsResult(id, {}, documentId);
               return;
             }
@@ -1288,12 +1287,19 @@ function withDefaultFontFamily(appearance: any) {
   };
 }
 
+type BankAccountToken = {
+  bankAccount: BankAccount | null;
+  livemode: boolean;
+  id: string | null;
+  used: boolean;
+  type: 'BankAccount';
+  created: number | null;
+};
+
 // connect-js expects the Stripe.js API-shaped (snake_case) token, matching what the
 // native iOS/Android Connect SDKs send. RN's FinancialConnections token is camelCase.
 /** @internal Exported for testing only. */
-export function toStripeJsBankAccountToken(
-  token: FinancialConnections.BankAccountToken
-) {
+export function toStripeJsBankAccountToken(token: BankAccountToken) {
   const ba = token.bankAccount;
   return {
     id: token.id,
