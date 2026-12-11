@@ -125,22 +125,36 @@ android {
 
   // AGP finalizes JacocoReportTask.classFileCollection, so emit sibling
   // JacocoReports for :stripe_react-native-core and :stripe_react-native-payments.
-  // Both use this module's unit-test execution data. coverage-check merges
-  // every *.xml under coverage/android/, so leave the AGP legacy report alone.
+  // Both use this module's unit-test execution data. Onramp tests used to run
+  // in this module, so their hits on core and payments classes were in that
+  // same execution file. They now run in :stripe_react-native-onramp; without
+  // that file the sibling reports are a thinner subset of the run that set
+  // the floors. coverage-check reads every *.xml under coverage/android/, so
+  // leave the AGP legacy report alone.
   apply plugin: "jacoco"
   afterEvaluate {
     def coreProject = project(":stripe_react-native-core")
     def paymentsProject = project(":stripe_react-native-payments")
+    def onrampProject = findProject(":stripe_react-native-onramp")
     def agpCoverage = tasks.named("createDebugUnitTestCoverageReport")
+    def onrampExec = onrampProject == null ? null : onrampProject.layout.buildDirectory.file(
+      "outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec"
+    )
     def coreReport = tasks.register("createDebugUnitTestCoverageReportWithCore", JacocoReport) {
       group = "verification"
       description = "Unit-test Jacoco report for :stripe_react-native-core classes"
       dependsOn(agpCoverage, coreProject.tasks.named("compileDebugKotlin"))
+      if (onrampProject != null) {
+        dependsOn(onrampProject.tasks.named("testDebugUnitTest"))
+      }
 
       def coreClassesDir = "${coreProject.layout.buildDirectory.get()}/tmp/kotlin-classes/debug"
       def coreSourcesDir = "${coreProject.projectDir}/src/main/java"
 
       executionData.from(agpCoverage.flatMap { it.coverageFiles.elements })
+      if (onrampExec != null) {
+        executionData.from(onrampExec)
+      }
       classDirectories.from(fileTree(dir: coreClassesDir))
       sourceDirectories.from(files(coreSourcesDir))
       reports {
@@ -159,17 +173,24 @@ android {
         paymentsProject.tasks.named("compileDebugKotlin"),
         paymentsProject.tasks.named("testDebugUnitTest"),
       )
+      if (onrampProject != null) {
+        dependsOn(onrampProject.tasks.named("testDebugUnitTest"))
+      }
 
       def paymentsClassesDir = "${paymentsProject.layout.buildDirectory.get()}/tmp/kotlin-classes/debug"
       def paymentsSourcesDir = "${paymentsProject.projectDir}/src/main/java"
-      // Root bridge tests and the payments module's own unit tests both execute
-      // these classes. One report has to see both execution files.
+      // Root bridge tests, the payments module's own unit tests, and onramp
+      // tests all execute these classes. One report has to see every execution
+      // file.
       def paymentsExec = paymentsProject.layout.buildDirectory.file(
         "outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec"
       )
 
       executionData.from(agpCoverage.flatMap { it.coverageFiles.elements })
       executionData.from(paymentsExec)
+      if (onrampExec != null) {
+        executionData.from(onrampExec)
+      }
       classDirectories.from(fileTree(dir: paymentsClassesDir))
       sourceDirectories.from(files(paymentsSourcesDir))
       reports {

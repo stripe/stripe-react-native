@@ -116,4 +116,46 @@ final class FinancialConnectionsClientTests: XCTestCase {
         XCTAssertTrue(mapped["created"] is NSNull)
         XCTAssertNil(FinancialConnections.mapFromBankAccount(bankAccount: nil))
     }
+
+    func test_setFinancialConnectionsForceNativeFlow_persistsTheExampleFlag() {
+        let key = "FINANCIAL_CONNECTIONS_EXAMPLE_APP_ENABLE_NATIVE"
+        let previous = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let previous {
+                UserDefaults.standard.set(previous, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+
+        var resolved: Any? = "unset"
+        StripeSdkImpl().setFinancialConnectionsForceNativeFlow(
+            enabled: true,
+            resolver: { resolved = $0 },
+            rejecter: { _, _, _ in }
+        )
+
+        XCTAssertNil(resolved)
+        XCTAssertEqual(UserDefaults.standard.bool(forKey: key), true)
+    }
+
+    func test_bankAccountCollectorStyle_mapsKnownAndUnknownValues() {
+        XCTAssertEqual(STPBankAccountCollectorUserInterfaceStyle(from: [:]), .automatic)
+        XCTAssertEqual(
+            STPBankAccountCollectorUserInterfaceStyle(from: ["style": "automatic"]),
+            .automatic
+        )
+        XCTAssertEqual(
+            STPBankAccountCollectorUserInterfaceStyle(from: ["style": "alwaysLight"]),
+            .alwaysLight
+        )
+        XCTAssertEqual(
+            STPBankAccountCollectorUserInterfaceStyle(from: ["style": "alwaysDark"]),
+            .alwaysDark
+        )
+        XCTAssertEqual(
+            STPBankAccountCollectorUserInterfaceStyle(from: ["style": "nope"]),
+            .automatic
+        )
+    }
 }

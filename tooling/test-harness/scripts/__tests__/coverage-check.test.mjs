@@ -787,6 +787,61 @@ test('ios matches xccov paths when the worktree root omits /private', () => {
   assert.match(output(pass), /\[coverage\] ios meets its floors/);
 });
 
+test('ios matches xccov paths from another worktree of the same sources', () => {
+  const root = iosRoot();
+  const built = fs.mkdtempSync(path.join(os.tmpdir(), 'coverage-built-'));
+  const report = path.join(root, 'coverage/ios/unit.xcresult');
+  fs.mkdirSync(report, { recursive: true });
+  fs.writeFileSync(path.join(report, 'Info.plist'), 'x');
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'xcrun-'));
+  fakeXcrun(bin, {
+    targets: [
+      {
+        files: [
+          xccovFile(built, 'ios/Foo.swift', 10, 10, [
+            { name: 'foo()', executionCount: 1 },
+          ]),
+          xccovFile(built, 'packages/payments/ios/Pay.swift', 4, 4, [
+            { name: 'pay()', executionCount: 1 },
+          ]),
+          xccovFile(built, 'ios/Pay.swift', 1, 4, [
+            { name: 'other()', executionCount: 0 },
+          ]),
+        ],
+      },
+    ],
+  });
+  const floors = path.join(root, 'floors.json');
+  writeJson(
+    floors,
+    floorsFor(
+      {},
+      {
+        ios: {
+          'ios/Foo.swift': { lines: 100, functions: 100 },
+          'packages/payments/ios/Pay.swift': { lines: 100, functions: 100 },
+        },
+        android: {},
+      }
+    )
+  );
+  const pass = runCheck(
+    [
+      '--layer',
+      'ios',
+      '--root',
+      root,
+      '--floors',
+      floors,
+      '--xcresult',
+      report,
+    ],
+    { bin }
+  );
+  assert.equal(pass.status, 0, output(pass));
+  assert.match(output(pass), /\[coverage\] ios meets its floors/);
+});
+
 test('an empty native floor map does not fail a measured file', () => {
   const root = iosRoot();
   const report = path.join(root, 'coverage/ios/unit.xcresult');
