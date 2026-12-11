@@ -672,6 +672,40 @@ describe('createPaymentSheet', () => {
     );
   });
 
+  it('does not repeat controller ids when the module is evaluated again', async () => {
+    async function firstControllerId(): Promise<unknown> {
+      let controllerId: unknown;
+      await jest.isolateModulesAsync(async () => {
+        const reactNative: typeof import('react-native') = require('react-native');
+        jest
+          .spyOn(reactNative.TurboModuleRegistry, 'getEnforcing')
+          .mockImplementation(((name: string) => {
+            if (name === 'StripePayments') {
+              return native;
+            }
+            return getEnforcing(name);
+          }) as typeof TurboModuleRegistry.getEnforcing);
+        native.initPaymentSheet.mockClear();
+        native.initPaymentSheet.mockResolvedValueOnce({});
+        const core = require('@stripe/react-native-core');
+        const payments = require('../src');
+        await payments.createPaymentSheet(
+          core.createStripeClient({ publishableKey: 'pk_test_sheet' }),
+          ready
+        );
+        expect(native.initPaymentSheet).toHaveBeenCalledTimes(1);
+        controllerId = native.initPaymentSheet.mock.calls[0]?.[0]?.controllerId;
+      });
+      return controllerId;
+    }
+
+    const first = await firstControllerId();
+    const second = await firstControllerId();
+    expect(first).toEqual(expect.any(String));
+    expect(second).toEqual(expect.any(String));
+    expect(first).not.toBe(second);
+  });
+
   it('rethrows client_mismatch from a create that lost the generation race', async () => {
     let finishOlder: (value: object) => void = () => undefined;
     native.initPaymentSheet.mockImplementationOnce(

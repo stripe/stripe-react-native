@@ -45,6 +45,8 @@ type SheetSession = {
 
 let livePaymentSheet: SheetSession | null = null;
 let paymentSurfaceSequence = 0;
+// Native keeps retired controller ids across reloads, so each evaluation needs ids the last one could not mint.
+const paymentControllerRuntime = Math.random().toString(36).slice(2);
 let paymentControllerSequence = 0;
 // High-water mark. A failed or stale create leaves this value in place.
 let paymentSheetCreateSequence = 0;
@@ -56,7 +58,7 @@ function nextPaymentSurfaceId(): string {
 
 function nextPaymentControllerId(): string {
   paymentControllerSequence += 1;
-  return `payment-sheet-controller-${paymentControllerSequence}`;
+  return `payment-sheet-controller-${paymentControllerRuntime}-${paymentControllerSequence}`;
 }
 
 function markPreviousSuperseded(): void {

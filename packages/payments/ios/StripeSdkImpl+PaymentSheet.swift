@@ -185,7 +185,7 @@ extension StripeSdkImpl {
     /// A completion behind that mark does not publish or retire the newer surface.
     /// A failed init never calls this, so the previous sheet stays current.
     @discardableResult
-    func commitPaymentSheetSession(generation: UInt) -> PaymentSheetSession? {
+    func commitPaymentSheetSession(generation: UInt, controllerId: String? = nil) -> PaymentSheetSession? {
         guard generation > paymentSheetGeneration, generation >= reservedPaymentSheetGeneration else {
             return nil
         }
@@ -208,11 +208,17 @@ extension StripeSdkImpl {
         paymentSheetSession = session
         paymentSheet = nil
         paymentSheetFlowController = nil
+        if let controllerId {
+            if let previous = paymentSheetControllerId, previous != controllerId {
+                retiredPaymentSheetControllerIds.insert(previous)
+            }
+            paymentSheetControllerId = controllerId
+        }
         return session
     }
 
-    private func commitBuiltSheet(generation: UInt, confirmSurfaceId: String?) -> Bool {
-        guard commitPaymentSheetSession(generation: generation) != nil else {
+    private func commitBuiltSheet(generation: UInt, confirmSurfaceId: String?, controllerId: String?) -> Bool {
+        guard commitPaymentSheetSession(generation: generation, controllerId: controllerId) != nil else {
             return false
         }
         paymentSheetSession?.confirmSurfaceId = confirmSurfaceId
@@ -223,13 +229,14 @@ extension StripeSdkImpl {
         result: Result<() -> PaymentSheet.FlowController, Error>,
         generation: UInt,
         confirmSurfaceId: String?,
+        controllerId: String? = nil,
         resolve: @escaping RCTPromiseResolveBlock
     ) {
         switch result {
         case .failure(let error):
             resolve(Errors.createError(ErrorType.Failed, error as NSError))
         case .success(let makeFlowController):
-            guard commitBuiltSheet(generation: generation, confirmSurfaceId: confirmSurfaceId) else {
+            guard commitBuiltSheet(generation: generation, confirmSurfaceId: confirmSurfaceId, controllerId: controllerId) else {
                 resolve(Errors.createError(ErrorType.Failed, "This Payment Sheet is no longer active."))
                 return
             }
@@ -263,6 +270,19 @@ extension StripeSdkImpl {
         return nil
     }
 
+    func rejectionForRetiredPaymentSheetController(_ requestedId: String?) -> NSDictionary? {
+        guard let requestedId, retiredPaymentSheetControllerIds.contains(requestedId) else { return nil }
+        return Errors.createError(ErrorType.Failed, "This Payment Sheet is no longer active.")
+    }
+
+    func rejectionForPaymentSheetController(_ requestedId: String?) -> NSDictionary? {
+        guard let requestedId else { return nil }
+        if retiredPaymentSheetControllerIds.contains(requestedId) || requestedId != paymentSheetControllerId {
+            return Errors.createError(ErrorType.Failed, "This Payment Sheet is no longer active.")
+        }
+        return nil
+    }
+
     func claimPaymentSheetSession(generation: UInt) -> PaymentSheetSession? {
         guard let session = paymentSheetSession,
               !session.superseded,
@@ -288,11 +308,13 @@ extension StripeSdkImpl {
         if rejectIfNotInstalled(resolve) {
             return
         }
+        let controllerId = params["controllerId"] as? String
 
         func installWhenReady(_ sheet: PaymentSheet, generation: UInt) {
             guard commitBuiltSheet(
                 generation: generation,
-                confirmSurfaceId: params["confirmSurfaceId"] as? String
+                confirmSurfaceId: params["confirmSurfaceId"] as? String,
+                controllerId: controllerId
             ) else {
                 resolve(Errors.createError(ErrorType.Failed, "This Payment Sheet is no longer active."))
                 return
@@ -311,6 +333,7 @@ extension StripeSdkImpl {
                     result: result.map { controller in { controller } },
                     generation: generation,
                     confirmSurfaceId: confirmSurfaceId,
+                    controllerId: controllerId,
                     resolve: resolve
                 )
             }

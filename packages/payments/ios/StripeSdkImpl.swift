@@ -60,6 +60,8 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     /// Highest generation reserved for an init that has not committed yet.
     var reservedPaymentSheetGeneration: UInt = 0
     var paymentSheetSession: PaymentSheetSession?
+    var paymentSheetControllerId: String?
+    var retiredPaymentSheetControllerIds = Set<String>()
     var paymentSheetIntentCreationCallback: ((Result<String, Error>) -> Void)?
     var paymentSheetConfirmationTokenIntentCreationCallback: ((Result<String, Error>) -> Void)?
 
@@ -240,6 +242,13 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                     "merchantDisplayName cannot be empty or null."
                 )
             )
+            return
+        }
+        if rejectIfNotInstalled(resolve) {
+            return
+        }
+        if let retired = rejectionForRetiredPaymentSheetController(params["controllerId"] as? String) {
+            resolve(retired)
             return
         }
 
@@ -438,6 +447,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             resolve(Errors.createError(ErrorType.Failed, "No payment sheet has been initialized yet"))
             return
         }
+        if let controllerError = rejectionForPaymentSheetController(options?["controllerId"] as? String) {
+            resolve(controllerError)
+            return
+        }
         if let surfaceError = paymentSheetSurfaceError(requestedSurfaceId: options?["confirmSurfaceId"] as? String) {
             resolve(surfaceError)
             return
@@ -488,6 +501,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                                     rejecter reject: @escaping RCTPromiseRejectBlock) {
         guard let session = paymentSheetSession else {
             resolve(Errors.createError(ErrorType.Failed, "No payment sheet has been initialized yet. You must call `initPaymentSheet` before `presentPaymentSheet`."))
+            return
+        }
+        if let controllerError = rejectionForPaymentSheetController(options["controllerId"] as? String) {
+            resolve(controllerError)
             return
         }
         if let surfaceError = paymentSheetSurfaceError(requestedSurfaceId: options["confirmSurfaceId"] as? String) {

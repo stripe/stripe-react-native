@@ -1848,6 +1848,138 @@ final class PaymentClientIsolationTests: XCTestCase {
         XCTAssertFalse(current.superseded)
     }
 
+    func test_retiredPaymentSheetControllerCannotReplaceOrPresentTheLiveSheet() {
+        let sdk = StripeSdkImpl()
+        XCTAssertEqual((initControllerSheet(sdk, controllerId: "controller-a", key: processKey, secret: "pi_a_secret_a", surface: "surface-a") as? NSArray)?.count, 0)
+        XCTAssertEqual((initControllerSheet(sdk, controllerId: "controller-b", key: otherKey, secret: "pi_b_secret_b", surface: "surface-b") as? NSArray)?.count, 0)
+        let liveSheet = sdk.paymentSheet
+        let liveSession = sdk.paymentSheetSession
+        let generation = sdk.paymentSheetGeneration
+        let reserved = sdk.reservedPaymentSheetGeneration
+        XCTAssertEqual(liveSheet?.configuration.apiClient.publishableKey, otherKey)
+
+        let stale = initControllerSheet(sdk, controllerId: "controller-a", key: processKey, secret: "pi_a_secret_a", surface: "surface-a")
+        let staleError = (stale as? NSDictionary)?["error"] as? NSDictionary
+        XCTAssertEqual(staleError?["code"] as? String, "Failed")
+        XCTAssertEqual(staleError?["message"] as? String, "This Payment Sheet is no longer active.")
+        XCTAssertTrue(sdk.paymentSheet === liveSheet)
+        XCTAssertTrue(sdk.paymentSheetSession === liveSession)
+        XCTAssertEqual(sdk.paymentSheetSession?.confirmSurfaceId, "surface-b")
+        XCTAssertEqual(sdk.paymentSheetGeneration, generation)
+        XCTAssertEqual(sdk.reservedPaymentSheetGeneration, reserved)
+        XCTAssertEqual(sdk.paymentSheet?.configuration.apiClient.publishableKey, otherKey)
+        XCTAssertFalse(liveSession?.superseded ?? true)
+        // A stale init that replaced the sheet would make the present below show real UI.
+        guard staleError?["message"] as? String == "This Payment Sheet is no longer active." else { return }
+
+        var present: NSDictionary?
+        sdk.presentPaymentSheet(
+            options: ["controllerId": "controller-a"],
+            resolver: { present = $0 as? NSDictionary },
+            rejecter: { _, _, _ in }
+        )
+        var confirm: NSDictionary?
+        sdk.confirmPaymentSheetPayment(
+            options: ["controllerId": "controller-a"],
+            resolver: { confirm = $0 as? NSDictionary },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertEqual((present?["error"] as? NSDictionary)?["code"] as? String, "Failed")
+        XCTAssertEqual((present?["error"] as? NSDictionary)?["message"] as? String, "This Payment Sheet is no longer active.")
+        XCTAssertEqual((confirm?["error"] as? NSDictionary)?["code"] as? String, "Failed")
+        XCTAssertEqual((confirm?["error"] as? NSDictionary)?["message"] as? String, "This Payment Sheet is no longer active.")
+        XCTAssertTrue(sdk.paymentSheet === liveSheet)
+        XCTAssertTrue(sdk.paymentSheetSession === liveSession)
+        XCTAssertEqual(sdk.paymentSheetSession?.confirmSurfaceId, "surface-b")
+        XCTAssertEqual(sdk.paymentSheet?.configuration.apiClient.publishableKey, otherKey)
+        XCTAssertEqual(sdk.paymentSheetGeneration, generation)
+        XCTAssertEqual(sdk.reservedPaymentSheetGeneration, reserved)
+    }
+
+    func test_paymentSheetControllerRetirementMatrix() {
+        let inactive = "This Payment Sheet is no longer active."
+        func message(_ resolved: Any?) -> String? {
+            ((resolved as? NSDictionary)?["error"] as? NSDictionary)?["message"] as? String
+        }
+        let sdk = StripeSdkImpl()
+        XCTAssertEqual((initControllerSheet(sdk, controllerId: "controller-a", key: processKey, secret: "pi_a_secret_a", surface: "surface-a") as? NSArray)?.count, 0)
+        XCTAssertEqual(sdk.paymentSheetControllerId, "controller-a")
+        XCTAssertTrue(sdk.retiredPaymentSheetControllerIds.isEmpty)
+        XCTAssertEqual((initControllerSheet(sdk, controllerId: "controller-b", key: otherKey, secret: "pi_b_secret_b", surface: "surface-b") as? NSArray)?.count, 0)
+
+        XCTAssertEqual(sdk.paymentSheetControllerId, "controller-b")
+        XCTAssertEqual(sdk.retiredPaymentSheetControllerIds, ["controller-a"])
+        XCTAssertEqual(message(sdk.rejectionForRetiredPaymentSheetController("controller-a")), inactive)
+        XCTAssertNil(sdk.rejectionForRetiredPaymentSheetController("controller-b"))
+        XCTAssertNil(sdk.rejectionForRetiredPaymentSheetController(nil))
+        XCTAssertNil(sdk.rejectionForRetiredPaymentSheetController("controller-never"))
+        XCTAssertNil(sdk.rejectionForPaymentSheetController(nil))
+        XCTAssertNil(sdk.rejectionForPaymentSheetController("controller-b"))
+        XCTAssertEqual(message(sdk.rejectionForPaymentSheetController("controller-a")), inactive)
+        XCTAssertEqual(message(sdk.rejectionForPaymentSheetController("controller-never")), inactive)
+
+        let beforeAnonymous = sdk.paymentSheetGeneration
+        XCTAssertEqual((initControllerSheet(sdk, controllerId: nil, key: otherKey, secret: "pi_c_secret_c", surface: "surface-c") as? NSArray)?.count, 0)
+        XCTAssertGreaterThan(sdk.paymentSheetGeneration, beforeAnonymous)
+        XCTAssertEqual(sdk.paymentSheetControllerId, "controller-b")
+        XCTAssertEqual(sdk.retiredPaymentSheetControllerIds, ["controller-a"])
+
+        let beforeSameId = sdk.paymentSheetGeneration
+        XCTAssertEqual((initControllerSheet(sdk, controllerId: "controller-b", key: otherKey, secret: "pi_d_secret_d", surface: "surface-b") as? NSArray)?.count, 0)
+        XCTAssertGreaterThan(sdk.paymentSheetGeneration, beforeSameId)
+        XCTAssertEqual(sdk.paymentSheetControllerId, "controller-b")
+        XCTAssertEqual(sdk.retiredPaymentSheetControllerIds, ["controller-a"])
+
+        let generation = sdk.paymentSheetGeneration
+        let reserved = sdk.reservedPaymentSheetGeneration
+        XCTAssertEqual(
+            message(initControllerSheet(sdk, controllerId: "controller-a", key: processKey, secret: "pi_a_secret_a", surface: "surface-a", merchantDisplayName: "")),
+            "merchantDisplayName cannot be empty or null."
+        )
+        XCTAssertEqual(
+            message(initControllerSheet(sdk, controllerId: "controller-a", key: processKey, secret: "pi_bad", surface: "surface-a")),
+            inactive
+        )
+        XCTAssertEqual(sdk.paymentSheetControllerId, "controller-b")
+        XCTAssertEqual(sdk.paymentSheetGeneration, generation)
+        XCTAssertEqual(sdk.reservedPaymentSheetGeneration, reserved)
+
+        let savedProcess = StripeClientHolder.process
+        StripeClientHolder.installProcess(nil)
+        defer { StripeClientHolder.installProcess(savedProcess) }
+        assertMissingInitPayload(
+            initControllerSheet(sdk, controllerId: "controller-a", key: processKey, secret: "pi_a_secret_a", surface: "surface-a") as? NSDictionary
+        )
+        XCTAssertEqual(sdk.paymentSheetControllerId, "controller-b")
+        XCTAssertEqual(sdk.retiredPaymentSheetControllerIds, ["controller-a"])
+        XCTAssertEqual(sdk.paymentSheetGeneration, generation)
+        XCTAssertEqual(sdk.reservedPaymentSheetGeneration, reserved)
+    }
+
+    private func initControllerSheet(
+        _ sdk: StripeSdkImpl,
+        controllerId: String?,
+        key: String,
+        secret: String,
+        surface: String,
+        merchantDisplayName: String = "Example, Inc."
+    ) -> Any? {
+        var params: [String: Any] = [
+            "merchantDisplayName": merchantDisplayName,
+            "paymentIntentClientSecret": secret,
+            "confirmSurfaceId": surface,
+        ]
+        if let controllerId { params["controllerId"] = controllerId }
+        var resolved: Any?
+        sdk.initPaymentSheet(
+            params: params as NSDictionary,
+            client: ["publishableKey": key],
+            resolver: { resolved = $0 },
+            rejecter: { _, _, _ in }
+        )
+        return resolved
+    }
+
     private func assertMissingInit(_ call: (StripeSdkImpl, @escaping RCTPromiseResolveBlock) -> Void) {
         let savedProcess = StripeClientHolder.process
         StripeClientHolder.installProcess(nil)
