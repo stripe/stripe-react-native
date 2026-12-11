@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "description": "Scoped Stripe client, context, and platform requirements for Stripe React Native.",
   "repository": "https://github.com/stripe/stripe-react-native",
+  "license": "MIT",
   "main": "src/index.ts",
   "types": "types/index.d.ts",
   "react-native": "src/index.ts",
@@ -26,7 +27,8 @@
     "stripe-react-native-core.podspec",
     "stripe_spm.rb",
     "stripe_spm_link.sh",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "yarn run -T tsc --noEmit -p tsconfig.json",

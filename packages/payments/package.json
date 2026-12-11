@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "description": "Headless payment calls for Stripe React Native. The platform floor comes from @stripe/react-native-core.",
   "repository": "https://github.com/stripe/stripe-react-native",
+  "license": "MIT",
   "main": "src/index.ts",
   "types": "types/index.d.ts",
   "react-native": "src/index.ts",
@@ -31,7 +32,8 @@
     "plugin",
     "app.plugin.js",
     "stripe-react-native-payments.podspec",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "yarn run -T tsc --noEmit -p tsconfig.json",

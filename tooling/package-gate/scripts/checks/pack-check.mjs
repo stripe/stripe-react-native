@@ -165,6 +165,7 @@ export function checkPackedContents({
   pkg,
   exists,
   topLevel,
+  rootLicense,
 }) {
   const errors = [];
   const notes = [];
@@ -223,6 +224,15 @@ export function checkPackedContents({
     if (!isPacked(file)) errors.push(`${file} is not in the package`);
   }
 
+  if (typeof rootLicense !== 'string' || manifest.license !== rootLicense) {
+    errors.push(
+      `license is ${JSON.stringify(manifest.license)}; expected ${JSON.stringify(rootLicense)}`
+    );
+  }
+  if (!isPacked('LICENSE')) {
+    errors.push('LICENSE is not in the package');
+  }
+
   for (const file of files) {
     for (const [pattern, what] of FORBIDDEN) {
       if (pattern.test(file)) {
@@ -255,6 +265,9 @@ export function checkPackage(pkg, repoRoot, packedList) {
   const manifest = JSON.parse(
     fs.readFileSync(path.join(dir, 'package.json'), 'utf8')
   );
+  const rootManifest = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')
+  );
   const packed = packedList ?? listPackedFiles(dir);
   const result = checkPackedContents({
     manifest,
@@ -262,6 +275,17 @@ export function checkPackage(pkg, repoRoot, packedList) {
     pkg,
     exists: (relative) => fs.existsSync(path.join(dir, relative)),
     topLevel: fs.readdirSync(dir),
+    rootLicense: rootManifest.license,
   });
+  if (pkg.status === 'ready') {
+    const licensePath = path.join(dir, 'LICENSE');
+    const rootLicenseText = fs.readFileSync(path.join(repoRoot, 'LICENSE'));
+    // lstat, not stat: Yarn packs a symlinked LICENSE as a dangling link.
+    if (!fs.lstatSync(licensePath, { throwIfNoEntry: false })?.isFile()) {
+      result.errors.push('LICENSE is not a regular file');
+    } else if (!fs.readFileSync(licensePath).equals(rootLicenseText)) {
+      result.errors.push('LICENSE does not match the repository root LICENSE');
+    }
+  }
   return { ...result, ...packed, manifest };
 }
