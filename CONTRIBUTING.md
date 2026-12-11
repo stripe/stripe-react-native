@@ -141,6 +141,8 @@ Every value that crosses the bridge untyped has shared fixtures in `packages/bri
 - **Jest** (`src/types/__tests__/bridgeContracts.test.tsx`) calls the public API with the fixture input and checks that the TurboModule receives exactly that input.
 - **XCTest** (`ios/Tests/BridgeContractTests.swift`) and **Robolectric** (`android/src/test/.../bridgecontracts/BridgeContractTest.kt`) pass the input to the production mapper and check the resulting Stripe SDK objects.
 
+The Android fixture loader and assertions (`BridgeFixture` and `BridgeAssert` in `com.reactnativestripesdk.bridgecontracts`) live in `packages/bridge-contracts/android/java`, a private package that is never published. A package whose Robolectric tests load fixtures adds one line to its `android/build.gradle`: `sourceSets.test.java.srcDir "${projectDir}/<path to repo root>/packages/bridge-contracts/android/java"`.
+
 ```sh
 yarn test:bridge                      # checks, Jest, XCTest, and Robolectric (iOS needs `yarn pods` first)
 yarn test:bridge --only=js            # checks and Jest only (local; the CI JS job does not run this)

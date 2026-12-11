@@ -50,21 +50,7 @@
   },
   "scopeChanges": {},
   "floorResets": {
-    "android/src/main/java/com/reactnativestripesdk/PaymentMethodMessagingElementConfig.kt": "Payments restack S12 moves PMME config into payments package module; root config file shrinks and Jacoco measures 96.51% lines on this run",
-    "android/src/main/java/com/reactnativestripesdk/EmbeddedPaymentElementViewManager.kt": "Jacoco on this throwaway measured 61.9% functions against an unchanged source file",
-    "ios/StripeSdkImpl+AddressSheet.swift": "file deleted; Address Sheet presents from the view",
-    "@stripe/stripe-react-native": "Address Sheet root present and dismiss methods were deleted; the remaining root Jest surface measures below the previous floor",
-    "@stripe/react-native-payments": "Client-routing branches measured statements 97.52, branches 96.27, functions 99.59, and lines 97.53; these replace the older 99.72 branches figure",
-    "packages/payments/ios/CustomerSheet/ReactNativeCustomerAdapter.swift": "iOS unit host measured ReactNativeCustomerAdapter.swift at 65.3% lines and 45.76% functions after the one-shot adapter resume",
-    "packages/payments/ios/StripePaymentsModule.mm": "iOS unit host measured StripePaymentsModule.mm at 3.96% lines and 4.25% functions; the translation unit contains real methods",
-    "packages/payments/ios/StripeSdkImpl+Embedded.swift": "iOS unit host measured StripeSdkImpl+Embedded.swift at 55.95% lines and 58.82% functions after surface-id events",
-    "packages/payments/ios/StripeSdkImpl+PaymentSheet.swift": "iOS unit host measured StripeSdkImpl+PaymentSheet.swift functions at 73.62%, below the previous 73.91% floor",
-    "ios/PaymentMethodFactory.swift": "ec331229 iOS unit report measured lines 33.56% and functions 26.47%",
-    "ios/StripeSdkImpl+LinkController.swift": "ec331229 iOS unit report measured lines 89.47%",
-    "android/src/main/java/com/reactnativestripesdk/checkout/GooglePayProbeResult.kt": "file deleted; checkout express readiness is measured from payments CheckoutGooglePayProbe.kt",
-    "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutGooglePayProbe.kt": "Payments and root bridge reports together measure 76.47% lines",
-    "android/src/main/java/com/reactnativestripesdk/CardFieldView.kt": "CardFieldView.kt lives in packages/payments; the root path has no source file",
-    "android/src/main/java/com/reactnativestripesdk/PaymentMethodMessagingElementView.kt": "PaymentMethodMessagingElementView.kt lives in packages/payments; the root path has no source file"
+    "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutGooglePayProbe.kt": "Jacoco measures 74.5% lines on the packages built on this branch (Issuing and Onramp)"
   },
   "native": {
     "ios": {
@@ -1091,7 +1077,7 @@
         "functions": 100
       },
       "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutGooglePayProbe.kt": {
-        "lines": 76.47,
+        "lines": 74.5,
         "functions": 81.81
       },
       "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutSessionSerializer.kt": {

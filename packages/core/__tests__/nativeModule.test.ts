@@ -265,12 +265,9 @@ describe('core native module', () => {
     }
   });
 
-  it('loads StripeSPM from the monorepo example install path', () => {
+  it('loads StripeSPM from the workspace core package', () => {
     loadPodspecFarEnoughToDefineStripeSPM(
-      path.join(
-        repoRoot,
-        'example/node_modules/@stripe/react-native-core/stripe-react-native-core.podspec'
-      ),
+      path.join(repoRoot, 'packages/core/stripe-react-native-core.podspec'),
       path.join(repoRoot, 'example/ios')
     );
     loadPodspecFarEnoughToDefineStripeSPM(

@@ -20,6 +20,9 @@ import { packageDir, repoRoot } from './lib.mjs';
 
 const STEPS = ['js', 'ios', 'android'];
 
+const SIMULATOR_ID =
+  /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
+
 export function parseBridgeArgs(argv) {
   const onlyArg = argv.find((arg) => arg.startsWith('--only='));
   const familiesArg = argv.find((arg) => arg.startsWith('--families='));
@@ -281,15 +284,23 @@ function sourceDerivedDataPath(root = repoRoot) {
 /**
  * Native loader invocations. `families` narrows which fixture directories
  * the XCTest and Robolectric loaders read. `null` loads every fixture.
+ * `exists` tells whether a repo-relative path exists.
  */
-export function nativeLoaderPlan(families) {
+export function nativeLoaderPlan(
+  families,
+  exists = (relative) => fs.existsSync(path.join(repoRoot, relative))
+) {
   const familyList = families?.length ? families.join(',') : '';
+  const destination = process.env.IOS_SIMULATOR || 'iPhone 18 Pro Max';
+  const specifier = SIMULATOR_ID.test(destination)
+    ? `id=${destination}`
+    : `name=${destination}`;
   const iosArgs = [
     'test',
     '-workspace',
     'example/ios/example.xcworkspace',
     '-destination',
-    `platform=iOS Simulator,name=${process.env.IOS_SIMULATOR || 'iPhone 18 Pro Max'}`,
+    `platform=iOS Simulator,${specifier}`,
     '-scheme',
     'ReactTestApp',
     '-only-testing:ReactTestAppTests/BridgeContractTests',
@@ -302,10 +313,20 @@ export function nativeLoaderPlan(families) {
     // symlink that file watching and Kotlin incremental builds miss.
     '--no-watch-fs',
     '-Pkotlin.incremental=false',
-    ':stripe_stripe-react-native:testDebugUnitTest',
-    '--tests',
-    'com.reactnativestripesdk.bridgecontracts.*',
   ];
+  const testTasks = [':stripe_stripe-react-native:testDebugUnitTest'];
+  // Gradle fails the build when a requested project does not exist.
+  if (exists('packages/issuing/android')) {
+    testTasks.push(':stripe_react-native-issuing:testDebugUnitTest');
+  }
+  // --tests applies only to the task right before it.
+  for (const task of testTasks) {
+    androidArgs.push(
+      task,
+      '--tests',
+      'com.reactnativestripesdk.bridgecontracts.*'
+    );
+  }
   if (familyList) {
     androidArgs.push(`-PbridgeContracts.families=${familyList}`);
   }

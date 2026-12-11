@@ -100,6 +100,56 @@ test('main rejects an unknown step and an unknown family before any loader', () 
   );
 });
 
+const ROOT_TASK = ':stripe_stripe-react-native:testDebugUnitTest';
+const ISSUING_TASK = ':stripe_react-native-issuing:testDebugUnitTest';
+const BRIDGE_FILTER = ['--tests', 'com.reactnativestripesdk.bridgecontracts.*'];
+
+function gradleTasks(args) {
+  return args.filter((arg) => arg.startsWith(':'));
+}
+
+function assertEachTaskFiltered(args) {
+  for (const task of gradleTasks(args)) {
+    const index = args.indexOf(task);
+    assert.deepEqual(args.slice(index + 1, index + 3), BRIDGE_FILTER, task);
+  }
+}
+
+test('without packages/issuing/android only the root unit task runs, filtered', () => {
+  const asked = [];
+  const { args } = nativeLoaderPlan(null, (relative) => {
+    asked.push(relative);
+    return false;
+  }).android;
+  assert.deepEqual(asked, ['packages/issuing/android']);
+  assert.deepEqual(gradleTasks(args), [ROOT_TASK]);
+  assert.deepEqual(args.slice(-3), [ROOT_TASK, ...BRIDGE_FILTER]);
+  assertEachTaskFiltered(args);
+});
+
+test('with packages/issuing/android each unit task gets its own bridge filter', () => {
+  const { args } = nativeLoaderPlan(['issuing'], () => true).android;
+  assert.deepEqual(gradleTasks(args), [ROOT_TASK, ISSUING_TASK]);
+  const root = args.indexOf(ROOT_TASK);
+  assert.deepEqual(args.slice(root, root + 6), [
+    ROOT_TASK,
+    ...BRIDGE_FILTER,
+    ISSUING_TASK,
+    ...BRIDGE_FILTER,
+  ]);
+  assertEachTaskFiltered(args);
+  assert.equal(args.at(-1), '-PbridgeContracts.families=issuing');
+});
+
+test('the default existence check reads packages/issuing/android in this repo', () => {
+  const present = fs.existsSync(
+    path.join(repoRoot, 'packages/issuing/android')
+  );
+  const { args } = nativeLoaderPlan(null).android;
+  assert.equal(args.includes(ISSUING_TASK), present);
+  assertEachTaskFiltered(args);
+});
+
 test('native loaders receive a family filter only when one is set', () => {
   const families = ['payment-sheet', 'embedded'];
   const filtered = nativeLoaderPlan(families);
