@@ -1,0 +1,37 @@
+{
+  "method": "component:StripeIssuingAddToWalletButton",
+  "description": "StripeIssuingAddToWalletButton with an empty cardDetails.name. Both platforms report Failed on onCompleteAction and do not start provisioning.",
+  "input": {
+    "cardDetails": {
+      "primaryAccountIdentifier": null,
+      "name": "",
+      "lastFour": "4242",
+      "description": "Bridge Contracts card",
+      "brand": "Visa"
+    },
+    "ephemeralKey": {
+      "id": "ephkey_bridge_contracts",
+      "secret": "ek_test_bridge_contracts"
+    },
+    "onCompleteAction": "$function"
+  },
+  "expect": {
+    "shared": {
+      "events.onCompleteAction.status": "failed",
+      "events.onCompleteAction.error.code": "Failed",
+      "events.onCompleteAction.error.message": "`cardDetails.name` is required, but the passed string was empty"
+    }
+  },
+  "covers": {
+    "cardDetails.name": "events.onCompleteAction.error.message",
+    "onCompleteAction": "events.onCompleteAction.error.code"
+  },
+  "unasserted": {
+    "cardDetails.primaryAccountIdentifier": "The empty-name failure returns before the pass request reads this field.",
+    "cardDetails.lastFour": "The empty-name failure returns before the pass request reads this field.",
+    "cardDetails.description": "The empty-name failure returns before the pass request reads this field.",
+    "cardDetails.brand": "The empty-name failure returns before the pass request reads this field.",
+    "ephemeralKey.id": "The name check does not read the ephemeral key; the card-and-key fixture pins it.",
+    "ephemeralKey.secret": "See ephemeralKey.id."
+  }
+}

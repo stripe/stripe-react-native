@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { repoRoot } from './lib.mjs';
 import {
+  jestContractTests,
   main,
   nativeLoaderPlan,
   parseBridgeArgs,
@@ -148,6 +149,31 @@ test('the default existence check reads packages/issuing/android in this repo', 
   const { args } = nativeLoaderPlan(null).android;
   assert.equal(args.includes(ISSUING_TASK), present);
   assertEachTaskFiltered(args);
+});
+
+test('the issuing Jest contract test is required whenever packages/issuing exists', () => {
+  const rootTest = 'src/types/__tests__/bridgeContracts.test.tsx';
+  const issuingTest = 'packages/issuing/__tests__/bridgeContracts.test.tsx';
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-jest-plan-'));
+  try {
+    assert.deepEqual(jestContractTests(root), [rootTest]);
+
+    fs.mkdirSync(path.join(root, 'packages/issuing/__tests__'), {
+      recursive: true,
+    });
+    assert.throws(
+      () => jestContractTests(root),
+      new RegExp(`packages/issuing exists but ${issuingTest} is missing`)
+    );
+
+    fs.writeFileSync(path.join(root, issuingTest), '');
+    assert.deepEqual(jestContractTests(root), [rootTest, issuingTest]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+  if (fs.existsSync(path.join(repoRoot, 'packages/issuing'))) {
+    assert.deepEqual(jestContractTests(), [rootTest, issuingTest]);
+  }
 });
 
 test('native loaders receive a family filter only when one is set', () => {

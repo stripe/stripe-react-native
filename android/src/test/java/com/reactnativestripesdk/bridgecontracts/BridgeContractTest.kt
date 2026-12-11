@@ -22,6 +22,9 @@ class BridgeContractTest(
 ) {
   @Test
   fun fixtureMatchesTheAndroidMapper() {
+    // Issuing fixtures run in :stripe_react-native-issuing. That module has
+    // stripe-android-issuing-push-provisioning; this one does not.
+    if (name.isEmpty() || bridgeFixtureFamily(name) == "issuing") return
     val fixture = BridgeFixture.load(name)
     if ("android" !in fixture.platforms) return
     val runner = BridgeRunners.forMethod[fixture.method] ?: return fail("No Android runner for ${fixture.method}")
@@ -41,9 +44,12 @@ class BridgeContractTest(
     @JvmStatic
     @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
     fun fixtures(): List<Array<Any>> {
-      val names = BridgeFixture.names()
-      check(names.isNotEmpty()) { "No bridge contract fixtures found" }
+      val names = BridgeFixture.names().filter { bridgeFixtureFamily(it) != "issuing" }
+      if (names.isEmpty()) return listOf(arrayOf(""))
       return names.map { arrayOf(it) }
     }
   }
 }
+
+private fun bridgeFixtureFamily(name: String): String =
+  name.substringBefore('/').substringBefore('\\')

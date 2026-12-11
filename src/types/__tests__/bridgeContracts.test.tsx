@@ -102,8 +102,10 @@ const fixturesDir = path.join(
   __dirname,
   '../../../packages/bridge-contracts/fixtures'
 );
+// packages/issuing/__tests__/bridgeContracts.test.tsx runs the issuing family.
 const fixtures = fs
   .readdirSync(fixturesDir)
+  .filter((family) => family !== 'issuing')
   .flatMap((family) =>
     fs
       .readdirSync(path.join(fixturesDir, family))

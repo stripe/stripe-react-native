@@ -57,6 +57,13 @@ android {
     java.srcDirs = ["src/main/java"]
   }
 
+  // IssuingRunners uses stripe-android-issuing-push-provisioning, which this
+  // module already depends on. The root library test source set does not.
+  sourceSets.test {
+    java.srcDirs += ["src/test/java", "src/bridgecontracts/java"]
+  }
+  sourceSets.test.java.srcDir "${projectDir}/../../bridge-contracts/android/java"
+
   buildTypes {
     debug {
       enableUnitTestCoverage = true
@@ -68,6 +75,12 @@ android {
     unitTests.all { test ->
       test.jacoco.includeNoLocationClasses = true
       test.jacoco.excludes = ['jdk.internal.*']
+      def bridgeContractFixtures = file("${projectDir}/../../../packages/bridge-contracts/fixtures")
+      test.systemProperty "bridgeContracts.fixturesDir", bridgeContractFixtures.absolutePath
+      def bridgeFixtureFamilies = project.findProperty("bridgeContracts.families")
+      if (bridgeFixtureFamilies) {
+        test.systemProperty "bridgeContracts.families", bridgeFixtureFamilies.toString()
+      }
     }
   }
 }

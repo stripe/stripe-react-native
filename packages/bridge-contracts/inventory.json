@@ -94,5 +94,8 @@
   "StripePayments.confirmLinkControllerSetupIntent": { "family": "link-controller" },
   "StripePayments.confirmLinkControllerSetupIntent#result": {
     "family": "link-controller"
-  }
+  },
+
+  "StripeIssuing.canAddCardToWallet": { "family": "issuing" },
+  "component:StripeIssuingAddToWalletButton": { "family": "issuing" }
 }

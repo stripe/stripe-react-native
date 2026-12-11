@@ -1,0 +1,81 @@
+{
+  "method": "component:StripeIssuingAddToWalletButton",
+  "description": "StripeIssuingAddToWalletButton card details and ephemeral key. iOS hands the ephemeral key object to Stripe as JS sent it and builds the wallet pass request from cardDetails. Android keeps Kotlin map text for the key listener. A successful provisioning result tokenizes through TapAndPay, and a canceled tokenize reports canceled.",
+  "input": {
+    "client": null,
+    "cardDetails": {
+      "primaryAccountIdentifier": null,
+      "name": "Jenny Rosen",
+      "lastFour": "4242",
+      "description": "Bridge Contracts card",
+      "brand": "Visa"
+    },
+    "ephemeralKey": {
+      "id": "ephkey_bridge_contracts",
+      "secret": "ek_test_bridge_contracts"
+    },
+    "token": {
+      "id": "tok_bridge_contracts",
+      "fpanLastFour": "4242",
+      "dpanLastFour": "1234",
+      "network": 3,
+      "serviceProvider": 1,
+      "issuer": "Bridge Bank",
+      "status": "TOKEN_STATE_NEEDS_IDENTITY_VERIFICATION",
+      "cardLastFour": "4242"
+    },
+    "onCompleteAction": "$function"
+  },
+  "expect": {
+    "shared": {
+      "events.onCompleteAction.status": "canceled",
+      "events.onCompleteAction.error.code": "Canceled"
+    },
+    "ios": {
+      "ephemeralKey.id": "ephkey_bridge_contracts",
+      "ephemeralKey.secret": "ek_test_bridge_contracts",
+      "passRequest.name": "Jenny Rosen",
+      "passRequest.description": "Bridge Contracts card",
+      "passRequest.lastFour": "4242",
+      "passRequest.brand": "Visa",
+      "passRequest.primaryAccountIdentifier": null
+    },
+    "android": {
+      "ephemeralKey": "{\"id\":\"ephkey_bridge_contracts\",\"secret\":\"ek_test_bridge_contracts\"}",
+      "tokenize.tokenReferenceId": "tok_bridge_contracts",
+      "tokenize.tokenServiceProvider": 1,
+      "tokenize.network": 3,
+      "tokenize.displayName": "Bridge Contracts card"
+    }
+  },
+  "parityGaps": {
+    "ephemeralKey.id": "G16: iOS passes the key object through; Android stores JSONObject(map).toString() for the wallet flow.",
+    "ephemeralKey.secret": "G16: see ephemeralKey.id.",
+    "ephemeralKey": "G16: see ephemeralKey.id."
+  },
+  "platformOnly": {
+    "passRequest.name": "iOS builds a PKAddPaymentPassRequestConfiguration from cardDetails. Android reads the name as the required cardholder field and uses the description as the wallet label.",
+    "passRequest.description": "See passRequest.name. Android asserts the same text as tokenize.displayName.",
+    "passRequest.lastFour": "See passRequest.name.",
+    "passRequest.brand": "See passRequest.name.",
+    "passRequest.primaryAccountIdentifier": "See passRequest.name.",
+    "tokenize.tokenReferenceId": "The token prop is Android only. iOS ignores it.",
+    "tokenize.tokenServiceProvider": "The token prop is Android only.",
+    "tokenize.network": "The token prop is Android only.",
+    "tokenize.displayName": "Android passes cardDetails.description to TapAndPay. iOS asserts it as passRequest.description."
+  },
+  "covers": {
+    "onCompleteAction": "events.onCompleteAction.status",
+    "token.id": "tokenize.tokenReferenceId",
+    "token.serviceProvider": "tokenize.tokenServiceProvider",
+    "token.network": "tokenize.network"
+  },
+  "unasserted": {
+    "client": "An absent client keeps the installed client's path. iOS sets STPPushProvisioningContext.apiClient for a differing call client. Android push provisioning uses the card ephemeral key and TapAndPay and does not read a publishable key.",
+    "token.fpanLastFour": "Android builds the TapAndPay tokenize request from token.id, serviceProvider, and network only, and iOS ignores the token prop, so no production code reads this field.",
+    "token.dpanLastFour": "See token.fpanLastFour.",
+    "token.issuer": "See token.fpanLastFour.",
+    "token.status": "See token.fpanLastFour.",
+    "token.cardLastFour": "See token.fpanLastFour."
+  }
+}

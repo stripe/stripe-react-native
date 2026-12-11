@@ -1,0 +1,30 @@
+{
+  "method": "StripeIssuing.canAddCardToWallet",
+  "description": "canAddCardToWallet on StripeIssuing forwards the call client and the card fields. The call does not reach StripeSdk.",
+  "input": {
+    "params": {
+      "client": {
+        "publishableKey": "pk_test_bridge_issuing",
+        "stripeAccountId": "acct_bridge_issuing"
+      },
+      "primaryAccountIdentifier": "V-123",
+      "cardLastFour": "4242",
+      "cardBrand": "Visa",
+      "testEnv": true,
+      "hasPairedAppleWatch": true,
+      "supportsTapToPay": false
+    }
+  },
+  "expect": {
+    "shared": {
+      "params.client.publishableKey": "pk_test_bridge_issuing",
+      "params.client.stripeAccountId": "acct_bridge_issuing",
+      "params.primaryAccountIdentifier": "V-123",
+      "params.cardLastFour": "4242",
+      "params.cardBrand": "Visa",
+      "params.testEnv": true,
+      "params.hasPairedAppleWatch": true,
+      "params.supportsTapToPay": false
+    }
+  }
+}

@@ -19,6 +19,7 @@ enum BridgeRunners {
         customerSheetAndPlatformPayRunners,
         checkoutAndVerticalRunners,
         componentRunners,
+        issuingRunners,
     ].reduce(into: [:]) { all, runners in all.merge(runners) { first, _ in first } }
 
     private static let coreAndConfirmRunners: [String: Runner] = [

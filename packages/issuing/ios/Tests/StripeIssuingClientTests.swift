@@ -131,6 +131,70 @@ final class StripeIssuingClientTests: XCTestCase {
     }
 }
 
+extension BridgeRunners {
+    /// The fixture records the params handed to StripeIssuing, including the call client.
+    static let issuingRunners: [String: Runner] = [
+        "StripeIssuing.canAddCardToWallet": { fixture in
+            let params = try require(fixture.dictionary("params"), "params")
+            let resolution = Resolution()
+            StripeIssuingClient.shared.canAddCardToWallet(
+                params: params,
+                resolver: resolution.resolve,
+                rejecter: resolution.reject
+            )
+            return BridgeObservation(roots: [
+                "params": params,
+                "result": resolution.result,
+            ])
+        },
+        "component:StripeIssuingAddToWalletButton": addToWallet,
+    ]
+
+    /// Builds the pass request the button would present, then reports the name failure or the
+    /// customer cancel PassKit sends when the sheet closes.
+    private static func addToWallet(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let view = StripeIssuingAddToWalletButtonView(frame: .zero)
+        view.cardDetails = fixture.dictionary("cardDetails")
+        view.client = fixture.dictionary("client")
+        view.ephemeralKey = fixture.dictionary("ephemeralKey")
+        view.token = fixture.dictionary("token")
+        var key: [AnyHashable: Any]?
+        view.createIssuingCardKey(withAPIVersion: "2020-08-27") { json, _ in key = json }
+        let (message, configuration) = view.makeProvisioningRequest()
+        var completed: [AnyHashable: Any]?
+        view.onCompleteAction = { completed = $0 }
+        if let message = message {
+            view.finish(status: "failed", message: message)
+        } else {
+            let canceled = NSError(
+                domain: PKPassKitErrorDomain,
+                code: PKAddPaymentPassError.userCancelled.rawValue
+            )
+            view.finishAdding(error: canceled)
+        }
+        let passRequest: NSDictionary = [
+            "cardholderName": configuration?.cardholderName ?? NSNull(),
+            "localizedDescription": configuration?.localizedDescription ?? NSNull(),
+            "primaryAccountSuffix": configuration?.primaryAccountSuffix ?? NSNull(),
+            "paymentNetwork": configuration?.paymentNetwork?.rawValue ?? NSNull(),
+            "primaryAccountIdentifier": configuration?.primaryAccountIdentifier ?? NSNull(),
+        ]
+        return BridgeObservation(
+            roots: [
+                "ephemeralKey": key as NSDictionary?,
+                "passRequest": passRequest,
+                "events": ["onCompleteAction": completed as Any] as NSDictionary,
+            ],
+            aliases: [
+                "passRequest.name": "passRequest.cardholderName",
+                "passRequest.description": "passRequest.localizedDescription",
+                "passRequest.lastFour": "passRequest.primaryAccountSuffix",
+                "passRequest.brand": "passRequest.paymentNetwork",
+            ]
+        )
+    }
+}
+
 private func makeClientPass(_ identifier: String) -> IssuingPassRecord {
     IssuingPassRecord(
         primaryAccountIdentifier: identifier,
