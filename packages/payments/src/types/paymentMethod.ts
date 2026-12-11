@@ -195,7 +195,9 @@ export type USBankAccountParams = {
     billingDetails: Pick<Required<BillingDetails>, 'name'> & BillingDetails;
     accountNumber: string;
     routingNumber: string;
+    /** Defaults to Individual */
     accountHolderType?: BankAcccountHolderType;
+    /** Defaults to Checking */
     accountType?: BankAcccountType;
   };
 };

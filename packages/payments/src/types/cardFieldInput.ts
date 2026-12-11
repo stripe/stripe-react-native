@@ -22,7 +22,11 @@ export interface Details {
   validCVC: ValidationState;
   validNumber: ValidationState;
   /**
-   * Full card details are returned only when `dangerouslyGetFullCardDetails` is true.
+   * WARNING: Full card details are only returned when the `dangerouslyGetFullCardDetails` prop
+   * on the `CardField` component is set to `true`.
+   * Only do this if you're certain that you fulfill the necessary PCI compliance requirements.
+   * Make sure that you're not mistakenly logging or storing full card details!
+   * See the docs for details: https://stripe.com/docs/security/guide#validating-pci-compliance
    */
   number?: string;
   cvc?: string;

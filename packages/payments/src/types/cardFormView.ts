@@ -40,7 +40,7 @@ export interface Placeholders {
 }
 
 export type DefaultValues = {
-  /** Two-letter country code selected by default on Android. */
+  /** Two-letter country code selected by default on Android. If this is null, it is set by the device's configured region in the Settings app. */
   countryCode?: string;
 };
 

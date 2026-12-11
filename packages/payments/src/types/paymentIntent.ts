@@ -16,6 +16,7 @@ export type { BillingDetails, NextAction };
 export interface Result {
   id: string;
   amount: number;
+  /** The UNIX timestamp (in milliseconds) of the date this PaymentIntent was created. */
   created: string;
   currency: string;
   status: Status;
@@ -285,6 +286,7 @@ export interface AuBecsDebitParams {
 export type AffirmParams = {
   paymentMethodType: 'Affirm';
   paymentMethodData?: {
+    /** Affirm requires that shipping is present for the payment to succeed because it significantly helps with loan approval rates. Shipping details can either be provided here or via the Payment Intent- https://stripe.com/docs/api/payment_intents/create#create_payment_intent-shipping. */
     shippingDetails?: BillingDetails;
     billingDetails?: BillingDetails;
     mandateData?: MandateData;
@@ -298,7 +300,9 @@ export type USBankAccountParams = {
     billingDetails: Pick<Required<BillingDetails>, 'name'> & BillingDetails;
     accountNumber: string;
     routingNumber: string;
+    /** Defaults to Individual */
     accountHolderType?: BankAcccountHolderType;
+    /** Defaults to Checking */
     accountType?: BankAcccountType;
     mandateData?: MandateData;
     metadata?: MetaData;
