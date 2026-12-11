@@ -15,17 +15,7 @@ import {
 import {
   StripeClientProvider,
   createStripeClient,
-  useStripeClient,
-  type StripeClient,
 } from '@stripe/react-native-core';
-import {
-  useCollectBankAccountForPayment,
-  useCollectBankAccountForSetup,
-  useFinancialConnectionsAccountsSheet,
-  useFinancialConnectionsTokenSheet,
-  verifyMicrodepositsForPayment,
-  verifyMicrodepositsForSetup,
-} from '@stripe/react-native-financial-connections';
 import { useStripe } from '../hooks/useStripe';
 import { useLinkController } from '../hooks/useLinkController';
 import { useOnramp } from '../hooks/useOnramp';
@@ -173,16 +163,6 @@ jest.mock('../specs/NativeStripeSdkModule', () => ({
     initPaymentSheet: jest.fn(async () => ({})),
     presentPaymentSheet: jest.fn(async () => ({})),
     confirmPaymentSheetPayment: jest.fn(async () => ({})),
-    verifyMicrodeposits: jest.fn(async () => ({
-      paymentIntent: { id: 'pi_native' },
-    })),
-    collectBankAccount: jest.fn(async () => ({
-      paymentIntent: { id: 'pi_native' },
-    })),
-    collectBankAccountToken: jest.fn(async () => ({ token: {} })),
-    collectFinancialConnectionsAccounts: jest.fn(async () => ({
-      session: {},
-    })),
     canAddCardToWallet: jest.fn(async () => ({ canAddCard: false })),
     confirmPlatformPay: jest.fn(async () => ({
       paymentIntent: { id: 'pi_native' },
@@ -222,26 +202,6 @@ jest.mock('../specs/NativeStripeSdkModule', () => ({
 
 const initialise = jest.fn(async () => undefined);
 
-const financialConnectionsNative = {
-  collectFinancialConnectionsAccounts: jest.fn(async () => ({
-    session: { id: 'fcsess_nested', accounts: [] },
-  })),
-  collectBankAccountToken: jest.fn(async () => ({
-    session: { id: 'fcsess_nested', accounts: [] },
-    token: { id: 'btok_nested' },
-  })),
-  collectBankAccount: jest.fn(async () => ({
-    paymentIntent: { id: 'pi_native' },
-    setupIntent: { id: 'seti_native' },
-  })),
-  verifyMicrodeposits: jest.fn(async () => ({
-    paymentIntent: { id: 'pi_native' },
-    setupIntent: { id: 'seti_native' },
-  })),
-  addListener: jest.fn(),
-  removeListeners: jest.fn(),
-};
-
 const mockConfirmPayment = NativePayments.confirmPayment as jest.Mock;
 const mockCreatePaymentMethod = NativePayments.createPaymentMethod as jest.Mock;
 const mockCreateToken = NativePayments.createToken as jest.Mock;
@@ -258,21 +218,6 @@ const mockInitPaymentSheet = NativePayments.initPaymentSheet as jest.Mock;
 const mockPresentPaymentSheet = NativePayments.presentPaymentSheet as jest.Mock;
 const mockConfirmPaymentSheetPayment =
   NativePayments.confirmPaymentSheetPayment as jest.Mock;
-const unextractedFinancialConnections =
-  NativeStripeSdk as typeof NativeStripeSdk & {
-    verifyMicrodeposits: jest.Mock;
-    collectBankAccount: jest.Mock;
-    collectBankAccountToken: jest.Mock;
-    collectFinancialConnectionsAccounts: jest.Mock;
-  };
-const mockVerifyMicrodeposits =
-  unextractedFinancialConnections.verifyMicrodeposits;
-const mockCollectBankAccount =
-  unextractedFinancialConnections.collectBankAccount;
-const mockCollectBankAccountToken =
-  unextractedFinancialConnections.collectBankAccountToken;
-const mockCollectFinancialConnectionsAccounts =
-  unextractedFinancialConnections.collectFinancialConnectionsAccounts;
 const mockCanAddCardToWallet = NativeStripeSdk.canAddCardToWallet as jest.Mock;
 const mockConfirmPlatformPay = NativePayments.confirmPlatformPay as jest.Mock;
 const mockCreatePlatformPayPaymentMethod =
@@ -344,15 +289,6 @@ function nestedProviders(rootKey: string, nestedKey: string) {
   );
 }
 
-function clearFinancialConnectionsMocks() {
-  financialConnectionsNative.collectFinancialConnectionsAccounts.mockClear();
-  financialConnectionsNative.collectBankAccountToken.mockClear();
-  financialConnectionsNative.collectBankAccount.mockClear();
-  financialConnectionsNative.verifyMicrodeposits.mockClear();
-  financialConnectionsNative.addListener.mockClear();
-  financialConnectionsNative.removeListeners.mockClear();
-}
-
 function clearNativeMocks() {
   mockConfirmPayment.mockClear();
   mockCreatePaymentMethod.mockClear();
@@ -366,10 +302,6 @@ function clearNativeMocks() {
   mockInitPaymentSheet.mockClear();
   mockPresentPaymentSheet.mockClear();
   mockConfirmPaymentSheetPayment.mockClear();
-  mockVerifyMicrodeposits.mockClear();
-  mockCollectBankAccount.mockClear();
-  mockCollectBankAccountToken.mockClear();
-  mockCollectFinancialConnectionsAccounts.mockClear();
   mockCanAddCardToWallet.mockClear();
   mockConfirmPlatformPay.mockClear();
   mockCreatePlatformPayPaymentMethod.mockClear();
@@ -411,16 +343,12 @@ function clearNativeMocks() {
 
 beforeEach(() => {
   clearNativeMocks();
-  clearFinancialConnectionsMocks();
   initialise.mockClear();
   Platform.OS = 'ios';
   jest.spyOn(AppRegistry, 'registerHeadlessTask').mockImplementation(() => {});
   jest.spyOn(TurboModuleRegistry, 'getEnforcing').mockImplementation(((
     name: string
   ) => {
-    if (name === 'StripeFinancialConnections') {
-      return financialConnectionsNative;
-    }
     if (name !== 'StripeSdk') {
       throw new Error(`unexpected module ${name}`);
     }
@@ -444,11 +372,6 @@ const platformPayParams = {
     merchantCountryCode: 'US',
     currencyCode: 'USD',
   },
-} as any;
-
-const bankAccountCollectParams = {
-  paymentMethodType: 'USBankAccount',
-  paymentMethodData: { billingDetails: { name: 'Test' } },
 } as any;
 
 type GuardedNestedCase = {
@@ -794,144 +717,6 @@ describe.each(guardedNestedMismatchCases)(
     });
   }
 );
-
-describe('financial connections under a nested provider', () => {
-  async function readySheet<
-    T extends { status: string; present: () => Promise<unknown> },
-  >(
-    id: string,
-    useSheet: (options: { getConfiguration: () => Promise<any> }) => T,
-    configuration: Record<string, unknown>
-  ) {
-    const { result } = renderHook(
-      () => useSheet({ getConfiguration: async () => configuration }),
-      { wrapper: nestedProviders(`pk_${id}_root`, `pk_${id}_nested`) }
-    );
-    await waitFor(() => expect(result.current.status).toBe('ready'));
-    return result;
-  }
-
-  it('collectBankAccountForPayment calls StripeFinancialConnections with the nested client', async () => {
-    const result = await readySheet(
-      'fc_payment',
-      useCollectBankAccountForPayment,
-      {
-        clientSecret: 'pi_secret',
-        ...bankAccountCollectParams,
-      }
-    );
-    await act(async () => {
-      await result.current.present();
-    });
-    expect(financialConnectionsNative.collectBankAccount).toHaveBeenCalledWith(
-      true,
-      'pi_secret',
-      bankAccountCollectParams,
-      { publishableKey: 'pk_fc_payment_nested' }
-    );
-    expect(mockCollectBankAccount).not.toHaveBeenCalled();
-  });
-
-  it('collectBankAccountForSetup calls StripeFinancialConnections with the nested client', async () => {
-    const result = await readySheet('fc_setup', useCollectBankAccountForSetup, {
-      clientSecret: 'seti_secret',
-      ...bankAccountCollectParams,
-    });
-    await act(async () => {
-      await result.current.present();
-    });
-    expect(financialConnectionsNative.collectBankAccount).toHaveBeenCalledWith(
-      false,
-      'seti_secret',
-      bankAccountCollectParams,
-      { publishableKey: 'pk_fc_setup_nested' }
-    );
-    expect(mockCollectBankAccount).not.toHaveBeenCalled();
-  });
-
-  it('collectBankAccountToken calls StripeFinancialConnections with the nested client', async () => {
-    const result = await readySheet(
-      'fc_token',
-      useFinancialConnectionsTokenSheet,
-      { clientSecret: 'fcsess_secret' }
-    );
-    await act(async () => {
-      await result.current.present();
-    });
-    expect(
-      financialConnectionsNative.collectBankAccountToken
-    ).toHaveBeenCalledWith(
-      'fcsess_secret',
-      {},
-      {
-        publishableKey: 'pk_fc_token_nested',
-      }
-    );
-    expect(mockCollectBankAccountToken).not.toHaveBeenCalled();
-  });
-
-  it('collectFinancialConnectionsAccounts calls StripeFinancialConnections with the nested client', async () => {
-    const result = await readySheet(
-      'fc_accounts',
-      useFinancialConnectionsAccountsSheet,
-      { clientSecret: 'fcsess_secret' }
-    );
-    await act(async () => {
-      await result.current.present();
-    });
-    expect(
-      financialConnectionsNative.collectFinancialConnectionsAccounts
-    ).toHaveBeenCalledWith(
-      'fcsess_secret',
-      {},
-      {
-        publishableKey: 'pk_fc_accounts_nested',
-      }
-    );
-    expect(mockCollectFinancialConnectionsAccounts).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    [
-      'verifyMicrodepositsForPayment',
-      verifyMicrodepositsForPayment,
-      true,
-      'pi_secret',
-    ],
-    [
-      'verifyMicrodepositsForSetup',
-      verifyMicrodepositsForSetup,
-      false,
-      'seti_secret',
-    ],
-  ] as const)(
-    '%s calls StripeFinancialConnections with the nested client',
-    async (id, verify, isPaymentIntent, clientSecret) => {
-      const { result } = renderHook(() => useStripeClient(), {
-        wrapper: nestedProviders(`pk_${id}_root`, `pk_${id}_nested`),
-      });
-      await waitFor(() =>
-        expect(result.current?.publishableKey).toBe(`pk_${id}_nested`)
-      );
-      await act(async () => {
-        await verify(result.current as StripeClient, clientSecret, {
-          amounts: [32, 45],
-        });
-      });
-      expect(
-        financialConnectionsNative.verifyMicrodeposits
-      ).toHaveBeenCalledWith(
-        isPaymentIntent,
-        clientSecret,
-        { amounts: [32, 45] },
-        {
-          publishableKey: `pk_${id}_nested`,
-        }
-      );
-      expect(mockVerifyMicrodeposits).not.toHaveBeenCalled();
-    }
-  );
-});
 
 const noClientNestedCases: {
   id: string;

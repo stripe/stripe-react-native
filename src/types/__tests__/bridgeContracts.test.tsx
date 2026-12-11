@@ -45,16 +45,7 @@ import {
   configureStripe,
   createStripeClient,
   installStripeClient,
-  resolveClientArgs,
 } from '@stripe/react-native-core';
-import {
-  collectBankAccountForPayment,
-  collectBankAccountForSetup,
-  collectBankAccountToken,
-  collectFinancialConnectionsAccounts,
-  verifyMicrodepositsForPayment,
-  verifyMicrodepositsForSetup,
-} from '@stripe/react-native-financial-connections';
 // eslint-disable-next-line import/no-relative-packages
 import { createLinkController } from '../../../packages/payments/link';
 import { CustomerSheet } from '../../components/CustomerSheet';
@@ -128,7 +119,11 @@ const fixtures = fs
     fixture: JSON.parse(
       fs.readFileSync(path.join(fixturesDir, name), 'utf8')
     ) as Fixture,
-  }));
+  }))
+  // packages/financial-connections/__tests__/bridgeContracts.test.ts runs these.
+  .filter(
+    ({ fixture }) => !fixture.method.startsWith('StripeFinancialConnections.')
+  );
 
 /** Fixture input as an app would pass it: "$function" becomes a function. */
 function toJs(value: any): any {
@@ -204,61 +199,8 @@ const specArities = {
   StripePayments: specArity(
     'packages/payments/src/specs/NativeStripePaymentsModule.ts'
   ),
-  StripeFinancialConnections: specArity(
-    'packages/financial-connections/src/specs/NativeStripeFinancialConnectionsModule.ts'
-  ),
   OnrampSdk: specArity('src/specs/NativeOnrampSdkModule.ts'),
 };
-
-const financialConnectionsMethods: Record<string, jest.Mock> = {};
-const financialConnections = new Proxy({} as Record<string, jest.Mock>, {
-  get(_target, name) {
-    const key = String(name);
-    financialConnectionsMethods[key] ??= jest.fn(async () => ({}));
-    return financialConnectionsMethods[key];
-  },
-});
-
-function bridgeFinancialConnectionsClient(client: unknown) {
-  if (client === null) {
-    return null;
-  }
-  if (client != null && typeof client === 'object') {
-    return createStripeClient(
-      client as {
-        publishableKey: string;
-        stripeAccountId?: string;
-        merchantIdentifier?: string;
-        urlScheme?: string;
-      }
-    );
-  }
-  return createStripeClient({ publishableKey: 'pk_test_bridge_contracts' });
-}
-
-async function financialConnectionsCall(
-  method: jest.Mock,
-  run: () => Promise<unknown>,
-  args: unknown[]
-): Promise<Call> {
-  try {
-    await run();
-  } catch (error) {
-    if (method.mock.calls.length > 0) {
-      throw error;
-    }
-    const failed = error as { code?: string; message?: string };
-    return {
-      mock: method,
-      args: [],
-      preNativeError: {
-        code: String(failed.code),
-        message: String(failed.message),
-      },
-    };
-  }
-  return { mock: method, args };
-}
 
 /**
  * Native calls whose argument count differs from the spec. Android rejects a
@@ -415,60 +357,6 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
     'StripePayments.createToken': async ({ params }) => {
       await stripe.createToken(toJs(params));
       return { mock: payments.createToken, args: [params] };
-    },
-    'StripeFinancialConnections.verifyMicrodeposits': async (input) => {
-      const { isPaymentIntent, clientSecret, params, client } = input;
-      const stripeClient = bridgeFinancialConnectionsClient(client);
-      return financialConnectionsCall(
-        financialConnections.verifyMicrodeposits,
-        () =>
-          isPaymentIntent
-            ? verifyMicrodepositsForPayment(
-                stripeClient as NonNullable<typeof stripeClient>,
-                clientSecret,
-                toJs(params)
-              )
-            : verifyMicrodepositsForSetup(
-                stripeClient as NonNullable<typeof stripeClient>,
-                clientSecret,
-                toJs(params)
-              ),
-        stripeClient
-          ? [
-              isPaymentIntent,
-              clientSecret,
-              params,
-              resolveClientArgs(stripeClient),
-            ]
-          : []
-      );
-    },
-    'StripeFinancialConnections.collectBankAccount': async (input) => {
-      const { isPaymentIntent, clientSecret, params, client } = input;
-      const stripeClient = bridgeFinancialConnectionsClient(client);
-      return financialConnectionsCall(
-        financialConnections.collectBankAccount,
-        () =>
-          isPaymentIntent
-            ? collectBankAccountForPayment(
-                stripeClient as NonNullable<typeof stripeClient>,
-                clientSecret,
-                toJs(params)
-              )
-            : collectBankAccountForSetup(
-                stripeClient as NonNullable<typeof stripeClient>,
-                clientSecret,
-                toJs(params)
-              ),
-        stripeClient
-          ? [
-              isPaymentIntent,
-              clientSecret,
-              params,
-              resolveClientArgs(stripeClient),
-            ]
-          : []
-      );
     },
     'StripePayments.initPaymentSheet': async ({ params }) => {
       await stripe.initPaymentSheet(toJs(params));
@@ -787,44 +675,6 @@ function checkoutAndVerticalAdapters(): typeof adapters {
       await controller.confirm();
       return { mock: payments.confirmCheckout, args: [controllerId] };
     },
-    'StripeFinancialConnections.collectBankAccountToken': async ({
-      clientSecret,
-      params,
-      client,
-    }) => {
-      const stripeClient = bridgeFinancialConnectionsClient(client);
-      return financialConnectionsCall(
-        financialConnections.collectBankAccountToken,
-        () =>
-          collectBankAccountToken(
-            stripeClient as NonNullable<typeof stripeClient>,
-            clientSecret,
-            toJs(params)
-          ),
-        stripeClient
-          ? [clientSecret, params, resolveClientArgs(stripeClient)]
-          : []
-      );
-    },
-    'StripeFinancialConnections.collectFinancialConnectionsAccounts': async ({
-      clientSecret,
-      params,
-      client,
-    }) => {
-      const stripeClient = bridgeFinancialConnectionsClient(client);
-      return financialConnectionsCall(
-        financialConnections.collectFinancialConnectionsAccounts,
-        () =>
-          collectFinancialConnectionsAccounts(
-            stripeClient as NonNullable<typeof stripeClient>,
-            clientSecret,
-            toJs(params)
-          ),
-        stripeClient
-          ? [clientSecret, params, resolveClientArgs(stripeClient)]
-          : []
-      );
-    },
     'StripeSdk.canAddCardToWallet': async ({ params }) => {
       await stripe.canAddCardToWallet(toJs(params));
       return { mock: native.canAddCardToWallet, args: [params] };
@@ -1094,9 +944,6 @@ beforeEach(() => {
     if (name === 'StripePayments') {
       return payments;
     }
-    if (name === 'StripeFinancialConnections') {
-      return financialConnections;
-    }
     if (name === 'StripeSdk' || name === 'StripeUnextracted') {
       return NativeStripeSdk;
     }
@@ -1111,21 +958,6 @@ beforeEach(() => {
   (native.createRadarSession as jest.Mock).mockResolvedValue({
     id: 'rse_bridge',
   });
-  financialConnections.collectBankAccountToken.mockResolvedValue({
-    session: { id: 'fcsess_bridge' },
-    token: { id: 'btok_bridge' },
-  });
-  financialConnections.collectFinancialConnectionsAccounts.mockResolvedValue({
-    session: { id: 'fcsess_bridge' },
-  });
-  financialConnections.collectBankAccount.mockResolvedValue({
-    paymentIntent: { id: 'pi_bridge' },
-    setupIntent: { id: 'seti_bridge' },
-  });
-  financialConnections.verifyMicrodeposits.mockResolvedValue({
-    paymentIntent: { id: 'pi_bridge' },
-    setupIntent: { id: 'seti_bridge' },
-  });
 });
 
 afterEach(() => {
@@ -1133,10 +965,6 @@ afterEach(() => {
     expect([
       ...arityMismatches('StripeSdk', recorded.StripeSdk),
       ...arityMismatches('StripePayments', recorded.StripePayments),
-      ...arityMismatches(
-        'StripeFinancialConnections',
-        financialConnectionsMethods
-      ),
       ...arityMismatches('OnrampSdk', recorded.OnrampSdk),
     ]).toEqual([]);
   } finally {
@@ -1160,11 +988,9 @@ it('reports a native call whose argument count differs from the spec', () => {
 });
 
 /**
- * Native calls written in root `src/`, `packages/payments/src`, and
- * `packages/financial-connections/src` (outside tests and specs), with their
- * argument count, so call sites that no fixture adapter drives are checked
- * too. Payment calls live in the payments package. Financial Connections
- * calls live in that package.
+ * Native calls written in root `src/` and `packages/payments/src` (outside
+ * tests and specs), with their argument count, so call sites that no fixture
+ * adapter drives are checked too. Payment calls live in the payments package.
  */
 function sourceNativeCalls(): {
   site: string;
@@ -1184,14 +1010,6 @@ function sourceNativeCalls(): {
       extraReceivers: {
         nativeSdk: 'StripePayments',
         sdk: 'StripePayments',
-      },
-    },
-    {
-      dir: path.join(__dirname, '../../../packages/financial-connections/src'),
-      sitePrefix: 'packages/financial-connections/src',
-      extraReceivers: {
-        sdk: 'StripeFinancialConnections',
-        getNativeFinancialConnections: 'StripeFinancialConnections',
       },
     },
   ];
@@ -1282,16 +1100,6 @@ function collectSourceNativeCalls(
 it('passes every spec argument at each native call site in src', () => {
   const calls = sourceNativeCalls();
   expect(calls.length).toBeGreaterThan(60);
-  expect(
-    calls.some(
-      (call) =>
-        call.site.startsWith(
-          'packages/financial-connections/src/functions.ts'
-        ) &&
-        call.moduleName === 'StripeFinancialConnections' &&
-        call.name === 'collectBankAccountToken'
-    )
-  ).toBe(true);
   expect(
     calls
       .filter((call) => call.args !== specArities[call.moduleName][call.name])

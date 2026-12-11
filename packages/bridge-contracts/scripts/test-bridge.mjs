@@ -441,7 +441,11 @@ export function main(argv = process.argv) {
     run(
       'Jest contract test',
       'yarn',
-      ['jest', 'src/types/__tests__/bridgeContracts.test.tsx'],
+      [
+        'jest',
+        'src/types/__tests__/bridgeContracts.test.tsx',
+        'packages/financial-connections/__tests__/bridgeContracts.test.ts',
+      ],
       repoRoot
     );
   }
