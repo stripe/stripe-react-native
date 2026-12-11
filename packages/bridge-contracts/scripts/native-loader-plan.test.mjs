@@ -13,10 +13,7 @@ import {
 } from './test-bridge.mjs';
 
 function assertBridgeDerivedDataPath(derived) {
-  const root = path.join(
-    os.homedir(),
-    'Library/Developer/Xcode/DerivedData'
-  );
+  const root = path.join(os.homedir(), 'Library/Developer/Xcode/DerivedData');
   assert.equal(path.dirname(derived), root);
   const name = path.basename(derived);
   const repoName = path.basename(fs.realpathSync(repoRoot));
@@ -102,6 +99,7 @@ test('main rejects an unknown step and an unknown family before any loader', () 
 
 const ROOT_TASK = ':stripe_stripe-react-native:testDebugUnitTest';
 const ISSUING_TASK = ':stripe_react-native-issuing:testDebugUnitTest';
+const ONRAMP_TASK = ':stripe_react-native-onramp:testDebugUnitTest';
 const BRIDGE_FILTER = ['--tests', 'com.reactnativestripesdk.bridgecontracts.*'];
 
 function gradleTasks(args) {
@@ -115,13 +113,17 @@ function assertEachTaskFiltered(args) {
   }
 }
 
-test('without packages/issuing/android only the root unit task runs, filtered', () => {
+test('without package android projects only the root unit task runs, filtered', () => {
   const asked = [];
   const { args } = nativeLoaderPlan(null, (relative) => {
     asked.push(relative);
     return false;
   }).android;
-  assert.deepEqual(asked, ['packages/issuing/android']);
+  assert.deepEqual(asked, [
+    'packages/onramp/ios',
+    'packages/issuing/android',
+    'packages/onramp/android',
+  ]);
   assert.deepEqual(gradleTasks(args), [ROOT_TASK]);
   assert.deepEqual(args.slice(-3), [ROOT_TASK, ...BRIDGE_FILTER]);
   assertEachTaskFiltered(args);
@@ -147,6 +149,73 @@ test('the default existence check reads packages/issuing/android in this repo', 
   );
   const { args } = nativeLoaderPlan(null).android;
   assert.equal(args.includes(ISSUING_TASK), present);
+  assertEachTaskFiltered(args);
+});
+
+function existsOnly(...present) {
+  return (relative) => present.includes(relative);
+}
+
+test('with issuing and onramp android projects each unit task gets its own bridge filter', () => {
+  const { args } = nativeLoaderPlan(
+    null,
+    existsOnly('packages/issuing/android', 'packages/onramp/android')
+  ).android;
+  assert.deepEqual(gradleTasks(args), [ROOT_TASK, ISSUING_TASK, ONRAMP_TASK]);
+  assertEachTaskFiltered(args);
+});
+
+test('the onramp unit task runs only for families that hold onramp fixtures', () => {
+  const exists = existsOnly('packages/onramp/android');
+  const tasksFor = (families) =>
+    gradleTasks(nativeLoaderPlan(families, exists).android.args);
+  assert.deepEqual(tasksFor(['onramp']), [ROOT_TASK, ONRAMP_TASK]);
+  assert.deepEqual(tasksFor(['core']), [ROOT_TASK, ONRAMP_TASK]);
+  assert.deepEqual(tasksFor(['payment-sheet', 'embedded']), [ROOT_TASK]);
+  assert.deepEqual(tasksFor([]), [ROOT_TASK, ONRAMP_TASK]);
+});
+
+const ROOT_IOS_TESTS = '-only-testing:ReactTestAppTests/BridgeContractTests';
+const ONRAMP_IOS_TESTS =
+  '-only-testing:ReactTestAppTests/OnrampBridgeContractTests';
+
+function iosTestClasses(args) {
+  return args.filter((arg) => arg.startsWith('-only-testing:'));
+}
+
+test('without the onramp ios package only the root XCTest class runs', () => {
+  const args = nativeLoaderPlan(null, existsOnly()).ios.args;
+  assert.deepEqual(iosTestClasses(args), [ROOT_IOS_TESTS]);
+});
+
+test('the onramp XCTest class runs only for families that hold onramp fixtures', () => {
+  const exists = existsOnly('packages/onramp/ios');
+  const classesFor = (families) =>
+    iosTestClasses(nativeLoaderPlan(families, exists).ios.args);
+  assert.deepEqual(classesFor(null), [ROOT_IOS_TESTS, ONRAMP_IOS_TESTS]);
+  assert.deepEqual(classesFor([]), [ROOT_IOS_TESTS, ONRAMP_IOS_TESTS]);
+  assert.deepEqual(classesFor(['onramp']), [ROOT_IOS_TESTS, ONRAMP_IOS_TESTS]);
+  assert.deepEqual(classesFor(['core']), [ROOT_IOS_TESTS, ONRAMP_IOS_TESTS]);
+  assert.deepEqual(classesFor(['payment-sheet', 'embedded']), [ROOT_IOS_TESTS]);
+});
+
+test('the onramp android project does not select the onramp XCTest class', () => {
+  const args = nativeLoaderPlan(null, existsOnly('packages/onramp/android')).ios
+    .args;
+  assert.deepEqual(iosTestClasses(args), [ROOT_IOS_TESTS]);
+});
+
+test('the default existence check reads the onramp ios package in this repo', () => {
+  assert.equal(
+    iosTestClasses(nativeLoaderPlan(null).ios.args).includes(ONRAMP_IOS_TESTS),
+    fs.existsSync(path.join(repoRoot, 'packages/onramp/ios'))
+  );
+});
+
+test('the default existence check reads packages/onramp/android in this repo', () => {
+  const present = fs.existsSync(path.join(repoRoot, 'packages/onramp/android'));
+  const { args } = nativeLoaderPlan(null).android;
+  assert.equal(args.includes(ONRAMP_TASK), present);
   assertEachTaskFiltered(args);
 });
 
@@ -191,7 +260,10 @@ test('iOS loader uses bridge DerivedData and the source React-Core framework fla
     ),
     true
   );
-  assert.equal(cflags.split(' -I$(PODS_CONFIGURATION_BUILD_DIR)/').length - 1, 11);
+  assert.equal(
+    cflags.split(' -I$(PODS_CONFIGURATION_BUILD_DIR)/').length - 1,
+    11
+  );
   for (const product of [
     'React-Core',
     'RCTDeprecation',
@@ -219,10 +291,7 @@ test('iOS loader uses bridge DerivedData and the source React-Core framework fla
     patched.includes('"$(PODS_CONFIGURATION_BUILD_DIR)/React-Core"'),
     true
   );
-  assert.equal(
-    patched.includes(`-F"${derived}/link-frameworks"`),
-    true
-  );
+  assert.equal(patched.includes(`-F"${derived}/link-frameworks"`), true);
   assert.equal(patched.includes('-framework "RCTFabric"'), true);
   assert.equal(patched.includes('-framework "hermesvm"'), true);
   assert.equal(patched.includes('-framework "hermes"'), true);

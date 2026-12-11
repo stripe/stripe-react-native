@@ -73,12 +73,18 @@ android {
       test.jacoco.excludes = ['jdk.internal.*']
       def bridgeContractFixtures = file("${projectDir}/../../../packages/bridge-contracts/fixtures")
       test.systemProperty "bridgeContracts.fixturesDir", bridgeContractFixtures.absolutePath
+      // Set by test-bridge.mjs --families=. Absent means every fixture.
+      def bridgeFixtureFamilies = project.findProperty("bridgeContracts.families")
+      if (bridgeFixtureFamilies) {
+        test.systemProperty "bridgeContracts.families", bridgeFixtureFamilies.toString()
+      }
     }
   }
 
   sourceSets.test {
     java {
       srcDir "${projectDir}/../../../android/src/sharedTest/java"
+      srcDir "${projectDir}/../../bridge-contracts/android/java"
       // Checkout fixtures are payments tests. Onramp only needs the shared promise and client helpers.
       exclude "com/reactnativestripesdk/checkout/**"
     }

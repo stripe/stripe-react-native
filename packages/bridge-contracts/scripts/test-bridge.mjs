@@ -201,9 +201,9 @@ export function patchHostXcconfig(text, derivedData) {
   const products = LINK_PRODUCTS.map(
     (name) => `"$(PODS_CONFIGURATION_BUILD_DIR)/${name}"`
   ).join(' ');
-  const frameworks = LINK_FRAMEWORKS.map(
-    (name) => `-framework "${name}"`
-  ).join(' ');
+  const frameworks = LINK_FRAMEWORKS.map((name) => `-framework "${name}"`).join(
+    ' '
+  );
   const stub = `-F"${derivedData}/link-frameworks"`;
   return text
     .split('\n')
@@ -295,6 +295,16 @@ export function nativeLoaderPlan(
   const specifier = SIMULATOR_ID.test(destination)
     ? `id=${destination}`
     : `name=${destination}`;
+  // The Onramp suites fail when the family filter leaves them no fixtures.
+  // initialise.onramp.json lives in fixtures/core.
+  const loadsOnramp =
+    !families?.length ||
+    families.includes('onramp') ||
+    families.includes('core');
+  const iosTests = ['-only-testing:ReactTestAppTests/BridgeContractTests'];
+  if (exists('packages/onramp/ios') && loadsOnramp) {
+    iosTests.push('-only-testing:ReactTestAppTests/OnrampBridgeContractTests');
+  }
   const iosArgs = [
     'test',
     '-workspace',
@@ -303,7 +313,7 @@ export function nativeLoaderPlan(
     `platform=iOS Simulator,${specifier}`,
     '-scheme',
     'ReactTestApp',
-    '-only-testing:ReactTestAppTests/BridgeContractTests',
+    ...iosTests,
     '-derivedDataPath',
     sourceDerivedDataPath(),
     bridgeOtherCflags(),
@@ -318,6 +328,10 @@ export function nativeLoaderPlan(
   // Gradle fails the build when a requested project does not exist.
   if (exists('packages/issuing/android')) {
     testTasks.push(':stripe_react-native-issuing:testDebugUnitTest');
+  }
+  // initialise.onramp.json lives in fixtures/core, so core selects Onramp too.
+  if (exists('packages/onramp/android') && loadsOnramp) {
+    testTasks.push(':stripe_react-native-onramp:testDebugUnitTest');
   }
   // --tests applies only to the task right before it.
   for (const task of testTasks) {
