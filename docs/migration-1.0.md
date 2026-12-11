@@ -135,7 +135,7 @@ Calling `installStripeClient` for a single call is the forbidden swap: it change
 
 Calls from `@stripe/stripe-react-native` that pass no per-call client use the process client. `useEmbeddedPaymentElement`, `PaymentMethodMessagingElement`, and `AddToWalletButton` pass the nearest provider's client instead. A call that takes a client runs on that client, or fails when that API cannot take one. [Which client each API uses](#which-client-each-api-uses) is the list. Legacy `@stripe/stripe-react-native` calls do not detect a process-client switch mid-flow; they keep using whichever client is installed when native runs.
 
-A legacy hook call or `CustomerSheet` that sends no client, under a `StripeClientProvider` whose client is not the process client, returns `{ error }` with `stripeErrorCode: 'client_mismatch'` and does not call native. That provider is a nested provider whose client differs, a sibling root provider that is not the most recently mounted root, or any provider after a later `installStripeClient` call installed a different client. Under any provider before any client is installed, the call reaches native, which reports that Stripe is not initialised. `useCheckoutElements` reports that error in its `error` state. A hook call whose row is `no-client`, such as `resetPaymentSheetCustomer`, `canAddCardToWallet`, `openPlatformPaySetup`, `updatePlatformPaySheet`, `isSamsungPaySupported`, or `getCryptoTokenDisplayData`, reads no account and calls native under any provider. Imperative functions imported from `@stripe/stripe-react-native`, including `createCheckoutElements`, have no provider: under the same provider they still run on the process client without that error.
+A legacy hook call or `CustomerSheet` that sends no client, under a `StripeClientProvider` whose client is not the process client, returns `{ error }` with `stripeErrorCode: 'client_mismatch'` and does not call native. That provider is a nested provider whose client differs, a sibling root provider that is not the most recently mounted root, or any provider after a later `installStripeClient` call installed a different client. Under any provider before any client is installed, the call reaches native, which reports that Stripe is not initialised. `useCheckoutElements` reports that error in its `error` state. A hook call whose row is `no-client`, such as `resetPaymentSheetCustomer`, `canAddCardToWallet`, `openPlatformPaySetup`, or `updatePlatformPaySheet`, reads no account and calls native under any provider. Imperative functions imported from `@stripe/stripe-react-native`, including `createCheckoutElements`, have no provider: under the same provider they still run on the process client without that error.
 
 ### Which client each API uses
 
@@ -212,8 +212,10 @@ The rule is the same on both platforms. Each API on each platform is `call-clien
 | `component:GooglePayButton` | android | no-client | this PR | Takes no client. Reads the process key and account from `PaymentConfiguration` for the tokenization spec. Sends no Stripe request. | — |
 | `StripeSdk.initLinkController and LinkController calls` | ios | call-client | this PR | Runs on the call's client. 3D Secure uses the default styling. | — |
 | `StripeSdk.initLinkController and LinkController calls` | android | call-client | this PR | Runs on the call's client. | — |
-| `OnrampSdk.configureOnramp` | ios | call-client | this PR | Runs on the call's client. | — |
+| `OnrampSdk.configureOnramp` | ios | hard-fail | this PR | Fails with `client_mismatch` when the call client differs from the process client. | Removed when stripe-ios looks up the Link auth token on the coordinator's client. |
 | `OnrampSdk.configureOnramp` | android | hard-fail | this PR | Fails with `client_mismatch` when the call client differs from the process client, when the process client has a `stripeAccountId`, and again if configuration changes during the call. | Removed when stripe-android `OnrampInteractor.configure` stops calling `PaymentConfiguration.init`, or Onramp configure takes a client. |
+| `StripeOnrampProvider` | ios | hard-fail | this PR | Fails with `client_mismatch` when its client prop, or a nested `StripeClientProvider` client, differs from the installed process client, because `configureOnramp` fails. It does not install that client. | Removed with the iOS `configureOnramp` hard-fail. |
+| `StripeOnrampProvider` | android | hard-fail | this PR | Fails with `client_mismatch` when its client prop, or a nested `StripeClientProvider` client, differs from the installed process client, because `configureOnramp` fails. It does not install that client. | Removed with the Android `configureOnramp` hard-fail. |
 | `OnrampSdk.authenticateUserWithToken` | ios | hard-fail | this PR | Fails with `client_mismatch` when the Onramp client differs from the process client. | Removed when stripe-ios looks up the Link auth token on the coordinator's client. |
 | `OnrampSdk.authenticateUserWithToken` | android | hard-fail | this PR | Fails with `client_mismatch` when the client recorded when the latest `configureOnramp` completed differs from the process client. After `logout`, call `configureOnramp` again. | Removed when `authenticateUserWithToken` takes a client. |
 | `OnrampSdk.hasLinkAccount, registerLinkUser, registerWalletAddress, deleteWalletAddress, getWalletOwnershipChallenge, submitWalletOwnershipSignature, attachKycInfo, retrieveMissingIdentifiers, submitIdentifiers, presentUserAttestation, fulfillKycRequirements, presentTermsAndConditionsIfNeeded, presentTermsOfServiceIfNeeded, updatePhoneNumber, verifyIdentity, presentKycInfoVerification, collectPaymentMethod, createCryptoPaymentToken, performCheckout, onrampAuthorize, logout` | ios | call-client | this PR | Runs on the coordinator created with the call's client. | — |
@@ -225,7 +227,7 @@ The rule is the same on both platforms. Each API on each platform is `call-clien
 
 A `hard-fail` row fails with code `Failed` (`FailedError` in `@stripe/react-native-core`) and `stripeErrorCode: 'client_mismatch'`. The message names that API and that platform, then the call's client and the installed client by truncated publishable key and `stripeAccountId` (nil equals empty). `StripeSdk.initCustomerSheet`, `StripeSdk.confirmPlatformPay`, `OnrampSdk.configureOnramp`, `OnrampSdk.authenticateUserWithToken`, and a legacy hook under a nested provider report `{ error }`. `StripeSdk.createCheckout` rejects. `component:PaymentMethodMessagingElementView` reports `state.error`. Each of these errors carries `stripeErrorCode`.
 
-`OnrampSdk.configureOnramp` on Android runs only when its publishable key equals the process client's key and the process client has no `stripeAccountId`. Under that invariant, the process configuration rewrite is the same value the process client already holds, and the check after configure only catches an install that ran during configure. Use a root client without a `stripeAccountId`, and pass a per-call client for connected-account work. One Onramp session at a time: configuring again replaces the previous session (one native coordinator).
+`OnrampSdk.configureOnramp` on Android runs only when its publishable key equals the process client's key and the process client has no `stripeAccountId`. Under that invariant, the process configuration rewrite is the same value the process client already holds, and the check after configure only catches an install that ran during configure. Use a root client without a `stripeAccountId`, and pass a per-call client for connected-account work. `OnrampSdk.configureOnramp` on iOS runs only when the call's client equals the process client, because `authenticateUserWithToken` reads the process client. One Onramp session at a time: configuring again replaces the previous session (one native coordinator).
 
 Follow-on calls take no client parameter and have no row of their own. Each runs on the sheet, element, or controller that its init or create call built, so that call's row applies. They are `StripeSdk.presentPaymentSheet`, `StripeSdk.confirmPaymentSheetPayment`, `StripeSdk.intentCreationCallback`, `StripeSdk.confirmationTokenCreationCallback`, `StripeSdk.customPaymentMethodResultCallback`, `StripeSdk.confirmEmbeddedPaymentElement`, `StripeSdk.updateEmbeddedPaymentElement`, `StripeSdk.clearEmbeddedPaymentOption`, `StripeSdk.presentCustomerSheet`, `StripeSdk.retrieveCustomerSheetPaymentOptionSelection`, `StripeSdk.customerAdapterFetchPaymentMethodsCallback`, `StripeSdk.customerAdapterAttachPaymentMethodCallback`, `StripeSdk.customerAdapterDetachPaymentMethodCallback`, `StripeSdk.customerAdapterSetSelectedPaymentOptionCallback`, `StripeSdk.customerAdapterFetchSelectedPaymentOptionCallback`, `StripeSdk.customerAdapterSetupIntentClientSecretForCustomerAttachCallback`, `StripeSdk.clientSecretProviderSetupIntentClientSecretCallback`, `StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback`, `StripeSdk.platformPayIntentCreationCallback`, and the Checkout controller methods `StripeSdk.updateCheckoutEmail`, `StripeSdk.updateCheckoutShippingAddress`, `StripeSdk.applyCheckoutPromotionCode`, `StripeSdk.removeCheckoutPromotionCode`, `StripeSdk.clearCheckoutPaymentOption`, `StripeSdk.presentCheckoutPaymentElement`, `StripeSdk.presentCheckoutShippingAddressElement`, `StripeSdk.confirmCheckout`, `StripeSdk.runCheckoutServerUpdate`, `StripeSdk.completeCheckoutServerUpdate`, and `StripeSdk.destroyCheckout`.
 
@@ -678,4 +680,67 @@ if (messaging.status === 'error') {
 ```
 
 `@stripe/stripe-react-native` still exposes `<PaymentMethodMessagingElement configuration appearance onStateChange />` until an app switches imports.
+
+## @stripe/react-native-onramp
+
+Every export of `@stripe/react-native-onramp` is in preview. Install the package and rebuild the app: it autolinks its native module like any other package. `pod 'stripe-react-native/Onramp'` fails `pod install`, and `StripeSdk_includeOnramp` is ignored. The Stripe Expo config plugin no longer takes `includeOnramp`; remove a leftover `pod 'stripe-react-native/Onramp'` line from an earlier prebuild, or run `expo prebuild --clean`. StripeCryptoOnramp captures identity documents with the camera, so iOS needs `NSCameraUsageDescription`, and iOS terminates the app when the camera opens without it. In Expo, add `@stripe/react-native-onramp` to `plugins`: it sets the key only if the app has not, and takes `cameraPermission` to set the string. In a bare app, add the key to `Info.plist`. Android needs nothing. This package depends on `@stripe/react-native-core` and `@stripe/react-native-payments`, and uses the platform floor core owns. `LinkAppearance`, `ApplePayBaseParams`, and `ApplePayPaymentMethodParams` come from `@stripe/react-native-payments`. The `OnrampSdk` native module lives in `@stripe/react-native-onramp` (`stripe-react-native-onramp`, which links StripeCryptoOnramp). `@stripe/stripe-react-native` no longer exports `useOnramp`, the `Onramp` namespace, or the Onramp types.
+
+Old: `useOnramp()` from `@stripe/stripe-react-native` returns `configure` and one async function per step. Each resolves `{ error }` on failure, and status literals are PascalCase (`Consented`, `Denied`, `Confirmed`, `UpdateAddress`).
+
+New: `createOnramp(client, options)` resolves an `OnrampSession`, and every step is a function that takes the session first. `StripeOnrampProvider` creates the session in React, and `useOnramp()` reads it. Each step also has a hook. Functions throw `StripeError` and do not return `{ error }`. Status literals are camelCase (`consented`, `denied`, `confirmed`, `updateAddress`).
+
+```tsx
+import {
+  createStripeClient,
+  installStripeClient,
+} from '@stripe/react-native-core';
+import {
+  authorize,
+  createOnramp,
+  hasLinkAccount,
+} from '@stripe/react-native-onramp';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+await installStripeClient(client);
+
+const onramp = await createOnramp(client, {
+  merchantDisplayName: 'Example, Inc.',
+  appearance: { style: 'AUTOMATIC' },
+});
+
+if (await hasLinkAccount(onramp, 'jane@example.com')) {
+  const result = await authorize(onramp, linkAuthIntentId);
+}
+```
+
+| Old | New |
+| --- | --- |
+| `configure(config)` | `createOnramp(client, options)` or `StripeOnrampProvider` |
+| `hasLinkAccount(email)` resolves `{ hasLinkAccount }` | `hasLinkAccount(onramp, email)` resolves `boolean` |
+| `authorize(id)` resolves `{ status: 'Consented', customerId }` | `authorize(onramp, id)` resolves `{ status: 'consented', customerId }` |
+| `registerLinkUser(info)` resolves `{ customerId }` | `registerLinkUser(onramp, info)` resolves the customer id |
+| `registerWalletAddress(address, network)` | `registerWalletAddress(onramp, { walletAddress, network })` |
+| `deleteWalletAddress(walletId)` | `deleteWalletAddress(onramp, walletId)` |
+| `getWalletOwnershipChallenge(address, network)` resolves `{ challenge }` | `getWalletOwnershipChallenge(onramp, { walletAddress, network })` resolves the challenge |
+| `submitWalletOwnershipSignature(challengeId, signature)` resolves `{ consumerWallet }` | `submitWalletOwnershipSignature(onramp, { challengeId, signature })` resolves the wallet |
+| `fulfillKycRequirements()` resolves `{ status: 'Submitted' }` | `fulfillKycRequirements(onramp)` resolves `{ status: 'submitted' }`, `pendingVerification`, or `notRequired` |
+| `presentTermsAndConditionsIfNeeded()` and `presentTermsOfServiceIfNeeded()` resolve `{ status: 'Accepted' }` | Both take the session and resolve `{ status: 'accepted' }` or `notRequired` |
+| `presentKycInfoVerification(address \| null)` | `presentKycInfoVerification(onramp)`, then `result.updateAddress(address)` |
+| `presentUserAttestation()` resolves `{ status: 'Confirmed' }` | `presentUserAttestation(onramp)` resolves `void` |
+| `collectPaymentMethod(type, params)` then `createCryptoPaymentToken()` | `collectPaymentMethod(onramp, type, params)` resolves `createCryptoPaymentToken` with the display data |
+| `isSamsungPaySupported()` | `isSamsungPaySupported(onramp)`; Android needs `samsungPay` in the `createOnramp` options |
+| `getCryptoTokenDisplayData(token)` resolves `{ displayData }` | `getCryptoTokenDisplayData(onramp, token)` resolves the display data |
+| `performCheckout(id, provideSecret)` | `performCheckout(onramp, id, getCheckoutClientSecret)`; the callback receives the session id |
+| `logOut()` | `logOut(onramp)` |
+| `isAuthError(error)` | `isAuthError(error)` on a thrown error, plus `refreshLinkAuth` and `withLinkAuthRetry` |
+
+`createOnramp` does not call `installStripeClient`. Install the client first, as the example does, or mount a root `StripeClientProvider`. `configureOnramp`, and so `createOnramp`, rejects any other client with `stripeErrorCode: 'client_mismatch'` on iOS and Android. On Android, `configureOnramp` also rejects an installed client with a `stripeAccountId`. `StripeOnrampProvider` fails the same way when its `client` prop, or a nested `StripeClientProvider` client, differs from the installed process client. Only one session is active at a time, and `createOnramp` destroys the previous session before it configures, so the provider ends any active Onramp session before it fails. A `performCheckout` running on that session rejects with 'This Onramp session has been destroyed.' The provider does not install that client. After the root `StripeClientProvider` switches clients, a provider that follows it can stay in `error` with `client_mismatch`; call `reload()` from `useOnramp`. `destroy()` and provider unmount end the JS session only. The native coordinator stays until the next `createOnramp` or `logOut`. On Android, a JS reload also ends it. On iOS, it stays across a JS reload until the app restarts; the reload only fails a checkout that is waiting for its client secret.
+
+`logOut(onramp)` logs out and destroys the session. On iOS and Android, Onramp is no longer configured, the session is not `ready`, hook `can*` flags are false, and a later call throws. Call `createOnramp` again before the next step. On Android, after another client was installed, `logOut` fails with `client_mismatch` like the other session calls that use the coordinator or presenter, including `OnrampSdk.authenticateUserWithToken`. It does not log out natively, and it still destroys the session.
+
+`attachKycInfo`, `updatePhoneNumber`, `authenticateUserWithToken`, `verifyIdentity`, `retrieveMissingIdentifiers`, and `submitIdentifiers` take the session first and resolve the success value.
+
+Pass `getAuthIntentId` to `createOnramp` or `StripeOnrampProvider` to let `refreshLinkAuth`, `withLinkAuthRetry`, and the auth-gated hooks re-authenticate an expired Link session once.
+
+`collectPaymentMethod` takes `Card`, `BankAccount`, `CardAndBankAccount`, `PlatformPay`, or `SamsungPay`. `SamsungPay` is Android only and needs `samsungPay` in the `createOnramp` options.
 

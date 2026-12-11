@@ -138,7 +138,7 @@ yarn test:unit:android
 
 Every value that crosses the bridge untyped has shared fixtures in `packages/bridge-contracts/fixtures/<family>/<method>.<case>.json`. That covers TurboModule parameters typed `UnsafeObject` or `Object`, results typed `UnsafeObject`, and component props typed `UnsafeMixed`. The same file is loaded by three tests:
 
-- **Jest** (`src/types/__tests__/bridgeContracts.test.tsx`) calls the public API with the fixture input and checks that the TurboModule receives exactly that input.
+- **Jest** (`src/types/__tests__/bridgeContracts.test.tsx`) calls the public API with the fixture input and checks that the TurboModule receives exactly that input. `OnrampSdk` fixtures run in `packages/onramp/__tests__/bridgeContracts.test.ts`, `packages/onramp/ios/Tests/OnrampBridgeContractTests.swift`, and `packages/onramp/android/src/test/.../bridgecontracts/OnrampBridgeContractTest.kt` instead.
 - **XCTest** (`ios/Tests/BridgeContractTests.swift`) and **Robolectric** (`android/src/test/.../bridgecontracts/BridgeContractTest.kt`) pass the input to the production mapper and check the resulting Stripe SDK objects.
 
 The Android fixture loader and assertions (`BridgeFixture` and `BridgeAssert` in `com.reactnativestripesdk.bridgecontracts`) live in `packages/bridge-contracts/android/java`, a private package that is never published. A package whose Robolectric tests load fixtures adds one line to its `android/build.gradle`: `sourceSets.test.java.srcDir "${projectDir}/<path to repo root>/packages/bridge-contracts/android/java"`.
@@ -180,7 +180,7 @@ A fixture looks like this:
 
 1. Add the method to `inventory.json` with its family. `check.mjs` tells you if you forget.
 2. Add `fixtures/<family>/<method>.<case>.json`. Start from the TypeScript input an app would pass.
-3. Add a JS adapter in `src/types/__tests__/bridgeContracts.test.tsx` that calls the public API. For a `component:` entry, the adapter renders the public component and records the props its native component receives.
+3. Add a JS adapter in `src/types/__tests__/bridgeContracts.test.tsx` that calls the public API, or in the package's `bridgeContracts.test.ts` for a package-owned module such as `OnrampSdk`. For a `component:` entry, the adapter renders the public component and records the props its native component receives.
 4. Add a runner for the method on each platform: in `ios/Tests/BridgeRunners.swift` or one of its `BridgeRunners+<Families>.swift` extensions, and in `android/src/test/java/com/reactnativestripesdk/bridgecontracts/BridgeRunners.kt` or one of the `<Families>Runners.kt` files beside it. A runner calls the production mapper (not a copy of it) and returns the objects the keys resolve against. When the two SDKs name a property differently, add an alias from the shared key to the native path instead of renaming the key. If the mapper cannot be called without UI or the network, extract it in a separate refactor commit first. When the call itself needs UI or the network, call the mapper directly, and call the method only for inputs it rejects before that point. A component runner sets the props on the native view or view manager, as React does, and reads back the state the prop setters put on the Stripe views.
 5. On iOS, re-run `yarn pods` after adding a Swift test file, so the Podfile adds it to `ReactTestAppTests`.
 6. Run `yarn test:bridge`.
