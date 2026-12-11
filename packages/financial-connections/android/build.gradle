@@ -57,6 +57,7 @@ android {
   sourceSets.main {
     java.srcDirs = ["src/main/java"]
   }
+  sourceSets.test.java.srcDir "${projectDir}/../../bridge-contracts/android/java"
 
   buildTypes {
     debug {
@@ -69,6 +70,16 @@ android {
     unitTests.all { test ->
       test.jacoco.includeNoLocationClasses = true
       test.jacoco.excludes = ['jdk.internal.*']
+      // Shared bridge fixtures. The umbrella scan skips the methods this module owns.
+      // test-bridge.mjs passes -PbridgeContracts.fixturesDir for the gate loader.
+      def configuredFixtures = project.findProperty("bridgeContracts.fixturesDir")
+      def bridgeContractFixtures = configuredFixtures
+        ? file(configuredFixtures.toString())
+        : file("${projectDir}/../../bridge-contracts/fixtures")
+      test.systemProperty "bridgeContracts.fixturesDir", bridgeContractFixtures.absolutePath
+      if (bridgeContractFixtures.exists()) {
+        test.inputs.dir(bridgeContractFixtures).withPropertyName("bridgeContractFixtures")
+      }
     }
   }
 }

@@ -3,12 +3,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { repoRoot } from './lib.mjs';
+import { fixturesDir, repoRoot } from './lib.mjs';
 import {
   main,
   nativeLoaderPlan,
   parseBridgeArgs,
   patchHostXcconfig,
+  runsFinancialConnections,
   withHostLinkPatch,
 } from './test-bridge.mjs';
 
@@ -102,7 +103,13 @@ test('main rejects an unknown step and an unknown family before any loader', () 
 
 const ROOT_TASK = ':stripe_stripe-react-native:testDebugUnitTest';
 const ISSUING_TASK = ':stripe_react-native-issuing:testDebugUnitTest';
+const FINANCIAL_CONNECTIONS_TASK =
+  ':stripe_react-native-financial-connections:testDebugUnitTest';
 const BRIDGE_FILTER = ['--tests', 'com.reactnativestripesdk.bridgecontracts.*'];
+const FINANCIAL_CONNECTIONS_FILTER = [
+  '--tests',
+  'com.reactnativestripe.financialconnections.FinancialConnectionsBridgeContractTest',
+];
 
 function gradleTasks(args) {
   return args.filter((arg) => arg.startsWith(':'));
@@ -111,19 +118,22 @@ function gradleTasks(args) {
 function assertEachTaskFiltered(args) {
   for (const task of gradleTasks(args)) {
     const index = args.indexOf(task);
-    assert.deepEqual(args.slice(index + 1, index + 3), BRIDGE_FILTER, task);
+    const filter =
+      task === FINANCIAL_CONNECTIONS_TASK
+        ? FINANCIAL_CONNECTIONS_FILTER
+        : BRIDGE_FILTER;
+    assert.deepEqual(args.slice(index + 1, index + 3), filter, task);
   }
 }
 
-test('without packages/issuing/android only the root unit task runs, filtered', () => {
+test('without packages/issuing/android only the root and financial-connections unit tasks run, filtered', () => {
   const asked = [];
   const { args } = nativeLoaderPlan(null, (relative) => {
     asked.push(relative);
     return false;
   }).android;
   assert.deepEqual(asked, ['packages/issuing/android']);
-  assert.deepEqual(gradleTasks(args), [ROOT_TASK]);
-  assert.deepEqual(args.slice(-3), [ROOT_TASK, ...BRIDGE_FILTER]);
+  assert.deepEqual(gradleTasks(args), [ROOT_TASK, FINANCIAL_CONNECTIONS_TASK]);
   assertEachTaskFiltered(args);
 });
 
@@ -173,6 +183,74 @@ test('native loaders receive a family filter only when one is set', () => {
     false
   );
   assert.deepEqual(nativeLoaderPlan([]), all);
+});
+
+const FINANCIAL_CONNECTIONS_ONLY_TESTING =
+  '-only-testing:ReactTestAppTests/FinancialConnectionsBridgeContractTests';
+const UMBRELLA_ONLY_TESTING =
+  '-only-testing:ReactTestAppTests/BridgeContractTests';
+const FINANCIAL_CONNECTIONS_TEST =
+  'com.reactnativestripe.financialconnections.FinancialConnectionsBridgeContractTest';
+
+function assertFinancialConnectionsTask(args, expected) {
+  assert.equal(args.includes(FINANCIAL_CONNECTIONS_TASK), expected);
+  assert.equal(args.includes(FINANCIAL_CONNECTIONS_TEST), expected);
+  assert.equal(
+    args.includes(`-PbridgeContracts.fixturesDir=${fixturesDir}`),
+    expected
+  );
+  assertEachTaskFiltered(args);
+}
+
+test('financial-connections bridge loader runs the package tests in the same Gradle invocation', () => {
+  const only = nativeLoaderPlan(['financial-connections'], () => false);
+  assert.deepEqual(
+    only.ios.args.filter((arg) => arg.startsWith('-only-testing:')),
+    [UMBRELLA_ONLY_TESTING, FINANCIAL_CONNECTIONS_ONLY_TESTING]
+  );
+  assert.deepEqual(gradleTasks(only.android.args), [
+    ROOT_TASK,
+    FINANCIAL_CONNECTIONS_TASK,
+  ]);
+  assert.equal(only.android.args.filter((arg) => arg === '--tests').length, 2);
+  assertFinancialConnectionsTask(only.android.args, true);
+  assert.equal(
+    only.android.args.at(-1),
+    '-PbridgeContracts.families=financial-connections'
+  );
+  assert.deepEqual(Object.keys(only.android), ['args']);
+
+  const all = nativeLoaderPlan(null);
+  assert.equal(all.ios.args.includes(UMBRELLA_ONLY_TESTING), true);
+  assert.equal(all.ios.args.includes(FINANCIAL_CONNECTIONS_ONLY_TESTING), true);
+  assertFinancialConnectionsTask(all.android.args, true);
+
+  const other = nativeLoaderPlan(['payment-sheet']);
+  assert.deepEqual(
+    other.ios.args.filter((arg) => arg.startsWith('-only-testing:')),
+    [UMBRELLA_ONLY_TESTING]
+  );
+  assertFinancialConnectionsTask(other.android.args, false);
+
+  const mixed = nativeLoaderPlan(['payment-sheet', 'financial-connections']);
+  assert.deepEqual(
+    mixed.ios.args.filter((arg) => arg.startsWith('-only-testing:')),
+    [UMBRELLA_ONLY_TESTING, FINANCIAL_CONNECTIONS_ONLY_TESTING]
+  );
+  assertFinancialConnectionsTask(mixed.android.args, true);
+});
+
+test('a family holding StripeFinancialConnections fixtures selects the package loader', () => {
+  assert.equal(runsFinancialConnections(['payments-confirm']), true);
+  assert.equal(runsFinancialConnections(['payment-sheet']), false);
+  assert.equal(runsFinancialConnections(null), true);
+  assert.equal(runsFinancialConnections([]), true);
+  const confirm = nativeLoaderPlan(['payments-confirm']);
+  assert.deepEqual(
+    confirm.ios.args.filter((arg) => arg.startsWith('-only-testing:')),
+    [UMBRELLA_ONLY_TESTING, FINANCIAL_CONNECTIONS_ONLY_TESTING]
+  );
+  assertFinancialConnectionsTask(confirm.android.args, true);
 });
 
 test('iOS loader uses bridge DerivedData and the source React-Core framework flag', () => {

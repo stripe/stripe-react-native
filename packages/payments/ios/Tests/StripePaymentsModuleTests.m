@@ -143,16 +143,6 @@ static NSObject *StripePaymentsSharedImpl(void)
     XCTAssertFalse([self class:legacy declaresMethod:method], @"%@ is still on StripeUnextracted", method);
   }
   for (NSString *method in @[
-    @"collectBankAccount",
-    @"collectBankAccountToken",
-    @"collectFinancialConnectionsAccounts",
-    @"verifyMicrodeposits",
-    @"setFinancialConnectionsForceNativeFlow",
-  ]) {
-    XCTAssertFalse([self class:legacy declaresMethod:method], @"%@ is still on StripeUnextracted", method);
-    XCTAssertFalse([self class:payments declaresMethod:method], @"%@ was moved onto StripePayments", method);
-  }
-  for (NSString *method in @[
     @"canAddCardToWallet",
     @"isCardInWallet",
     @"openAuthenticatedWebView",
@@ -160,6 +150,20 @@ static NSObject *StripePaymentsSharedImpl(void)
   ]) {
     XCTAssertTrue([self class:legacy declaresMethod:method], @"%@ missing from StripeUnextracted", method);
     XCTAssertFalse([self class:payments declaresMethod:method], @"%@ was moved onto StripePayments", method);
+  }
+  Class financialConnections = NSClassFromString(@"StripeFinancialConnectionsModule");
+  XCTAssertNotEqual(financialConnections, Nil);
+  XCTAssertEqualObjects([financialConnections moduleName], @"StripeFinancialConnections");
+  for (NSString *method in @[
+    @"collectBankAccount",
+    @"collectBankAccountToken",
+    @"collectFinancialConnectionsAccounts",
+    @"verifyMicrodeposits",
+    @"setFinancialConnectionsForceNativeFlow",
+  ]) {
+    XCTAssertTrue([self class:financialConnections declaresMethod:method], @"%@ missing from StripeFinancialConnections", method);
+    XCTAssertFalse([self class:payments declaresMethod:method], @"%@ was moved onto StripePayments", method);
+    XCTAssertFalse([self class:legacy declaresMethod:method], @"%@ is still on StripeUnextracted", method);
   }
 
   NSArray<NSString *> *paymentViews = @[
