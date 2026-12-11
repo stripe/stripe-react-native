@@ -287,9 +287,7 @@ describe('core native module', () => {
       'throw new GradleException("stripe-react-native-core requires Android minSdk ${libraryMinSdk} or higher (configured ${configuredMinSdk}). Raise minSdkVersion in your app.")'
     );
     expect(gradle).toContain('java.srcDirs = ["src/main/java"]');
-    expect(gradle).toContain(
-      'implementation "com.stripe:payments-core:${stripeVersion}"'
-    );
+    expect(gradle).toContain('api "com.stripe:payments-core:${stripeVersion}"');
     const stripeVersion = readRepo('android/gradle.properties').match(
       /StripeSdk_stripeVersion=(.+)/
     )?.[1];

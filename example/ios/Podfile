@@ -186,11 +186,12 @@ post_integrate do |_installer|
   test_target = project.targets.find { |target| target.name == 'ReactTestAppTests' }
 
   # Native unit tests live in the repo, not in the generated test app. Payment
-  # tests moved with the payments sources. Add both directories by reference so
-  # `xcodebuild test -scheme ReactTestApp` runs them.
+  # and core tests sit beside those packages. Add each directory by reference
+  # so `xcodebuild test -scheme ReactTestApp` runs them.
   [
     ['StripeReactNativeTests', '../../../../ios/Tests', "#{ws_dir.parent}/ios/Tests"],
     ['StripeReactNativePaymentsTests', '../../../../packages/payments/ios/Tests', "#{ws_dir.parent}/packages/payments/ios/Tests"],
+    ['StripeReactNativeCoreTests', '../../../../packages/core/ios/Tests', "#{ws_dir.parent}/packages/core/ios/Tests"],
   ].each do |group_name, group_path, absolute_dir|
     tests_group = project.main_group.find_subpath(group_name, true)
     tests_group.path = group_path
