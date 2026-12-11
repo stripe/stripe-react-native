@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.updatePlatformPaySheet",
+  "method": "StripePayments.updatePlatformPaySheet",
   "platforms": ["ios"],
   "description": "updatePlatformPaySheet with no shipping or coupon callback waiting. iOS only, as for the other updatePlatformPaySheet fixture.",
   "input": {
@@ -15,12 +15,15 @@
   },
   "expect": {
     "ios": {
-      "result.error.code": "Failed",
-      "result.error.message": "You can use this method only after either onShippingContactSelected, onShippingMethodSelected, or onCouponCodeEntered callbacks are triggered",
-      "summaryItems": []
+      "result": [],
+      "summaryItems.0.label": "Bridge Contracts, Inc.",
+      "summaryItems.0.amount": 12.5,
+      "summaryItems.0.paymentType": "Immediate"
     }
   },
   "covers": {
-    "summaryItems": "summaryItems"
+    "summaryItems.0.label": "summaryItems.0.label",
+    "summaryItems.0.amount": "summaryItems.0.amount",
+    "summaryItems.0.paymentType": "summaryItems.0.paymentType"
   }
 }

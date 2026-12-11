@@ -4,19 +4,22 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { CheckoutCurrencySelectorElementView } from '../../components/CheckoutCurrencySelectorElementView';
 import { createCheckoutElements } from '../createCheckoutElements';
 import type { CheckoutElements } from '../../types/CheckoutElements';
-import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
+import { NativeStripePaymentsModule as NativeStripeSdk } from '@stripe/react-native-payments';
 
 jest.mock('../../events', () => ({
   addListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
 jest.mock(
-  '../../specs/NativeCheckoutCurrencySelectorElement',
+  '@stripe/react-native-payments/src/specs/NativeCheckoutCurrencySelectorElement',
   () => require('react-native').View
 );
-jest.mock('../../specs/NativeStripeSdkModule', () => ({
-  __esModule: true,
-  default: { createCheckout: jest.fn(), destroyCheckout: jest.fn() },
-}));
+jest.mock(
+  '@stripe/react-native-payments/src/specs/NativeStripePaymentsModule',
+  () => ({
+    __esModule: true,
+    default: { createCheckout: jest.fn(), destroyCheckout: jest.fn() },
+  })
+);
 
 it('exposes only available elements and follows their native height', async () => {
   const options: CheckoutElements.CreateOptions = {

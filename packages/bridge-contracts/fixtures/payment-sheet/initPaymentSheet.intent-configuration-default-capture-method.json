@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.initPaymentSheet",
+  "method": "StripePayments.initPaymentSheet",
   "description": "Payment mode with the required type and captureMethod. Pins Automatic, the value platforms used when captureMethod was omitted.",
   "input": {
     "params": {

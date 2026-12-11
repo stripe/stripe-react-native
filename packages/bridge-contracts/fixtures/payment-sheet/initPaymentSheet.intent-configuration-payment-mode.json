@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.initPaymentSheet",
+  "method": "StripePayments.initPaymentSheet",
   "description": "Deferred intent (IntentConfiguration) in payment mode with a confirm handler and a CustomerSession.",
   "input": {
     "params": {

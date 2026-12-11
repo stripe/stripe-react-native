@@ -21,11 +21,13 @@ export function loadTypeScript() {
 export const FUNCTION_MARKER = '$function';
 
 const CORE_SPECS_DIR = path.join(repoRoot, 'packages/core/src/specs');
+const PAYMENTS_SPECS_DIR = path.join(repoRoot, 'packages/payments/src/specs');
 
 const MODULE_SPECS = {
   'NativeStripeSdkModule.ts': 'StripeSdk',
   'NativeOnrampSdkModule.ts': 'OnrampSdk',
   'NativeStripeCoreSdkModule.ts': 'StripeSdk',
+  'NativeStripePaymentsModule.ts': 'StripePayments',
 };
 
 /**
@@ -34,7 +36,8 @@ const MODULE_SPECS = {
  * results typed UnsafeObject, and component specs with UnsafeMixed props or
  * event payloads, declared inline, as a type alias, or as an interface.
  * The default read also includes the core StripeSdk spec, which owns
- * initialise and createRadarSession after the core split.
+ * initialise and createRadarSession after the core split, and the payments
+ * spec. Methods declared there are StripePayments.
  */
 export function readUntypedBoundaries(root = specsDir) {
   const collected = collectBoundaries(root);
@@ -42,6 +45,9 @@ export function readUntypedBoundaries(root = specsDir) {
     const core = collectBoundaries(CORE_SPECS_DIR);
     collected.entries.push(...core.entries);
     Object.assign(collected.paramNames, core.paramNames);
+    const payments = collectBoundaries(PAYMENTS_SPECS_DIR);
+    collected.entries.push(...payments.entries);
+    Object.assign(collected.paramNames, payments.paramNames);
   }
   return collected;
 }
@@ -131,12 +137,22 @@ function collectBoundaries(root) {
         id: `component:${match[1]}`,
         kind: 'component',
         file,
+        importPath: componentImportPath(root, file),
         params: props,
       });
       paramNames[`component:${match[1]}`] = props;
     }
   }
   return { entries, paramNames };
+}
+
+function componentImportPath(root, file) {
+  const rel = path.relative(
+    path.join(repoRoot, 'src'),
+    path.join(root, file.replace(/\.ts$/, ''))
+  );
+  const posix = rel.split(path.sep).join('/');
+  return posix.startsWith('.') ? posix : `./${posix}`;
 }
 
 function functionSignature(member) {

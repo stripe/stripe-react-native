@@ -1,0 +1,179 @@
+buildscript {
+  def kotlinVersion = rootProject.ext.has("kotlinVersion")
+    ? rootProject.ext.get("kotlinVersion")
+    : "2.2.21"
+
+  repositories {
+    google()
+    mavenCentral()
+  }
+
+  dependencies {
+    classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion"
+    classpath "org.jetbrains.kotlin:compose-compiler-gradle-plugin:$kotlinVersion"
+  }
+}
+
+def libraryMinSdk = 24
+
+def isNewArchitectureEnabled =
+  project.findProperty("newArchEnabled")?.toString()?.toBoolean() ||
+    project.findProperty("react.newArchEnabled")?.toString()?.toBoolean()
+
+if (!isNewArchitectureEnabled) {
+  throw new GradleException("stripe-react-native-payments requires the React Native new architecture. Set newArchEnabled=true in android/gradle.properties.")
+}
+
+def configuredMinSdk = rootProject.ext.has("minSdkVersion")
+  ? rootProject.ext.get("minSdkVersion").toString().toInteger()
+  : libraryMinSdk
+
+if (configuredMinSdk < libraryMinSdk) {
+  throw new GradleException("stripe-react-native-payments requires Android minSdk ${libraryMinSdk} or higher (configured ${configuredMinSdk}). Raise minSdkVersion in your app.")
+}
+
+def stripeVersion = rootProject.findProperty("StripeSdk_stripeVersion") ?: "24.1.0"
+
+apply plugin: "com.android.library"
+apply plugin: "kotlin-android"
+apply plugin: "org.jetbrains.kotlin.plugin.compose"
+apply plugin: "com.facebook.react"
+
+android {
+  namespace "com.reactnativestripe.payments"
+
+  compileSdkVersion rootProject.ext.has("compileSdkVersion")
+    ? rootProject.ext.get("compileSdkVersion").toString().toInteger()
+    : 36
+
+  buildFeatures {
+    buildConfig true
+    compose true
+    viewBinding true
+  }
+
+  defaultConfig {
+    minSdkVersion configuredMinSdk
+    targetSdkVersion 36
+    buildConfigField "String", "STRIPE_ANDROID_SDK_VERSION", "\"${stripeVersion}\""
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_1_8
+    targetCompatibility JavaVersion.VERSION_1_8
+  }
+
+  buildTypes {
+    debug {
+      enableUnitTestCoverage = true
+    }
+  }
+
+  testOptions {
+    unitTests.includeAndroidResources = true
+    unitTests.all { Test test ->
+      test.jacoco.includeNoLocationClasses = true
+      test.jacoco.excludes = ['jdk.internal.*']
+      def bridgeContractFixtures = file("${projectDir}/../../../packages/bridge-contracts/fixtures")
+      test.systemProperty "bridgeContracts.fixturesDir", bridgeContractFixtures.absolutePath
+    }
+  }
+
+  sourceSets.main {
+    java.srcDirs = ["src/main/java"]
+  }
+
+  sourceSets.test {
+    java.srcDir "${projectDir}/../../../android/src/sharedTest/java"
+    resources.srcDir "${projectDir}/../../../android/src/test/resources"
+    res.srcDir "${projectDir}/../../../android/src/test/res"
+  }
+}
+
+repositories {
+  mavenCentral()
+  google()
+}
+
+def coreProject = rootProject.subprojects.find { it.path == ':stripe_react-native-core' }
+
+dependencies {
+  implementation "com.facebook.react:react-native:+"
+  if (coreProject != null) {
+    implementation coreProject
+  }
+  api "com.stripe:stripe-android:${stripeVersion}"
+  implementation "com.stripe:stripe-ui-core:${stripeVersion}"
+  api "com.stripe:payment-method-messaging:${stripeVersion}"
+  implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.3.1"
+  implementation "com.google.android.material:material:1.3.0"
+  implementation "androidx.appcompat:appcompat:1.4.1"
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.6.0"
+  implementation "androidx.compose.ui:ui:1.7.8"
+  implementation "androidx.compose.foundation:foundation-layout:1.7.8"
+  compileOnly "com.google.android.gms:play-services-wallet:20.0.0"
+  testImplementation "com.google.android.gms:play-services-wallet:20.0.0"
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "com.google.truth:truth:1.4.5"
+  testImplementation "app.cash.turbine:turbine:1.2.1"
+  testImplementation "org.mockito:mockito-inline:3.+"
+  testImplementation "org.robolectric:robolectric:4.10"
+  testImplementation "androidx.test:core:1.4.0"
+  testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.6.0"
+}
+
+def paymentsGuardsRepo = file("${projectDir}/../../..")
+def paymentsGuardsGradlew = new File(paymentsGuardsRepo, "example/android/gradlew")
+def paymentsGuardsFixture = file("${projectDir}/../__tests__/gradle/guards")
+
+tasks.register("verifyPaymentsGuards") {
+  description = "Runs the payments new-architecture and minSdk guard fixtures."
+  inputs.file(file("${projectDir}/build.gradle"))
+  inputs.files({ paymentsGuardsFixture.isDirectory() ? paymentsGuardsFixture : [] })
+  inputs.files({ paymentsGuardsGradlew.isFile() ? paymentsGuardsGradlew : [] })
+  outputs.file(layout.buildDirectory.file("payments-guards/result.txt"))
+  doLast {
+    if (!paymentsGuardsFixture.isDirectory() || !paymentsGuardsGradlew.isFile()) {
+      throw new GradleException("verifyPaymentsGuards needs ${paymentsGuardsFixture} and ${paymentsGuardsGradlew}")
+    }
+    def resultFile = layout.buildDirectory.file("payments-guards/result.txt").get().asFile
+    resultFile.parentFile.mkdirs()
+    def projectCacheDir = new File(resultFile.parentFile, "project-cache")
+    def log = new StringBuilder()
+
+    def runFixture = { List<String> args ->
+      def command = ([
+        paymentsGuardsGradlew.absolutePath,
+        "-p",
+        paymentsGuardsFixture.absolutePath,
+        "--project-cache-dir",
+        projectCacheDir.absolutePath,
+        ":payments:help",
+        "--console=plain",
+        "--no-daemon",
+      ] + args).collect { it.toString() }
+      def process = new ProcessBuilder(command as String[])
+        .directory(paymentsGuardsRepo)
+        .redirectErrorStream(true)
+        .start()
+      def output = process.inputStream.getText("UTF-8")
+      def status = process.waitFor()
+      log.append("\n\$ ${args.join(' ')}\nstatus=${status}\n${output}\n")
+      return [status: status, output: output]
+    }
+
+    def requireFailure = { result, String needle ->
+      if (result.status == 0 || !result.output.contains(needle)) {
+        throw new GradleException("payments guard fixture expected a non-zero exit and '${needle}'\n${result.output}")
+      }
+    }
+
+    def newArchMessage = "stripe-react-native-payments requires the React Native new architecture. Set newArchEnabled=true in android/gradle.properties."
+    def minSdkMessage = "stripe-react-native-payments requires Android minSdk ${libraryMinSdk} or higher (configured 23). Raise minSdkVersion in your app."
+
+    requireFailure(runFixture(["-PnewArchEnabled=false", "-PextMinSdk=${libraryMinSdk}"]), newArchMessage)
+    requireFailure(runFixture(["-PnewArchEnabled=true", "-PextMinSdk=23"]), minSdkMessage)
+
+    resultFile.setText(log.toString(), "UTF-8")
+  }
+}

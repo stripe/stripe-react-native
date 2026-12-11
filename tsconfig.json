@@ -14,7 +14,9 @@
     "paths": {
       "react-native/Libraries/Types/CodegenTypes": [
         "./node_modules/react-native/Libraries/Types/CodegenTypesNamespace.d.ts"
-      ]
+      ],
+      "@stripe/stripe-react-native": ["./src/index.tsx"],
+      "@stripe/react-native-payments": ["./packages/payments/src/index.ts"]
     },
     "noImplicitReturns": true,
     "noImplicitUseStrict": false,
@@ -30,6 +32,11 @@
   "include": [
     "src",
     "packages/core/src",
-    "packages/core/__tests__"
+    "packages/core/__tests__",
+    "packages/payments/src",
+    "packages/payments/checkout.ts",
+    "packages/payments/link.ts",
+    "packages/payments/addressSheet.ts",
+    "packages/payments/__tests__"
   ]
 }

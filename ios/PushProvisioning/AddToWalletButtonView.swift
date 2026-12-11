@@ -8,7 +8,8 @@
 import Foundation
 import PassKit
 import React
-import Stripe
+import StripeIssuing
+import StripeReactNativePayments
 
 @objc(AddToWalletButtonView)
 public class AddToWalletButtonView: UIView {

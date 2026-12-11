@@ -188,8 +188,8 @@ The rule is the same on both platforms. Each API on each platform is `call-clien
 | `StripeSdk.confirmPlatformPay (client secret)` | ios | call-client | this PR | Runs on the call's client. | — |
 | `StripeSdk.confirmPlatformPay (client secret)` | android | hard-fail | this PR | Fails with `client_mismatch` when the call's client differs from the process client, at the call and again immediately before `GooglePayLauncher` is created. | Removed when `GooglePayLauncher` takes a client configuration. |
 | `StripeSdk.confirmPlatformPayDeferred` | ios | call-client | this PR | Runs on the call's client. A result that needs a next action cannot be completed on a differing client, because `StripeSdk.handleNextAction` is `hard-fail`. | — |
-| `component:AddressSheetView` | ios | call-client | payments package | `call-client` in the payments package, not yet wired. Presents with the process client until `AddressViewController.Configuration.apiClient` is set from the call (publishable key and `stripeAccountId`). | — |
-| `component:AddressSheetView` | android | call-client | payments package | `call-client` in the payments package, not yet wired. Presents with the process publishable key until `AddressLauncher.present` receives it. That API drops `stripeAccountId`. | — |
+| `component:AddressSheetView` | ios | call-client | payments package | `AddressSheetView.client` sets `AddressViewController.Configuration.apiClient` (publishable key and `stripeAccountId`). A null prop keeps `STPAPIClient.shared`. | — |
+| `component:AddressSheetView` | android | call-client | payments package | `AddressSheetView.client` passes the publishable key to `AddressLauncher.present`. A null prop keeps the process publishable key. That API drops `stripeAccountId`. | — |
 | `component:AddToWalletButton` | ios | call-client | this PR | Runs on the call's client. | — |
 | `component:AddToWalletButton` | android | call-client | this PR | Reads no publishable key. The ephemeral key scopes the call, so the button's client is not used. | — |
 | `StripeSdk.canAddCardToWallet` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
@@ -231,7 +231,7 @@ Follow-on calls take no client parameter and have no row of their own. Each runs
 
 `StripeSdk.confirmPlatformPayDeferred` is `call-client` on iOS. A result that needs a next action cannot be completed on a differing client, because `StripeSdk.handleNextAction` on iOS is `hard-fail`. `StripeSdk.confirmPlatformPayDeferred` has no Android row. Android `StripeSdk.confirmPlatformPayDeferred` resolves `Failed` with the message `confirmPlatformPayDeferred is only available on iOS.` The payments intent and `onConfirm` path uses `StripeSdk.createPlatformPayPaymentMethod`, `StripeSdk.confirmPayment` or `StripeSdk.confirmSetupIntent`, and `StripeSdk.handleNextAction` or `StripeSdk.handleNextActionForSetup`, and each of those is `call-client` on Android.
 
-`component:AddressSheetView` is `call-client` on iOS and `call-client` on Android. Implementation is the payments package, and it is not yet wired. Until then, both present with the process client. Android `AddressLauncher.present` drops `stripeAccountId`.
+`component:AddressSheetView` is `call-client` on iOS and `call-client` on Android. The payments `<AddressSheet client>` view passes that client. On iOS, `AddressSheetView` sets `AddressViewController.Configuration.apiClient` from the publishable key and `stripeAccountId`. On Android, `AddressSheetView` passes the publishable key to `AddressLauncher.present`, which drops `stripeAccountId`. A null `client` prop presents with the process client.
 
 ### Preview native APIs this release uses
 
@@ -277,7 +277,7 @@ try {
 }
 ```
 
-Payment and sheet methods on `@stripe/stripe-react-native` still resolve `{ error }` until those APIs move to a product package.
+Payment and sheet methods on `@stripe/stripe-react-native` still resolve `{ error }` until those APIs move to `@stripe/react-native-payments`.
 
 `nativeErrorCode` is `<NSError domain>:<code>` on iOS and the exception class name on Android. `cause` is the value native returned.
 
@@ -292,3 +292,390 @@ New: pass `returnURL` on the payment or UI call that needs an Android return URL
 ```tsx
 confirmPayment(secret, params, { returnURL: 'myapp://safepay' });
 ```
+
+## @stripe/react-native-payments
+
+Headless payment calls belong to `@stripe/react-native-payments`. There is no separate wallets package.
+
+This package depends on `@stripe/react-native-core` and uses the platform floor that package owns: iOS 15.0, Android `minSdkVersion` 24, and the React Native new architecture. It does not define a second floor.
+
+### Headless payment calls
+
+These calls take the client from `createStripeClient` and throw `StripeError` (`Canceled`, `Failed`, `Timeout`, `Unknown`). They return the PaymentIntent, SetupIntent, PaymentMethod, or CVC token id. They do not return `{ error }`.
+
+`confirmPayment`, `confirmSetupIntent`, `handleNextAction`, `handleNextActionForSetup`, `retrievePaymentIntent`, `retrieveSetupIntent`, `createPaymentMethod`, and `createTokenForCVCUpdate` are the headless calls. `retrievePaymentIntent` and `retrieveSetupIntent` stay functions. The others also have a hook. The hook reads the client from `StripeClientProvider`, or from `{ client }` when you pass one. It reports `status` of `idle`, `loading`, or `error`.
+
+`createToken` is not on this package. Create a PaymentMethod with `createPaymentMethod` instead. `createTokenForCVCUpdate` is the CVC update path. It resolves to the token id string.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import { confirmPayment } from '@stripe/react-native-payments';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const paymentIntent = await confirmPayment(client, clientSecret, {
+  paymentMethodType: 'Card',
+});
+```
+
+```tsx
+import { FailedError } from '@stripe/react-native-core';
+import { useConfirmPayment } from '@stripe/react-native-payments';
+
+const { confirmPayment, status, error } = useConfirmPayment();
+
+try {
+  const paymentIntent = await confirmPayment(clientSecret, {
+    paymentMethodType: 'Card',
+  });
+} catch (caught) {
+  if (caught instanceof FailedError) {
+    return;
+  }
+  throw caught;
+}
+```
+
+Old: `confirmPayment(clientSecret, params, options)` from `@stripe/stripe-react-native` resolves `{ paymentIntent, error }`. `useConfirmPayment()` returns `{ confirmPayment, loading }`.
+
+New: `confirmPayment(client, clientSecret, params, options)` from `@stripe/react-native-payments` resolves the PaymentIntent or throws. `useConfirmPayment()` returns `{ confirmPayment, status, error }`. The bound function does not take a client.
+
+Setup confirmation, next action, creating a PaymentMethod, and creating a CVC update token use that same shape: the call takes the client and throws, and the matching hook binds the client. `retrievePaymentIntent` and `retrieveSetupIntent` take the client and throw, and they have no hook. Pass `returnURL` to `handleNextAction` and `handleNextActionForSetup` when the next action redirects.
+
+`@stripe/stripe-react-native` still exposes the previous functions, which resolve `{ error }`, until an app switches imports.
+
+### Payment Sheet and Flow Controller
+
+Old: `initPaymentSheet`, `presentPaymentSheet`, `confirmPaymentSheetPayment`, and `resetPaymentSheetCustomer` from `@stripe/stripe-react-native`. A failed init or present resolves `{ error }`. `usePaymentSheet()` returns `{ loading, initPaymentSheet, presentPaymentSheet, confirmPaymentSheetPayment, resetPaymentSheetCustomer }`. Custom flow is `customFlow: true` on `initPaymentSheet`, then `confirmPaymentSheetPayment()`.
+
+New: `createPaymentSheet(client, options)` and `createFlowController(client, options)` from `@stripe/react-native-payments`. There is no `customFlow` flag and no `createCustomPaymentSheet`. Do not pass a Checkout handle. `resetPaymentSheetCustomer()` takes no client. These calls throw `StripeError`. They do not return `{ error }`. `present` and `confirm` resolve a `PaymentSheetResult`: `completed`, `canceled`, `failed`, or `selected`.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import { createPaymentSheet } from '@stripe/react-native-payments';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const sheet = await createPaymentSheet(client, {
+  paymentIntentClientSecret,
+  merchantDisplayName: 'Example Ltd.',
+  returnURL: 'myapp://stripe-redirect',
+});
+
+const result = await sheet.present();
+```
+
+`usePaymentSheet({ getConfiguration, client, enabled })` reports `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. `useFlowController` uses the same options and adds `selected`, `confirming`, `confirm`, and `paymentOption`. The hook loads when `enabled` is not `false`, and `reload` runs `getConfiguration` again. `enabled: false` is idle during render, and present, update, and confirm reject immediately while disabled.
+
+An empty `merchantDisplayName` throws `FailedError` with `merchantDisplayName cannot be empty or null.` A PaymentIntent client secret in the wrong format throws `FailedError` with `` `secret` format does not match expected client secret formatting. `` An intent configuration that sets both confirm handlers throws `FailedError` with:
+
+    You must provide either `confirmHandler` or `confirmationTokenConfirmHandler`, but not both
+
+iOS and Android use those messages. The error code stays `Failed`.
+
+`update()` resolves `'succeeded'`, `'canceled'` when a newer update supersedes it, or `'failed'` on an operational init failure. A sheet created with a client secret throws `FailedError` from `update`. Destroy that sheet and create it again. A destroyed controller also throws `FailedError` from `update`.
+
+`@stripe/stripe-react-native` still exposes `initPaymentSheet`, `presentPaymentSheet`, `confirmPaymentSheetPayment`, and `resetPaymentSheetCustomer`, which resolve `{ error }`, until an app switches imports.
+
+### Embedded Payment Element
+
+Old: `useEmbeddedPaymentElement(intentConfig, configuration)` from `@stripe/stripe-react-native`. A failed load sets `loadingError` and does not throw. `update` resolves the native result, such as `{ status: 'succeeded' }` or `{ status: 'canceled' }`. A failed update sets `loadingError` and does not resolve `'failed'`.
+
+New: `createEmbeddedPaymentElement(client, options)` and `useEmbeddedPaymentElement({ getConfiguration, client, enabled })` from `@stripe/react-native-payments`. Pass `intent` on the options. Do not pass a Checkout handle. `createEmbeddedPaymentElement` throws `StripeError` and does not return `{ error }`. The hook reports a failed load on `error` with `status` `error`. Render with `EmbeddedPaymentElementView` and the hook result, or the controller from `createEmbeddedPaymentElement`.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import {
+  EmbeddedPaymentElementView,
+  useEmbeddedPaymentElement,
+} from '@stripe/react-native-payments';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const element = useEmbeddedPaymentElement({
+  client,
+  getConfiguration: async () => ({
+    intent: {
+      mode: { amount: 1099, currencyCode: 'USD' },
+      onConfirm: async () => ({ clientSecret: 'pi_..._secret_...' }),
+    },
+    merchantDisplayName: 'Example Ltd.',
+    returnURL: 'myapp://stripe-redirect',
+  }),
+});
+
+return <EmbeddedPaymentElementView element={element} />;
+```
+
+`useEmbeddedPaymentElement` reports `status` of `idle`, `loading`, `ready`, `confirming`, or `error`. The hook loads when `enabled` is not `false`. `enabled: false` is idle during render, and confirm, update, clear, and reload reject immediately while disabled.
+
+`createEmbeddedPaymentElement` throws `FailedError` with `merchantDisplayName cannot be empty or null.` when `merchantDisplayName` is empty. It throws `FailedError` when `intent` is missing. It throws `FailedError` when the intent configuration sets both confirm handlers, with:
+
+    You must provide either `confirmHandler` or `confirmationTokenConfirmHandler`, but not both
+
+iOS and Android use those messages. The error code stays `Failed`.
+
+`confirm` resolves an `EmbeddedPaymentElementResult`: `completed`, `canceled`, or `failed`. `update()` resolves `'succeeded'`, `'canceled'` when a newer update supersedes it, or `'failed'` on an operational failure. A destroyed controller throws `FailedError` from `update`, `confirm`, and `clear`.
+
+`customPaymentMethodResultCallback` resolves code `Failed` and `Internal error: no custom payment method callback` on iOS and Android when nothing is waiting.
+
+`@stripe/stripe-react-native` still exposes `useEmbeddedPaymentElement`, which reports `loadingError`, until an app switches imports.
+
+### Platform Pay
+
+Old: `isPlatformPaySupported`, `confirmPlatformPayPayment`, `confirmPlatformPaySetupIntent`, `createPlatformPayPaymentMethod`, `createPlatformPayToken`, `dismissPlatformPay`, `updatePlatformPaySheet`, and `openPlatformPaySetup` from `@stripe/stripe-react-native`. A failed call resolves `{ error }`. `usePlatformPay()` returns `{ loading }` and those functions. `PlatformPayButton` takes `onPress`.
+
+New: `createPlatformPay(client, options)`, `usePlatformPay({ getConfiguration, client, enabled })`, and `createPlatformPayPaymentMethod(client, params)` from `@stripe/react-native-payments`. These calls throw `StripeError`. They do not return `{ error }`. `createPlatformPayToken` is not on this package. Create a PaymentMethod with `createPlatformPayPaymentMethod` instead.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import { createPlatformPay } from '@stripe/react-native-payments';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const platformPay = await createPlatformPay(client, {
+  intent: {
+    mode: {
+      type: 'payment',
+      amount: 1099,
+      currencyCode: 'USD',
+      captureMethod: 'Automatic',
+    },
+    onConfirm: async () => ({ clientSecret: 'pi_..._secret_...' }),
+  },
+  applePay: {
+    merchantCountryCode: 'US',
+    currencyCode: 'USD',
+    cartItems: [
+      { paymentType: 'Immediate', label: 'Example Ltd.', amount: '10.99' },
+    ],
+  },
+  googlePay: {
+    testEnv: true,
+    merchantCountryCode: 'US',
+    currencyCode: 'USD',
+  },
+});
+
+const result = await platformPay.present();
+```
+
+`createPlatformPay` requires `intent` and does not accept a PaymentIntent client secret or a SetupIntent client secret. `onConfirm` receives the PaymentMethod and returns `{ clientSecret }`. `confirmHandler` does the same through its callback. The path calls `StripeSdk.createPlatformPayPaymentMethod`, then `StripeSdk.confirmPayment` or `StripeSdk.confirmSetupIntent`, then `StripeSdk.handleNextAction` or `StripeSdk.handleNextActionForSetup` when the status is `RequiresAction`. Optional `returnURL` on `createPlatformPay` is the only return URL, used as the confirm `options.returnURL` and as the next-action return URL. On iOS, `StripeSdk.confirmPayment` and `StripeSdk.handleNextAction` fail with `stripeErrorCode: 'client_mismatch'` when the client differs from the process client, after the wallet authorizes. The payments path does not call `StripeSdk.confirmPlatformPayDeferred`. Do not pass `confirmationTokenConfirmHandler`.
+
+`present` resolves a `PlatformPayResult`: `completed`, `canceled`, or `failed`. iOS requires `applePay`. Android requires `googlePay`. `isSupported` is on the controller. `update`, `dismiss`, and `openSetup` run on iOS. On Android they do nothing. A destroyed controller throws `FailedError` from `This Platform Pay has been destroyed.`
+
+`usePlatformPay` reports `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. It also reports `supported`. The hook loads when `enabled` is not `false`. `enabled: false` is idle during render, and present, update, dismiss, openSetup, and reload reject immediately while disabled. `PlatformPayButton` takes a `platformPay` prop with `present` from the hook, presents on press, and calls `onComplete`. It does not take `onPress`.
+
+`ButtonType` and `ButtonStyle` were replaced by `PlatformPayButtonType` and `PlatformPayButtonAppearance`. `IsGooglePaySupportedParams` was removed. Pass `testEnv` and `existingPaymentMethodRequired` on `googlePay` when creating the controller, then call `isSupported()` with no arguments. The wallet `ConfirmParams` was removed with `confirmPlatformPayPayment` and `confirmPlatformPaySetupIntent`. Use `applePay` and `googlePay` on the create options. `ApplePaySheetError`, `ApplePaySheetErrorType`, and `InvalidShippingField` have no 1.0 replacement. `update()` accepts only cart items and shipping methods.
+
+`createPlatformPayPaymentMethod` returns `{ paymentMethod, shippingContact? }`. A shopper cancel throws `CanceledError`. `useCreatePlatformPayPaymentMethod` reports `status` of `idle`, `loading`, or `error`.
+
+`@stripe/stripe-react-native` still exposes the previous Platform Pay functions, which resolve `{ error }`, until an app switches imports.
+
+### Customer Sheet
+
+Old: `CustomerSheet.initialize`, `CustomerSheet.present`, and `CustomerSheet.retrievePaymentOptionSelection` from `@stripe/stripe-react-native`. A failed call resolves `{ error }` on a flat `{ paymentOption?, paymentMethod?, error? }` result. `CustomerSheet.Component` presents when `visible` is true. Present options use `presentationStyle` and `animationStyle`.
+
+New: `createCustomerSheet(client, options)` and `useCustomerSheet({ getConfiguration, client, enabled })` from `@stripe/react-native-payments`. These calls throw `StripeError`. They do not return `{ error }`. There is no `CustomerSheet.initialize`, no `CustomerSheet.Component`, and no Customer Sheet `resetCustomer`. `resetPaymentSheetCustomer()` stays the process-wide Payment Sheet call.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import { createCustomerSheet } from '@stripe/react-native-payments';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const sheet = await createCustomerSheet(client, {
+  customerId,
+  customerEphemeralKeySecret,
+  setupIntentClientSecret,
+  merchantDisplayName: 'Example Ltd.',
+  returnURL: 'myapp://stripe-redirect',
+});
+
+const result = await sheet.present();
+```
+
+Pass either `customerId` with `customerEphemeralKeySecret` (optional `setupIntentClientSecret` and `customerAdapter`) or a Customer Session with `intentConfiguration` and `clientSecretProvider`. Passing both is a type error.
+
+`present` and `retrievePaymentOptionSelection` resolve a `CustomerSheetResult`: `selected`, `canceled`, or `failed`. `failed` carries a `StripeError`. `selected` carries the payment option and, when there is one, the PaymentMethod. `present` takes `timeout`, `iosPresentationStyle`, and `iosAnimationStyle`. `presentationStyle` and `animationStyle` are not on this package.
+
+`useCustomerSheet` reports `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. The hook loads when `enabled` is not `false`, and `reload` runs `getConfiguration` again. `enabled: false` is idle during render, and present, retrieve, and reload reject immediately while disabled. The hook destroys the native sheet on unmount and on reload.
+
+`allowsRemovalOfLastSavedPaymentMethod` is in preview and may be removed.
+
+`customerAdapterFetchPaymentMethodsCallback` resolves code `Failed` and `Internal error: no customer adapter fetch payment methods callback` on iOS and Android when nothing is waiting.
+
+`@stripe/stripe-react-native` still exposes `CustomerSheet.initialize`, `CustomerSheet.present`, `CustomerSheet.retrievePaymentOptionSelection`, and `CustomerSheet.Component`, which resolve `{ error }`, until an app switches imports.
+
+### Address Sheet
+
+Old: `<AddressSheet visible onSubmit onError />` from `@stripe/stripe-react-native`. Submit calls `onSubmit` with the address. Cancel and failure both call `onError` (`AddressSheetError.Canceled` or `AddressSheetError.Failed`). `presentationStyle` and `animationStyle` sit on the component. The host keeps `visible` in sync with dismiss.
+
+New: `<AddressSheet visible client onSubmit onError />` from `@stripe/react-native-payments`. Pass `client`, or mount `StripeClientProvider`. A missing client sends `null` and does not throw.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import { AddressSheet } from '@stripe/react-native-payments';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+<AddressSheet
+  visible
+  client={client}
+  sheetTitle="Shipping address"
+  primaryButtonTitle="Use this address"
+  defaultValues={{ name: 'Jane Doe', address: { country: 'US' } }}
+  additionalFields={{ phoneNumber: 'optional' }}
+  allowedCountries={['US', 'GB']}
+  onSubmit={(address) => {
+    setAddress(address);
+  }}
+  onError={(error) => {
+    setError(error);
+  }}
+/>
+```
+
+`onSubmit` receives the collected address (`CollectAddressResult`). `onError` receives a `StripeError`. Cancel arrives as code `Canceled`. `presentationStyle` and `animationStyle` apply on iOS.
+
+`AddressSheetView` on iOS sets `AddressViewController.Configuration.apiClient` from the client's publishable key and `stripeAccountId`. On Android, `AddressSheetView` passes that client's publishable key to `AddressLauncher.present`, which drops `stripeAccountId`. A null `client` prop presents with the process client.
+
+`@stripe/stripe-react-native` still exposes `<AddressSheet visible onSubmit onError />` until an app switches imports. It sends no `client`, so that view keeps the process client.
+
+### Checkout
+
+Old: `createCheckoutElements` and `useCheckoutElements` from `@stripe/stripe-react-native`. `confirm` resolves `{ status: 'completed', paymentStatus }`, `{ status: 'canceled' }`, or `{ status: 'failed', error }`. The controller can expose a Shipping Address Element, an Express Checkout Element, and `clearLocalCustomerData`.
+
+New: `createCheckout(client, options)` and `useCheckout({ getConfiguration, client, enabled })` from `@stripe/react-native-payments/checkout`. These calls throw `StripeError`. They do not return `{ error }`. `confirm` resolves a `CheckoutResult`: `succeeded` (with `paymentStatus` of `paid`, `unpaid`, or `noPaymentRequired`), `canceled`, or `failed`. `failed` carries a `StripeError`.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import { createCheckout } from '@stripe/react-native-payments/checkout';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const checkout = await createCheckout(client, {
+  clientSecret: 'cs_test_...',
+  returnURL: 'myapp://stripe-redirect',
+  paymentElement: {},
+  currencySelectorElement: {},
+});
+
+const result = await checkout.confirm();
+```
+
+`useCheckout` reports `status` of `idle`, `loading`, `ready`, `updating`, `confirming`, or `error`. The hook loads when `enabled` is not `false`, and `reload` runs `getConfiguration` again. Status is `confirming` while `confirm()` runs. `checkout.paymentElement` is the only Payment Element for that controller, and it is the same instance for the controller's life. `CheckoutPaymentElementView` takes that element. `paymentElement.present()` shows it as a sheet.
+
+`currencySelectorElement` on create, `checkout.currencySelectorElement`, and `CheckoutCurrencySelectorElementView` are the currency selector. There is no client `adaptivePricing` flag. `runServerUpdate` keeps the native timeout, which is 20 seconds on Android.
+
+This checkout has no `updateBillingAddress`, no Shipping Address Element, no Express Checkout Element, and no `clearLocalCustomerData`. Do not pass a checkout handle to `createPaymentSheet` or `createEmbeddedPaymentElement`.
+
+`createCheckout`, `useCheckout`, `CheckoutPaymentElement`, `CheckoutPaymentElementView`, and `CheckoutCurrencySelectorElementView` are in preview and may be removed.
+
+`@stripe/stripe-react-native` still exposes `createCheckoutElements` and `useCheckoutElements` until an app switches imports.
+
+### Link Controller
+
+Old: `initLinkController`, `presentLinkController`, and `confirmLinkControllerSetupIntent` from `@stripe/stripe-react-native`. A failed init, present, or confirm resolves `{ error }`. `useLinkController()` returns `{ loading, initLinkController, presentLinkController, confirmLinkControllerSetupIntent }`.
+
+New: `createLinkController(client, config)` and `useLinkController({ getConfiguration, client })` from `@stripe/react-native-payments/link`. These calls throw `StripeError`. They do not return `{ error }`. `present` resolves `{ status: 'completed', paymentMethod, paymentMethodPreview? }`, `{ status: 'canceled' }`, or `{ status: 'failed', error }`. `confirmSetupIntent` resolves `{ status: 'completed' }`, `{ status: 'canceled' }`, or `{ status: 'failed', error }`. `failed` carries a `StripeError`. `confirmSetupIntent` confirms with the payment method from the last completed `present()`.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import { createLinkController } from '@stripe/react-native-payments/link';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const link = await createLinkController(client, {
+  merchantDisplayName: 'Example Ltd.',
+  email: 'jenny@example.com',
+});
+
+const presented = await link.present();
+const confirmed = await link.confirmSetupIntent('seti_..._secret_...');
+await link.destroy();
+```
+
+A missing `merchantDisplayName` throws `FailedError` with `merchantDisplayName is required.` One controller is live. Creating another destroys the previous. `present` and `confirmSetupIntent` on a destroyed controller resolve `{ status: 'failed', error }`.
+
+`useLinkController` reports `status` of `idle`, `loading`, `ready`, or `error`. The hook creates the controller when it mounts and destroys that controller when it unmounts. Pass `{ client }`, or mount `StripeClientProvider`.
+
+`initLinkController`, `presentLinkController`, `confirmLinkControllerSetupIntent`, and the `loading` flag are not part of the 1.0 payments API.
+
+`createLinkController`, `useLinkController`, and `LinkAppearance` are in preview and may be removed.
+
+`@stripe/stripe-react-native` still exposes `initLinkController`, `presentLinkController`, `confirmLinkControllerSetupIntent`, and `useLinkController` until an app switches imports.
+
+### Card entry
+
+Old: `CardField`, `CardForm`, `AuBECSDebitForm`, and `StripeContainer` from `@stripe/stripe-react-native`. `CardForm` takes `placeholders` and `defaultValues`. Its ref methods are `focus` and `blur`. Keyboard dismissal uses `StripeContainer`.
+
+New: `CardField`, `CardForm`, and `AuBECSDebitForm` from `@stripe/react-native-payments`. `StripeContainer` is not part of this package. Put the card view in a `ScrollView` with `keyboardShouldPersistTaps` and call `blur()` on `CardField` or `CardForm` to dismiss the keyboard. `CardField` ref methods are `focus`, `blur`, and `clear`. `CardForm` ref methods are `focus`, `blur`, and `clear` on iOS and Android. On Android, `clear()` sets the country back to `androidDefaultValues.countryCode` when that default is set. Android placeholders and default values are `androidPlaceholders` and `androidDefaultValues`. `placeholders` and `defaultValues` are not props. iOS ignores `androidPlaceholders` and `androidDefaultValues`. `CardForm` has no `postalCodeEnabled`. `AuBECSDebitForm` has no ref methods. `dangerouslyGetFullCardDetails` defaults to false. These views pair with `createPaymentMethod` and `confirmPayment`. They have no `create`, `present`, or `getConfiguration`.
+
+`onCardChange`, `onFormComplete`, and `onComplete` keep their names. The nested style and details types keep their fields.
+
+```tsx
+import { useRef } from 'react';
+import { Button, ScrollView } from 'react-native';
+import { CardForm } from '@stripe/react-native-payments';
+import type { CardFormView } from '@stripe/react-native-payments';
+
+const cardForm = useRef<CardFormView.Methods>(null);
+
+<ScrollView keyboardShouldPersistTaps="handled">
+  <CardForm
+    ref={cardForm}
+    androidDefaultValues={{ countryCode: 'US' }}
+    onFormComplete={(card) => {
+      setComplete(card.complete);
+    }}
+    style={{ height: 260 }}
+  />
+  <Button title="Clear" onPress={() => cardForm.current?.clear()} />
+</ScrollView>
+```
+
+`@stripe/stripe-react-native` still exposes `CardField`, `CardForm`, `AuBECSDebitForm`, and `StripeContainer` until an app switches imports.
+
+### Payment method messaging
+
+Old: `<PaymentMethodMessagingElement configuration appearance onStateChange />` from `@stripe/stripe-react-native`. The host keeps `configuration` in state and reads `onStateChange` (`loading`, `loaded`, `no_content`, or `failed`).
+
+New: `createPaymentMethodMessaging(client, options)` and `usePaymentMethodMessaging({ getConfiguration, client, enabled })` from `@stripe/react-native-payments`. Render `<PaymentMethodMessagingElement element={…} appearance={…} />`. The view has no `configuration` prop and no `onStateChange` prop. Options are `amount`, `currency`, and optional `locale`, `country`, and `paymentMethodTypes`. `appearance` stays on the view. `PaymentMethodMessagingElementStyle` stays, and the default style is `automatic`. The view height follows the native content. `createPaymentMethodMessaging` does not call `installStripeClient`. The view passes that client to `PaymentMethodMessagingElementView`. `PaymentMethodMessagingElementView` configures on iOS with the client you pass. On Android, `PaymentMethodMessagingElementView` fails with `stripeErrorCode: 'client_mismatch'` when its client differs from the process client, including after `PaymentConfiguration` drift.
+
+`usePaymentMethodMessaging` reports `status` of `idle`, `loading`, `loaded`, `no_content`, or `error`. `idle` means `enabled` is false. `error` is set when `status` is `error`. `reload()` runs `getConfiguration` again and replaces the native handle. The hook destroys that handle on unmount. Pass `{ client }`, or mount `StripeClientProvider`.
+
+`createPaymentMethodMessaging` returns a controller with `status` (`loading`, `loaded`, `no_content`, or `destroyed`), `error`, `update(options)`, and `destroy()`. A non-integer `amount` fails configuration. Unknown `paymentMethodTypes` entries are dropped. In development, that drop is logged.
+
+iOS and Android both require `amount` and `currency`, reject a non-integer, NaN, or infinite `amount` with `amount must be an integer`, and drop unknown `paymentMethodTypes` in development. iOS also rejects an `amount` outside the signed 64-bit integer range with that message. Android reads `amount` as a double and stores a long, and it does not reject a finite integral value above that range.
+
+`createPaymentMethodMessaging`, `usePaymentMethodMessaging`, `PaymentMethodMessagingElement`, and `PaymentMethodMessagingElementStyle` are in preview and may be removed.
+
+```tsx
+import {
+  PaymentMethodMessagingElement,
+  PaymentMethodMessagingElementStyle,
+  usePaymentMethodMessaging,
+} from '@stripe/react-native-payments';
+
+const messaging = usePaymentMethodMessaging({
+  getConfiguration: async () => ({
+    amount: 5000,
+    currency: 'usd',
+    country: 'US',
+    paymentMethodTypes: ['klarna', 'affirm', 'afterpay_clearpay'],
+  }),
+});
+
+if (messaging.status === 'error') {
+  return <Text>{messaging.error?.message}</Text>;
+}
+
+<PaymentMethodMessagingElement
+  element={messaging}
+  appearance={{ style: PaymentMethodMessagingElementStyle.Light }}
+/>
+```
+
+`@stripe/stripe-react-native` still exposes `<PaymentMethodMessagingElement configuration appearance onStateChange />` until an app switches imports.
+

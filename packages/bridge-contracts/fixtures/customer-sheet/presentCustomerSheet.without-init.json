@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.presentCustomerSheet",
+  "method": "StripePayments.presentCustomerSheet",
   "description": "presentCustomerSheet before initCustomerSheet. Both platforms resolve an error instead of presenting. iOS applies the presentation and animation styles to the presenting view controller before it checks for a sheet. The timeout keys come from a second call with a sheet initialised: the delay each platform schedules the dismissal with, and that no dismissal is scheduled without a sheet.",
   "input": {
     "params": {

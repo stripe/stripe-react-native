@@ -38,7 +38,7 @@
     "@stripe/react-native-payments": {
       "alias": "payments",
       "dir": "packages/payments",
-      "status": "shell",
+      "status": "ready",
       "families": [
         "payments-confirm",
         "payment-sheet",
@@ -48,7 +48,17 @@
         "payments-components",
         "link-controller",
         "checkout"
-      ]
+      ],
+      "expo": {
+        "probe": "probes/payments.tsx",
+        "plugin": [
+          "@stripe/react-native-payments",
+          {
+            "merchantIdentifier": "merchant.com.stripe.reactnative.smoke",
+            "enableGooglePay": true
+          }
+        ]
+      }
     },
     "@stripe/react-native-financial-connections": {
       "alias": "financial-connections",

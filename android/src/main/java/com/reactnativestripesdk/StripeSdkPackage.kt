@@ -7,10 +7,6 @@ import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
 import com.facebook.react.uimanager.ViewManager
-import com.reactnativestripesdk.addresssheet.AddressSheetViewManager
-import com.reactnativestripesdk.checkout.CheckoutCurrencySelectorElementViewManager
-import com.reactnativestripesdk.checkout.CheckoutExpressCheckoutElementViewManager
-import com.reactnativestripesdk.checkout.CheckoutPaymentElementViewManager
 import com.reactnativestripesdk.connect.ConnectInlineHostManager
 import com.reactnativestripesdk.pushprovisioning.AddToWalletButtonManager
 
@@ -45,7 +41,7 @@ class StripeSdkPackage : BaseReactPackage() {
         ReactModuleInfo(
           reactModule.name,
           moduleClass.name,
-          true,
+          reactModule.name == StripeSdkModule.NAME,
           reactModule.needsEagerInit,
           reactModule.isCxxModule,
           true,
@@ -56,20 +52,9 @@ class StripeSdkPackage : BaseReactPackage() {
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
     listOf<ViewManager<*, *>>(
-      CardFieldViewManager(),
-      AuBECSDebitFormViewManager(),
-      StripeContainerManager(),
-      CardFormViewManager(),
-      GooglePayButtonManager(),
       AddToWalletButtonManager(),
-      AddressSheetViewManager(),
-      EmbeddedPaymentElementViewManager(),
-      CheckoutPaymentElementViewManager(),
-      CheckoutCurrencySelectorElementViewManager(),
-      CheckoutExpressCheckoutElementViewManager(),
       NavigationBarManager(),
       ConnectInlineHostManager(),
-      PaymentMethodMessagingElementViewManager(),
     )
 
   private fun getOnrampModuleClass(): Class<out NativeModule?>? {

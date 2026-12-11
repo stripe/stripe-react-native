@@ -8,7 +8,7 @@ import {
   useCheckoutElements,
 } from '../../index';
 import type { CheckoutElements } from '../../index';
-import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
+import { NativeStripePaymentsModule as NativeStripeSdk } from '@stripe/react-native-payments';
 import { checkoutSession as session } from '../__fixtures__/session';
 
 jest.mock('../../events', () => ({
@@ -16,13 +16,20 @@ jest.mock('../../events', () => ({
 }));
 jest.mock('../../specs/NativeStripeSdkModule', () => ({
   __esModule: true,
-  default: {
-    getConstants: jest.fn(() => ({})),
-    createCheckout: jest.fn(),
-    destroyCheckout: jest.fn(),
-    clearCheckoutLocalCustomerData: jest.fn(),
-  },
+  default: {},
 }));
+jest.mock(
+  '@stripe/react-native-payments/src/specs/NativeStripePaymentsModule',
+  () => ({
+    __esModule: true,
+    default: {
+      getConstants: jest.fn(() => ({})),
+      createCheckout: jest.fn(),
+      destroyCheckout: jest.fn(),
+      clearCheckoutLocalCustomerData: jest.fn(),
+    },
+  })
+);
 
 it('creates a Checkout controller through the package entry point', async () => {
   const options: CheckoutElements.CreateOptions = {

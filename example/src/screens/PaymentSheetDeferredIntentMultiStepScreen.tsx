@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import {
   useStripe,
@@ -16,11 +16,34 @@ import CustomerSessionSwitch from '../components/CustomerSessionSwitch';
 import { getClientSecretParams } from '../helpers';
 import SelectedPaymentOption from '../components/SelectedPaymentOption';
 
+const PAYMENT_SHEET_SUPERSEDED = 'This Payment Sheet is no longer active.';
+
+// PaymentScreen renders this under StripeClientProvider, and that provider
+// renders children only after it has installed this screen's client.
+// initPaymentSheet passes a null client, which is that process client.
+function InitialisePaymentSheetAfterClient({
+  customerKeyType,
+  initialise,
+  setEnabled,
+}: {
+  customerKeyType: string;
+  initialise: () => Promise<void>;
+  setEnabled: (enabled: boolean) => void;
+}) {
+  useEffect(() => {
+    setEnabled(false);
+    initialise().catch((err) => console.log(err));
+  }, [customerKeyType, initialise, setEnabled]);
+
+  return null;
+}
+
 export default function PaymentSheetDeferredIntentMultiStepScreen() {
   const { initPaymentSheet, presentPaymentSheet, confirmPaymentSheetPayment } =
     useStripe();
   const [paymentSheetEnabled, setPaymentSheetEnabled] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const configureRequest = useRef(0);
   const [paymentMethodOption, setPaymentMethodOption] = useState<{
     image: string;
     label: string;
@@ -49,6 +72,7 @@ export default function PaymentSheetDeferredIntentMultiStepScreen() {
   };
 
   const initialisePaymentSheet = useCallback(async () => {
+    const request = ++configureRequest.current;
     setLoading(true);
 
     try {
@@ -117,18 +141,25 @@ export default function PaymentSheetDeferredIntentMultiStepScreen() {
         },
       });
 
+      if (request !== configureRequest.current) {
+        return;
+      }
       if (!error) {
         setPaymentSheetEnabled(true);
-      } else {
+      } else if (error.message !== PAYMENT_SHEET_SUPERSEDED) {
         Alert.alert(`Error code: ${error.code}`, error.message);
       }
       if (paymentOption) {
         setPaymentMethodOption(paymentOption);
       }
     } catch (error) {
-      console.log('error', error);
+      if (request === configureRequest.current) {
+        console.log('error', error);
+      }
     } finally {
-      setLoading(false);
+      if (request === configureRequest.current) {
+        setLoading(false);
+      }
     }
   }, [customerKeyType, initPaymentSheet]);
 
@@ -139,11 +170,6 @@ export default function PaymentSheetDeferredIntentMultiStepScreen() {
       setCustomerKeyType('legacy_ephemeral_key');
     }
   };
-
-  useEffect(() => {
-    setPaymentSheetEnabled(false);
-    initialisePaymentSheet().catch((err) => console.log(err));
-  }, [customerKeyType, initialisePaymentSheet]);
 
   const choosePaymentOption = async () => {
     const { error, paymentOption } = await presentPaymentSheet();
@@ -178,7 +204,12 @@ export default function PaymentSheetDeferredIntentMultiStepScreen() {
   return (
     // In your app’s checkout, make a network request to the backend and initialize PaymentSheet.
     // To reduce loading time, make this request before the Checkout button is tapped, e.g. when the screen is loaded.
-    <PaymentScreen onInit={initialisePaymentSheet}>
+    <PaymentScreen>
+      <InitialisePaymentSheetAfterClient
+        customerKeyType={customerKeyType}
+        initialise={initialisePaymentSheet}
+        setEnabled={setPaymentSheetEnabled}
+      />
       <CustomerSessionSwitch
         value={customerKeyType === 'customer_session'}
         onValueChange={toggleCustomerKeyType}

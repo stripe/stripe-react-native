@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.confirmationTokenCreationCallback",
+  "method": "StripePayments.confirmationTokenCreationCallback",
   "description": "confirmationTokenCreationCallback with no PaymentSheet confirmation-token handler waiting.",
   "input": {
     "result": {

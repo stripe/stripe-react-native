@@ -21,6 +21,7 @@ const readyPkg = (overrides = {}) => ({
 
 const manifest = {
   'name': '@stripe/react-native-payments',
+  'license': 'MIT',
   'main': 'lib/commonjs/index',
   'types': 'lib/typescript/src/index.d.ts',
   'react-native': 'src/index',
@@ -40,6 +41,7 @@ const manifest = {
 
 const files = [
   'package.json',
+  'LICENSE',
   'lib/commonjs/index.js',
   'lib/commonjs/checkout/index.js',
   'lib/typescript/src/index.d.ts',
@@ -57,11 +59,23 @@ const check = (overrides = {}) =>
     pkg: readyPkg(),
     exists: (p) => ['android/build.gradle', 'src', 'src/specs'].includes(p),
     topLevel: ['package.json', 'payments.podspec', 'src', 'android'],
+    rootLicense: 'MIT',
     ...overrides,
   });
 
 test('a complete package passes', () => {
   assert.deepEqual(check().errors, []);
+});
+
+test('a ready package must declare the root license and pack LICENSE', () => {
+  assert.deepEqual(
+    check({ manifest: { ...manifest, license: undefined } }).errors,
+    ['license is undefined; expected "MIT"']
+  );
+  assert.deepEqual(
+    check({ files: files.filter((f) => f !== 'LICENSE') }).errors,
+    ['LICENSE is not in the package']
+  );
 });
 
 test('a missing entry point fails', () => {
@@ -189,6 +203,7 @@ test('a shell passes only while it has no entry points or sources', () => {
       pkg: shell,
       exists: () => false,
       topLevel: ['package.json'],
+      rootLicense: 'MIT',
     }).errors,
     []
   );
@@ -197,11 +212,11 @@ test('a shell passes only while it has no entry points or sources', () => {
 });
 
 test('wildcard export targets need at least one packed match', () => {
-  const wild = { name: 'x', exports: { './*': './lib/*.js' } };
+  const wild = { name: 'x', license: 'MIT', exports: { './*': './lib/*.js' } };
   assert.deepEqual(
     check({
       manifest: wild,
-      files: ['lib/a.js'],
+      files: ['lib/a.js', 'LICENSE'],
       exists: () => false,
       topLevel: [],
     }).errors,
@@ -210,7 +225,7 @@ test('wildcard export targets need at least one packed match', () => {
   assert.deepEqual(
     check({
       manifest: wild,
-      files: ['lib/a.ts'],
+      files: ['lib/a.ts', 'LICENSE'],
       exists: () => false,
       topLevel: [],
     }).errors,
@@ -273,71 +288,97 @@ test('exportSubpaths and entryPoints read string and conditional exports', () =>
   );
 });
 
-test('checkPackage reports the packed file list and filename', () => {
+const LICENSE_TEXT = 'MIT License\n\nCopyright (c) test\n';
+const tinyPkg = {
+  name: 'tiny-pack',
+  dir: 'pkg',
+  status: 'ready',
+  requiredFiles: [],
+  subpaths: [],
+};
+
+function withTinyRepo(version, run) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-pack-'));
   const dir = path.join(root, 'pkg');
   fs.mkdirSync(dir);
   fs.writeFileSync(
-    path.join(dir, 'package.json'),
-    JSON.stringify({
-      name: 'tiny-pack',
-      version: '1.2.3',
-      main: 'index.js',
-      files: ['index.js'],
-    })
+    path.join(root, 'package.json'),
+    JSON.stringify({ name: 'root', license: 'MIT' })
   );
-  fs.writeFileSync(path.join(dir, 'index.js'), 'module.exports = 1;\n');
-  try {
-    const result = checkPackage(
-      {
-        name: 'tiny-pack',
-        dir: 'pkg',
-        status: 'ready',
-        requiredFiles: [],
-        subpaths: [],
-      },
-      root
-    );
-    assert.equal(result.filename, 'tiny-pack-1.2.3.tgz');
-    assert.deepEqual(result.files.slice().sort(), ['index.js', 'package.json']);
-    assert.deepEqual(result.errors, []);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('checkPackage surfaces packed-contents errors from a packed list', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-pack-fail-'));
-  const dir = path.join(root, 'pkg');
-  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(root, 'LICENSE'), LICENSE_TEXT);
   fs.writeFileSync(
     path.join(dir, 'package.json'),
     JSON.stringify({
       name: 'tiny-pack',
-      version: '1.0.0',
+      version,
+      license: 'MIT',
       main: 'index.js',
       files: ['index.js'],
     })
   );
   fs.writeFileSync(path.join(dir, 'index.js'), 'module.exports = 1;\n');
+  fs.writeFileSync(path.join(dir, 'LICENSE'), LICENSE_TEXT);
   try {
-    const result = checkPackage(
-      {
-        name: 'tiny-pack',
-        dir: 'pkg',
-        status: 'ready',
-        requiredFiles: [],
-        subpaths: [],
-      },
-      root,
-      {
-        filename: 'tiny-pack-1.0.0.tgz',
-        size: 0,
-        files: ['package.json'],
-      }
-    );
-    assert.ok(result.errors.some((line) => line.includes('index.js')));
+    run(root, dir);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+}
+
+const packedList = (files) => ({
+  filename: 'tiny-pack-1.0.0.tgz',
+  size: 0,
+  files,
+});
+
+test('checkPackage reports the packed file list and filename', () => {
+  withTinyRepo('1.2.3', (root) => {
+    const result = checkPackage(tinyPkg, root);
+    assert.equal(result.filename, 'tiny-pack-1.2.3.tgz');
+    assert.deepEqual(result.files.slice().sort(), [
+      'LICENSE',
+      'index.js',
+      'package.json',
+    ]);
+    assert.deepEqual(result.errors, []);
+  });
+});
+
+test('checkPackage surfaces packed-contents errors from a packed list', () => {
+  withTinyRepo('1.0.0', (root) => {
+    const result = checkPackage(
+      tinyPkg,
+      root,
+      packedList(['package.json', 'LICENSE'])
+    );
+    assert.deepEqual(result.errors, [
+      'main points at index.js, which is not in the package',
+    ]);
+  });
+});
+
+test('checkPackage rejects a missing or symlinked LICENSE even when it is packed', () => {
+  withTinyRepo('1.0.0', (root, dir) => {
+    const files = packedList(['package.json', 'index.js', 'LICENSE']);
+    fs.rmSync(path.join(dir, 'LICENSE'));
+    assert.deepEqual(checkPackage(tinyPkg, root, files).errors, [
+      'LICENSE is not a regular file',
+    ]);
+    fs.symlinkSync('../LICENSE', path.join(dir, 'LICENSE'));
+    assert.deepEqual(checkPackage(tinyPkg, root, files).errors, [
+      'LICENSE is not a regular file',
+    ]);
+  });
+});
+
+test('checkPackage requires LICENSE to match the root LICENSE byte for byte', () => {
+  withTinyRepo('1.0.0', (root, dir) => {
+    const files = packedList(['package.json', 'index.js', 'LICENSE']);
+    fs.writeFileSync(path.join(dir, 'LICENSE'), `${LICENSE_TEXT} `);
+    assert.deepEqual(checkPackage(tinyPkg, root, files).errors, [
+      'LICENSE does not match the repository root LICENSE',
+    ]);
+    fs.writeFileSync(path.join(dir, 'LICENSE'), LICENSE_TEXT);
+    assert.deepEqual(checkPackage(tinyPkg, root, files).errors, []);
+  });
 });

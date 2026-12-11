@@ -5,19 +5,22 @@ import { LayoutAnimation } from 'react-native';
 import { CheckoutPaymentElementView } from '../../components/CheckoutPaymentElementView';
 import { createCheckoutElements } from '../createCheckoutElements';
 import type { CheckoutElements } from '../../types/CheckoutElements';
-import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
+import { NativeStripePaymentsModule as NativeStripeSdk } from '@stripe/react-native-payments';
 
 jest.mock('../../events', () => ({
   addListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
 jest.mock(
-  '../../specs/NativeCheckoutPaymentElement',
+  '@stripe/react-native-payments/src/specs/NativeCheckoutPaymentElement',
   () => require('react-native').View
 );
-jest.mock('../../specs/NativeStripeSdkModule', () => ({
-  __esModule: true,
-  default: { createCheckout: jest.fn(), destroyCheckout: jest.fn() },
-}));
+jest.mock(
+  '@stripe/react-native-payments/src/specs/NativeStripePaymentsModule',
+  () => ({
+    __esModule: true,
+    default: { createCheckout: jest.fn(), destroyCheckout: jest.fn() },
+  })
+);
 
 it('routes the controller ID and resets native height when the element changes', async () => {
   const configureNext = jest

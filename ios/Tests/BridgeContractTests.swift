@@ -1,3 +1,4 @@
+@testable import StripeReactNativePayments
 import XCTest
 
 /// Runs every iOS fixture in packages/bridge-contracts/fixtures through the

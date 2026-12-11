@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.confirmPlatformPayDeferred",
+  "method": "StripePayments.confirmPlatformPayDeferred",
   "platforms": ["ios"],
   "description": "Deferred Platform Pay confirm while another Apple Pay confirm resolver is already set resolves Failed. The iOS runner seeds confirmApplePayResolver before the call when the fixture name is already-in-progress.",
   "input": {

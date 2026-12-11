@@ -56,6 +56,7 @@ const checks: [
     typeof source.handleURLCallback,
     typeof declared.handleURLCallback
   >,
+  MutuallyAssignable<source.StripeErrorPayload, declared.StripeErrorPayload>,
 ] = [
   true,
   true,
@@ -74,7 +75,13 @@ const checks: [
   true,
   true,
   true,
+  true,
 ];
+
+const payloadIsNotTheErrorClass: MutuallyAssignable<
+  source.StripeErrorPayload,
+  source.StripeError
+> = false;
 
 const rootConfigurationIsNotAClientOption: [
   source.StripeClientOptions,
@@ -131,6 +138,7 @@ describe('public types', () => {
       stripeAccountId: 'acct_types',
     });
     expect(checks).toEqual(Array(checks.length).fill(true));
+    expect(payloadIsNotTheErrorClass).toBe(false);
     expect(rootConfigurationIsNotAClientOption).toHaveLength(6);
     expect(resolve(client)).toStrictEqual({
       publishableKey: 'pk_test_types',

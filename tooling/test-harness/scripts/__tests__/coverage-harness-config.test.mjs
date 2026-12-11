@@ -519,7 +519,7 @@ test('metro.config re-resolves blocked non-singletons from the harness entry', (
         return { type: 'sourceFile', filePath: libraryFile };
       },
     },
-    '../specs/NativeAuBECSDebitForm',
+    '@stripe/react-native-payments/src/specs/NativeAuBECSDebitForm',
     'android'
   );
   assert.equal(resolvedFrom, libraryFile);

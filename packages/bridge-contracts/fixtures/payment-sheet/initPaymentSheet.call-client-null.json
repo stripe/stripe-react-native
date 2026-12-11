@@ -1,34 +1,27 @@
 {
-  "method": "StripeSdk.initPaymentSheet",
-  "description": "An empty merchantDisplayName. The call also passes a null client; native accepts it and the result is unchanged.",
+  "method": "StripePayments.initPaymentSheet",
+  "description": "Payment Sheet init with a null client. Native builds the sheet on the process client and does not attach a call-client api configuration.",
   "input": {
     "params": {
       "paymentIntentClientSecret": "pi_bridge_secret_contracts",
-      "merchantDisplayName": ""
+      "merchantDisplayName": "Bridge Contracts, Inc."
     },
     "client": null
   },
   "expect": {
-    "ios": {
-      "result.error.code": null,
-      "configuration.merchantDisplayName": ""
+    "shared": {
+      "result.error": null,
+      "configuration.merchantDisplayName": "Bridge Contracts, Inc.",
+      "sheet.paymentIntentClientSecret": "pi_bridge_secret_contracts"
     },
     "android": {
-      "result.error.code": "Failed",
-      "result.error.message": "merchantDisplayName cannot be empty or null."
+      "configuration.apiConfiguration": null
     }
   },
   "platformOnly": {
-    "configuration.merchantDisplayName": "iOS builds the configuration; Android stops before building one.",
-    "result.error.message": "Android only; iOS does not fail."
-  },
-  "parityGaps": {
-    "result.error.code": "G6: Android rejects an empty merchantDisplayName at init; iOS accepts it and shows a sheet with no merchant name."
+    "configuration.apiConfiguration": "Android leaves apiConfiguration unset when the call client is null. iOS keeps STPAPIClient.shared, whose key is the process client."
   },
   "covers": {
-    "params.paymentIntentClientSecret": "result.error.code"
-  },
-  "unasserted": {
-    "client": "Native accepts the per-call client and does not use it yet, so the expectations are the source fixture's."
+    "client": "configuration.apiConfiguration"
   }
 }

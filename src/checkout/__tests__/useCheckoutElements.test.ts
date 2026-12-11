@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { addListener } from '../../events';
 import { useCheckoutElements } from '../../hooks/useCheckoutElements';
-import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
+import { NativeStripePaymentsModule as NativeStripeSdk } from '@stripe/react-native-payments';
 import type { CheckoutElements } from '../../types/CheckoutElements';
 import {
   checkoutSession as session,
@@ -10,19 +10,22 @@ import {
 import type { CheckoutControllerUpdate } from '../CheckoutControllerEventEmitter';
 
 jest.mock('../../events', () => ({ addListener: jest.fn() }));
-jest.mock('../../specs/NativeStripeSdkModule', () => ({
-  __esModule: true,
-  default: {
-    getConstants: jest.fn(() => ({})),
-    createCheckout: jest.fn(),
-    destroyCheckout: jest.fn(),
-    updateCheckoutEmail: jest.fn(),
-    confirmCheckout: jest.fn(),
-    clearCheckoutLocalCustomerData: jest.fn(),
-    runCheckoutServerUpdate: jest.fn(),
-    completeCheckoutServerUpdate: jest.fn(),
-  },
-}));
+jest.mock(
+  '@stripe/react-native-payments/src/specs/NativeStripePaymentsModule',
+  () => ({
+    __esModule: true,
+    default: {
+      getConstants: jest.fn(() => ({})),
+      createCheckout: jest.fn(),
+      destroyCheckout: jest.fn(),
+      updateCheckoutEmail: jest.fn(),
+      confirmCheckout: jest.fn(),
+      clearCheckoutLocalCustomerData: jest.fn(),
+      runCheckoutServerUpdate: jest.fn(),
+      completeCheckoutServerUpdate: jest.fn(),
+    },
+  })
+);
 
 const options: CheckoutElements.CreateOptions = {
   clientSecret: 'cs_test_secret',

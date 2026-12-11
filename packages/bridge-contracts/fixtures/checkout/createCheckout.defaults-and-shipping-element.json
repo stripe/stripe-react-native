@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.createCheckout",
+  "method": "StripePayments.createCheckout",
   "description": "A Checkout configuration with customer defaults and a Shipping Address Element. Both platforms map it with CheckoutConfigurationMapper and createCheckout resolves the session a local double serves: a stubbed checkout session response on iOS, a controller double on Android.",
   "input": {
     "params": {

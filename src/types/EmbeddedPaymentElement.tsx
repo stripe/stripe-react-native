@@ -16,7 +16,6 @@ import type {
 import type { PaymentMethod } from '.';
 import type * as ConfirmationToken from './ConfirmationToken';
 import * as PaymentSheetTypes from './PaymentSheet';
-import NativeStripeSdkModule from '../specs/NativeStripeSdkModule';
 import type { NativeCallClient } from '../specs/utils';
 import {
   ReactElement,
@@ -29,10 +28,12 @@ import {
 
 import React from 'react';
 import { addListener } from '../events';
-import NativeEmbeddedPaymentElement, {
-  Commands,
-  NativeProps,
-} from '../specs/NativeEmbeddedPaymentElement';
+import {
+  NativeEmbeddedPaymentElement,
+  NativeEmbeddedPaymentElementCommands as Commands,
+  NativeStripePaymentsModule as NativeStripeSdkModule,
+  type NativeEmbeddedPaymentElementProps as NativeProps,
+} from '@stripe/react-native-payments';
 
 // -----------------------------------------------------------------------------
 // Types
@@ -251,14 +252,16 @@ class EmbeddedPaymentElement {
    * Returns the final result: success, failure, or cancellation.
    */
   async confirm(): Promise<EmbeddedPaymentElementResult> {
-    const result =
-      await NativeStripeSdkModule.confirmEmbeddedPaymentElement(-1);
+    const result = await NativeStripeSdkModule.confirmEmbeddedPaymentElement(
+      -1,
+      null
+    );
     return result;
   }
 
   /** Clear the currently selected payment option (reset to null). */
   clearPaymentOption(): void {
-    NativeStripeSdkModule.clearEmbeddedPaymentOption(-1);
+    NativeStripeSdkModule.clearEmbeddedPaymentOption(-1, null);
   }
 }
 
@@ -609,7 +612,7 @@ export function useEmbeddedPaymentElement(
       if (tag == null) {
         return Promise.reject(new Error('Unable to find Android view handle'));
       }
-      return NativeStripeSdkModule.clearEmbeddedPaymentOption(tag);
+      return NativeStripeSdkModule.clearEmbeddedPaymentOption(tag, null);
     }
 
     // iOS: clear on the element instance

@@ -1,0 +1,28 @@
+{
+  "method": "StripePayments.confirmEmbeddedPaymentElement",
+  "description": "confirm before create. iOS resolves failed. Android's module method returns without resolving; JS confirms through the view command.",
+  "input": {
+    "viewTag": -1,
+    "confirmSurfaceId": null
+  },
+  "expect": {
+    "ios": {
+      "result.status": "failed",
+      "result.error": "No EmbeddedPaymentElement instance — did you call create first?"
+    },
+    "android": {
+      "result": "<unresolved>"
+    }
+  },
+  "platformOnly": {
+    "result.status": "Android StripeSdkModule.confirmEmbeddedPaymentElement returns without resolving.",
+    "result.error": "Android StripeSdkModule.confirmEmbeddedPaymentElement returns without resolving.",
+    "result": "Android StripeSdkModule.confirmEmbeddedPaymentElement returns without resolving."
+  },
+  "covers": {
+    "confirmSurfaceId": "result.status"
+  },
+  "unasserted": {
+    "viewTag": "iOS discards the tag and confirms the module element. Android confirms through the view command."
+  }
+}

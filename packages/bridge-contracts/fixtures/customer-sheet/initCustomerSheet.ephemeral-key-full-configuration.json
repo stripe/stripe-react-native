@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.initCustomerSheet",
+  "method": "StripePayments.initCustomerSheet",
   "description": "Customer ID and ephemeral key with every configuration option and two adapter overrides. JS sends the adapter functions in params and the matching booleans in customerAdapterOverrides.",
   "input": {
     "params": {

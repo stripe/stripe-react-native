@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.createPaymentMethod",
+  "method": "StripePayments.createPaymentMethod",
   "description": "A card with neither a token nor a mounted CardField or CardForm fails before any network call.",
   "input": {
     "params": {

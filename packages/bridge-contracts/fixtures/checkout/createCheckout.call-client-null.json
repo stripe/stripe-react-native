@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.createCheckout",
+  "method": "StripePayments.createCheckout",
   "description": "An unsupported paymentElement.paymentMethodLayout. Both mappers throw before any network call, and createCheckout rejects with the mapper's message. The call also passes a null client; native accepts it and the result is unchanged.",
   "skipTypecheck": "PaymentMethodLayout is a closed union; this fixture passes an unknown value to pin the rejection.",
   "input": {

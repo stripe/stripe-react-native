@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.confirmPlatformPay",
+  "method": "StripePayments.confirmPlatformPay",
   "description": "Confirming a PaymentIntent client secret with a client other than the runners' process client (pk_test_bridge_contracts). Android GooglePayLauncher reads PaymentConfiguration, so Android resolves the client mismatch error before it builds the launcher, pointing to an intent configuration with onConfirm. iOS builds the PKPaymentRequest as usual.",
   "input": {
     "clientSecret": "pi_bridge_secret_contracts",

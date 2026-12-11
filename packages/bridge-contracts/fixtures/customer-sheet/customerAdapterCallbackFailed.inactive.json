@@ -1,0 +1,20 @@
+{
+  "method": "StripePayments.customerAdapterCallbackFailed",
+  "description": "A customer adapter failure when no callback is waiting. Both platforms resolve Failed and drop the message.",
+  "input": {
+    "callback": "fetchPaymentMethods",
+    "message": "fetch failed"
+  },
+  "expect": {
+    "shared": {
+      "result.error.code": "Failed",
+      "result.error.message": "Internal error: customer adapter callback is no longer active"
+    }
+  },
+  "covers": {
+    "callback": "result.error.message"
+  },
+  "unasserted": {
+    "message": "Read only to fail a waiting adapter call. With no waiter, both platforms resolve the inactive-callback error and drop this text."
+  }
+}

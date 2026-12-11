@@ -128,18 +128,22 @@ android {
     }
   }
 
+  sourceSets.test.java.srcDir "src/sharedTest/java"
+
   buildTypes {
     debug {
       enableUnitTestCoverage = true
     }
   }
 
-  // AGP finalizes JacocoReportTask.classFileCollection, so emit a sibling
-  // JacocoReport for :stripe_react-native-core only. coverage-check merges
+  // AGP finalizes JacocoReportTask.classFileCollection, so emit sibling
+  // JacocoReports for :stripe_react-native-core and :stripe_react-native-payments.
+  // Both use this module's unit-test execution data. coverage-check merges
   // every *.xml under coverage/android/, so leave the AGP legacy report alone.
   apply plugin: "jacoco"
   afterEvaluate {
     def coreProject = project(":stripe_react-native-core")
+    def paymentsProject = project(":stripe_react-native-payments")
     def agpCoverage = tasks.named("createDebugUnitTestCoverageReport")
     def coreReport = tasks.register("createDebugUnitTestCoverageReportWithCore", JacocoReport) {
       group = "verification"
@@ -160,7 +164,36 @@ android {
         )
       }
     }
-    agpCoverage.configure { finalizedBy(coreReport) }
+    def paymentsReport = tasks.register("createDebugUnitTestCoverageReportWithPayments", JacocoReport) {
+      group = "verification"
+      description = "Unit-test Jacoco report for :stripe_react-native-payments classes"
+      dependsOn(
+        agpCoverage,
+        paymentsProject.tasks.named("compileDebugKotlin"),
+        paymentsProject.tasks.named("testDebugUnitTest"),
+      )
+
+      def paymentsClassesDir = "${paymentsProject.layout.buildDirectory.get()}/tmp/kotlin-classes/debug"
+      def paymentsSourcesDir = "${paymentsProject.projectDir}/src/main/java"
+      // Root bridge tests and the payments module's own unit tests both execute
+      // these classes. One report has to see both execution files.
+      def paymentsExec = paymentsProject.layout.buildDirectory.file(
+        "outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec"
+      )
+
+      executionData.from(agpCoverage.flatMap { it.coverageFiles.elements })
+      executionData.from(paymentsExec)
+      classDirectories.from(fileTree(dir: paymentsClassesDir))
+      sourceDirectories.from(files(paymentsSourcesDir))
+      reports {
+        xml.required = true
+        html.required = false
+        xml.outputLocation.set(
+          layout.buildDirectory.file("reports/coverage/test/debug/payments-report.xml")
+        )
+      }
+    }
+    agpCoverage.configure { finalizedBy(coreReport, paymentsReport) }
   }
 
   // When running tests on bitrise we need to make sure that the test artifacts are inside
@@ -197,13 +230,12 @@ def stripeVersion = getExtOrDefault("stripeVersion")
 
 dependencies {
   implementation project(":stripe_react-native-core")
+  implementation project(":stripe_react-native-payments")
   // noinspection GradleDynamicVersion
   api "com.facebook.react:react-native:+"
   implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion"
   implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.3.1"
-  implementation("com.stripe:stripe-android:$stripeVersion")
   implementation("com.stripe:financial-connections:$stripeVersion")
-  implementation("com.stripe:payment-method-messaging:$stripeVersion")
 
   if (isOnrampIncluded()) {
     implementation("com.stripe:crypto-onramp:$stripeVersion")

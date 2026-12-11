@@ -1,5 +1,6 @@
 @testable import stripe_react_native
 import StripeReactNativeCore
+@testable import StripeReactNativePayments
 import XCTest
 
 final class StripeClientHolderForwardTests: XCTestCase {

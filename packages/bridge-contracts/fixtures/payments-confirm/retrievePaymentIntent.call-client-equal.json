@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.retrievePaymentIntent",
+  "method": "StripePayments.retrievePaymentIntent",
   "description": "retrievePaymentIntent with a client carrying the runners' process key. The API answers with an invalid_request_error, which both platforms map to an Unknown error.",
   "input": {
     "clientSecret": "pi_bridge_secret_contracts",

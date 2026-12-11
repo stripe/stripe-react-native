@@ -231,11 +231,15 @@ test('only *Test or *Tests Kotlin and Java files under src/test count as unit te
 
 test('the repo unit plan covers every SDK module that has unit tests', () => {
   const invocation = androidUnitInvocation(repoRoot);
-  // Core and the legacy root android module both have src/test.
-  // Extend this list when extract-payments / FC / issuing land unit trees.
+  // Core, payments, and the legacy root android module each have src/test.
+  // Extend this list when FC / issuing land unit trees.
   assert.deepEqual(
     invocation.modules.map((mod) => mod.project),
-    [':stripe_react-native-core', ':stripe_stripe-react-native']
+    [
+      ':stripe_react-native-core',
+      ':stripe_react-native-payments',
+      ':stripe_stripe-react-native',
+    ]
   );
   assert.ok(
     invocation.modules.every((mod) =>
@@ -243,7 +247,11 @@ test('the repo unit plan covers every SDK module that has unit tests', () => {
     )
   );
   assert.equal(invocation.args.includes('--offline'), false);
-  assert.equal(invocation.args.length, invocation.modules.length * 2);
+  assert.equal(invocation.args.length, invocation.modules.length * 2 + 1);
+  assert.equal(
+    invocation.args.at(-1),
+    ':stripe_react-native-payments:verifyPaymentsGuards'
+  );
   for (const mod of invocation.modules) {
     assert.ok(invocation.args.includes(`${mod.project}:testDebugUnitTest`));
     assert.ok(
@@ -267,6 +275,29 @@ test('the repo unit plan covers every SDK module that has unit tests', () => {
   assert.equal(source.includes('shell:'), false);
 });
 
+test('the payments guard task joins the gradle invocation only when payments has unit tests', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'android-guards-'));
+  const settingsDir = path.join(root, 'example/android');
+  fs.mkdirSync(settingsDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(settingsDir, 'settings.gradle'),
+    "def paymentsProjectPath = ':stripe_react-native-payments'\nproject(paymentsProjectPath).projectDir = new File(settingsDir, '../../packages/payments/android')\n"
+  );
+  assert.deepEqual(androidUnitInvocation(root).args, []);
+
+  const testFile = path.join(
+    root,
+    'packages/payments/android/src/test/java/PaymentsTest.kt'
+  );
+  fs.mkdirSync(path.dirname(testFile), { recursive: true });
+  fs.writeFileSync(testFile, 'class PaymentsTest\n');
+  assert.deepEqual(androidUnitInvocation(root).args, [
+    ':stripe_react-native-payments:testDebugUnitTest',
+    ':stripe_react-native-payments:createDebugUnitTestCoverageReport',
+    ':stripe_react-native-payments:verifyPaymentsGuards',
+  ]);
+});
+
 test('android coverage scope includes core when legacy unit tests measure it', () => {
   const scope = listNativeSources(repoRoot, 'android');
   const coreIncluded = [
@@ -276,35 +307,34 @@ test('android coverage scope includes core when legacy unit tests measure it', (
     'packages/core/android/src/main/java/com/reactnativestripe/core/StripeCoreSdkPackage.kt',
     'packages/core/android/src/main/java/com/reactnativestripe/core/ProcessClientGuard.kt',
   ];
-  const futureExcluded = [
-    'packages/payments/android/src/main/java/com/reactnativestripe/payments/StripePaymentsModule.kt',
+  const paymentsIncluded = [
+    'packages/payments/android/src/main/java/com/reactnativestripesdk/StripePaymentsModule.kt',
     'packages/payments/android/src/main/java/com/reactnativestripe/payments/StripePaymentsPackage.kt',
   ];
-  for (const file of coreIncluded) {
+  for (const file of [...coreIncluded, ...paymentsIncluded]) {
     assert.equal(fs.existsSync(path.join(repoRoot, file)), true, file);
     assert.equal(scope.includes(file), true, file);
   }
-  for (const file of futureExcluded) {
-    const full = path.join(repoRoot, file);
-    if (!fs.existsSync(full)) continue;
-    assert.equal(scope.includes(file), false, file);
-  }
   assert.equal(
     scope.includes(
-      'android/src/main/java/com/reactnativestripesdk/customersheet/ReactNativeCustomerAdapter.kt'
+      'packages/payments/android/src/main/java/com/reactnativestripesdk/customersheet/ReactNativeCustomerAdapter.kt'
     ),
     true
   );
   assert.equal(
     scope.includes(
-      'android/src/main/java/com/reactnativestripesdk/customersheet/ReactNativeCustomerSessionProvider.kt'
+      'packages/payments/android/src/main/java/com/reactnativestripesdk/customersheet/ReactNativeCustomerSessionProvider.kt'
     ),
     true
   );
   const modules = androidUnitInvocation(repoRoot).modules.map((mod) =>
     path.relative(repoRoot, mod.projectDir).split(path.sep).join('/')
   );
-  assert.deepEqual(modules, ['packages/core/android', 'android']);
+  assert.deepEqual(modules, [
+    'packages/core/android',
+    'packages/payments/android',
+    'android',
+  ]);
   for (const file of scope) {
     assert.equal(
       modules.some((mod) => file.startsWith(`${mod}/src/main/`)) ||
@@ -340,6 +370,12 @@ test('android coverage scope lists each core source once', () => {
     ]
   );
   assert.equal(new Set(scope).size, scope.length);
+  assert.equal(
+    scope.includes(
+      'packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutGooglePayProbe.kt'
+    ),
+    true
+  );
 });
 
 test('runAndroidUnit is one gradle invocation and copies each report.xml', () => {
@@ -490,6 +526,82 @@ test('unit coverage xml must be the single report under build/reports/coverage',
     path.join(root, 'coverage/android/stripe_react-native-foo.xml')
   );
   assert.equal(fs.readFileSync(dest[0], 'utf8'), '<report/>');
+});
+
+test('payments probe-test coverage is merged with the legacy sibling report', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'android-merge-'));
+  const probe = path.join(
+    root,
+    'packages/payments/android/build/reports/coverage/test/debug/report.xml'
+  );
+  const legacy = path.join(
+    root,
+    'android/build/reports/coverage/test/debug/report.xml'
+  );
+  const sibling = path.join(
+    root,
+    'android/build/reports/coverage/test/debug/payments-report.xml'
+  );
+  fs.mkdirSync(path.dirname(probe), { recursive: true });
+  fs.mkdirSync(path.dirname(legacy), { recursive: true });
+  const source = (name, lines, methodMissed, methodCovered) =>
+    `<sourcefile name="${name}">${lines}<counter type="LINE" missed="${lines.includes('ci="0"') ? 1 : 0}" covered="1"/><counter type="METHOD" missed="${methodMissed}" covered="${methodCovered}"/></sourcefile>`;
+  const line = (nr, covered) =>
+    `<line nr="${nr}" mi="${covered ? 0 : 1}" ci="${covered ? 1 : 0}" mb="0" cb="0"/>`;
+  const method = (name, covered) =>
+    `<method name="${name}" desc="()V" line="1"><counter type="METHOD" missed="${covered ? 0 : 1}" covered="${covered ? 1 : 0}"/></method>`;
+  const klass = (sourceName, methods) =>
+    `<class name="com/reactnativestripesdk/checkout/GooglePayProbeResult" sourcefilename="${sourceName}">${methods}</class>`;
+  fs.writeFileSync(
+    probe,
+    `<report name="probe"><package name="com/reactnativestripesdk/checkout">${klass(
+      'CheckoutGooglePayProbe.kt',
+      method('outcome', true) + method('probe', false)
+    )}${source(
+      'CheckoutGooglePayProbe.kt',
+      line(1, true) + line(2, false),
+      1,
+      1
+    )}${source('OnlyProbe.kt', line(1, true), 0, 1)}</package></report>`
+  );
+  fs.writeFileSync(legacy, '<report name="legacy"/>');
+  fs.writeFileSync(
+    sibling,
+    `<report name="sibling"><package name="com/reactnativestripesdk/checkout">${klass(
+      'CheckoutGooglePayProbe.kt',
+      method('outcome', false) + method('probe', true)
+    )}${source(
+      'CheckoutGooglePayProbe.kt',
+      line(1, false) + line(2, true),
+      1,
+      1
+    )}${source('OnlySibling.kt', line(4, true), 0, 1)}</package></report>`
+  );
+  copyUnitCoverageReports(root, [
+    {
+      project: ':stripe_react-native-payments',
+      projectDir: path.join(root, 'packages/payments/android'),
+    },
+    {
+      project: ':stripe_stripe-react-native',
+      projectDir: path.join(root, 'android'),
+    },
+  ]);
+  const merged = fs.readFileSync(
+    path.join(root, 'coverage/android/stripe_react-native-payments.xml'),
+    'utf8'
+  );
+  assert.match(
+    merged,
+    /<sourcefile name="CheckoutGooglePayProbe\.kt">[\s\S]*<counter type="LINE" missed="0" covered="2"\/>/
+  );
+  assert.match(
+    merged,
+    /<sourcefile name="CheckoutGooglePayProbe\.kt">[\s\S]*<counter type="METHOD" missed="0" covered="2"\/>/
+  );
+  assert.match(merged, /<sourcefile name="OnlyProbe\.kt">/);
+  assert.match(merged, /<sourcefile name="OnlySibling\.kt">/);
+  assert.equal(merged.includes('missed="1" covered="1"'), false);
 });
 
 function escapeRegExp(value) {
@@ -710,7 +822,10 @@ test('example Podfile routes Debug Stripe pods through the coverage helper', () 
   const fixture = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), 'ios-cov-podfile-'))
   );
-  const emitter = path.join(fixture, 'ios/StripeSdkEmitter.swift');
+  const emitter = path.join(
+    fixture,
+    'packages/payments/ios/StripeSdkEmitter.swift'
+  );
   const holder = path.join(
     fixture,
     'packages/core/ios/StripeClientHolder.swift'
@@ -727,7 +842,7 @@ test('example Podfile routes Debug Stripe pods through the coverage helper', () 
 require ${JSON.stringify(path.join(repoRoot, 'scripts/ios-unit-coverage.rb'))}
 Config = Struct.new(:name, :build_settings)
 Target = Struct.new(:name, :build_configurations)
-targets = %w[stripe-react-native stripe-react-native-core RNCAsyncStorage].map do |name|
+targets = %w[stripe-react-native stripe-react-native-core stripe-react-native-payments RNCAsyncStorage].map do |name|
   Target.new(name, [
     Config.new('Debug', { 'OTHER_SWIFT_FLAGS' => '-DORIGINAL' }),
     Config.new('Release', { 'OTHER_SWIFT_FLAGS' => '-DORIGINAL' }),
@@ -758,6 +873,7 @@ puts JSON.generate(targets.to_h { |t| [t.name, t.build_configurations.to_h { |c|
   assert.deepEqual(JSON.parse(ran.stdout), {
     'stripe-react-native': { Debug: coverage, Release: original },
     'stripe-react-native-core': { Debug: coverage, Release: original },
+    'stripe-react-native-payments': { Debug: coverage, Release: original },
     'RNCAsyncStorage': { Debug: original, Release: original },
   });
   assert.equal(
@@ -884,7 +1000,8 @@ test('example Podfile repairs React and React-Core public headers from one react
     [
       "require 'fileutils'",
       "require 'pathname'",
-      'installer = Struct.new(:sandbox).new(Struct.new(:root).new(ARGV.fetch(0)))',
+      'module StripeCcache; def self.apply(_installer); end; end',
+      'installer = Struct.new(:sandbox, :pods_project).new(Struct.new(:root).new(ARGV.fetch(0)), Struct.new(:targets).new([]))',
       executable,
       '',
     ].join('\n')

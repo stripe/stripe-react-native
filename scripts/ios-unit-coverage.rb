@@ -3,7 +3,7 @@ require 'fileutils'
 # Four SDK sources compile in the unit run but Clang and Swift emit no
 # coverage regions for their own paths (macro bodies land on React
 # headers; a protocol and stored properties emit no mapping). Debug
-# builds of these two pods give each of those files one region on its
+# builds of these three pods give each of those files one region on its
 # real path. Clang goes through a wrapper. Swift's Xcode driver does not
 # execute SWIFT_EXEC, so the anchor is a VFS overlay on the real swiftc
 # command via OTHER_SWIFT_FLAGS.
@@ -13,7 +13,7 @@ def stripe_ios_unit_coverage!(installer, repo_root)
   FileUtils.mkdir_p(coverage_dir)
   roots = {}
   [
-    File.join(repo_root, 'ios/StripeSdkEmitter.swift'),
+    File.join(repo_root, 'packages/payments/ios/StripeSdkEmitter.swift'),
     File.join(repo_root, 'packages/core/ios/StripeClientHolder.swift'),
   ].each do |src|
     text = File.read(src)
@@ -38,7 +38,7 @@ def stripe_ios_unit_coverage!(installer, repo_root)
   end
   coverage_overlay = File.join(coverage_dir, 'overlay.yaml')
   File.write(coverage_overlay, overlay_lines.join("\n") + "\n")
-  %w[stripe-react-native stripe-react-native-core].each do |name|
+  %w[stripe-react-native stripe-react-native-core stripe-react-native-payments].each do |name|
     target = installer.pods_project.targets.find { |item| item.name == name }
     next unless target
 

@@ -330,7 +330,7 @@ test('the gate process exits 0 for a shell expo run', () => {
     process.execPath,
     [
       path.join(repoRoot, 'tooling/package-gate/scripts/gate.mjs'),
-      'payments',
+      'financial-connections',
       '--only=expo',
     ],
     { cwd: repoRoot, encoding: 'utf8' }
@@ -338,6 +338,6 @@ test('the gate process exits 0 for a shell expo run', () => {
   assert.equal(result.status, 0, result.stderr);
   assert.match(
     result.stdout,
-    /RESULT @stripe\/react-native-payments: SHELL \(not gate-ready; this run cannot close a package\)/
+    /RESULT @stripe\/react-native-financial-connections: SHELL \(not gate-ready; this run cannot close a package\)/
   );
 });

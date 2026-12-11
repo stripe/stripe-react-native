@@ -6,7 +6,8 @@ import type {
   StripeError,
   AddressSheetError,
 } from '../types';
-import NativeAddressSheet from '../specs/NativeAddressSheet';
+import { NativeAddressSheet } from '@stripe/react-native-payments';
+import { toPublicStripeError } from '../publicNativeResult';
 
 /**
  *  Props
@@ -69,7 +70,9 @@ export function AddressSheet({ onSubmit, onError, ...props }: Props) {
     <NativeAddressSheet
       {...props}
       onSubmitAction={(event) => onSubmit(event.nativeEvent.result)}
-      onErrorAction={(event) => onError(event.nativeEvent.error)}
+      onErrorAction={(event) =>
+        onError(toPublicStripeError(event.nativeEvent.error))
+      }
     />
   );
 }

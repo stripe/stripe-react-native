@@ -24,6 +24,10 @@
       "phoneNumber": "required",
       "checkboxLabel": "Save this address"
     },
+    "client": {
+      "publishableKey": "pk_test_bridge_address",
+      "stripeAccountId": "acct_addresssheet"
+    },
     "onSubmitAction": "$function",
     "onErrorAction": "$function"
   },
@@ -46,13 +50,24 @@
       "submitResult.address.city": "San Francisco",
       "submitResult.address.postalCode": "94103",
       "appearance.primaryColor": "#112233",
-      "events.onErrorAction.error.code": "Failed",
+      "events.onErrorAction.error.code": "Failed"
+    },
+    "ios": {
+      "events.onErrorAction.error.message": "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
+    },
+    "android": {
       "events.onErrorAction.error.message": "No publishable key set. Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
     }
+  },
+  "parityGaps": {
+    "events.onErrorAction.error.message": "G9: Android prefixes the uninitialized Address Sheet error with \"No publishable key set.\""
   },
   "covers": {
     "onSubmitAction": "submitResult.name",
     "onErrorAction": "events.onErrorAction.error.code",
     "appearance.colors.primary": "appearance.primaryColor"
+  },
+  "unasserted": {
+    "client": "AddressSheetViewTests asserts that a differing client sets apiClient.publishableKey and stripeAccount. AddressSheetViewClientTest asserts the Android publishable key. Android drops stripeAccountId."
   }
 }

@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.updatePlatformPaySheet",
+  "method": "StripePayments.updatePlatformPaySheet",
   "platforms": ["ios"],
   "description": "Updating the Apple Pay sheet while a shipping-method change is waiting. updatePlatformPaySheet is iOS only: JS returns before calling native on Android, and the Android TurboModule method is a no-op.",
   "input": {

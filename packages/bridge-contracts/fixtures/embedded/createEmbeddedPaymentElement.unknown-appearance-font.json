@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.createEmbeddedPaymentElement",
+  "method": "StripePayments.createEmbeddedPaymentElement",
   "description": "A valid intentConfig with an appearance font that is not bundled. iOS reports \"Invalid configuration\" through embeddedPaymentElementLoadingFailed and resolves; Android's view manager throws while parsing the configuration prop.",
   "input": {
     "intentConfig": {

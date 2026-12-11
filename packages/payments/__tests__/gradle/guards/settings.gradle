@@ -1,0 +1,4 @@
+rootProject.name = "payments-android-guards"
+
+include ":payments"
+project(":payments").projectDir = new File(settingsDir, "../../../android")

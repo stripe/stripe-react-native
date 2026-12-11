@@ -3740,9 +3740,14 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@stripe/react-native-payments@workspace:packages/payments":
+"@stripe/react-native-payments@npm:0.0.0, @stripe/react-native-payments@workspace:packages/payments":
   version: 0.0.0-use.local
   resolution: "@stripe/react-native-payments@workspace:packages/payments"
+  dependencies:
+    "@stripe/react-native-core": "npm:0.0.0"
+  peerDependencies:
+    react: "*"
+    react-native: ">=0.82.0"
   languageName: unknown
   linkType: soft
 
@@ -3784,6 +3789,7 @@ __metadata:
     "@react-native/eslint-config": "catalog:"
     "@react-native/jest-preset": "catalog:"
     "@stripe/react-native-core": "npm:0.0.0"
+    "@stripe/react-native-payments": "npm:0.0.0"
     "@testing-library/react-hooks": "catalog:"
     "@testing-library/react-native": "catalog:"
     "@types/jest": "catalog:"

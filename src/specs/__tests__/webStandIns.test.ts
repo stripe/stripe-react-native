@@ -136,6 +136,15 @@ describe('web call-time error styles', () => {
     jest.doMock('../NativeStripeSdkModule', () =>
       jest.requireActual('../NativeStripeSdkModule.web')
     );
+    jest.doMock(
+      '@stripe/react-native-payments/src/specs/NativeStripePaymentsModule',
+      () => ({
+        __esModule: true,
+        default: jest
+          .requireActual('../webUnsupported')
+          .unsupportedModule('StripePayments'),
+      })
+    );
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     const { initPaymentSheet } = jest.requireActual('../../functions');
     const result = await initPaymentSheet({

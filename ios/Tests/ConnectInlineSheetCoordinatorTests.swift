@@ -24,6 +24,10 @@ private final class FakeReactNativeWebView: UIView, WKScriptMessageHandler, WKNa
         messages.append(message.body as? String ?? "")
     }
 
+    func clearMessages() {
+        messages.removeAll()
+    }
+
     func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,
@@ -42,6 +46,19 @@ private final class WeakMessageHandler: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         target?.userContentController(userContentController, didReceive: message)
+    }
+}
+
+@available(iOS 16.0, *)
+private final class ConnectInlineDetentResolutionContext: NSObject, UISheetPresentationControllerDetentResolutionContext {
+    let maximumDetentValue: CGFloat
+
+    init(maximumDetentValue: CGFloat) {
+        self.maximumDetentValue = maximumDetentValue
+    }
+
+    var containerTraitCollection: UITraitCollection {
+        UITraitCollection(horizontalSizeClass: .compact)
     }
 }
 
@@ -74,6 +91,14 @@ final class ConnectInlineSheetCoordinatorTests: XCTestCase {
         coordinator.onAttach = { [weak self] in self?.attached = $0 }
         coordinator.setNeedsAttach()
         waitUntil { self.attached == true }
+
+        // The first WebContent load can exceed loadPage's 5s wait. Warm the process here, then drop the marker.
+        reactNativeWebView.webView.loadHTMLString(
+            "<html><body><script>window.webkit.messageHandlers.ReactNativeWebView.postMessage('loaded');</script></body></html>",
+            baseURL: pageURL
+        )
+        waitUntil(timeout: 15) { self.reactNativeWebView.messages.contains("loaded") }
+        reactNativeWebView.clearMessages()
     }
 
     override func tearDown() {
@@ -132,6 +157,25 @@ final class ConnectInlineSheetCoordinatorTests: XCTestCase {
         coordinator.sheetChanged(sheetId: "sheet-1", height: 300, dismissible: true)
 
         waitUntil { self.window.rootViewController?.presentedViewController === sheet }
+    }
+
+    func test_customDetentUsesZeroBottomInsetWhenThePresenterHasNoWindow() {
+        guard let sheet = presentSheet(),
+              let detents = sheet.sheetPresentationController?.detents,
+              !detents.isEmpty else {
+            return XCTFail("The sheet isn't presented")
+        }
+
+        // Presented, the safe-area chain is non-nil, so configureSheet's `?? 0` does not run.
+        // Leaving the window makes that chain nil the next time UIKit resolves the detent.
+        window.rootViewController?.view.removeFromSuperview()
+        XCTAssertNil(sheet.presentingViewController?.view.window)
+
+        guard #available(iOS 16.0, *) else { return }
+        let context = ConnectInlineDetentResolutionContext(maximumDetentValue: 800)
+        for detent in detents {
+            XCTAssertEqual(detent.resolvedValue(in: context), 320)
+        }
     }
 
     func test_dismissibleSheet_sendsSheetClosedWhenTheUserDismissesIt() {

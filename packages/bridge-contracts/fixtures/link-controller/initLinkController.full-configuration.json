@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.initLinkController",
+  "method": "StripePayments.initLinkController",
   "description": "Every Link Controller option. Both platforms build their LinkController configuration from it and hand it to a local controller double, which succeeds without the network.",
   "input": {
     "params": {

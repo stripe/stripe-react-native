@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.createPaymentMethod",
+  "method": "StripePayments.createPaymentMethod",
   "description": "SEPA Debit with IBAN and billing details.",
   "input": {
     "params": {

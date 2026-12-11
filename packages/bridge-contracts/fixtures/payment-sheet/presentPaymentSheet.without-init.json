@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.presentPaymentSheet",
+  "method": "StripePayments.presentPaymentSheet",
   "description": "presentPaymentSheet before initPaymentSheet. The timeout option is only read once a sheet exists, which needs UI.",
   "input": {
     "options": { "timeout": 60000 }

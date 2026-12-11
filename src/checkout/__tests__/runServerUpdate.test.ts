@@ -1,15 +1,18 @@
 import { addListener } from '../../events';
-import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
+import { NativeStripePaymentsModule as NativeStripeSdk } from '@stripe/react-native-payments';
 import { runServerUpdate } from '../runServerUpdate';
 
 jest.mock('../../events', () => ({ addListener: jest.fn() }));
-jest.mock('../../specs/NativeStripeSdkModule', () => ({
-  __esModule: true,
-  default: {
-    runCheckoutServerUpdate: jest.fn(),
-    completeCheckoutServerUpdate: jest.fn(),
-  },
-}));
+jest.mock(
+  '@stripe/react-native-payments/src/specs/NativeStripePaymentsModule',
+  () => ({
+    __esModule: true,
+    default: {
+      runCheckoutServerUpdate: jest.fn(),
+      completeCheckoutServerUpdate: jest.fn(),
+    },
+  })
+);
 
 function deferred() {
   let resolve!: () => void;

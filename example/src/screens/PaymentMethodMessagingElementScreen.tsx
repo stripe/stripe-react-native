@@ -1,8 +1,9 @@
 import {
   PaymentMethodMessagingElement,
   PaymentMethodMessagingElementStyle,
-} from '@stripe/stripe-react-native';
-import React, { useEffect, useState } from 'react';
+  usePaymentMethodMessaging,
+} from '@stripe/react-native-payments';
+import React, { useState } from 'react';
 import { Text, View, StyleSheet, Platform } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import Button from '../components/Button';
@@ -21,17 +22,9 @@ export default function PaymentMethodMessagingElementScreen() {
     'blue' | 'red' | 'yellow' | 'black'
   >('blue');
   const [style, setStyle] = useState<PaymentMethodMessagingElementStyle>(
-    PaymentMethodMessagingElementStyle.Light
+    PaymentMethodMessagingElementStyle.Automatic
   );
   const [fontSize, setFontSize] = useState<number>(16);
-  const [config, setConfig] = useState({
-    amount: price,
-    currency: 'usd',
-    country: 'US',
-    locale: locale,
-    paymentMethodTypes: paymentMethodTypes,
-  });
-  const [status, setStatus] = useState('');
 
   const colorMap = {
     blue: '#0000FF',
@@ -39,16 +32,6 @@ export default function PaymentMethodMessagingElementScreen() {
     yellow: '#FFFF00',
     black: '#000000',
   };
-
-  useEffect(() => {
-    setConfig({
-      amount: price,
-      currency: 'usd',
-      country: 'US',
-      locale: locale,
-      paymentMethodTypes: paymentMethodTypes,
-    });
-  }, [price, locale, paymentMethodTypes]);
 
   const togglePaymentMethod = (method: string) => {
     setPaymentMethodTypes((prev) =>
@@ -60,21 +43,17 @@ export default function PaymentMethodMessagingElementScreen() {
 
   return (
     <PaymentScreen>
-      <PaymentMethodMessagingElement
-        configuration={config}
-        onStateChange={(e) => {
-          setStatus(e.status);
-        }}
+      <MessagingPreview
+        price={price}
+        locale={locale}
+        paymentMethodTypes={paymentMethodTypes}
         appearance={{
-          style: style,
+          style,
           textColor: colorMap[textColor],
           linkTextColor: colorMap[linkTextColor],
-          font: {
-            size: fontSize,
-          },
+          font: { size: fontSize },
         }}
       />
-      <Text style={styles.pickerLabel}>State: {status}</Text>
       <Button
         variant="primary"
         onPress={() => togglePaymentMethod('klarna')}
@@ -104,11 +83,6 @@ export default function PaymentMethodMessagingElementScreen() {
         }}
         title="Set price to 0"
       />
-      {status === 'succeeded' && (
-        <View>
-          <Text>PMME is loaded</Text>
-        </View>
-      )}
       <View style={styles.pickerContainer}>
         <Text style={styles.pickerLabel}>Locale:</Text>
         <Picker
@@ -167,6 +141,10 @@ export default function PaymentMethodMessagingElementScreen() {
           style={styles.picker}
         >
           <Picker.Item
+            label="Automatic"
+            value={PaymentMethodMessagingElementStyle.Automatic}
+          />
+          <Picker.Item
             label="Light"
             value={PaymentMethodMessagingElementStyle.Light}
           />
@@ -181,6 +159,50 @@ export default function PaymentMethodMessagingElementScreen() {
         </Picker>
       </View>
     </PaymentScreen>
+  );
+}
+
+function MessagingPreview({
+  price,
+  locale,
+  paymentMethodTypes,
+  appearance,
+}: {
+  price: number;
+  locale: 'en' | 'fr' | 'ko';
+  paymentMethodTypes: string[];
+  appearance: {
+    style: PaymentMethodMessagingElementStyle;
+    textColor: string;
+    linkTextColor: string;
+    font: { size: number };
+  };
+}) {
+  const messaging = usePaymentMethodMessaging({
+    configurationKey: `${price}:${locale}:${paymentMethodTypes.join(',')}`,
+    getConfiguration: async () => ({
+      amount: price,
+      currency: 'usd',
+      locale,
+      country: 'US',
+      paymentMethodTypes,
+    }),
+  });
+
+  return (
+    <>
+      {messaging.status === 'no_content' ||
+      messaging.status === 'idle' ? null : (
+        <PaymentMethodMessagingElement
+          element={messaging}
+          appearance={appearance}
+        />
+      )}
+      <Text style={styles.pickerLabel}>State: {messaging.status}</Text>
+      {messaging.status === 'error' ? (
+        <Text>{messaging.error?.message}</Text>
+      ) : null}
+    </>
   );
 }
 

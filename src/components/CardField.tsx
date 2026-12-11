@@ -17,10 +17,11 @@ import {
   registerInput,
   unregisterInput,
 } from '../helpers';
-import NativeCardField, {
-  Commands,
-  FocusChangeEvent,
-} from '../specs/NativeCardField';
+import {
+  NativeCardField,
+  NativeCardFieldCommands as Commands,
+  type NativeCardFieldFocusChangeEvent as FocusChangeEvent,
+} from '@stripe/react-native-payments';
 import type { CardBrand, CardFieldInput } from '../types';
 
 /**

@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.initCustomerSheet",
+  "method": "StripePayments.initCustomerSheet",
   "description": "An ephemeral key without customerId. Both platforms reject it at init.",
   "skipTypecheck": "CustomerSheetInitParams requires customerId with an ephemeral key; this fixture omits it to pin the validation.",
   "input": {

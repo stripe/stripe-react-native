@@ -701,6 +701,7 @@ function typecheckInputs(fixtures, required, paramNames, fail) {
     "import type { Spec as StripePaymentsSdk } from './specs/NativeStripeSdkModule';",
     "import type { Spec as StripeCoreSdk } from '../packages/core/src/specs/NativeStripeCoreSdkModule';",
     "import type { Spec as OnrampSdk } from './specs/NativeOnrampSdkModule';",
+    "import type { Spec as StripePayments } from '../packages/payments/src/specs/NativeStripePaymentsModule';",
     'type StripeSdk = StripePaymentsSdk & StripeCoreSdk;',
     // JSON cannot name enum members, so string enums become their values.
     // Spec params typed `Object` stay untyped; only a type that declares
@@ -708,7 +709,7 @@ function typecheckInputs(fixtures, required, paramNames, fail) {
     'type Json<T> = T extends string ? `${T}` : T extends (...args: any[]) => any ? T : "toString" extends keyof T ? (Object extends T ? any : { [K in keyof T]: Json<T[K]> }) : T extends object ? { [K in keyof T]: Json<T[K]> } : T;',
     // A wrong nested type inside an all-optional object must still fail, or
     // the Json<T> guard has widened.
-    "const canary: Json<Parameters<StripeSdk['initPaymentSheet']>> = [{ paymentIntentClientSecret: 'pi_canary_secret_canary', merchantDisplayName: 'Canary', defaultBillingDetails: { name: 42 } }];",
+    "const canary: Json<Parameters<StripePayments['initPaymentSheet']>> = [{ paymentIntentClientSecret: 'pi_canary_secret_canary', merchantDisplayName: 'Canary', defaultBillingDetails: { name: 42 } }];",
     'void canary;',
   ];
   const canaryLine = lines.findIndex((line) => line.startsWith('const canary'));
@@ -717,8 +718,10 @@ function typecheckInputs(fixtures, required, paramNames, fail) {
     if (entry?.kind !== 'component' || componentAliases.has(entry.file)) return;
     const alias = `Props${componentAliases.size}`;
     componentAliases.set(entry.file, alias);
+    const specifier =
+      entry.importPath ?? `./specs/${entry.file.replace(/\.ts$/, '')}`;
     lines.push(
-      `import type { NativeProps as ${alias} } from './specs/${entry.file.replace(/\.ts$/, '')}';`
+      `import type { NativeProps as ${alias} } from '${specifier}';`
     );
   };
   for (const { fixture } of fixtures) {

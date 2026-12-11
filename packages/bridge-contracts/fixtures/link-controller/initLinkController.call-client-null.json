@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.initLinkController",
+  "method": "StripePayments.initLinkController",
   "description": "Link Controller options without merchantDisplayName. Android rejects them at once; iOS builds a configuration without a name and creates the controller, which a local double completes. The call also passes a null client; native accepts it and the result is unchanged.",
   "input": {
     "params": {

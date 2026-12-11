@@ -7,11 +7,9 @@
 
 #import <React/RCTConversions.h>
 #import <React/RCTFabricComponentsPlugins.h>
-#import "StripeNewArchConversions.h"
 #import "StripeSwiftInterop.h"
 
 using namespace facebook::react;
-using namespace stripe::react;
 
 @interface NavigationBarComponentView () <RCTNavigationBarViewProtocol>
 @end

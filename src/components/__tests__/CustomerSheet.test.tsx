@@ -1,20 +1,23 @@
 import type { EventSubscription } from 'react-native';
 import { CustomerSheet } from '../CustomerSheet';
 import { addListener } from '../../events';
-import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
+import { NativeStripePaymentsModule as NativeStripeSdk } from '@stripe/react-native-payments';
 import type {
   ClientSecretProvider,
   CustomerSessionClientSecret,
 } from '../../types/CustomerSheet';
 
 jest.mock('../../events', () => ({ addListener: jest.fn() }));
-jest.mock('../../specs/NativeStripeSdkModule', () => ({
-  __esModule: true,
-  default: {
-    initCustomerSheet: jest.fn(),
-    clientSecretProviderCustomerSessionClientSecretCallback: jest.fn(),
-  },
-}));
+jest.mock(
+  '@stripe/react-native-payments/src/specs/NativeStripePaymentsModule',
+  () => ({
+    __esModule: true,
+    default: {
+      initCustomerSheet: jest.fn(),
+      clientSecretProviderCustomerSessionClientSecretCallback: jest.fn(),
+    },
+  })
+);
 
 const native = jest.mocked(NativeStripeSdk);
 const eventName = 'onCustomerSessionProviderCustomerSessionClientSecret';

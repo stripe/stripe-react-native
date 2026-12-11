@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.platformPayIntentCreationCallback",
+  "method": "StripePayments.platformPayIntentCreationCallback",
   "description": "platformPayIntentCreationCallback with no deferred Apple Pay confirm handler waiting.",
   "input": {
     "result": {

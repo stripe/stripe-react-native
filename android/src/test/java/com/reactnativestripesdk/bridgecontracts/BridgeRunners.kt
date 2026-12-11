@@ -16,6 +16,7 @@ import com.reactnativestripesdk.OnrampSdkModule
 import com.reactnativestripesdk.PaymentMethodCreateParamsException
 import com.reactnativestripesdk.PaymentMethodCreateParamsFactory
 import com.reactnativestripesdk.PaymentSheetManager
+import com.reactnativestripesdk.StripePaymentsModule
 import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.buildIntentConfiguration
 import com.reactnativestripesdk.buildPaymentSheetConfiguration
@@ -83,16 +84,16 @@ internal object BridgeRunners {
       "StripeSdk.getConstants" to { getConstants() },
       "StripeSdk.createRadarSession" to ::createRadarSession,
       "OnrampSdk.initialise" to ::onrampInitialise,
-      "StripeSdk.createPaymentMethod" to ::createPaymentMethod,
-      "StripeSdk.confirmPayment" to ::confirmPayment,
-      "StripeSdk.confirmSetupIntent" to ::confirmSetupIntent,
-      "StripeSdk.createToken" to { fixture ->
+      "StripePayments.createPaymentMethod" to ::createPaymentMethod,
+      "StripePayments.confirmPayment" to ::confirmPayment,
+      "StripePayments.confirmSetupIntent" to ::confirmSetupIntent,
+      "StripePayments.createToken" to { fixture ->
         moduleResult { module, promise ->
           module.createToken(requireNotNull(fixture.map("params")), fixture.map("client"), promise)
         }
       },
       "StripeSdk.verifyMicrodeposits" to { fixture ->
-        moduleResult { module, promise ->
+        unextractedResult { module, promise ->
           module.verifyMicrodeposits(
             fixture.boolean("isPaymentIntent"),
             requireNotNull(fixture.string("clientSecret")),
@@ -103,7 +104,7 @@ internal object BridgeRunners {
         }
       },
       "StripeSdk.collectBankAccount" to { fixture ->
-        moduleResult { module, promise ->
+        unextractedResult { module, promise ->
           module.collectBankAccount(
             fixture.boolean("isPaymentIntent"),
             requireNotNull(fixture.string("clientSecret")),
@@ -117,32 +118,46 @@ internal object BridgeRunners {
 
   private val paymentSheetAndEmbeddedRunners: Map<String, (BridgeFixture) -> BridgeObservation> =
     mapOf(
-      "StripeSdk.initPaymentSheet" to ::initPaymentSheet,
-      "StripeSdk.presentPaymentSheet" to { fixture ->
+      "StripePayments.initPaymentSheet" to ::initPaymentSheet,
+      "StripePayments.presentPaymentSheet" to { fixture ->
         moduleResult { module, promise ->
           module.presentPaymentSheet(requireNotNull(fixture.map("options")), promise)
         }
       },
-      "StripeSdk.intentCreationCallback" to { fixture ->
+      "StripePayments.confirmPaymentSheetPayment" to { fixture ->
+        moduleResult { module, promise ->
+          module.confirmPaymentSheetPayment(requireNotNull(fixture.map("options")), promise)
+        }
+      },
+      "StripePayments.intentCreationCallback" to { fixture ->
         moduleResult { module, promise ->
           module.intentCreationCallback(requireNotNull(fixture.map("result")), promise)
         }
       },
-      "StripeSdk.platformPayIntentCreationCallback" to { fixture ->
+      "StripePayments.platformPayIntentCreationCallback" to { fixture ->
         moduleResult { module, promise ->
           module.platformPayIntentCreationCallback(requireNotNull(fixture.map("result")), promise)
         }
       },
-      "StripeSdk.confirmationTokenCreationCallback" to { fixture ->
+      "StripePayments.confirmationTokenCreationCallback" to { fixture ->
         moduleResult { module, promise ->
           module.confirmationTokenCreationCallback(requireNotNull(fixture.map("result")), promise)
         }
       },
-      "StripeSdk.customPaymentMethodResultCallback" to { fixture ->
+      "StripePayments.customPaymentMethodResultCallback" to { fixture ->
         moduleResult { module, promise -> module.customPaymentMethodResultCallback(fixture.map("result"), promise) }
       },
-      "StripeSdk.createEmbeddedPaymentElement" to ::createEmbeddedPaymentElement,
-      "StripeSdk.updateEmbeddedPaymentElement" to ::updateEmbeddedPaymentElement,
+      "StripePayments.createEmbeddedPaymentElement" to ::createEmbeddedPaymentElement,
+      "StripePayments.updateEmbeddedPaymentElement" to ::updateEmbeddedPaymentElement,
+      "StripePayments.confirmEmbeddedPaymentElement" to { fixture ->
+        moduleResult { module, promise ->
+          module.confirmEmbeddedPaymentElement(
+            fixture.double("viewTag"),
+            fixture.string("confirmSurfaceId"),
+            promise,
+          )
+        }
+      },
     )
 
   private val intentConfigurationAliases =
@@ -196,7 +211,7 @@ internal object BridgeRunners {
   private fun createEmbeddedPaymentElement(fixture: BridgeFixture): BridgeObservation {
     val manager = EmbeddedPaymentElementViewManager()
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     val configuration = requireNotNull(fixture.map("configuration"))
     val savedKey = StripeClientHolder.publishableKey
     setHolderFields(publishableKey = PUBLISHABLE_KEY)
@@ -243,10 +258,24 @@ internal object BridgeRunners {
     )
   }
 
-  /** Calls a StripeSdkModule method that settles before any network call. */
-  fun moduleResult(call: (StripeSdkModule, FakePromise) -> Unit): BridgeObservation {
+  /** Calls a StripeSdkModule method that stays on the unextracted tree. */
+  fun unextractedResult(call: (StripeSdkModule, FakePromise) -> Unit): BridgeObservation {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
     val module = StripeSdkModule(context)
+    val promise = FakePromise()
+    try {
+      call(module, promise)
+      shadowOf(Looper.getMainLooper()).idle()
+      return BridgeObservation(roots = mapOf("result" to settledValue(promise)))
+    } finally {
+      module.invalidate()
+    }
+  }
+
+  /** Calls a StripePaymentsModule method that settles before any network call. */
+  fun moduleResult(call: (StripePaymentsModule, FakePromise) -> Unit): BridgeObservation {
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val module = StripePaymentsModule(context)
     val promise = FakePromise()
     try {
       call(module, promise)
@@ -262,10 +291,10 @@ internal object BridgeRunners {
    * module so callers can initialise the core module without reading a protected context.
    */
   fun moduleResult(
-    call: (StripeSdkModule, FakePromise, ReactApplicationContext) -> Unit,
+    call: (StripePaymentsModule, FakePromise, ReactApplicationContext) -> Unit,
   ): BridgeObservation {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     val promise = FakePromise()
     try {
       call(module, promise, context)
@@ -317,10 +346,10 @@ internal object BridgeRunners {
    */
   private fun confirmedParams(
     field: String,
-    call: (StripeSdkModule, FakePromise) -> Unit,
+    call: (StripePaymentsModule, FakePromise) -> Unit,
   ): BridgeObservation {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     val promise = FakePromise()
     try {
       com.reactnativestripe.core.StripeSdkModule(context).initialise(
@@ -397,7 +426,7 @@ internal object BridgeRunners {
   /** Seeds the opposite fraud-signals flag and a 9 minute 3DS timeout, which initialise must keep. */
   private fun initialise(fixture: BridgeFixture): BridgeObservation {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     val promise = FakePromise()
     val params = requireNotNull(fixture.map("params"))
     val fraudSignalsBefore = Stripe.advancedFraudSignalsEnabled

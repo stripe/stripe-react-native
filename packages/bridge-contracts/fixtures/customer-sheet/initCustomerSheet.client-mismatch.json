@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.initCustomerSheet",
+  "method": "StripePayments.initCustomerSheet",
   "description": "A CustomerSession setup called with a client other than the runners' process client (pk_test_bridge_contracts). Android CustomerSheet reads PaymentConfiguration, so it resolves the client mismatch error before it creates the session provider or the sheet. iOS gives the sheet the call's client and initializes as usual.",
   "input": {
     "params": {

@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.initPaymentSheet",
+  "method": "StripePayments.initPaymentSheet",
   "description": "IntentConfiguration without mode fails on both platforms, with different messages.",
   "skipTypecheck": "IntentConfiguration.mode is required by the public types; this fixture omits it to pin the native validation.",
   "input": {

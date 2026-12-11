@@ -11,7 +11,7 @@ import {
   PaymentMethodMessagingElementState,
 } from '../types/components/PaymentMethodMessagingElementComponent';
 import { PaymentMethodMessagingElementConfiguration } from '../types/components/PaymentMethodMessagingElementComponent';
-import NativePaymentMethodMessagingElement from '../specs/NativePaymentMethodMessagingElement';
+import { NativePaymentMethodMessagingElement } from '@stripe/react-native-payments';
 
 export interface Props extends AccessibilityProps {
   appearance?: PaymentMethodMessagingElementAppearance;

@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.createToken",
+  "method": "StripePayments.createToken",
   "description": "A Card token with no mounted CardField or CardForm fails before any network call. The success paths build the token params inline before calling the API, so they are not reachable without a network fake.",
   "input": {
     "params": { "type": "Card", "name": "Jenny Rosen", "currency": "usd" }

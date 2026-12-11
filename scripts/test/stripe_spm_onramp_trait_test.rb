@@ -38,6 +38,8 @@ class StripeSpmOnrampTraitTest < Minitest::Test
     end
   end
 
+  FakeProduct = Struct.new(:product_name)
+
   class FakePodsProject
     attr_reader :targets, :created_products
 
@@ -162,15 +164,31 @@ class StripeSpmOnrampTraitTest < Minitest::Test
     StripeSPM.instance_variable_set(:@version, nil)
   end
 
-  def test_apply_pods_project_points_the_umbrella_linker_at_the_single_image_script
+  def test_apply_pods_project_points_the_product_targets_linker_at_the_single_image_script
     StripeSPM.activate!('27.0.0')
     package = FakePackage.new
     package.define_singleton_method(:repositoryURL) { StripeSPM.package_url }
 
-    native_target = FakeNativeTarget.new(StripeSPM::POD_NAME)
-    config = Struct.new(:build_settings).new({})
-    native_target.define_singleton_method(:build_configurations) { [config] }
-    pods_project = FakePodsProject.new([native_target])
+    umbrella_native = FakeNativeTarget.new(StripeSPM::POD_NAME)
+    umbrella_config = Struct.new(:build_settings).new({})
+    umbrella_native.define_singleton_method(:build_configurations) { [umbrella_config] }
+    %w[StripeFinancialConnections StripeIssuing].each do |product|
+      umbrella_native.package_product_dependencies << FakeProduct.new(product)
+    end
+
+    core_native = FakeNativeTarget.new(StripeSPM::CORE_POD_NAME)
+    core_config = Struct.new(:build_settings).new({})
+    core_native.define_singleton_method(:build_configurations) { [core_config] }
+    core_native.package_product_dependencies << FakeProduct.new('StripePayments')
+
+    payments_native = FakeNativeTarget.new('stripe-react-native-payments')
+    payments_config = Struct.new(:build_settings).new({})
+    payments_native.define_singleton_method(:build_configurations) { [payments_config] }
+    %w[StripePaymentSheet StripePaymentsUI StripeApplePay].each do |product|
+      payments_native.package_product_dependencies << FakeProduct.new(product)
+    end
+
+    pods_project = FakePodsProject.new([umbrella_native, core_native, payments_native])
     root = Object.new
     root.define_singleton_method(:package_references) { [package] }
     pods_project.define_singleton_method(:root_object) { root }
@@ -186,8 +204,42 @@ class StripeSpmOnrampTraitTest < Minitest::Test
     StripeSPM.apply_pods_project(installer)
 
     script = File.expand_path('../../packages/core/stripe_spm_link.sh', __dir__)
-    assert_equal(script, config.build_settings['LD'])
-    assert_equal(script, config.build_settings['LDPLUSPLUS'])
+    assert_equal(script, core_config.build_settings['LD'])
+    assert_equal(script, core_config.build_settings['LDPLUSPLUS'])
+    assert_equal(script, payments_config.build_settings['LD'])
+    assert_equal(script, payments_config.build_settings['LDPLUSPLUS'])
+    assert_nil(umbrella_config.build_settings['LD'])
+    assert_nil(umbrella_config.build_settings['LDPLUSPLUS'])
+  ensure
+    StripeSPM.instance_variable_set(:@version, nil)
+  end
+
+  def test_apply_pods_project_filters_the_core_product_without_the_umbrella
+    StripeSPM.activate!('27.0.0')
+    package = FakePackage.new
+    package.define_singleton_method(:repositoryURL) { StripeSPM.package_url }
+
+    core_native = FakeNativeTarget.new(StripeSPM::CORE_POD_NAME)
+    core_config = Struct.new(:build_settings).new({})
+    core_native.define_singleton_method(:build_configurations) { [core_config] }
+    core_native.package_product_dependencies << FakeProduct.new('StripePayments')
+
+    pods_project = FakePodsProject.new([core_native])
+    root = Object.new
+    root.define_singleton_method(:package_references) { [package] }
+    pods_project.define_singleton_method(:root_object) { root }
+
+    core_target = Object.new
+    core_target.define_singleton_method(:pod_name) { StripeSPM::CORE_POD_NAME }
+    core_target.define_singleton_method(:build_as_dynamic_framework?) { true }
+    installer = FakeInstaller.new(pods_project)
+    installer.define_singleton_method(:pod_targets) { [core_target] }
+
+    StripeSPM.apply_pods_project(installer)
+
+    script = File.expand_path('../../packages/core/stripe_spm_link.sh', __dir__)
+    assert_equal(script, core_config.build_settings['LD'])
+    assert_equal(script, core_config.build_settings['LDPLUSPLUS'])
   ensure
     StripeSPM.instance_variable_set(:@version, nil)
   end
@@ -351,7 +403,7 @@ class StripeSpmOnrampTraitTest < Minitest::Test
     end
   end
 
-  def test_link_wrapper_leaves_a_static_only_link_unchanged
+  def test_link_wrapper_drops_static_payments_objects_without_the_product_token
     Dir.mktmpdir do |dir|
       bindir = File.join(dir, 'usr', 'bin')
       FileUtils.mkdir_p(bindir)
@@ -361,15 +413,166 @@ class StripeSpmOnrampTraitTest < Minitest::Test
         printf '%s\\n' "$@" > '#{recorded}'
       SH
       FileUtils.chmod(0o755, File.join(bindir, 'clang++'))
-
-      list = File.join(dir, 'link.list')
-      File.write(list, "/objs/StripePayments.o\n")
       script = File.expand_path('../../packages/core/stripe_spm_link.sh', __dir__)
 
-      assert(system({ 'DT_TOOLCHAIN_DIR' => dir }, script, '-filelist', list, 'keep.o'))
+      payments = File.join(dir, 'payments.list')
+      File.write(payments, <<~LIST)
+        /keep/App.o
+        /objs/StripePayments.o
+        /objs/StripeCore.o
+        /objs/Stripe3DS2.o
+        /objs/StripePaymentsUI.o
+      LIST
+      assert(system({ 'DT_TOOLCHAIN_DIR' => dir }, script, '-filelist', payments, 'keep.o'))
 
-      assert_equal(['-filelist', list, 'keep.o'], File.read(recorded).split("\n"))
-      assert_equal("/objs/StripePayments.o\n", File.read(list))
+      args = File.read(recorded).split("\n")
+      refute_equal(['-filelist', payments, 'keep.o'], args)
+      assert_equal('-filelist', args[0])
+      assert_equal('keep.o', args[2])
+      assert_equal(3, args.length)
+      refute_includes(args, '-reexport_library')
+      refute_includes(args, '-reexport_framework')
+      assert_equal(
+        ['/keep/App.o', '/objs/StripePaymentsUI.o'],
+        File.read(args[1]).lines.map(&:strip)
+      )
+
+      core_only = File.join(dir, 'core-only.list')
+      File.write(core_only, "/objs/StripeCore.o\n/keep/Other.o\n")
+      assert(system({ 'DT_TOOLCHAIN_DIR' => dir }, script, '-filelist', core_only, 'keep.o'))
+      core_args = File.read(recorded).split("\n")
+      refute_equal(['-filelist', core_only, 'keep.o'], core_args)
+      assert_equal(["/keep/Other.o"], File.read(core_args[1]).lines.map(&:strip))
+
+      plain = File.join(dir, 'plain.list')
+      File.write(plain, "/keep/App.o\n/objs/StripePaymentsUI.o\n")
+      assert(system({ 'DT_TOOLCHAIN_DIR' => dir }, script, '-filelist', plain, 'keep.o'))
+      assert_equal(['-filelist', plain, 'keep.o'], File.read(recorded).split("\n"))
+      assert_equal("/keep/App.o\n/objs/StripePaymentsUI.o\n", File.read(plain))
+    end
+  end
+
+  def test_link_wrapper_reexports_the_framework_when_it_exists_and_the_object_otherwise
+    Dir.mktmpdir do |dir|
+      bindir = File.join(dir, 'usr', 'bin')
+      FileUtils.mkdir_p(bindir)
+      recorded = File.join(dir, 'args')
+      File.write(File.join(bindir, 'clang++'), <<~SH)
+        #!/bin/bash
+        printf '%s\\n' "$@" > '#{recorded}'
+      SH
+      FileUtils.chmod(0o755, File.join(bindir, 'clang++'))
+      script = File.expand_path('../../packages/core/stripe_spm_link.sh', __dir__)
+
+      products = File.join(dir, 'Products', 'Release-iphonesimulator')
+      frameworks = File.join(products, 'PackageFrameworks')
+      FileUtils.mkdir_p(File.join(frameworks, 'StripeApplePay.framework'))
+      FileUtils.mkdir_p(File.join(frameworks, 'StripePaymentSheet.framework'))
+      FileUtils.mkdir_p(File.join(frameworks, 'StripePaymentsUI.framework'))
+      FileUtils.touch(File.join(products, 'StripeApplePay.o'))
+      FileUtils.touch(File.join(products, 'StripePaymentSheet.o'))
+      flags = [
+        '-F', frameworks,
+        '-Wl,-reexport_framework,StripeApplePay',
+        '-Wl,-reexport_framework,StripePaymentSheet',
+        '-Wl,-reexport_framework,StripePaymentsUI',
+        'keep.o'
+      ]
+
+      assert(system({ 'DT_TOOLCHAIN_DIR' => dir }, script, *flags))
+      assert_equal(flags, File.read(recorded).split("\n"))
+
+      FileUtils.rm_rf(File.join(frameworks, 'StripeApplePay.framework'))
+      FileUtils.rm_rf(File.join(frameworks, 'StripePaymentSheet.framework'))
+      plain = File.join(dir, 'plain.list')
+      File.write(plain, "/keep/App.o\n")
+      assert(system(
+        { 'DT_TOOLCHAIN_DIR' => dir },
+        script,
+        '-filelist', plain,
+        "-F#{frameworks}",
+        '-Wl,-reexport_framework,StripeApplePay',
+        '-Wl,-reexport_framework,StripePaymentSheet',
+        '-Wl,-reexport_framework,StripePaymentsUI'
+      ))
+      assert_equal(
+        [
+          '-filelist', plain,
+          "-F#{frameworks}",
+          "-Wl,-reexport_library,#{products}/StripeApplePay.o",
+          "-Wl,-reexport_library,#{products}/StripePaymentSheet.o",
+          '-Wl,-reexport_framework,StripePaymentsUI'
+        ],
+        File.read(recorded).split("\n")
+      )
+
+      payments = File.join(dir, 'payments.list')
+      File.write(payments, "/keep/App.o\n/objs/StripePayments.o\n")
+      assert(system(
+        { 'DT_TOOLCHAIN_DIR' => dir },
+        script,
+        '-filelist', payments,
+        "-F#{frameworks}",
+        '-Wl,-reexport_framework,StripeApplePay'
+      ))
+      filtered_args = File.read(recorded).split("\n")
+      assert_equal('-filelist', filtered_args[0])
+      refute_equal(payments, filtered_args[1])
+      assert_equal(["/keep/App.o"], File.read(filtered_args[1]).lines.map(&:strip))
+      assert_equal(
+        ["-F#{frameworks}", "-Wl,-reexport_library,#{products}/StripeApplePay.o"],
+        filtered_args[2, 2]
+      )
+    end
+  end
+
+  def test_link_wrapper_reexports_a_parent_object_once_when_the_file_list_already_contains_it
+    Dir.mktmpdir do |dir|
+      bindir = File.join(dir, 'usr', 'bin')
+      FileUtils.mkdir_p(bindir)
+      recorded = File.join(dir, 'args')
+      File.write(File.join(bindir, 'clang++'), <<~SH)
+        #!/bin/bash
+        printf '%s\\n' "$@" > '#{recorded}'
+      SH
+      FileUtils.chmod(0o755, File.join(bindir, 'clang++'))
+      script = File.expand_path('../../packages/core/stripe_spm_link.sh', __dir__)
+
+      products = File.join(dir, 'Products', 'Release-iphonesimulator')
+      frameworks = File.join(products, 'PackageFrameworks')
+      FileUtils.mkdir_p(File.join(frameworks, 'StripePaymentsUI.framework'))
+      FileUtils.touch(File.join(products, 'StripeApplePay.o'))
+      FileUtils.touch(File.join(products, 'StripePaymentSheet.o'))
+      list = File.join(dir, 'link.list')
+      File.write(list, <<~LIST)
+        /keep/App.o
+        #{products}/StripeApplePay.o
+        #{products}/StripePaymentSheet.o
+      LIST
+
+      assert(system(
+        { 'DT_TOOLCHAIN_DIR' => dir },
+        script,
+        '-filelist', list,
+        "-F#{frameworks}",
+        '-Wl,-reexport_framework,StripeApplePay',
+        '-Wl,-reexport_framework,StripePaymentSheet',
+        '-Wl,-reexport_framework,StripePaymentsUI'
+      ))
+
+      args = File.read(recorded).split("\n")
+      filtered = args[args.index('-filelist') + 1]
+      refute_equal(list, filtered)
+      listed = File.read(filtered).lines.map(&:strip)
+      assert_equal(['/keep/App.o'], listed)
+      %w[StripeApplePay StripePaymentSheet].each do |name|
+        object = "#{products}/#{name}.o"
+        assert_equal(1, args.count { |arg| arg == "-Wl,-reexport_library,#{object}" })
+        refute_includes(listed, object)
+      end
+      assert_includes(args, '-Wl,-reexport_framework,StripePaymentsUI')
+      refute_includes(args, '-Wl,-reexport_framework,StripeApplePay')
+      refute_includes(args, '-Wl,-reexport_framework,StripePaymentSheet')
     end
   end
 end

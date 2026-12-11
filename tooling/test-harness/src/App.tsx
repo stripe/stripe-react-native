@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { CardField } from '@stripe/stripe-react-native';
 import { flush } from 'react-native-coverage';
-import NativeCheckoutPaymentElement from '../../../src/specs/NativeCheckoutPaymentElement';
+import { NativeCheckoutPaymentElement } from '@stripe/react-native-payments';
 import {
   formatHarnessStatus,
   formatScenarioLine,

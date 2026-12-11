@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.createEmbeddedPaymentElement",
+  "method": "StripePayments.createEmbeddedPaymentElement",
   "description": "Embedded Payment Element in setup mode. iOS builds it in StripeSdkImpl.createEmbeddedPaymentElement; Android's TurboModule method is a no-op and reads the same objects through the EmbeddedPaymentElementView configuration and intentConfiguration props, so this fixture also pins that component spec.",
   "input": {
     "intentConfig": {

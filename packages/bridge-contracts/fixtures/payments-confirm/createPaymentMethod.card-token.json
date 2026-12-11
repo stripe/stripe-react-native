@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.createPaymentMethod",
+  "method": "StripePayments.createPaymentMethod",
   "description": "Card from a token, with full billing details. Assertions are on the Stripe API form parameters each SDK would send. Neither SDK sends options.setupFutureUsage when it only creates a PaymentMethod: the Stripe API has no setup_future_usage on PaymentMethod creation, and neither typed PaymentMethod params class has a field for it, so the drop is asserted at api.setup_future_usage.",
   "input": {
     "params": {

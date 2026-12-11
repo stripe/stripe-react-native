@@ -31,7 +31,6 @@ import {
   useStripeClient,
 } from '@stripe/react-native-core';
 import pjson from '../../package.json';
-import NativeStripeSdk from '../specs/NativeStripeSdkModule';
 import { addListener } from '../events';
 import { useConnectComponents } from './ConnectComponentsProvider';
 import type {
@@ -52,6 +51,7 @@ import NativeConnectInlineHost, {
   type AttachEvent,
   type OpenUrlEvent,
 } from '../specs/NativeConnectInlineHost';
+import NativeStripeSdkModule from '../specs/NativeStripeSdkModule';
 import {
   parseComponentHeightChanged,
   parseSheetChanged,
@@ -317,7 +317,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
 
       try {
         const pendingUrls =
-          await NativeStripeSdk.pollAndClearPendingStripeConnectUrls();
+          await NativeStripeSdkModule.pollAndClearPendingStripeConnectUrls();
 
         if (pendingUrls && pendingUrls.length > 0) {
           pendingUrls.forEach((url: string) => {
@@ -352,9 +352,11 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
                 promiseData.callback(id, url, promiseData.documentId);
 
                 // Reset the Android flag
-                NativeStripeSdk.authWebViewDeepLinkHandled(id).catch(() => {
-                  // Intentionally silent - flag reset is not critical
-                });
+                NativeStripeSdkModule.authWebViewDeepLinkHandled(id).catch(
+                  () => {
+                    // Intentionally silent - flag reset is not critical
+                  }
+                );
               }
             }
           });
@@ -541,7 +543,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       const protocol = schemeMatch ? `${schemeMatch[1]!.toLowerCase()}:` : '';
 
       if (isCsvExportUrl(url)) {
-        NativeStripeSdk.downloadAndShareFile(url, null)
+        NativeStripeSdkModule.downloadAndShareFile(url, null)
           .then((result) => {
             if (!result.success) {
               console.warn('CSV export share failed:', result.error);
@@ -839,7 +841,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
               : undefined;
 
         const resultPromise: Promise<FinancialConnections.TokenResult> =
-          NativeStripeSdk.collectBankAccountToken(
+          NativeStripeSdkModule.collectBankAccountToken(
             clientSecret,
             { connectedAccountId: connectedAccountId ?? undefined },
             {
@@ -963,7 +965,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
 
         // On Android, we need to wait for the deep link callback
         // On iOS, the promise resolves with the redirect URL
-        NativeStripeSdk.openAuthenticatedWebView(id, url)
+        NativeStripeSdkModule.openAuthenticatedWebView(id, url)
           .then((result) => {
             if (Platform.OS === 'ios') {
               // iOS returns the redirect URL directly

@@ -60,7 +60,8 @@ export function listNativeSources(root, layer) {
     throw new Error(`--layer expects jest, ios, or android`);
   }
   // The legacy core walk repeats paths already taken from that unit module.
-  return [...new Set(files)].sort();
+  const unique = [...new Set(files)];
+  return unique.sort();
 }
 
 function readXccovJson(reportPath, xcrun = defaultXcrun) {

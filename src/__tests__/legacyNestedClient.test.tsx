@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   AppRegistry,
+  DeviceEventEmitter,
   NativeModules,
   Platform,
   TurboModuleRegistry,
@@ -19,8 +20,9 @@ import { useStripe } from '../hooks/useStripe';
 import { useLinkController } from '../hooks/useLinkController';
 import { useOnramp } from '../hooks/useOnramp';
 import { useCheckoutElements } from '../hooks/useCheckoutElements';
-import { confirmPayment } from '../functions';
+import { confirmPayment, initPaymentSheet } from '../functions';
 import { CustomerSheet } from '../components/CustomerSheet';
+import { NativeStripePaymentsModule as NativePayments } from '@stripe/react-native-payments';
 import NativeStripeSdk from '../specs/NativeStripeSdkModule';
 import NativeOnrampSdk from '../specs/NativeOnrampSdkModule';
 import { Onramp, PlatformPay } from '../types';
@@ -74,6 +76,63 @@ jest.mock('../specs/NativeOnrampSdkModule', () => ({
     getConstants: () => ({}),
   },
 }));
+
+jest.mock(
+  '@stripe/react-native-payments/src/specs/NativeStripePaymentsModule',
+  () => ({
+    __esModule: true,
+    default: {
+      confirmPayment: jest.fn(async () => ({
+        paymentIntent: { id: 'pi_native' },
+      })),
+      createPaymentMethod: jest.fn(async () => ({
+        paymentMethod: { id: 'pm_native' },
+      })),
+      createToken: jest.fn(async () => ({ token: { id: 'tok_native' } })),
+      retrievePaymentIntent: jest.fn(async () => ({
+        paymentIntent: { id: 'pi_native' },
+      })),
+      retrieveSetupIntent: jest.fn(async () => ({
+        setupIntent: { id: 'seti_native' },
+      })),
+      handleNextAction: jest.fn(async () => ({
+        paymentIntent: { id: 'pi_native' },
+      })),
+      handleNextActionForSetup: jest.fn(async () => ({
+        setupIntent: { id: 'seti_native' },
+      })),
+      confirmSetupIntent: jest.fn(async () => ({
+        setupIntent: { id: 'seti_native' },
+      })),
+      createTokenForCVCUpdate: jest.fn(async () => ({ tokenId: 'tok_cvc' })),
+      initPaymentSheet: jest.fn(async () => ({})),
+      presentPaymentSheet: jest.fn(async () => ({})),
+      confirmPaymentSheetPayment: jest.fn(async () => ({})),
+      configureOrderTracking: jest.fn(async () => undefined),
+      confirmPlatformPay: jest.fn(async () => ({
+        paymentIntent: { id: 'pi_native' },
+      })),
+      createPlatformPayPaymentMethod: jest.fn(async () => ({
+        paymentMethod: { id: 'pm_pp' },
+      })),
+      updatePlatformPaySheet: jest.fn(async () => undefined),
+      resetPaymentSheetCustomer: jest.fn(async () => null),
+      openApplePaySetup: jest.fn(async () => undefined),
+      initLinkController: jest.fn(async () => ({})),
+      presentLinkController: jest.fn(async () => ({})),
+      confirmLinkControllerSetupIntent: jest.fn(async () => ({})),
+      initCustomerSheet: jest.fn(async () => ({})),
+      presentCustomerSheet: jest.fn(async () => ({})),
+      createCheckout: jest.fn(
+        async (_options: unknown, controllerId: string) => ({
+          controllerId,
+          session: {},
+        })
+      ),
+      destroyCheckout: jest.fn(async () => undefined),
+    },
+  })
+);
 
 jest.mock('../specs/NativeStripeSdkModule', () => ({
   __esModule: true,
@@ -153,25 +212,22 @@ jest.mock('../specs/NativeStripeSdkModule', () => ({
 
 const initialise = jest.fn(async () => undefined);
 
-const mockConfirmPayment = NativeStripeSdk.confirmPayment as jest.Mock;
-const mockCreatePaymentMethod =
-  NativeStripeSdk.createPaymentMethod as jest.Mock;
-const mockCreateToken = NativeStripeSdk.createToken as jest.Mock;
+const mockConfirmPayment = NativePayments.confirmPayment as jest.Mock;
+const mockCreatePaymentMethod = NativePayments.createPaymentMethod as jest.Mock;
+const mockCreateToken = NativePayments.createToken as jest.Mock;
 const mockRetrievePaymentIntent =
-  NativeStripeSdk.retrievePaymentIntent as jest.Mock;
-const mockRetrieveSetupIntent =
-  NativeStripeSdk.retrieveSetupIntent as jest.Mock;
-const mockHandleNextAction = NativeStripeSdk.handleNextAction as jest.Mock;
+  NativePayments.retrievePaymentIntent as jest.Mock;
+const mockRetrieveSetupIntent = NativePayments.retrieveSetupIntent as jest.Mock;
+const mockHandleNextAction = NativePayments.handleNextAction as jest.Mock;
 const mockHandleNextActionForSetup =
-  NativeStripeSdk.handleNextActionForSetup as jest.Mock;
-const mockConfirmSetupIntent = NativeStripeSdk.confirmSetupIntent as jest.Mock;
+  NativePayments.handleNextActionForSetup as jest.Mock;
+const mockConfirmSetupIntent = NativePayments.confirmSetupIntent as jest.Mock;
 const mockCreateTokenForCVCUpdate =
-  NativeStripeSdk.createTokenForCVCUpdate as jest.Mock;
-const mockInitPaymentSheet = NativeStripeSdk.initPaymentSheet as jest.Mock;
-const mockPresentPaymentSheet =
-  NativeStripeSdk.presentPaymentSheet as jest.Mock;
+  NativePayments.createTokenForCVCUpdate as jest.Mock;
+const mockInitPaymentSheet = NativePayments.initPaymentSheet as jest.Mock;
+const mockPresentPaymentSheet = NativePayments.presentPaymentSheet as jest.Mock;
 const mockConfirmPaymentSheetPayment =
-  NativeStripeSdk.confirmPaymentSheetPayment as jest.Mock;
+  NativePayments.confirmPaymentSheetPayment as jest.Mock;
 const mockVerifyMicrodeposits =
   NativeStripeSdk.verifyMicrodeposits as jest.Mock;
 const mockCollectBankAccount = NativeStripeSdk.collectBankAccount as jest.Mock;
@@ -180,21 +236,21 @@ const mockCollectBankAccountToken =
 const mockCollectFinancialConnectionsAccounts =
   NativeStripeSdk.collectFinancialConnectionsAccounts as jest.Mock;
 const mockCanAddCardToWallet = NativeStripeSdk.canAddCardToWallet as jest.Mock;
-const mockConfirmPlatformPay = NativeStripeSdk.confirmPlatformPay as jest.Mock;
+const mockConfirmPlatformPay = NativePayments.confirmPlatformPay as jest.Mock;
 const mockCreatePlatformPayPaymentMethod =
-  NativeStripeSdk.createPlatformPayPaymentMethod as jest.Mock;
+  NativePayments.createPlatformPayPaymentMethod as jest.Mock;
 const mockUpdatePlatformPaySheet =
-  NativeStripeSdk.updatePlatformPaySheet as jest.Mock;
+  NativePayments.updatePlatformPaySheet as jest.Mock;
 const mockResetPaymentSheetCustomer =
-  NativeStripeSdk.resetPaymentSheetCustomer as jest.Mock;
-const mockOpenApplePaySetup = NativeStripeSdk.openApplePaySetup as jest.Mock;
-const mockInitLinkController = NativeStripeSdk.initLinkController as jest.Mock;
+  NativePayments.resetPaymentSheetCustomer as jest.Mock;
+const mockOpenApplePaySetup = NativePayments.openApplePaySetup as jest.Mock;
+const mockInitLinkController = NativePayments.initLinkController as jest.Mock;
 const mockPresentLinkController =
-  NativeStripeSdk.presentLinkController as jest.Mock;
+  NativePayments.presentLinkController as jest.Mock;
 const mockConfirmLinkControllerSetupIntent =
-  NativeStripeSdk.confirmLinkControllerSetupIntent as jest.Mock;
-const mockInitCustomerSheet = NativeStripeSdk.initCustomerSheet as jest.Mock;
-const mockCreateCheckout = NativeStripeSdk.createCheckout as jest.Mock;
+  NativePayments.confirmLinkControllerSetupIntent as jest.Mock;
+const mockInitCustomerSheet = NativePayments.initCustomerSheet as jest.Mock;
+const mockCreateCheckout = NativePayments.createCheckout as jest.Mock;
 
 const onrampSdk = NativeOnrampSdk!;
 const mockIsSamsungPaySupported = onrampSdk.isSamsungPaySupported as jest.Mock;
@@ -716,7 +772,13 @@ describe.each(guardedNestedMismatchCases)(
             ? useLinkController
             : useOnramp;
       const { result } = renderHook(() => useHook(), { wrapper });
-      await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+      // renderHook copies the hook result in an effect, and the root provider
+      // mounts children only after initialise resolves. Waiting on initialise
+      // alone can observe that call before the ref is assigned.
+      await waitFor(() => {
+        expect(initialise).toHaveBeenCalledTimes(1);
+        expect(result.current).not.toBeNull();
+      });
 
       let value: unknown;
       await act(async () => {
@@ -844,7 +906,10 @@ describe.each(noClientNestedCases)(
       const { result } = renderHook(() => useHook(), {
         wrapper: nestedProviders(`pk_${id}_root`, `pk_${id}_nested`),
       });
-      await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+      await waitFor(() => {
+        expect(initialise).toHaveBeenCalledTimes(1);
+        expect(result.current).not.toBeNull();
+      });
 
       let value: unknown;
       await act(async () => {
@@ -861,7 +926,10 @@ it('useStripe confirmPayment returns client_mismatch under a nested provider wit
   const { result } = renderHook(() => useStripe(), {
     wrapper: nestedProviders('pk_hook_root', 'pk_hook_nested'),
   });
-  await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+  await waitFor(() => {
+    expect(initialise).toHaveBeenCalledTimes(1);
+    expect(result.current).not.toBeNull();
+  });
 
   let confirmResult: Awaited<ReturnType<typeof result.current.confirmPayment>>;
   await act(async () => {
@@ -876,7 +944,10 @@ it('useStripe createPaymentMethod returns client_mismatch under a nested provide
   const { result } = renderHook(() => useStripe(), {
     wrapper: nestedProviders('pk_pm_root', 'pk_pm_nested'),
   });
-  await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+  await waitFor(() => {
+    expect(initialise).toHaveBeenCalledTimes(1);
+    expect(result.current).not.toBeNull();
+  });
 
   let createResult: Awaited<
     ReturnType<typeof result.current.createPaymentMethod>
@@ -931,7 +1002,10 @@ it('useLinkController initLinkController returns client_mismatch under a nested 
   const { result } = renderHook(() => useLinkController(), {
     wrapper: nestedProviders('pk_link_root', 'pk_link_nested'),
   });
-  await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+  await waitFor(() => {
+    expect(initialise).toHaveBeenCalledTimes(1);
+    expect(result.current).not.toBeNull();
+  });
 
   let initResult: Awaited<ReturnType<typeof result.current.initLinkController>>;
   await act(async () => {
@@ -949,7 +1023,10 @@ it('useOnramp configure returns client_mismatch under a nested provider without 
   const { result } = renderHook(() => useOnramp(), {
     wrapper: nestedProviders('pk_onramp_root', 'pk_onramp_nested'),
   });
-  await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+  await waitFor(() => {
+    expect(initialise).toHaveBeenCalledTimes(1);
+    expect(result.current).not.toBeNull();
+  });
 
   let configureResult: Awaited<ReturnType<typeof result.current.configure>>;
   await act(async () => {
@@ -994,7 +1071,10 @@ it('useStripe confirmPayment calls native under a nested provider with the same 
   const { result } = renderHook(() => useStripe(), {
     wrapper: nestedProviders('pk_hook_same', 'pk_hook_same'),
   });
-  await waitFor(() => expect(initialise).toHaveBeenCalledTimes(1));
+  await waitFor(() => {
+    expect(initialise).toHaveBeenCalledTimes(1);
+    expect(result.current).not.toBeNull();
+  });
 
   await act(async () => {
     await result.current.confirmPayment('pi_secret');
@@ -1031,4 +1111,36 @@ it('imperative confirmPayment still calls native under a nested provider', async
   );
 
   await waitFor(() => expect(mockConfirmPayment).toHaveBeenCalledTimes(1));
+});
+
+describe('legacy initPaymentSheet order tracking', () => {
+  async function initWithOrderTracking(): Promise<jest.Mock> {
+    const setOrderTracking = jest.fn();
+    await initPaymentSheet({
+      merchantDisplayName: 'Test',
+      returnURL: 'example://stripe',
+      applePay: { merchantCountryCode: 'US', setOrderTracking },
+    } as any);
+    return setOrderTracking;
+  }
+
+  it('ignores an event tagged for a payments surface', async () => {
+    const setOrderTracking = await initWithOrderTracking();
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: 'payment-sheet-1',
+    });
+    expect(setOrderTracking).not.toHaveBeenCalled();
+  });
+
+  it('answers an untagged event with configureOrderTracking', async () => {
+    const setOrderTracking = await initWithOrderTracking();
+    DeviceEventEmitter.emit('onOrderTrackingCallback');
+    DeviceEventEmitter.emit('onOrderTrackingCallback', {
+      confirmSurfaceId: '',
+    });
+    expect(setOrderTracking).toHaveBeenCalledTimes(2);
+    expect(setOrderTracking).toHaveBeenCalledWith(
+      NativePayments.configureOrderTracking
+    );
+  });
 });

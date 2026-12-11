@@ -4,7 +4,7 @@ import android.os.Looper
 import com.facebook.react.bridge.BridgeReactContext
 import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.FakePromise
-import com.reactnativestripesdk.StripeSdkModule
+import com.reactnativestripesdk.StripePaymentsModule
 import com.reactnativestripesdk.restorePaymentConfiguration
 import com.reactnativestripesdk.savedPaymentConfiguration
 import com.reactnativestripesdk.setHolderFields
@@ -22,7 +22,7 @@ import org.robolectric.util.ReflectionHelpers
 internal object PaymentIntentRunners {
   val runners: Map<String, (BridgeFixture) -> BridgeObservation> =
     mapOf(
-      "StripeSdk.handleNextAction" to { fixture ->
+      "StripePayments.handleNextAction" to { fixture ->
         withFailingStripe { module, promise ->
           module.handleNextAction(
             requireNotNull(fixture.string("paymentIntentClientSecret")),
@@ -32,7 +32,7 @@ internal object PaymentIntentRunners {
           )
         }
       },
-      "StripeSdk.handleNextActionForSetup" to { fixture ->
+      "StripePayments.handleNextActionForSetup" to { fixture ->
         withFailingStripe { module, promise ->
           module.handleNextActionForSetup(
             requireNotNull(fixture.string("setupIntentClientSecret")),
@@ -42,17 +42,17 @@ internal object PaymentIntentRunners {
           )
         }
       },
-      "StripeSdk.retrievePaymentIntent" to { fixture ->
+      "StripePayments.retrievePaymentIntent" to { fixture ->
         withFailingStripe { module, promise ->
           module.retrievePaymentIntent(requireNotNull(fixture.string("clientSecret")), fixture.map("client"), promise)
         }
       },
-      "StripeSdk.retrieveSetupIntent" to { fixture ->
+      "StripePayments.retrieveSetupIntent" to { fixture ->
         withFailingStripe { module, promise ->
           module.retrieveSetupIntent(requireNotNull(fixture.string("clientSecret")), fixture.map("client"), promise)
         }
       },
-      "StripeSdk.createTokenForCVCUpdate" to { fixture ->
+      "StripePayments.createTokenForCVCUpdate" to { fixture ->
         withFailingStripe { module, promise ->
           module.createTokenForCVCUpdate(requireNotNull(fixture.string("cvc")), fixture.map("client"), promise)
         }
@@ -63,7 +63,7 @@ internal object PaymentIntentRunners {
    * Installs [BridgeRunners.PUBLISHABLE_KEY] with a holder `Stripe` whose API calls fail with the error the iOS
    * runners' stubbed API answers, and waits for the promise, which may settle off the main thread.
    */
-  private fun withFailingStripe(call: (StripeSdkModule, FakePromise) -> Unit): BridgeObservation {
+  private fun withFailingStripe(call: (StripePaymentsModule, FakePromise) -> Unit): BridgeObservation {
     val savedStripe = StripeClientHolder.stripe
     val savedKey = StripeClientHolder.publishableKey
     val savedAccount = StripeClientHolder.stripeAccountId
@@ -90,7 +90,7 @@ internal object PaymentIntentRunners {
       null,
     )
     val reactContext = BridgeReactContext(context)
-    val module = StripeSdkModule(reactContext)
+    val module = StripePaymentsModule(reactContext)
     val promise = FakePromise()
     try {
       call(module, promise)

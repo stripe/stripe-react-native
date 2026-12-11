@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.handleNextAction",
+  "method": "StripePayments.handleNextAction",
   "description": "handleNextAction with a client carrying the runners' process key. Android resolves the missing-activity failure before PaymentLauncher runs; iOS gets the stubbed API failure from the payment handler. Both resolve a Failed error, as without a client.",
   "input": {
     "paymentIntentClientSecret": "pi_bridge_secret_contracts",

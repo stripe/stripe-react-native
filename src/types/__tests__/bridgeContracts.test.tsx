@@ -9,7 +9,11 @@ import fs from 'fs';
 import path from 'path';
 import { TypeScriptParser } from '@react-native/codegen/lib/parsers/typescript/parser';
 import * as ts from 'typescript';
-import { Platform, TurboModuleRegistry } from 'react-native';
+import {
+  DeviceEventEmitter,
+  Platform,
+  TurboModuleRegistry,
+} from 'react-native';
 import React from 'react';
 import {
   act,
@@ -17,21 +21,23 @@ import {
   renderHook,
   waitFor,
 } from '@testing-library/react-native';
+import {
+  NativeApplePayButton,
+  NativeAuBECSDebitForm,
+  NativeCardField,
+  NativeCardForm,
+  NativeEmbeddedPaymentElement,
+  NativePaymentMethodMessagingElement,
+} from '@stripe/react-native-payments';
 import { CardField } from '../../components/CardField';
-import NativeCardField from '../../specs/NativeCardField';
 import { CardForm } from '../../components/CardForm';
-import NativeCardForm from '../../specs/NativeCardForm';
 import { AuBECSDebitForm } from '../../components/AuBECSDebitForm';
-import NativeAuBECSDebitForm from '../../specs/NativeAuBECSDebitForm';
 import { PaymentMethodMessagingElement } from '../../components/PaymentMethodMessagingElement';
-import NativePaymentMethodMessagingElement from '../../specs/NativePaymentMethodMessagingElement';
-import { AddressSheet } from '../../components/AddressSheet';
-import NativeAddressSheet from '../../specs/NativeAddressSheet';
+// eslint-disable-next-line import/no-relative-packages
+import { AddressSheet as PaymentsAddressSheet } from '../../../packages/payments/src/AddressSheet';
 import { PlatformPayButton } from '../../components/PlatformPayButton';
-import NativeApplePayButton from '../../specs/NativeApplePayButton';
 import { AddToWalletButton } from '../../components/AddToWalletButton';
 import NativeAddToWalletButton from '../../specs/NativeAddToWalletButton';
-import NativeEmbeddedPaymentElement from '../../specs/NativeEmbeddedPaymentElement';
 import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
 import NativeOnrampSdk from '../../specs/NativeOnrampSdkModule';
 import * as stripe from '../../functions';
@@ -40,11 +46,17 @@ import {
   createStripeClient,
   installStripeClient,
 } from '@stripe/react-native-core';
+// eslint-disable-next-line import/no-relative-packages
+import { createLinkController } from '../../../packages/payments/link';
 import { CustomerSheet } from '../../components/CustomerSheet';
+// eslint-disable-next-line import/no-relative-packages
+import { createCustomerSheet } from '../../../packages/payments/src/customerSheet';
+// eslint-disable-next-line import/no-relative-packages
+import { createFlowController } from '../../../packages/payments/src/paymentSheet';
 import { createCheckoutElements } from '../../checkout/createCheckoutElements';
 import { useOnramp } from '../../hooks/useOnramp';
 import { useEmbeddedPaymentElement } from '../EmbeddedPaymentElement';
-import { CaptureMethod } from '../PaymentSheet';
+import { CaptureMethod, type IntentConfiguration } from '../PaymentSheet';
 import pjson from '../../../package.json';
 
 const FUNCTION = '$function';
@@ -76,6 +88,10 @@ function mockTurboModule() {
 }
 
 jest.mock('../../specs/NativeStripeSdkModule', () => mockTurboModule());
+jest.mock(
+  '@stripe/react-native-payments/src/specs/NativeStripePaymentsModule',
+  () => mockTurboModule()
+);
 jest.mock('../../specs/NativeOnrampSdkModule', () => mockTurboModule());
 
 type Fixture = {
@@ -131,11 +147,19 @@ function fromNative(value: any): any {
 const native = NativeStripeSdk as unknown as Record<string, jest.Mock>;
 const onramp = NativeOnrampSdk as unknown as Record<string, jest.Mock>;
 
-type RecordedMethods = { mockMethods: Record<string, jest.Mock> };
+type RecordedMethods = {
+  mockMethods: Record<string, jest.Mock>;
+  default: Record<string, jest.Mock>;
+};
+const paymentsModule = jest.requireMock<RecordedMethods>(
+  '@stripe/react-native-payments/src/specs/NativeStripePaymentsModule'
+);
+const payments = paymentsModule.default;
 const recorded = {
   StripeSdk: jest.requireMock<RecordedMethods>(
     '../../specs/NativeStripeSdkModule'
   ).mockMethods,
+  StripePayments: paymentsModule.mockMethods,
   OnrampSdk: jest.requireMock<RecordedMethods>(
     '../../specs/NativeOnrampSdkModule'
   ).mockMethods,
@@ -166,6 +190,9 @@ const specArities = {
   StripeSdk: specArity(
     'src/specs/NativeStripeSdkModule.ts',
     'packages/core/src/specs/NativeStripeCoreSdkModule.ts'
+  ),
+  StripePayments: specArity(
+    'packages/payments/src/specs/NativeStripePaymentsModule.ts'
   ),
   OnrampSdk: specArity('src/specs/NativeOnrampSdkModule.ts'),
 };
@@ -260,11 +287,11 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         ],
       };
     },
-    'StripeSdk.createPaymentMethod': async ({ params, options }) => {
+    'StripePayments.createPaymentMethod': async ({ params, options }) => {
       await stripe.createPaymentMethod(toJs(params), toJs(options));
-      return { mock: native.createPaymentMethod, args: [params, options] };
+      return { mock: payments.createPaymentMethod, args: [params, options] };
     },
-    'StripeSdk.confirmPayment': async (input) => {
+    'StripePayments.confirmPayment': async (input) => {
       const { paymentIntentClientSecret, params, options } = input;
       await stripe.confirmPayment(
         paymentIntentClientSecret,
@@ -272,11 +299,11 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         toJs(options)
       );
       return {
-        mock: native.confirmPayment,
+        mock: payments.confirmPayment,
         args: [paymentIntentClientSecret, params, options],
       };
     },
-    'StripeSdk.confirmSetupIntent': async (input) => {
+    'StripePayments.confirmSetupIntent': async (input) => {
       const { paymentIntentClientSecret, params, options } = input;
       await stripe.confirmSetupIntent(
         paymentIntentClientSecret,
@@ -284,41 +311,43 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         toJs(options)
       );
       return {
-        mock: native.confirmSetupIntent,
+        mock: payments.confirmSetupIntent,
         args: [paymentIntentClientSecret, params, options],
       };
     },
-    'StripeSdk.handleNextAction': async ({ paymentIntentClientSecret }) => {
+    'StripePayments.handleNextAction': async ({
+      paymentIntentClientSecret,
+    }) => {
       await stripe.handleNextAction(paymentIntentClientSecret);
       return {
-        mock: native.handleNextAction,
+        mock: payments.handleNextAction,
         args: [paymentIntentClientSecret, null],
       };
     },
-    'StripeSdk.handleNextActionForSetup': async ({
+    'StripePayments.handleNextActionForSetup': async ({
       setupIntentClientSecret,
     }) => {
       await stripe.handleNextActionForSetup(setupIntentClientSecret);
       return {
-        mock: native.handleNextActionForSetup,
+        mock: payments.handleNextActionForSetup,
         args: [setupIntentClientSecret, null],
       };
     },
-    'StripeSdk.retrievePaymentIntent': async ({ clientSecret }) => {
+    'StripePayments.retrievePaymentIntent': async ({ clientSecret }) => {
       await stripe.retrievePaymentIntent(clientSecret);
-      return { mock: native.retrievePaymentIntent, args: [clientSecret] };
+      return { mock: payments.retrievePaymentIntent, args: [clientSecret] };
     },
-    'StripeSdk.retrieveSetupIntent': async ({ clientSecret }) => {
+    'StripePayments.retrieveSetupIntent': async ({ clientSecret }) => {
       await stripe.retrieveSetupIntent(clientSecret);
-      return { mock: native.retrieveSetupIntent, args: [clientSecret] };
+      return { mock: payments.retrieveSetupIntent, args: [clientSecret] };
     },
-    'StripeSdk.createTokenForCVCUpdate': async ({ cvc }) => {
+    'StripePayments.createTokenForCVCUpdate': async ({ cvc }) => {
       await stripe.createTokenForCVCUpdate(cvc);
-      return { mock: native.createTokenForCVCUpdate, args: [cvc] };
+      return { mock: payments.createTokenForCVCUpdate, args: [cvc] };
     },
-    'StripeSdk.createToken': async ({ params }) => {
+    'StripePayments.createToken': async ({ params }) => {
       await stripe.createToken(toJs(params));
-      return { mock: native.createToken, args: [params] };
+      return { mock: payments.createToken, args: [params] };
     },
     'StripeSdk.verifyMicrodeposits': async (input) => {
       const { isPaymentIntent, clientSecret, params } = input;
@@ -340,15 +369,46 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         args: [isPaymentIntent, clientSecret, params],
       };
     },
-    'StripeSdk.initPaymentSheet': async ({ params }) => {
+    'StripePayments.initPaymentSheet': async ({ params }) => {
       await stripe.initPaymentSheet(toJs(params));
-      return { mock: native.initPaymentSheet, args: [params] };
+      return { mock: payments.initPaymentSheet, args: [params] };
     },
-    'StripeSdk.presentPaymentSheet': async ({ options }) => {
+    'StripePayments.presentPaymentSheet': async ({ options }) => {
       await stripe.presentPaymentSheet(toJs(options));
-      return { mock: native.presentPaymentSheet, args: [options] };
+      return { mock: payments.presentPaymentSheet, args: [options] };
     },
-    'StripeSdk.intentCreationCallback': async ({ result }) => {
+    'StripePayments.confirmPaymentSheetPayment': async () => {
+      await stripe.confirmPaymentSheetPayment();
+      expect(payments.confirmPaymentSheetPayment).toHaveBeenCalledTimes(1);
+      expect(payments.confirmPaymentSheetPayment).toHaveBeenCalledWith(null);
+      expect(native.confirmPaymentSheetPayment).not.toHaveBeenCalled();
+      payments.confirmPaymentSheetPayment.mockClear();
+
+      const flow = await withPlatform('android', () =>
+        createFlowController(
+          createStripeClient({ publishableKey: 'pk_test_bridge_contracts' }),
+          {
+            merchantDisplayName: 'Bridge Contracts',
+            paymentIntentClientSecret: 'pi_bridge_secret_contracts',
+            returnURL: 'example://stripe',
+          }
+        )
+      );
+      await flow.confirm();
+      const initCalls = payments.initPaymentSheet.mock.calls;
+      const initParams = initCalls[initCalls.length - 1]?.[0] as {
+        confirmSurfaceId?: string;
+      };
+      const confirmSurfaceId = initParams?.confirmSurfaceId;
+      expect(typeof confirmSurfaceId).toBe('string');
+      expect(confirmSurfaceId).not.toBe('');
+      await flow.destroy();
+      return {
+        mock: payments.confirmPaymentSheetPayment,
+        args: [{ confirmSurfaceId }],
+      };
+    },
+    'StripePayments.intentCreationCallback': async ({ result }) => {
       await stripe.initPaymentSheet({
         merchantDisplayName: 'Bridge Contracts',
         intentConfiguration: {
@@ -366,13 +426,16 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         paymentMethod: {},
         shouldSavePaymentMethod: false,
       });
-      return { mock: native.intentCreationCallback, args: [result] };
+      return { mock: payments.intentCreationCallback, args: [result] };
     },
-    'StripeSdk.platformPayIntentCreationCallback': async ({ result }) => {
-      await NativeStripeSdk.platformPayIntentCreationCallback(toJs(result));
-      return { mock: native.platformPayIntentCreationCallback, args: [result] };
+    'StripePayments.platformPayIntentCreationCallback': async ({ result }) => {
+      await payments.platformPayIntentCreationCallback(toJs(result));
+      return {
+        mock: payments.platformPayIntentCreationCallback,
+        args: [result],
+      };
     },
-    'StripeSdk.confirmationTokenCreationCallback': async ({ result }) => {
+    'StripePayments.confirmationTokenCreationCallback': async ({ result }) => {
       await stripe.initPaymentSheet({
         merchantDisplayName: 'Bridge Contracts',
         intentConfiguration: {
@@ -389,9 +452,12 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
       mockListeners.onConfirmationTokenHandlerCallback({
         confirmationToken: {},
       });
-      return { mock: native.confirmationTokenCreationCallback, args: [result] };
+      return {
+        mock: payments.confirmationTokenCreationCallback,
+        args: [result],
+      };
     },
-    'StripeSdk.customPaymentMethodResultCallback': async ({ result }) => {
+    'StripePayments.customPaymentMethodResultCallback': async ({ result }) => {
       await stripe.initPaymentSheet({
         merchantDisplayName: 'Bridge Contracts',
         paymentIntentClientSecret: 'pi_bridge_secret_contracts',
@@ -408,38 +474,67 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
         customPaymentMethod: {},
         billingDetails: null,
       });
-      return { mock: native.customPaymentMethodResultCallback, args: [result] };
+      return {
+        mock: payments.customPaymentMethodResultCallback,
+        args: [result],
+      };
     },
-    'StripeSdk.createEmbeddedPaymentElement': async (input) => {
+    'StripePayments.createEmbeddedPaymentElement': async (input) => {
       const { intentConfig, configuration } = input;
       const jsIntent = toJs(intentConfig);
       const jsConfiguration = toJs(configuration);
       renderHook(() => useEmbeddedPaymentElement(jsIntent, jsConfiguration));
       await waitFor(() =>
-        expect(native.createEmbeddedPaymentElement).toHaveBeenCalled()
+        expect(payments.createEmbeddedPaymentElement).toHaveBeenCalled()
       );
       return {
-        mock: native.createEmbeddedPaymentElement,
+        mock: payments.createEmbeddedPaymentElement,
         args: [intentConfig, configuration],
       };
     },
-    'StripeSdk.updateEmbeddedPaymentElement': async ({ intentConfig }) => {
+    'StripePayments.updateEmbeddedPaymentElement': async ({ intentConfig }) => {
       const jsIntent = toJs(intentConfig);
       const configuration = { merchantDisplayName: 'Bridge Contracts' };
       const { result } = renderHook(() =>
         useEmbeddedPaymentElement(jsIntent, configuration)
       );
       await waitFor(() =>
-        expect(native.createEmbeddedPaymentElement).toHaveBeenCalled()
+        expect(payments.createEmbeddedPaymentElement).toHaveBeenCalled()
       );
       await act(async () => {
         await result.current.update(jsIntent);
       });
       return {
-        mock: native.updateEmbeddedPaymentElement,
+        mock: payments.updateEmbeddedPaymentElement,
         args: [intentConfig],
       };
     },
+    'StripePayments.confirmEmbeddedPaymentElement': async ({
+      viewTag,
+      confirmSurfaceId,
+    }) =>
+      withPlatform('ios', async () => {
+        const jsIntent: IntentConfiguration = {
+          mode: {
+            type: 'payment',
+            amount: 100,
+            currencyCode: 'usd',
+            captureMethod: CaptureMethod.Automatic,
+          },
+          confirmHandler: jest.fn(),
+        };
+        const configuration = { merchantDisplayName: 'Bridge Contracts' };
+        const { result } = renderHook(() =>
+          useEmbeddedPaymentElement(jsIntent, configuration)
+        );
+        await waitFor(async () => {
+          await result.current.confirm();
+        });
+        return {
+          mock: payments.confirmEmbeddedPaymentElement,
+          args: [viewTag, confirmSurfaceId],
+        };
+      }),
     ...customerSheetAndPlatformPayAdapters(),
     ...checkoutAndVerticalAdapters(),
     ...componentAdapters(),
@@ -483,18 +578,26 @@ function componentAdapters(): typeof adapters {
       PaymentMethodMessagingElement,
       NativePaymentMethodMessagingElement
     ),
-    'component:AddressSheetView': component(
-      AddressSheet,
-      NativeAddressSheet,
-      ({ appearance, defaultValues, additionalFields }) => ({
-        visible: false,
-        appearance: toJs(appearance),
-        defaultValues: toJs(defaultValues),
-        additionalFields: toJs(additionalFields),
-        onSubmit: jest.fn(),
-        onError: jest.fn(),
-      })
-    ),
+    'component:AddressSheetView': async (input) => {
+      const call = renderedProps(
+        <PaymentsAddressSheet
+          visible={false}
+          appearance={toJs(input.appearance)}
+          defaultValues={toJs(input.defaultValues)}
+          additionalFields={toJs(input.additionalFields)}
+          client={
+            input.client == null
+              ? undefined
+              : createStripeClient(toJs(input.client))
+          }
+          onSubmit={jest.fn()}
+          onError={jest.fn()}
+        />,
+        'AddressSheetView' as never,
+        Object.keys(input)
+      );
+      return { ...call, args: [input] };
+    },
     'component:ApplePayButton': component(
       PlatformPayButton,
       NativeApplePayButton,
@@ -549,7 +652,7 @@ async function checkoutController() {
     clientSecret: 'cs_test_bridge_secret_contracts',
     returnURL: 'bridgecontracts://stripe-redirect',
   });
-  return { controller, controllerId: native.createCheckout.mock.calls[0][1] };
+  return { controller, controllerId: payments.createCheckout.mock.calls[0][1] };
 }
 
 function checkoutAndVerticalAdapters(): typeof adapters {
@@ -565,23 +668,23 @@ function checkoutAndVerticalAdapters(): typeof adapters {
       return { mock: onramp[nativeMethod], args: params.map((p) => input[p]) };
     };
   return {
-    'StripeSdk.createCheckout': async ({ params }) => {
+    'StripePayments.createCheckout': async ({ params }) => {
       await createCheckoutElements(toJs(params)).catch(() => undefined);
-      const controllerId = native.createCheckout.mock.calls[0][1];
-      return { mock: native.createCheckout, args: [params, controllerId] };
+      const controllerId = payments.createCheckout.mock.calls[0][1];
+      return { mock: payments.createCheckout, args: [params, controllerId] };
     },
-    'StripeSdk.updateCheckoutShippingAddress': async ({ params }) => {
+    'StripePayments.updateCheckoutShippingAddress': async ({ params }) => {
       const { controller, controllerId } = await checkoutController();
       await controller.updateShippingAddress(toJs(params));
       return {
-        mock: native.updateCheckoutShippingAddress,
+        mock: payments.updateCheckoutShippingAddress,
         args: [controllerId, params],
       };
     },
-    'StripeSdk.confirmCheckout': async () => {
+    'StripePayments.confirmCheckout': async () => {
       const { controller, controllerId } = await checkoutController();
       await controller.confirm();
-      return { mock: native.confirmCheckout, args: [controllerId] };
+      return { mock: payments.confirmCheckout, args: [controllerId] };
     },
     'StripeSdk.collectBankAccountToken': async ({ clientSecret, params }) => {
       await stripe.collectBankAccountToken(clientSecret, toJs(params));
@@ -648,17 +751,43 @@ function checkoutAndVerticalAdapters(): typeof adapters {
       'getCryptoTokenDisplayData',
       ['token']
     ),
-    'StripeSdk.initLinkController': async ({ params }) => {
-      await stripe.initLinkController(toJs(params));
-      return { mock: native.initLinkController, args: [params] };
+    'StripePayments.initLinkController': async ({ params }) => {
+      const configuration = toJs(params);
+      const linkClient = createStripeClient({
+        publishableKey: 'pk_test_link_controller_bridge',
+      });
+      if (configuration.merchantDisplayName == null) {
+        await stripe.initLinkController(configuration);
+        return { mock: payments.initLinkController, args: [params, null] };
+      }
+      await createLinkController(linkClient, configuration);
+      return {
+        mock: payments.initLinkController,
+        args: [params, { publishableKey: 'pk_test_link_controller_bridge' }],
+      };
     },
-    'StripeSdk.presentLinkController': async () => {
-      await stripe.presentLinkController();
-      return { mock: native.presentLinkController, args: [] };
+    'StripePayments.presentLinkController': async () => {
+      const link = await createLinkController(
+        createStripeClient({
+          publishableKey: 'pk_test_link_controller_bridge',
+        }),
+        { merchantDisplayName: 'Bridge Contracts, Inc.' }
+      );
+      await link.present();
+      return { mock: payments.presentLinkController, args: [] };
     },
-    'StripeSdk.confirmLinkControllerSetupIntent': async ({ params }) => {
-      await stripe.confirmLinkControllerSetupIntent(params.clientSecret);
-      return { mock: native.confirmLinkControllerSetupIntent, args: [params] };
+    'StripePayments.confirmLinkControllerSetupIntent': async ({ params }) => {
+      const link = await createLinkController(
+        createStripeClient({
+          publishableKey: 'pk_test_link_controller_bridge',
+        }),
+        { merchantDisplayName: 'Bridge Contracts, Inc.' }
+      );
+      await link.confirmSetupIntent(params.clientSecret);
+      return {
+        mock: payments.confirmLinkControllerSetupIntent,
+        args: [params],
+      };
     },
   };
 }
@@ -681,19 +810,19 @@ function customerSheetAndPlatformPayAdapters(): typeof adapters {
       });
       mockListeners[event]({ paymentMethodId: 'pm_bridge_contracts' });
       await flush();
-      return { mock: native[nativeMethod], args: [paymentMethod] };
+      return { mock: payments[nativeMethod], args: [paymentMethod] };
     };
   return {
-    'StripeSdk.initCustomerSheet': async ({ params }) => {
+    'StripePayments.initCustomerSheet': async ({ params }) => {
       await CustomerSheet.initialize(toJs(params));
-      const overrides = native.initCustomerSheet.mock.calls[0][1];
-      return { mock: native.initCustomerSheet, args: [params, overrides] };
+      const overrides = payments.initCustomerSheet.mock.calls[0][1];
+      return { mock: payments.initCustomerSheet, args: [params, overrides] };
     },
-    'StripeSdk.presentCustomerSheet': async ({ params }) => {
+    'StripePayments.presentCustomerSheet': async ({ params }) => {
       await CustomerSheet.present(toJs(params));
-      return { mock: native.presentCustomerSheet, args: [params] };
+      return { mock: payments.presentCustomerSheet, args: [params] };
     },
-    'StripeSdk.customerAdapterFetchPaymentMethodsCallback': async ({
+    'StripePayments.customerAdapterFetchPaymentMethodsCallback': async ({
       paymentMethods,
     }) => {
       await CustomerSheet.initialize({
@@ -706,21 +835,49 @@ function customerSheetAndPlatformPayAdapters(): typeof adapters {
       mockListeners.onCustomerAdapterFetchPaymentMethodsCallback({});
       await flush();
       return {
-        mock: native.customerAdapterFetchPaymentMethodsCallback,
+        mock: payments.customerAdapterFetchPaymentMethodsCallback,
         args: [paymentMethods],
       };
     },
-    'StripeSdk.customerAdapterAttachPaymentMethodCallback': adapterCallback(
-      'attachPaymentMethod',
-      'onCustomerAdapterAttachPaymentMethodCallback',
-      'customerAdapterAttachPaymentMethodCallback'
-    ),
-    'StripeSdk.customerAdapterDetachPaymentMethodCallback': adapterCallback(
-      'detachPaymentMethod',
-      'onCustomerAdapterDetachPaymentMethodCallback',
-      'customerAdapterDetachPaymentMethodCallback'
-    ),
-    'StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback':
+    'StripePayments.customerAdapterAttachPaymentMethodCallback':
+      adapterCallback(
+        'attachPaymentMethod',
+        'onCustomerAdapterAttachPaymentMethodCallback',
+        'customerAdapterAttachPaymentMethodCallback'
+      ),
+    'StripePayments.customerAdapterDetachPaymentMethodCallback':
+      adapterCallback(
+        'detachPaymentMethod',
+        'onCustomerAdapterDetachPaymentMethodCallback',
+        'customerAdapterDetachPaymentMethodCallback'
+      ),
+    'StripePayments.customerAdapterCallbackFailed': async ({
+      callback,
+      message,
+    }) => {
+      await withPlatform('android', async () => {
+        const sheet = await createCustomerSheet(
+          createStripeClient({ publishableKey: 'pk_test_bridge_contracts' }),
+          {
+            customerId: 'cus_bridge_contracts',
+            customerEphemeralKeySecret: 'ek_test_bridge_contracts',
+            customerAdapter: {
+              fetchPaymentMethods: async () => {
+                throw new Error(message);
+              },
+            },
+          }
+        );
+        DeviceEventEmitter.emit('onCustomerAdapterFetchPaymentMethodsCallback');
+        await flush();
+        await sheet.destroy();
+      });
+      return {
+        mock: payments.customerAdapterCallbackFailed,
+        args: [callback, message],
+      };
+    },
+    'StripePayments.clientSecretProviderCustomerSessionClientSecretCallback':
       async ({ customerSessionClientSecret }) => {
         const { requestId, customerId, clientSecret, error } =
           customerSessionClientSecret;
@@ -739,53 +896,53 @@ function customerSheetAndPlatformPayAdapters(): typeof adapters {
         });
         await flush();
         return {
-          mock: native.clientSecretProviderCustomerSessionClientSecretCallback,
+          mock: payments.clientSecretProviderCustomerSessionClientSecretCallback,
           args: [customerSessionClientSecret],
         };
       },
-    'StripeSdk.isPlatformPaySupported': async ({ params }) => {
+    'StripePayments.isPlatformPaySupported': async ({ params }) => {
       await stripe.isPlatformPaySupported(toJs(params));
-      return { mock: native.isPlatformPaySupported, args: [params] };
+      return { mock: payments.isPlatformPaySupported, args: [params] };
     },
-    'StripeSdk.createPlatformPayPaymentMethod': async (input) => {
+    'StripePayments.createPlatformPayPaymentMethod': async (input) => {
       const { params, usesDeprecatedTokenFlow } = input;
       await (usesDeprecatedTokenFlow
         ? stripe.createPlatformPayToken(toJs(params))
         : stripe.createPlatformPayPaymentMethod(toJs(params)));
       return {
-        mock: native.createPlatformPayPaymentMethod,
+        mock: payments.createPlatformPayPaymentMethod,
         args: [params, usesDeprecatedTokenFlow],
       };
     },
-    'StripeSdk.confirmPlatformPay': async (input) => {
+    'StripePayments.confirmPlatformPay': async (input) => {
       const { clientSecret, params, isPaymentIntent } = input;
       await (isPaymentIntent
         ? stripe.confirmPlatformPayPayment(clientSecret, toJs(params))
         : stripe.confirmPlatformPaySetupIntent(clientSecret, toJs(params)));
       return {
-        mock: native.confirmPlatformPay,
+        mock: payments.confirmPlatformPay,
         args: [clientSecret, params, isPaymentIntent],
       };
     },
-    'StripeSdk.confirmPlatformPayDeferred': async (input) => {
-      const { params, isPaymentIntent } = input;
-      await NativeStripeSdk.confirmPlatformPayDeferred(
-        params,
+    'StripePayments.confirmPlatformPayDeferred': async (input) => {
+      const { params, isPaymentIntent, client } = input;
+      await payments.confirmPlatformPayDeferred(
+        toJs(params),
         isPaymentIntent,
-        null
+        toJs(client)
       );
       return {
-        mock: native.confirmPlatformPayDeferred,
-        args: [params, isPaymentIntent],
+        mock: payments.confirmPlatformPayDeferred,
+        args: [params, isPaymentIntent, client],
       };
     },
-    'StripeSdk.updatePlatformPaySheet': async (input) => {
+    'StripePayments.updatePlatformPaySheet': async (input) => {
       const { summaryItems, shippingMethods, errors } = input;
       await stripe.updatePlatformPaySheet({
         applePay: { cartItems: summaryItems, shippingMethods, errors },
       });
       return {
-        mock: native.updatePlatformPaySheet,
+        mock: payments.updatePlatformPaySheet,
         args: [summaryItems, shippingMethods, errors],
       };
     },
@@ -815,7 +972,10 @@ beforeEach(() => {
   jest.spyOn(TurboModuleRegistry, 'getEnforcing').mockImplementation(((
     name: string
   ) => {
-    if (name === 'StripeSdk') {
+    if (name === 'StripePayments') {
+      return payments;
+    }
+    if (name === 'StripeSdk' || name === 'StripeUnextracted') {
       return NativeStripeSdk;
     }
     return originalGetEnforcing(name);
@@ -835,6 +995,7 @@ afterEach(() => {
   try {
     expect([
       ...arityMismatches('StripeSdk', recorded.StripeSdk),
+      ...arityMismatches('StripePayments', recorded.StripePayments),
       ...arityMismatches('OnrampSdk', recorded.OnrampSdk),
     ]).toEqual([]);
   } finally {
@@ -851,15 +1012,16 @@ it('reports a native call whose argument count differs from the spec', () => {
   createToken({ type: 'Card' });
   const configureOnramp = jest.fn();
   configureOnramp({}, null);
-  expect(arityMismatches('StripeSdk', { createToken })).toEqual([
-    'StripeSdk.createToken called with 1 arguments; the spec declares 2',
+  expect(arityMismatches('StripePayments', { createToken })).toEqual([
+    'StripePayments.createToken called with 1 arguments; the spec declares 2',
   ]);
   expect(arityMismatches('OnrampSdk', { configureOnramp })).toEqual([]);
 });
 
 /**
- * Native calls written in root `src/` (outside tests and specs), with their
- * argument count, so call sites that no fixture adapter drives are checked too.
+ * Native calls written in root `src/` and `packages/payments/src` (outside
+ * tests and specs), with their argument count, so call sites that no fixture
+ * adapter drives are checked too. Payment calls live in the payments package.
  */
 function sourceNativeCalls(): {
   site: string;
@@ -867,54 +1029,103 @@ function sourceNativeCalls(): {
   name: string;
   args: number;
 }[] {
-  const receivers: Record<string, keyof typeof specArities> = {
-    NativeStripeSdk: 'StripeSdk',
-    NativeStripeSdkModule: 'StripeSdk',
-    NativeOnrampSdk: 'OnrampSdk',
-    requireOnrampModule: 'OnrampSdk',
-  };
-  const srcDir = path.join(__dirname, '../..');
-  const files = (fs.readdirSync(srcDir, { recursive: true }) as string[])
-    .filter((file) => /\.tsx?$/.test(file))
-    .filter((file) => !/(^|\/)(__tests__|specs)\//.test(file));
+  const roots: Array<{
+    dir: string;
+    sitePrefix: string;
+    extraReceivers?: Record<string, keyof typeof specArities>;
+  }> = [
+    { dir: path.join(__dirname, '../..'), sitePrefix: 'src' },
+    {
+      dir: path.join(__dirname, '../../../packages/payments/src'),
+      sitePrefix: 'packages/payments/src',
+      extraReceivers: {
+        nativeSdk: 'StripePayments',
+        sdk: 'StripePayments',
+      },
+    },
+  ];
   const calls: ReturnType<typeof sourceNativeCalls> = [];
-  for (const file of files) {
-    const source = ts.createSourceFile(
-      file,
-      fs.readFileSync(path.join(srcDir, file), 'utf8'),
-      ts.ScriptTarget.Latest,
-      true
-    );
-    const visit = (node: ts.Node) => {
-      if (
-        ts.isCallExpression(node) &&
-        ts.isPropertyAccessExpression(node.expression)
-      ) {
-        const target = node.expression.expression;
-        const receiver = ts.isCallExpression(target)
-          ? target.expression.getText(source)
-          : target.getText(source);
-        const moduleName = receivers[receiver];
-        const name = node.expression.name.text;
-        if (moduleName && name in specArities[moduleName]) {
-          const { line } = source.getLineAndCharacterOfPosition(
-            node.getStart(source)
-          );
-          calls.push({
-            site: `src/${file}:${line + 1}`,
-            moduleName,
-            name,
-            args: node.arguments.some(ts.isSpreadElement)
-              ? -1
-              : node.arguments.length,
-          });
-        }
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(source);
+  for (const root of roots) {
+    const files = (fs.readdirSync(root.dir, { recursive: true }) as string[])
+      .filter((file) => /\.tsx?$/.test(file))
+      .filter((file) => !/(^|\/)(__tests__|specs)\//.test(file));
+    for (const file of files) {
+      collectSourceNativeCalls(
+        calls,
+        root.dir,
+        root.sitePrefix,
+        file,
+        root.extraReceivers
+      );
+    }
   }
   return calls;
+}
+
+function collectSourceNativeCalls(
+  calls: ReturnType<typeof sourceNativeCalls>,
+  srcDir: string,
+  sitePrefix: string,
+  file: string,
+  extraReceivers?: Record<string, keyof typeof specArities>
+): void {
+  const source = ts.createSourceFile(
+    file,
+    fs.readFileSync(path.join(srcDir, file), 'utf8'),
+    ts.ScriptTarget.Latest,
+    true
+  );
+  const receivers: Record<string, keyof typeof specArities> = {
+    NativeOnrampSdk: 'OnrampSdk',
+    requireOnrampModule: 'OnrampSdk',
+    nativeUnextracted: 'StripeSdk',
+    ...extraReceivers,
+  };
+  source.forEachChild((node) => {
+    if (!ts.isImportDeclaration(node) || !node.importClause?.name) return;
+    if (!ts.isStringLiteral(node.moduleSpecifier)) return;
+    const from = node.moduleSpecifier.text;
+    const local = node.importClause.name.text;
+    if (from.includes('NativeStripePaymentsModule')) {
+      receivers[local] = 'StripePayments';
+    } else if (
+      from.endsWith('NativeStripeSdkModule') ||
+      local === 'NativeStripeSdk' ||
+      local === 'NativeStripeSdkModule'
+    ) {
+      receivers[local] = 'StripeSdk';
+    } else if (from.endsWith('NativeOnrampSdkModule')) {
+      receivers[local] = 'OnrampSdk';
+    }
+  });
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression)
+    ) {
+      const target = node.expression.expression;
+      const receiver = ts.isCallExpression(target)
+        ? target.expression.getText(source)
+        : target.getText(source);
+      const moduleName = receivers[receiver];
+      const name = node.expression.name.text;
+      if (moduleName && name in specArities[moduleName]) {
+        const { line } = source.getLineAndCharacterOfPosition(
+          node.getStart(source)
+        );
+        calls.push({
+          site: `${sitePrefix}/${file}:${line + 1}`,
+          moduleName,
+          name,
+          args: node.arguments.some(ts.isSpreadElement)
+            ? -1
+            : node.arguments.length,
+        });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
 }
 
 it('passes every spec argument at each native call site in src', () => {
@@ -940,27 +1151,25 @@ it('passes every spec argument at each native call site in src', () => {
 // Android TurboModules reject a call with fewer arguments than the spec
 // declares, so the root API passes these methods' trailing client as null.
 const callClientMethods = new Set([
-  'StripeSdk.createPaymentMethod',
-  'StripeSdk.handleNextAction',
-  'StripeSdk.handleNextActionForSetup',
-  'StripeSdk.confirmPayment',
-  'StripeSdk.confirmSetupIntent',
-  'StripeSdk.retrievePaymentIntent',
-  'StripeSdk.retrieveSetupIntent',
-  'StripeSdk.initPaymentSheet',
-  'StripeSdk.createTokenForCVCUpdate',
-  'StripeSdk.createToken',
+  'StripePayments.createPaymentMethod',
+  'StripePayments.handleNextAction',
+  'StripePayments.handleNextActionForSetup',
+  'StripePayments.confirmPayment',
+  'StripePayments.confirmSetupIntent',
+  'StripePayments.retrievePaymentIntent',
+  'StripePayments.retrieveSetupIntent',
+  'StripePayments.initPaymentSheet',
+  'StripePayments.createTokenForCVCUpdate',
+  'StripePayments.createToken',
   'StripeSdk.verifyMicrodeposits',
   'StripeSdk.collectBankAccount',
   'StripeSdk.collectBankAccountToken',
   'StripeSdk.collectFinancialConnectionsAccounts',
-  'StripeSdk.createPlatformPayPaymentMethod',
-  'StripeSdk.confirmPlatformPay',
-  'StripeSdk.confirmPlatformPayDeferred',
-  'StripeSdk.initCustomerSheet',
-  'StripeSdk.createEmbeddedPaymentElement',
-  'StripeSdk.initLinkController',
-  'StripeSdk.createCheckout',
+  'StripePayments.createPlatformPayPaymentMethod',
+  'StripePayments.confirmPlatformPay',
+  'StripePayments.initCustomerSheet',
+  'StripePayments.createEmbeddedPaymentElement',
+  'StripePayments.createCheckout',
   'OnrampSdk.configureOnramp',
 ]);
 
@@ -975,6 +1184,15 @@ describe.each(fixtures)('$name', ({ fixture }) => {
       ? [...args, null]
       : args;
     expect(mock).toHaveBeenCalledTimes(1);
+    const methodName = fixture.method.startsWith('StripePayments.')
+      ? fixture.method.slice('StripePayments.'.length)
+      : fixture.method.startsWith('StripeSdk.')
+        ? fixture.method.slice('StripeSdk.'.length)
+        : '';
+    if (methodName && methodName in specArities.StripePayments) {
+      expect(payments[methodName]).toHaveBeenCalledTimes(1);
+      expect(native[methodName]).not.toHaveBeenCalled();
+    }
     const received = fromNative(mock.mock.calls[0]);
     while (received.length > expected.length && received.at(-1) === undefined) {
       received.pop();
