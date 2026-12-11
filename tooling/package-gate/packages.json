@@ -76,7 +76,11 @@
       "alias": "issuing",
       "dir": "packages/issuing",
       "status": "ready",
-      "families": ["issuing"]
+      "families": ["issuing"],
+      "expo": {
+        "probe": "probes/issuing.tsx",
+        "plugin": "@stripe/react-native-issuing"
+      }
     },
     "@stripe/react-native-onramp": {
       "alias": "onramp",

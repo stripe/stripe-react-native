@@ -18,6 +18,8 @@
     "ios/*.m",
     "ios/*.mm",
     "ios/*.swift",
+    "plugin",
+    "app.plugin.js",
     "stripe-react-native-issuing.podspec",
     "README.md",
     "LICENSE"

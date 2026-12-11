@@ -169,6 +169,8 @@ describe('issuing native module', () => {
     };
     const issuing = gate.packages['@stripe/react-native-issuing'];
     expect(issuing?.status).toBe('ready');
+    expect(issuing?.expo?.probe).toBe('probes/issuing.tsx');
+    expect(issuing?.expo?.plugin).toBe('@stripe/react-native-issuing');
     const settings = readRepo('example/android/settings.gradle');
     const findProject = settings.indexOf(
       'if (settings.findProject(issuingProjectPath) == null) {\n'

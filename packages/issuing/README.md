@@ -8,7 +8,9 @@ This package depends on `@stripe/react-native-core` and uses that package's plat
 - Android `minSdkVersion` 24 or later
 - React Native new architecture (TurboModules and Fabric)
 
-On Android this package brings `com.stripe:stripe-android-issuing-push-provisioning` onto the app's classpath, so the app does not add a Gradle line for it. Google's `play-services-tapandpay` is a private SDK that Google grants to card issuers. The app must add it itself; this package cannot supply it. Without it, `canAddCardToWallet` resolves `{ canAddCard: false, details: { status: 'MISSING_CONFIGURATION' } }`.
+This package has its own Expo config plugin. It is a placeholder: it returns the config unchanged, so listing it in `plugins` is optional. It does not change the iOS deployment target chosen by the Expo SDK.
+
+On Android this package brings `com.stripe:stripe-android-issuing-push-provisioning` onto the app's classpath, so the app does not add a Gradle line for it and the Expo plugin does not need to. Google's `play-services-tapandpay` is a private SDK that Google grants to card issuers. The app must add it itself; neither this package nor the Expo plugin can supply it. Without it, `canAddCardToWallet` resolves `{ canAddCard: false, details: { status: 'MISSING_CONFIGURATION' } }`.
 
 `canAddCardToWallet` takes a `StripeClient` and throws `StripeError`. It does not return `{ error }`. `isCardInWallet` is not part of this package.
 
