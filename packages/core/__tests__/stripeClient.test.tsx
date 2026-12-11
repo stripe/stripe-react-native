@@ -35,6 +35,10 @@ import {
 } from '../src';
 import packageJson from '../package.json';
 
+// react-native loads Text on first access. With a cold transform cache that
+// takes longer than the 5000 ms test timeout, so load it before any test runs.
+void Text;
+
 const initialise = jest.fn<Promise<void>, [Record<string, unknown>]>(
   async () => undefined
 );
