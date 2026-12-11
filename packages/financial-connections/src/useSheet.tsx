@@ -66,6 +66,7 @@ export function useConfiguredSheet<TConfig, TResult>(
       return;
     }
     let alive = true;
+    configRef.current = null;
     setLiveStatus('loading');
     setError(null);
     void (async () => {
@@ -111,13 +112,23 @@ export function useConfiguredSheet<TConfig, TResult>(
     ) {
       throw new FailedError(notReadyMessage);
     }
+    const startedToken = loadToken.current;
+    const unchanged = () =>
+      enabledRef.current &&
+      clientRef.current === currentClient &&
+      loadToken.current === startedToken;
     setLiveStatus('presenting');
     try {
       const result = await presentSheet(currentClient, configuration);
-      setLiveStatus('ready');
+      if (unchanged()) {
+        configRef.current = null;
+        setLiveStatus('idle');
+      }
       return result;
     } catch (caught) {
-      setLiveStatus('ready');
+      if (unchanged()) {
+        setLiveStatus('ready');
+      }
       throw caught;
     }
   }, [disabledMessage, notReadyMessage, presentSheet, setLiveStatus]);

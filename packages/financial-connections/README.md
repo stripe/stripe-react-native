@@ -33,7 +33,7 @@ const paymentIntent = await collectBankAccountForPayment(client, clientSecret, {
 
 `collectFinancialConnectionsAccounts` resolves `{ session }`. `collectBankAccountToken` resolves `{ session, token }`; `token` is `null` when the iOS SDK completes the session without a bank account token. `collectBankAccountForPayment` and `verifyMicrodepositsForPayment` resolve the PaymentIntent. `collectBankAccountForSetup` and `verifyMicrodepositsForSetup` resolve the SetupIntent.
 
-`useFinancialConnectionsAccountsSheet`, `useFinancialConnectionsTokenSheet`, `useCollectBankAccountForPayment`, and `useCollectBankAccountForSetup` report `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. Pass `{ client }`, or mount `StripeClientProvider`. `getConfiguration` runs when `enabled` is not `false`. `present()` resolves the session, token, or intent and throws `StripeError` on cancel or failure.
+`useFinancialConnectionsAccountsSheet`, `useFinancialConnectionsTokenSheet`, `useCollectBankAccountForPayment`, and `useCollectBankAccountForSetup` report `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. Pass `{ client }`, or mount `StripeClientProvider`. `getConfiguration` runs when `enabled` is not `false`. `present()` resolves the session, token, or intent and throws `StripeError` on cancel or failure. A completed `present()` consumes the configuration: `status` becomes `idle` and `present()` throws until you call `reload()` to load a new configuration. After a cancel or failure, `status` returns to `ready` and the same configuration can be presented again.
 
 `setFinancialConnectionsForceNativeFlow` is an iOS-only example/test helper. On Android it resolves without doing anything.
 

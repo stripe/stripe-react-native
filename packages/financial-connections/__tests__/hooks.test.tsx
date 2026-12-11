@@ -163,7 +163,13 @@ describe('financial connections sheet hooks', () => {
       await presented;
     });
     await expect(presented).resolves.toEqual({ session });
-    expect(result.current.status).toBe('ready');
+    expect(result.current.status).toBe('idle');
+    expect(result.current.error).toBeNull();
+    await expect(result.current.present()).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'useFinancialConnectionsAccountsSheet is not ready.',
+    });
+    expect(native.collectFinancialConnectionsAccounts).toHaveBeenCalledTimes(1);
     expect(native.collectFinancialConnectionsAccounts).toHaveBeenCalledWith(
       'fcsess_first',
       { style: 'alwaysLight' },
@@ -185,6 +191,7 @@ describe('financial connections sheet hooks', () => {
       await reloaded;
     });
     expect(secondConfiguration).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe('ready');
     await act(async () => {
       await result.current.present();
     });
@@ -423,6 +430,171 @@ describe('financial connections sheet hooks', () => {
     await flush();
     expect(getConfiguration).toHaveBeenCalledTimes(1);
     expect(result.current.status).toBe('ready');
+  });
+
+  describe('when a present settles after the configuration changed', () => {
+    type Configuration = { clientSecret: string };
+
+    function deferred<T>() {
+      let resolve: (value: T) => void = () => undefined;
+      let reject: (error: Error) => void = () => undefined;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    function pendingNative() {
+      const flow = deferred<unknown>();
+      native.collectFinancialConnectionsAccounts.mockImplementationOnce(
+        () => flow.promise
+      );
+      return flow;
+    }
+
+    function startPresent(present: () => Promise<unknown>) {
+      let presented: Promise<unknown> = Promise.resolve();
+      act(() => {
+        presented = present();
+        presented.catch(() => undefined);
+      });
+      return presented;
+    }
+
+    it('keeps loading through a reload and presents the reloaded secret', async () => {
+      const loads = [deferred<Configuration>(), deferred<Configuration>()];
+      let calls = 0;
+      const stripe = client('pk_present_reload');
+      const { result } = renderHook(() =>
+        api.useFinancialConnectionsAccountsSheet({
+          client: stripe,
+          getConfiguration: () => loads[calls++]!.promise,
+        })
+      );
+      await act(async () => {
+        loads[0]!.resolve({ clientSecret: 'fcsess_first' });
+      });
+      expect(result.current.status).toBe('ready');
+
+      const flow = pendingNative();
+      const presented = startPresent(result.current.present);
+      expect(result.current.status).toBe('presenting');
+
+      let reloaded: Promise<void> = Promise.resolve();
+      act(() => {
+        reloaded = result.current.reload();
+      });
+      expect(result.current.status).toBe('loading');
+
+      await act(async () => {
+        flow.resolve({ session });
+        await presented;
+      });
+      expect(result.current.status).toBe('loading');
+      await expect(result.current.present()).rejects.toMatchObject({
+        message: 'useFinancialConnectionsAccountsSheet is not ready.',
+      });
+
+      await act(async () => {
+        loads[1]!.resolve({ clientSecret: 'fcsess_second' });
+        await reloaded;
+      });
+      expect(result.current.status).toBe('ready');
+      native.collectFinancialConnectionsAccounts.mockResolvedValueOnce({
+        session,
+      });
+      await act(async () => {
+        await result.current.present();
+      });
+      expect(native.collectFinancialConnectionsAccounts).toHaveBeenCalledTimes(
+        2
+      );
+      expect(
+        native.collectFinancialConnectionsAccounts
+      ).toHaveBeenLastCalledWith('fcsess_second', {}, nativeClient(stripe));
+    });
+
+    it('keeps a reload error when the earlier present settles late', async () => {
+      const loads = [deferred<Configuration>(), deferred<Configuration>()];
+      let calls = 0;
+      const stripe = client('pk_present_reload_error');
+      const { result } = renderHook(() =>
+        api.useFinancialConnectionsAccountsSheet({
+          client: stripe,
+          getConfiguration: () => loads[calls++]!.promise,
+        })
+      );
+      await act(async () => {
+        loads[0]!.resolve({ clientSecret: 'fcsess_first' });
+      });
+
+      const flow = pendingNative();
+      const presented = startPresent(result.current.present);
+      let reloaded: Promise<void> = Promise.resolve();
+      act(() => {
+        reloaded = result.current.reload();
+      });
+      await act(async () => {
+        loads[1]!.reject(new FailedError('secret expired'));
+        await reloaded;
+      });
+      expect(result.current.status).toBe('error');
+
+      await act(async () => {
+        flow.reject(new CanceledError('The flow has been canceled.'));
+        await presented.catch(() => undefined);
+      });
+      await expect(presented).rejects.toBeInstanceOf(CanceledError);
+      expect(result.current.status).toBe('error');
+      expect(result.current.error).toMatchObject({ message: 'secret expired' });
+    });
+
+    it('does not reuse the old secret or client after a client change', async () => {
+      const loads = [deferred<Configuration>(), deferred<Configuration>()];
+      let calls = 0;
+      const first = client('pk_client_first');
+      const second = client('pk_client_second');
+      const { result, rerender } = renderHook(
+        (props: { client: StripeClient }) =>
+          api.useFinancialConnectionsAccountsSheet({
+            client: props.client,
+            getConfiguration: () => loads[calls++]!.promise,
+          }),
+        { initialProps: { client: first } }
+      );
+      await act(async () => {
+        loads[0]!.resolve({ clientSecret: 'fcsess_first' });
+      });
+
+      const flow = pendingNative();
+      const presented = startPresent(result.current.present);
+      rerender({ client: second });
+      expect(result.current.status).toBe('loading');
+
+      await act(async () => {
+        flow.resolve({ session });
+        await presented;
+      });
+      expect(result.current.status).toBe('loading');
+      await expect(result.current.present()).rejects.toMatchObject({
+        message: 'useFinancialConnectionsAccountsSheet is not ready.',
+      });
+
+      await act(async () => {
+        loads[1]!.resolve({ clientSecret: 'fcsess_second' });
+      });
+      expect(result.current.status).toBe('ready');
+      native.collectFinancialConnectionsAccounts.mockResolvedValueOnce({
+        session,
+      });
+      await act(async () => {
+        await result.current.present();
+      });
+      expect(
+        native.collectFinancialConnectionsAccounts
+      ).toHaveBeenLastCalledWith('fcsess_second', {}, nativeClient(second));
+    });
   });
 });
 

@@ -25,6 +25,7 @@ import { useConfiguredSheet } from './useSheet';
  * React hook for the [Collect an account to build data-powered products](https://stripe.com/docs/financial-connections/other-data-powered-products) flow.
  * Loads the configuration from `getConfiguration`, then `present` runs collectFinancialConnectionsAccounts with it.
  * Use `status` to display loading state (like showing a spinner).
+ * A completed `present()` spends the client secret: `status` becomes `idle` and `present()` throws until you call `reload()`.
  */
 export function useFinancialConnectionsAccountsSheet(
   options: UseFinancialConnectionsAccountsSheetOptions
@@ -55,6 +56,7 @@ export function useFinancialConnectionsAccountsSheet(
  * React hook for the [Add a Financial Connections Account to a US Custom Connect](https://stripe.com/docs/financial-connections/connect-payouts) account flow.
  * Loads the configuration from `getConfiguration`, then `present` runs collectBankAccountToken with it.
  * Use `status` to display loading state (like showing a spinner).
+ * A completed `present()` spends the client secret: `status` becomes `idle` and `present()` throws until you call `reload()`.
  */
 export function useFinancialConnectionsTokenSheet(
   options: UseFinancialConnectionsTokenSheetOptions
@@ -81,6 +83,10 @@ export function useFinancialConnectionsTokenSheet(
   );
 }
 
+/**
+ * Loads the configuration from `getConfiguration`, then `present` runs collectBankAccountForPayment with it.
+ * A completed `present()` consumes the configuration: `status` becomes `idle`; call `reload()` before presenting again.
+ */
 export function useCollectBankAccountForPayment(
   options: UseCollectBankAccountForPaymentOptions
 ): {
@@ -106,6 +112,10 @@ export function useCollectBankAccountForPayment(
   );
 }
 
+/**
+ * Loads the configuration from `getConfiguration`, then `present` runs collectBankAccountForSetup with it.
+ * A completed `present()` consumes the configuration: `status` becomes `idle`; call `reload()` before presenting again.
+ */
 export function useCollectBankAccountForSetup(
   options: UseCollectBankAccountForSetupOptions
 ): {
