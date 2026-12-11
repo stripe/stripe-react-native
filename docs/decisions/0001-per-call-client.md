@@ -48,7 +48,7 @@ A `no-client` API is never guarded, because no call client can differ. Under a n
 
 | Legacy call site | Sends `client: null` | JS guard |
 | --- | --- | --- |
-| `useConfirmPayment`, `useConfirmSetupIntent`, `usePaymentSheet`, `usePlatformPay`, `useFinancialConnectionsSheet`, `useStripe`, `useOnramp`, `useLinkController` | Yes | Yes |
+| `useConfirmPayment`, `useConfirmSetupIntent`, `usePaymentSheet`, `usePlatformPay`, `useStripe`, `useOnramp`, `useLinkController` | Yes | Yes |
 | `CustomerSheet` | Yes | Yes |
 | `useCheckoutElements` | Yes | Yes |
 | `useEmbeddedPaymentElement` (after the per-view prop) | No | No |
@@ -82,8 +82,8 @@ The holder outlives a JS reload. `invalidate` clears the process client only whe
 | `StripeSdk.createTokenForCVCUpdate` | android | call-client | this PR | A cached `Stripe` for a client that differs from the process client, and the process `Stripe` when it matches (`StripeSdkModule.kt:573`) | — |
 | `StripeSdk.retrievePaymentIntent` / `retrieveSetupIntent` | ios | call-client | this PR | Per-call `STPAPIClient` | — |
 | `StripeSdk.retrievePaymentIntent` / `retrieveSetupIntent` | android | call-client | this PR | A cached `Stripe` for a differing client and the process `Stripe` otherwise, both taken from one `StripeClientHolder.installed()` snapshot (`StripeSdkModule.kt:735`, `StripeSdkModule.kt:762`) | — |
-| `StripeSdk.verifyMicrodeposits` | ios | call-client | this PR | Per-call `STPAPIClient` | — |
-| `StripeSdk.verifyMicrodeposits` | android | call-client | this PR | A cached `Stripe` for a client that differs from the process client, and the process `Stripe` when it matches (`installedCall`, `StripeSdkModule.kt:130`) | — |
+| `StripeFinancialConnections.verifyMicrodeposits` | ios | call-client | this PR | Per-call `STPAPIClient` | — |
+| `StripeFinancialConnections.verifyMicrodeposits` | android | call-client | this PR | A `Stripe` built from the call's key and account, or the process `Stripe` when the call passes none (`packages/financial-connections/android/src/main/java/com/reactnativestripe/financialconnections/StripeFinancialConnectionsModule.kt` `callStripe`) | — |
 | `StripeSdk.confirmPayment` | ios | hard-fail | this PR | `rejectNonProcessClient` (`StripeSdkImpl.swift:1108`) | `STPPaymentHandler(apiClient:)` is `_spi(InternalOnlyAPI)` in stripe-ios 27.0.0, which this package does not import. Removed when stripe-ios exposes it under `_spi(ReactNativeSDK)`. |
 | `StripeSdk.confirmPayment` | android | call-client | this PR | Per-call `PaymentLauncher` | — |
 | `StripeSdk.confirmSetupIntent` | ios | hard-fail | this PR | `StripeSdkImpl.swift:488` | `STPPaymentHandler(apiClient:)` is `_spi(InternalOnlyAPI)` in stripe-ios 27.0.0, which this package does not import. Removed when stripe-ios exposes it under `_spi(ReactNativeSDK)`. |
@@ -92,10 +92,10 @@ The holder outlives a JS reload. `invalidate` clears the process client only whe
 | `StripeSdk.handleNextAction` | android | call-client | this PR | Per-call `PaymentLauncher` | — |
 | `StripeSdk.handleNextActionForSetup` | ios | hard-fail | this PR | `StripeSdkImpl.swift:960` | `STPPaymentHandler(apiClient:)` is `_spi(InternalOnlyAPI)` in stripe-ios 27.0.0, which this package does not import. Removed when stripe-ios exposes it under `_spi(ReactNativeSDK)`. |
 | `StripeSdk.handleNextActionForSetup` | android | call-client | this PR | Per-call `PaymentLauncher` | — |
-| `StripeSdk.collectBankAccount` | ios | hard-fail | this PR | `StripeSdkImpl.swift:990` | Collector attaches on `STPAPIClient.shared`. Removed when the pin includes stripe-ios#7758 |
-| `StripeSdk.collectBankAccount` | android | call-client | this PR | Call's key passed to the collector | — |
-| `StripeSdk.collectBankAccountToken` / `collectFinancialConnectionsAccounts` | ios | call-client | this PR | The call's own `STPAPIClient` whenever the call passes one (`FinancialConnections.swift:89`). A connected account gets a fresh client on that key | — |
-| `StripeSdk.collectBankAccountToken` / `collectFinancialConnectionsAccounts` | android | call-client | this PR | Call's key and account | — |
+| `StripeFinancialConnections.collectBankAccount` | ios | hard-fail | this PR | `packages/financial-connections/ios/StripeFinancialConnectionsClient.swift` `collectBankAccount` | Collector attaches on `STPAPIClient.shared`. Removed when the pin includes stripe-ios#7758 |
+| `StripeFinancialConnections.collectBankAccount` | android | call-client | this PR | Call's key passed to the collector | — |
+| `StripeFinancialConnections.collectBankAccountToken` / `collectFinancialConnectionsAccounts` | ios | call-client | this PR | The call's own `STPAPIClient` whenever the call passes one (`packages/financial-connections/ios/StripeFinancialConnectionsClient.swift` `presentSheet`). A connected account gets a fresh client on that key | — |
+| `StripeFinancialConnections.collectBankAccountToken` / `collectFinancialConnectionsAccounts` | android | call-client | this PR | Call's key and account | — |
 | `StripeSdk.initPaymentSheet` (Payment Sheet and FlowController) | ios | call-client | this PR | `Configuration.apiClient` set to the call's own client whenever the call passes one. Card BIN lookup uses `STPAPIClient.shared` and creates no object | — |
 | `StripeSdk.initPaymentSheet` (Payment Sheet and FlowController) | android | call-client | this PR | `apiConfiguration` whenever the call passes a client | Preview API |
 | `StripeSdk.createEmbeddedPaymentElement` + `component:EmbeddedPaymentElementView` | ios | call-client | this PR | `Configuration.apiClient` set to the create call's own client. One embedded instance: a second create replaces it and its client. Same card BIN lookup limit as Payment Sheet | — |
@@ -127,8 +127,8 @@ The holder outlives a JS reload. `invalidate` clears the process client only whe
 | `StripeSdk.isPlatformPaySupported` | android | no-client | this PR | Google Pay readiness check through `GooglePayPaymentMethodLauncher`. Sends no Stripe request | — |
 | `StripeSdk.dismissPlatformPay`, `StripeSdk.updatePlatformPaySheet`, `StripeSdk.openApplePaySetup`, `StripeSdk.configureOrderTracking` | ios | no-client | this PR | Apple Pay sheet and PassKit calls. No `STPAPIClient` | — |
 | `StripeSdk.dismissPlatformPay`, `StripeSdk.updatePlatformPaySheet`, `StripeSdk.openApplePaySetup`, `StripeSdk.configureOrderTracking` | android | no-client | this PR | No-op | — |
-| `StripeSdk.handleURLCallback`, `StripeSdk.setFinancialConnectionsForceNativeFlow` | ios | no-client | this PR | `StripeAPI.handleURLCallback` hands the URL to the flow in progress. The Financial Connections flag is a `UserDefaults` value | — |
-| `StripeSdk.handleURLCallback`, `StripeSdk.setFinancialConnectionsForceNativeFlow` | android | no-client | this PR | No-op | — |
+| `StripeSdk.handleURLCallback`, `StripeFinancialConnections.setFinancialConnectionsForceNativeFlow` | ios | no-client | this PR | `StripeAPI.handleURLCallback` hands the URL to the flow in progress. The Financial Connections flag is a `UserDefaults` value | — |
+| `StripeSdk.handleURLCallback`, `StripeFinancialConnections.setFinancialConnectionsForceNativeFlow` | android | no-client | this PR | No-op | — |
 | `StripeSdk.openAuthenticatedWebView`, `StripeSdk.downloadAndShareFile`, `StripeSdk.storeStripeConnectDeepLink`, `StripeSdk.pollAndClearPendingStripeConnectUrls`, `StripeSdk.authWebViewDeepLinkHandled`, `component:ConnectAccountOnboardingView` | ios | no-client | this PR | Connect web view, file share, and deep-link calls through `ASWebAuthenticationSession` and `URLSession.shared`. No `STPAPIClient`. The Connect components take their own publishable key in JS. `collectBankAccountToken` from a Connect component passes `{ publishableKey }` from the Connect init params and no `stripeAccountId`. On iOS the call passes the nearest provider's `urlScheme` when a provider is present, and the installed client's `urlScheme` when it is not | — |
 | `StripeSdk.openAuthenticatedWebView`, `StripeSdk.downloadAndShareFile`, `StripeSdk.storeStripeConnectDeepLink`, `StripeSdk.pollAndClearPendingStripeConnectUrls`, `StripeSdk.authWebViewDeepLinkHandled`, `component:ConnectAccountOnboardingView` | android | no-client | this PR | Connect web view, file share, and deep-link calls. No `PaymentConfiguration`. `component:ConnectAccountOnboardingView` has no Android native view. The Connect components take their own publishable key in JS. `collectBankAccountToken` from a Connect component passes `{ publishableKey }` from the Connect init params and no `stripeAccountId`. On iOS the call passes the nearest provider's `urlScheme` when a provider is present, and the installed client's `urlScheme` when it is not | — |
 | `component:ApplePayButton`, `component:NavigationBar`, `component:StripeContainer` | ios | no-client | this PR | Native button, navigation bar, and container views. No `STPAPIClient` | — |
