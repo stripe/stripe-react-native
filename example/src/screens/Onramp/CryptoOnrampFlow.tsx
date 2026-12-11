@@ -1,11 +1,35 @@
-import {
-  Onramp,
-  PlatformPay,
-  useOnramp,
-  useStripe,
-} from '@stripe/stripe-react-native';
+import { PlatformPay, useStripe } from '@stripe/stripe-react-native';
 import type { Address } from '@stripe/stripe-react-native';
-import React, { useCallback, useEffect, useState } from 'react';
+import * as Onramp from '@stripe/react-native-onramp';
+import {
+  attachKycInfo,
+  authenticateUserWithToken,
+  authorize,
+  collectPaymentMethod,
+  deleteWalletAddress,
+  fulfillKycRequirements,
+  getCryptoTokenDisplayData,
+  getWalletOwnershipChallenge,
+  hasLinkAccount,
+  isAuthError,
+  isSamsungPaySupported,
+  logOut,
+  performCheckout,
+  presentKycInfoVerification,
+  presentTermsAndConditionsIfNeeded,
+  presentTermsOfServiceIfNeeded,
+  presentUserAttestation,
+  retrieveMissingIdentifiers,
+  submitIdentifiers,
+  submitWalletOwnershipSignature,
+  updatePhoneNumber,
+  verifyIdentity,
+  type CollectPaymentMethodSuccess,
+  type OnrampSession,
+  type PaymentMethodDisplayData,
+  type PresentKycInfoVerificationResult,
+} from '@stripe/react-native-onramp';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as Keychain from 'react-native-keychain';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../App';
@@ -34,12 +58,13 @@ import {
   getDestinationParamsForNetwork,
   formatIdentifierRequirements,
   formatSubmitIdentifiersResult,
+  errorMessage,
+  isCanceled,
   showError,
   showSuccess,
   showCanceled,
 } from './utils';
-
-import type { CryptoOnrampError } from '@stripe/stripe-react-native/src/types/Onramp';
+import { onrampSession } from './onrampSession';
 
 import {
   AttachKycInfoSection,
@@ -61,7 +86,6 @@ import { kycResidences } from './KycResidence';
 import type { KycResidence } from './KycResidence';
 import type { UserInfo } from './sections/PhoneNumberUpdateSection';
 import { colors } from '../../colors';
-import { PaymentMethodDisplayData } from '@stripe/stripe-react-native/src/types/Onramp';
 
 const createInitialUserInfo = (): UserInfo => ({
   email: '',
@@ -105,31 +129,6 @@ export default function CryptoOnrampFlow({
   navigation,
 }: CryptoOnrampFlowProps) {
   const { livemode, link_sso_enabled: linkSsoEnabled } = route.params;
-  const {
-    hasLinkAccount,
-    verifyIdentity,
-    attachKycInfo,
-    retrieveMissingIdentifiers,
-    submitIdentifiers,
-    deleteWalletAddress,
-    getWalletOwnershipChallenge,
-    submitWalletOwnershipSignature,
-    presentUserAttestation,
-    presentTermsOfServiceIfNeeded,
-    presentTermsAndConditionsIfNeeded,
-    fulfillKycRequirements,
-    presentKycInfoVerification,
-    updatePhoneNumber,
-    collectPaymentMethod,
-    createCryptoPaymentToken,
-    performCheckout,
-    authorize,
-    getCryptoTokenDisplayData,
-    logOut,
-    isAuthError,
-    isSamsungPaySupported,
-    authenticateUserWithToken,
-  } = useOnramp();
   const { isPlatformPaySupported } = useStripe();
   const [userInfo, setUserInfo] = useState<UserInfo>(createInitialUserInfo);
   const [kycInfoInput, setKycInfoInput] = useState<KycInfoInput>(
@@ -169,6 +168,12 @@ export default function CryptoOnrampFlow({
   const [cryptoPaymentToken, setCryptoPaymentToken] = useState<string | null>(
     null
   );
+  const collectedPaymentMethod = useRef<CollectPaymentMethodSuccess | null>(
+    null
+  );
+  const kycAddressUpdate = useRef<
+    ((address: Address) => Promise<PresentKycInfoVerificationResult>) | null
+  >(null);
 
   const [isPlatformPayAvailable, setIsPlatformPayAvailable] = useState(false);
   const [isSamsungPayAvailable, setIsSamsungPayAvailable] = useState(false);
@@ -228,23 +233,24 @@ export default function CryptoOnrampFlow({
 
   const checkIsLinkUser = useCallback(async () => {
     setResponse(null);
-    const result = await hasLinkAccount(email);
-
-    if (result?.error) {
+    let isLinkAccount: boolean;
+    try {
+      isLinkAccount = await hasLinkAccount(await onrampSession(), email);
+    } catch (error) {
       setResponse(
-        `Error: ${result.error.message || 'An error occurred while checking link user.'}`
+        `Error: ${errorMessage(error) || 'An error occurred while checking link user.'}`
       );
-    } else {
-      setLinkEmail(result.hasLinkAccount ? email : null);
-      setResponse(`Is Link User: ${result.hasLinkAccount}`);
-      if (!result.hasLinkAccount) {
-        Alert.alert(
-          'Link account not found',
-          "Return to the Home Screen and choose 'Register Crypto Link User' to complete registration before returning here to sign in."
-        );
-      }
+      return;
     }
-  }, [email, hasLinkAccount]);
+    setLinkEmail(isLinkAccount ? email : null);
+    setResponse(`Is Link User: ${isLinkAccount}`);
+    if (!isLinkAccount) {
+      Alert.alert(
+        'Link account not found',
+        "Return to the Home Screen and choose 'Register Crypto Link User' to complete registration before returning here to sign in."
+      );
+    }
+  }, [email]);
 
   const showPaymentData = useCallback(async () => {
     const cardParams: Onramp.CryptoPaymentToken = {
@@ -262,16 +268,16 @@ export default function CryptoOnrampFlow({
       },
     };
 
-    const cardData = (await getCryptoTokenDisplayData(cardParams)).displayData;
-    const bankData = (await getCryptoTokenDisplayData(bankParams)).displayData;
-
-    if (cardData) {
+    try {
+      const onramp = await onrampSession();
+      const cardData = await getCryptoTokenDisplayData(onramp, cardParams);
+      const bankData = await getCryptoTokenDisplayData(onramp, bankParams);
       setCurrentPaymentDisplayData(cardData);
       console.log('Bank Payment Data:', bankData);
-    } else {
-      Alert.alert('No Payment Data', 'No payment data available to display.');
+    } catch (error) {
+      Alert.alert('No Payment Data', errorMessage(error));
     }
-  }, [getCryptoTokenDisplayData]);
+  }, []);
 
   const authorizeWithLink = useCallback(async () => {
     setIsAuthorizing(true);
@@ -282,18 +288,23 @@ export default function CryptoOnrampFlow({
         return false;
       }
 
-      const result = await authorize(intent.data.auth_intent_id);
-      if (result.error) {
-        if (result.error.code === 'Canceled') {
-          showCanceled(result.error.message);
+      let result: Onramp.AuthorizeSuccess;
+      try {
+        result = await authorize(
+          await onrampSession(),
+          intent.data.auth_intent_id
+        );
+      } catch (error) {
+        if (isCanceled(error)) {
+          showCanceled(errorMessage(error));
         } else {
-          showError(result.error.message);
+          showError(errorMessage(error));
         }
 
         return false;
       }
 
-      if (result.status !== 'Consented') {
+      if (result.status !== 'consented') {
         showError('Link authorization was declined.');
         return false;
       }
@@ -332,20 +343,20 @@ export default function CryptoOnrampFlow({
     } finally {
       setIsAuthorizing(false);
     }
-  }, [authorize, email, livemode, linkSsoEnabled]);
+  }, [email, livemode, linkSsoEnabled]);
 
   const withReauth = useCallback(
-    async <T extends { error?: CryptoOnrampError }>(
-      f: () => Promise<T>
-    ): Promise<T> => {
-      const result = await f();
-      if (isAuthError(result.error) && (await authorizeWithLink())) {
-        return f();
+    async <T,>(f: (onramp: OnrampSession) => Promise<T>): Promise<T> => {
+      try {
+        return await f(await onrampSession());
+      } catch (error) {
+        if (isAuthError(error) && (await authorizeWithLink())) {
+          return f(await onrampSession());
+        }
+        throw error;
       }
-
-      return result;
     },
-    [isAuthError, authorizeWithLink]
+    [authorizeWithLink]
   );
 
   const clearStoredSession = useCallback(async () => {
@@ -382,20 +393,18 @@ export default function CryptoOnrampFlow({
   );
 
   const handleVerifyIdentity = useCallback(async () => {
-    const result = await withReauth(() => verifyIdentity());
-
-    if (result?.error) {
-      if (result.error.code === 'Canceled') {
+    try {
+      await withReauth(verifyIdentity);
+    } catch (error) {
+      if (isCanceled(error)) {
         showCanceled('Identity Verification canceled, please try again.');
       } else {
-        showError(
-          `Could not verify identity: ${JSON.stringify(result.error, null, 2)}`
-        );
+        showError(`Could not verify identity: ${errorMessage(error)}`);
       }
-    } else {
-      showSuccess('Identity Verification completed');
+      return;
     }
-  }, [verifyIdentity, withReauth]);
+    showSuccess('Identity Verification completed');
+  }, [withReauth]);
 
   const handleAttachKycInfo = useCallback(async () => {
     const kycInfo = buildKycInfoInput(kycInfoInput);
@@ -404,14 +413,14 @@ export default function CryptoOnrampFlow({
       return;
     }
 
-    const result = await withReauth(() => attachKycInfo(kycInfo));
-
-    if (result?.error) {
-      showError(`Failed to attach KYC info: ${result.error.message}.`);
-    } else {
-      showSuccess('KYC Attached');
+    try {
+      await withReauth((onramp) => attachKycInfo(onramp, kycInfo));
+    } catch (error) {
+      showError(`Failed to attach KYC info: ${errorMessage(error)}.`);
+      return;
     }
-  }, [attachKycInfo, kycInfoInput, withReauth]);
+    showSuccess('KYC Attached');
+  }, [kycInfoInput, withReauth]);
 
   const updateIdentifierType = useCallback((index: number, value: string) => {
     setIdentifierInputs((current) =>
@@ -471,18 +480,19 @@ export default function CryptoOnrampFlow({
   }, [identifierInputs]);
 
   const handleRetrieveMissingIdentifiers = useCallback(async () => {
-    const result = await withReauth(() => retrieveMissingIdentifiers());
-
-    if (result.error) {
+    let result: Onramp.ComplianceIdentifierRequirements;
+    try {
+      result = await withReauth(retrieveMissingIdentifiers);
+    } catch (error) {
       showError(
-        `Failed to retrieve missing identifiers: ${result.error.message}.`
+        `Failed to retrieve missing identifiers: ${errorMessage(error)}.`
       );
       return;
     }
 
     setMissingIdentifiersSummary(formatIdentifierRequirements(result));
     showSuccess('Missing identifiers retrieved.');
-  }, [retrieveMissingIdentifiers, withReauth]);
+  }, [withReauth]);
 
   const handleSubmitIdentifiers = useCallback(async () => {
     const identifiers = buildIdentifiersRequest();
@@ -490,10 +500,13 @@ export default function CryptoOnrampFlow({
       return;
     }
 
-    const result = await withReauth(() => submitIdentifiers(identifiers));
-
-    if (result.error) {
-      showError(`Failed to submit identifiers: ${result.error.message}.`);
+    let result: Onramp.SubmitIdentifiersSuccess;
+    try {
+      result = await withReauth((onramp) =>
+        submitIdentifiers(onramp, identifiers)
+      );
+    } catch (error) {
+      showError(`Failed to submit identifiers: ${errorMessage(error)}.`);
       return;
     }
 
@@ -503,116 +516,124 @@ export default function CryptoOnrampFlow({
         ? 'Identifiers submitted successfully.'
         : 'Identifiers submitted. Review the remaining requirements below.'
     );
-  }, [buildIdentifiersRequest, submitIdentifiers, withReauth]);
+  }, [buildIdentifiersRequest, withReauth]);
 
   const handlePresentUserAttestation = useCallback(async () => {
-    const result = await withReauth(() => presentUserAttestation());
-
-    if (result.error) {
-      if (result.error.code === 'Canceled') {
+    try {
+      await withReauth(presentUserAttestation);
+    } catch (error) {
+      if (isCanceled(error)) {
         showCanceled('User attestation canceled.');
       } else {
-        showError(`Failed to attest: ${result.error.message}.`);
+        showError(`Failed to attest: ${errorMessage(error)}.`);
       }
       return;
     }
 
-    setUserAttestationStatus(result.status);
+    setUserAttestationStatus('confirmed');
     showSuccess('User attestation confirmed.');
-  }, [presentUserAttestation, withReauth]);
+  }, [withReauth]);
 
   const handlePresentTermsOfService = useCallback(async () => {
-    const result = await withReauth(() => presentTermsOfServiceIfNeeded());
-
-    if (result.error) {
-      if (result.error.code === 'Canceled') {
+    let result: Onramp.PartnerTermsSuccess;
+    try {
+      result = await withReauth(presentTermsOfServiceIfNeeded);
+    } catch (error) {
+      if (isCanceled(error)) {
         showCanceled('Terms of service canceled.');
       } else {
         showError(
-          `Failed to present terms of service: ${result.error.message}.`
+          `Failed to present terms of service: ${errorMessage(error)}.`
         );
       }
       return;
     }
 
     showSuccess(
-      result.status === 'Accepted'
+      result.status === 'accepted'
         ? 'Terms of service accepted.'
         : 'Terms of service acceptance is not required.'
     );
-  }, [presentTermsOfServiceIfNeeded, withReauth]);
+  }, [withReauth]);
 
   const handlePresentTermsAndConditions = useCallback(async () => {
-    const result = await withReauth(() => presentTermsAndConditionsIfNeeded());
-
-    if (result.error) {
-      if (result.error.code === 'Canceled') {
+    let result: Onramp.PartnerTermsSuccess;
+    try {
+      result = await withReauth(presentTermsAndConditionsIfNeeded);
+    } catch (error) {
+      if (isCanceled(error)) {
         showCanceled('Terms and conditions canceled.');
       } else {
         showError(
-          `Failed to present terms and conditions: ${result.error.message}.`
+          `Failed to present terms and conditions: ${errorMessage(error)}.`
         );
       }
       return;
     }
 
     showSuccess(
-      result.status === 'Accepted'
+      result.status === 'accepted'
         ? 'Terms and conditions accepted.'
         : 'Terms and conditions acceptance is not required.'
     );
-  }, [presentTermsAndConditionsIfNeeded, withReauth]);
+  }, [withReauth]);
 
   const handleFulfillKycRequirements = useCallback(async () => {
-    const result = await withReauth(() => fulfillKycRequirements());
-
-    if (result.error) {
-      if (result.error.code === 'Canceled') {
+    let result: Onramp.FulfillKycRequirementsSuccess;
+    try {
+      result = await withReauth(fulfillKycRequirements);
+    } catch (error) {
+      if (isCanceled(error)) {
         showCanceled('Additional KYC collection canceled.');
       } else {
-        showError(`Failed to fulfill additional KYC: ${result.error.message}.`);
+        showError(`Failed to fulfill additional KYC: ${errorMessage(error)}.`);
       }
       return;
     }
 
     switch (result.status) {
-      case 'Submitted':
+      case 'submitted':
         showSuccess('Additional KYC submitted for verification.');
         break;
-      case 'PendingVerification':
+      case 'pendingVerification':
         showSuccess('Additional KYC verification is pending.');
         break;
-      case 'NotRequired':
+      case 'notRequired':
         showSuccess('No additional KYC is required.');
         break;
     }
-  }, [fulfillKycRequirements, withReauth]);
+  }, [withReauth]);
 
   const handlePresentKycVerification = useCallback(
     async (updatedAddress: Address | null) => {
-      const result = await withReauth(() =>
-        presentKycInfoVerification(updatedAddress)
-      );
-
-      if (result?.error) {
-        if (result.error.code === 'Canceled') {
+      const updateAddress = kycAddressUpdate.current;
+      let result: PresentKycInfoVerificationResult;
+      try {
+        result = await withReauth((onramp) =>
+          updatedAddress != null && updateAddress != null
+            ? updateAddress(updatedAddress)
+            : presentKycInfoVerification(onramp)
+        );
+      } catch (error) {
+        if (isCanceled(error)) {
           showCanceled('KYC verification cancelled, please try again.');
         } else {
-          showError(
-            `Could not verify KYC info: ${JSON.stringify(result.error, null, 2)}`
-          );
+          showError(`Could not verify KYC info: ${errorMessage(error)}`);
         }
-      } else if (result?.status === 'Confirmed') {
+        return;
+      }
+
+      if (result.status === 'confirmed') {
+        kycAddressUpdate.current = null;
         setNeedsKycAddressUpdate(false);
         showSuccess('KYC information verified.');
-      } else if (result?.status === 'UpdateAddress') {
-        // Show form to collect updated address
-        setNeedsKycAddressUpdate(true);
       } else {
-        showCanceled('KYC verification cancelled.');
+        // Show form to collect updated address
+        kycAddressUpdate.current = result.updateAddress;
+        setNeedsKycAddressUpdate(true);
       }
     },
-    [presentKycInfoVerification, withReauth]
+    [withReauth]
   );
 
   const handleUpdatePhoneNumber = useCallback(async () => {
@@ -631,14 +652,14 @@ export default function CryptoOnrampFlow({
     }
 
     // Note: This is called before authentication, so no withReauth needed
-    const result = await updatePhoneNumber(userInfo.phoneNumber);
-
-    if (result?.error) {
-      showError(`Failed to update phone number: ${result.error.message}.`);
-    } else {
-      showSuccess('Phone number updated successfully!');
+    try {
+      await updatePhoneNumber(await onrampSession(), userInfo.phoneNumber);
+    } catch (error) {
+      showError(`Failed to update phone number: ${errorMessage(error)}.`);
+      return;
     }
-  }, [userInfo.phoneNumber, updatePhoneNumber]);
+    showSuccess('Phone number updated successfully!');
+  }, [userInfo.phoneNumber]);
 
   const handleRefreshWallets = useCallback(async () => {
     if (!sessionToken || !customerId) {
@@ -666,10 +687,10 @@ export default function CryptoOnrampFlow({
       setIsWalletsLoading(true);
 
       try {
-        const result = await withReauth(() => deleteWalletAddress(wallet.id));
-
-        if (result.error) {
-          showError(`Failed to delete wallet: ${result.error.message}.`);
+        try {
+          await withReauth((onramp) => deleteWalletAddress(onramp, wallet.id));
+        } catch (error) {
+          showError(`Failed to delete wallet: ${errorMessage(error)}.`);
           return;
         }
 
@@ -694,7 +715,7 @@ export default function CryptoOnrampFlow({
         setIsWalletsLoading(false);
       }
     },
-    [deleteWalletAddress, walletAddress, walletNetwork, withReauth]
+    [walletAddress, walletNetwork, withReauth]
   );
 
   const handleGetWalletOwnershipChallenge = useCallback(async () => {
@@ -709,24 +730,28 @@ export default function CryptoOnrampFlow({
     setIsGettingWalletOwnershipChallenge(true);
 
     try {
-      const result = await withReauth(() =>
-        getWalletOwnershipChallenge(address, network)
-      );
-
-      if (result.error) {
+      let challenge: Onramp.WalletOwnershipChallenge;
+      try {
+        challenge = await withReauth((onramp) =>
+          getWalletOwnershipChallenge(onramp, {
+            walletAddress: address,
+            network,
+          })
+        );
+      } catch (error) {
         showError(
-          `Failed to get wallet ownership challenge: ${result.error.message}.`
+          `Failed to get wallet ownership challenge: ${errorMessage(error)}.`
         );
         return;
       }
 
-      setWalletOwnershipChallenge(result.challenge);
+      setWalletOwnershipChallenge(challenge);
       setWalletOwnershipVerified(null);
       showSuccess('Wallet ownership challenge created.');
     } finally {
       setIsGettingWalletOwnershipChallenge(false);
     }
-  }, [walletAddress, walletNetwork, withReauth, getWalletOwnershipChallenge]);
+  }, [walletAddress, walletNetwork, withReauth]);
 
   const handleSubmitWalletOwnershipSignature = useCallback(
     async (walletOwnershipSignature: string) => {
@@ -745,27 +770,28 @@ export default function CryptoOnrampFlow({
       setIsSubmittingWalletOwnershipSignature(true);
 
       try {
-        const result = await withReauth(() =>
-          submitWalletOwnershipSignature(challengeId, signature)
-        );
-
-        if (result.error) {
+        let consumerWallet: Onramp.CryptoConsumerWallet;
+        try {
+          consumerWallet = await withReauth((onramp) =>
+            submitWalletOwnershipSignature(onramp, { challengeId, signature })
+          );
+        } catch (error) {
           setWalletOwnershipVerified(false);
-          showError(result.error.message);
+          showError(errorMessage(error));
           return;
         }
 
-        setWalletAddress(result.consumerWallet.walletAddress);
-        setWalletNetwork(result.consumerWallet.network);
-        setWalletOwnershipVerified(result.consumerWallet.verifiedOwnership);
+        setWalletAddress(consumerWallet.walletAddress);
+        setWalletNetwork(consumerWallet.network);
+        setWalletOwnershipVerified(consumerWallet.verifiedOwnership);
         showSuccess(
-          `Wallet ownership verification submitted. Verified ownership: ${result.consumerWallet.verifiedOwnership}`
+          `Wallet ownership verification submitted. Verified ownership: ${consumerWallet.verifiedOwnership}`
         );
       } finally {
         setIsSubmittingWalletOwnershipSignature(false);
       }
     },
-    [walletOwnershipChallenge, withReauth, submitWalletOwnershipSignature]
+    [walletOwnershipChallenge, withReauth]
   );
 
   const handleSourceCurrencyChange = useCallback(
@@ -810,67 +836,72 @@ export default function CryptoOnrampFlow({
 
   const handleCollectPaymentMethod = useCallback(
     async (request: CollectPaymentRequest) => {
-      const collectPayment = () => {
+      const collectPayment = (onramp: OnrampSession) => {
         switch (request.type) {
           case 'PlatformPay':
-            return collectPaymentMethod('PlatformPay', request.params);
           case 'SamsungPay':
-            return collectPaymentMethod('SamsungPay', request.params);
+            return collectPaymentMethod(onramp, request.type, request.params);
           default:
-            return collectPaymentMethod(request.type);
+            return collectPaymentMethod(onramp, request.type);
         }
       };
 
-      const result = await withReauth(collectPayment);
-
-      if (result?.error) {
-        showError(`Could not collect payment: ${result.error.message}.`);
-      } else if (result?.displayData) {
-        setCurrentPaymentDisplayData(result.displayData);
-
-        // Track which payment type was actually selected (controls ACH segmented control visibility).
-        setSelectedPaymentMethod(request.type);
-
-        // If switching away from bank account, ensure UI will default to instant.
-        if (result.displayData.type !== 'BankAccount') {
-          setAchSettlementSpeed('instant');
+      let result: CollectPaymentMethodSuccess;
+      try {
+        result = await withReauth(collectPayment);
+      } catch (error) {
+        collectedPaymentMethod.current = null;
+        if (isCanceled(error)) {
+          showCanceled('Payment collection cancelled, please try again.');
+        } else {
+          showError(`Could not collect payment: ${errorMessage(error)}.`);
         }
+        return;
+      }
 
-        if (result.kycInfo) {
-          const info = result.kycInfo;
-          setKycInfoInput((previous) => ({
-            ...previous,
-            firstName: info.firstName ?? previous.firstName,
-            lastName: info.lastName ?? previous.lastName,
-            addressLine1: info.address?.line1 ?? previous.addressLine1,
-            addressLine2: info.address?.line2 ?? previous.addressLine2,
-            addressCity: info.address?.city ?? previous.addressCity,
-            addressState: info.address?.state ?? previous.addressState,
-            addressPostalCode:
-              info.address?.postalCode ?? previous.addressPostalCode,
-            addressCountry: info.address?.country ?? previous.addressCountry,
+      collectedPaymentMethod.current = result;
+      setCurrentPaymentDisplayData(result.displayData);
+
+      // Track which payment type was actually selected (controls ACH segmented control visibility).
+      setSelectedPaymentMethod(request.type);
+
+      // If switching away from bank account, ensure UI will default to instant.
+      if (result.displayData.type !== 'BankAccount') {
+        setAchSettlementSpeed('instant');
+      }
+
+      if (result.kycInfo) {
+        const info = result.kycInfo;
+        setKycInfoInput((previous) => ({
+          ...previous,
+          firstName: info.firstName ?? previous.firstName,
+          lastName: info.lastName ?? previous.lastName,
+          addressLine1: info.address?.line1 ?? previous.addressLine1,
+          addressLine2: info.address?.line2 ?? previous.addressLine2,
+          addressCity: info.address?.city ?? previous.addressCity,
+          addressState: info.address?.state ?? previous.addressState,
+          addressPostalCode:
+            info.address?.postalCode ?? previous.addressPostalCode,
+          addressCountry: info.address?.country ?? previous.addressCountry,
+        }));
+        if (info.address) {
+          const address = info.address;
+          setKycUpdatedAddress((previous) => ({
+            line1: address.line1 ?? previous.line1,
+            line2: address.line2 ?? previous.line2,
+            city: address.city ?? previous.city,
+            state: address.state ?? previous.state,
+            postalCode: address.postalCode ?? previous.postalCode,
+            country: address.country ?? previous.country,
           }));
-          if (info.address) {
-            const address = info.address;
-            setKycUpdatedAddress((previous) => ({
-              line1: address.line1 ?? previous.line1,
-              line2: address.line2 ?? previous.line2,
-              city: address.city ?? previous.city,
-              state: address.state ?? previous.state,
-              postalCode: address.postalCode ?? previous.postalCode,
-              country: address.country ?? previous.country,
-            }));
-          }
-          Alert.alert(
-            'KYC Info From Platform Pay',
-            formatKycInfoForAlert(result.kycInfo)
-          );
         }
-      } else {
-        showCanceled('Payment collection cancelled, please try again.');
+        Alert.alert(
+          'KYC Info From Platform Pay',
+          formatKycInfoForAlert(result.kycInfo)
+        );
       }
     },
-    [collectPaymentMethod, withReauth]
+    [withReauth]
   );
 
   const handleCollectCardPayment = useCallback(async () => {
@@ -975,16 +1006,22 @@ export default function CryptoOnrampFlow({
   ]);
 
   const handleCreateCryptoPaymentToken = useCallback(async () => {
-    const result = await withReauth(() => createCryptoPaymentToken());
-
-    if (result?.error) {
-      showError(
-        `Could not create crypto payment token: ${result.error.message}.`
-      );
-    } else {
-      setCryptoPaymentToken(result.cryptoPaymentToken);
+    const collected = collectedPaymentMethod.current;
+    if (collected == null) {
+      showError('Please collect a payment method first.');
+      return;
     }
-  }, [createCryptoPaymentToken, withReauth]);
+
+    try {
+      setCryptoPaymentToken(
+        await withReauth(() => collected.createCryptoPaymentToken())
+      );
+    } catch (error) {
+      showError(
+        `Could not create crypto payment token: ${errorMessage(error)}.`
+      );
+    }
+  }, [withReauth]);
 
   const handleCreateOnrampSession = useCallback(async () => {
     const validation = validateOnrampSessionParams();
@@ -1055,44 +1092,51 @@ export default function CryptoOnrampFlow({
 
     try {
       let backendError: ApiError | undefined;
-      const result = await performCheckout(onrampSessionId, async () => {
-        const checkoutResult = await checkout(onrampSessionId, sessionToken);
-        if (!checkoutResult.success) {
-          backendError = checkoutResult.error;
-          return null;
+      try {
+        await performCheckout(
+          await onrampSession(),
+          onrampSessionId,
+          async (id) => {
+            const checkoutResult = await checkout(id, sessionToken);
+            if (!checkoutResult.success) {
+              backendError = checkoutResult.error;
+              throw new Error(checkoutResult.error.message);
+            }
+
+            return checkoutResult.data.client_secret;
+          }
+        );
+      } catch (error) {
+        if (backendError) {
+          await handleBackendError(backendError);
+        } else if (isCanceled(error)) {
+          showCanceled('Checkout cancelled.');
+        } else {
+          showError(`Could not perform checkout: ${errorMessage(error)}.`);
         }
-
-        return checkoutResult.data.client_secret;
-      });
-
-      if (backendError) {
-        await handleBackendError(backendError);
-      } else if (result?.error) {
-        showError(`Could not perform checkout: ${result.error.message}.`);
-      } else if (result) {
-        showSuccess('Checkout succeeded!');
-      } else {
-        showCanceled('Checkout cancelled.');
+        return;
       }
+      showSuccess('Checkout succeeded!');
     } catch {
       showError('Failed to complete checkout.');
     } finally {
       setIsCheckingOut(false);
     }
-  }, [performCheckout, onrampSessionId, sessionToken, handleBackendError]);
+  }, [onrampSessionId, sessionToken, handleBackendError]);
 
   const handleLogOut = useCallback(async () => {
     if (!(await clearStoredSession())) return;
 
-    const result = await logOut();
-    if (result?.error) {
-      showError(`Could not log out: ${result.error.message}.`);
+    try {
+      await logOut(await onrampSession());
+    } catch (error) {
+      showError(`Could not log out: ${errorMessage(error)}.`);
       return;
     }
 
     navigation.replace('CryptoOnrampFlow', route.params);
     showSuccess('Logged out successfully!');
-  }, [clearStoredSession, logOut, navigation, route.params]);
+  }, [clearStoredSession, navigation, route.params]);
 
   useEffect(() => {
     if (session) {
@@ -1120,7 +1164,7 @@ export default function CryptoOnrampFlow({
       if (Platform.OS !== 'android') return;
 
       try {
-        const supported = await isSamsungPaySupported();
+        const supported = await isSamsungPaySupported(await onrampSession());
         if (mounted) setIsSamsungPayAvailable(supported);
       } catch {
         if (mounted) setIsSamsungPayAvailable(false);
@@ -1133,7 +1177,7 @@ export default function CryptoOnrampFlow({
     return () => {
       mounted = false;
     };
-  }, [isPlatformPaySupported, isSamsungPaySupported]);
+  }, [isPlatformPaySupported]);
 
   useEffect(() => {
     (async () => {
@@ -1159,13 +1203,10 @@ export default function CryptoOnrampFlow({
         throw new Error(token.error.message);
       }
 
-      const { error } = await authenticateUserWithToken(
+      await authenticateUserWithToken(
+        await onrampSession(),
         token.data.link_auth_token_client_secret
       );
-
-      if (error) {
-        throw new Error(error.message);
-      }
 
       setSession(storedSession);
     } catch (error) {
@@ -1178,12 +1219,7 @@ export default function CryptoOnrampFlow({
     } finally {
       setIsSeamlessSigningIn(false);
     }
-  }, [
-    linkSsoEnabled,
-    storedSession,
-    authenticateUserWithToken,
-    clearStoredSession,
-  ]);
+  }, [linkSsoEnabled, storedSession, clearStoredSession]);
 
   return (
     <ScrollView accessibilityLabel="onramp-flow" style={styles.container}>

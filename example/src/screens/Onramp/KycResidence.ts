@@ -1,4 +1,4 @@
-import type { Onramp } from '@stripe/stripe-react-native';
+import type { IdType } from '@stripe/react-native-onramp';
 import type { SourceCurrency } from './sections/PaymentCollectionSection';
 
 export type KycResidence = 'US' | 'EU' | 'CA' | 'CO' | 'PH';
@@ -8,7 +8,7 @@ interface KycResidenceConfiguration {
   countryCode: string;
   sourceCurrency: SourceCurrency;
   nationalId: {
-    type: Onramp.IdType;
+    type: IdType;
     label: string;
     placeholder: string;
   } | null;
