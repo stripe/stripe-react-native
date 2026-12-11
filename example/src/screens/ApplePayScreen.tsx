@@ -2,24 +2,15 @@ import React, { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import {
   PlatformPay,
-  AddToWalletButton,
-  Constants,
-  canAddCardToWallet,
   PlatformPayButton,
   usePlatformPay,
   updatePlatformPaySheet,
 } from '@stripe/stripe-react-native';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
 import { createPaymentIntent } from '../api/backend';
 import { useEffect } from 'react';
 
-const TEST_CARD_ID = 'ic_1KnngYF05jLespP6nGoB1oXn';
-
 export default function ApplePayScreen() {
-  const [ephemeralKey, setEphemeralKey] = useState({});
-  const [showAddToWalletButton, setShowAddToWalletButton] = useState(true);
-  const [cardDetails, setCardDetails] = useState<any>(null);
   const [isApplePaySupported, setIsApplePaySupported] = useState(false);
   const [clientSecret, setClientSecret] = useState<String | null>(null);
   const [isPaymentInProgress, setIsPaymentInProgress] = useState(false);
@@ -31,8 +22,6 @@ export default function ApplePayScreen() {
   } = usePlatformPay();
 
   useEffect(() => {
-    fetchEphemeralKey();
-    checkIfCardInWallet();
     fetchPaymentIntentClientSecret();
   }, []);
 
@@ -100,45 +89,6 @@ export default function ApplePayScreen() {
     })();
   }, [isPlatformPaySupported]);
 
-  // The demo backend has no merchant with Stripe Issuing, so the two Issuing
-  // requests below fail and the Add to Wallet button stays hidden. To try push
-  // provisioning, point them at your own server (see the Issuing docs).
-  const checkIfCardInWallet = async () => {
-    const response = await fetch(`${API_URL}/issuing-card-details`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        id: TEST_CARD_ID,
-      }),
-    });
-
-    const card = await response.json();
-    if (!card?.last4) {
-      // No card to offer: the backend answered with an error.
-      setShowAddToWalletButton(false);
-      return;
-    }
-    setCardDetails(card);
-
-    const { canAddCard, details, error } = await canAddCardToWallet({
-      primaryAccountIdentifier: card?.wallet?.primary_account_identifier,
-      cardLastFour: card.last4,
-      cardBrand: card.brand,
-      testEnv: true,
-    });
-
-    if (error) {
-      console.log(error.code, error.message);
-    } else {
-      setShowAddToWalletButton(canAddCard ?? false);
-      if (details?.status) {
-        console.log(`Card status for native wallet: ${details.status}`);
-      }
-    }
-  };
-
   const shippingMethods: PlatformPay.ShippingMethod[] = [
     {
       identifier: 'free',
@@ -194,21 +144,6 @@ export default function ApplePayScreen() {
       Alert.alert('Error fetching client secret.', result.error);
     }
     setClientSecret(result.clientSecret);
-  };
-
-  const fetchEphemeralKey = async () => {
-    const response = await fetch(`${API_URL}/ephemeral-key`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        apiVersion: Constants.API_VERSIONS.ISSUING,
-        issuingCardId: TEST_CARD_ID,
-      }),
-    });
-    const key = await response.json();
-    setEphemeralKey(key);
   };
 
   const pay = async () => {
@@ -391,31 +326,6 @@ export default function ApplePayScreen() {
             });
           }}
         />
-
-        {showAddToWalletButton && (
-          <AddToWalletButton
-            androidAssetSource={{}}
-            testEnv={true}
-            style={styles.payButton}
-            iOSButtonStyle="onLightBackground"
-            cardDetails={{
-              name: cardDetails?.cardholder?.name,
-              primaryAccountIdentifier:
-                cardDetails?.wallets?.primary_account_identifier,
-              lastFour: cardDetails?.last4,
-              description: 'Added by Stripe',
-            }}
-            ephemeralKey={ephemeralKey}
-            onComplete={({ error }) => {
-              Alert.alert(
-                error ? error.code : 'Success',
-                error
-                  ? error.message
-                  : 'Card was successfully added to the wallet.'
-              );
-            }}
-          />
-        )}
       </View>
     </PaymentScreen>
   );

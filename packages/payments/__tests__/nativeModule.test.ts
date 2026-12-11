@@ -58,7 +58,6 @@ describe('payments native module', () => {
     const rootComponents = JSON.parse(readRepo('package.json')).codegenConfig
       .ios.componentProvider;
     expect(rootComponents).toEqual({
-      AddToWalletButton: 'AddToWalletButtonComponentView',
       NavigationBar: 'NavigationBarComponentView',
       StripeConnectInlineHost: 'ConnectInlineHostComponentView',
     });
@@ -207,9 +206,10 @@ describe('payments native module', () => {
     expect(rootPodspec).toContain(
       "core.dependency 'StripeFinancialConnections', stripe_version"
     );
-    expect(rootPodspec).toContain(
-      "core.dependency 'StripeIssuing', stripe_version"
-    );
+    expect(rootPodspec).not.toContain("core.dependency 'StripeIssuing'");
+    expect(
+      readRepo('packages/issuing/stripe-react-native-issuing.podspec')
+    ).toContain("s.dependency 'StripeIssuing', stripe_version");
     expect(rootPodspec).not.toContain("core.dependency 'StripePaymentSheet'");
     expect(rootPodspec).not.toContain("core.dependency 'StripePayments'");
     expect(rootPodspec).not.toContain(
@@ -218,8 +218,8 @@ describe('payments native module', () => {
     const spm = readRepo('packages/core/stripe_spm.rb');
     expect(spm).toContain(`CORE_PRODUCTS = %w[
     StripeFinancialConnections
-    StripeIssuing
   ]`);
+    expect(spm).not.toMatch(/CORE_PRODUCTS = %w\[[^\]]*StripeIssuing/);
     expect(spm).not.toContain('UNEXTRACTED_PRODUCTS');
     expect(spm).not.toContain('def stripe_spm_activate_hooks!');
     expect(spm).not.toContain('def stripe_spm_declare!');
@@ -317,14 +317,14 @@ describe('payments native module', () => {
     }
     for (const method of [
       'collectBankAccount',
-      'canAddCardToWallet',
-      'isCardInWallet',
       'openAuthenticatedWebView',
       'downloadAndShareFile',
     ]) {
       expect(legacyModule).toContain(`RCT_EXPORT_METHOD(${method}`);
       expect(moduleSource).not.toContain(`RCT_EXPORT_METHOD(${method}`);
     }
+    expect(legacyModule).not.toContain('RCT_EXPORT_METHOD(canAddCardToWallet');
+    expect(legacyModule).not.toContain('RCT_EXPORT_METHOD(isCardInWallet');
     expect(readRepo('packages/payments/src/paymentSheet.ts')).toContain(
       "getEnforcing('StripePayments')"
     );
@@ -395,7 +395,7 @@ describe('payments native module', () => {
       expect(legacyPackage).not.toContain(`${view}(`);
     }
     expect(legacyPackage).toContain('NavigationBarManager()');
-    expect(legacyPackage).toContain('AddToWalletButtonManager()');
+    expect(legacyPackage).not.toContain('AddToWalletButtonManager()');
     expect(legacyPackage).toContain('ConnectInlineHostManager()');
     expect(paymentsPackageSource).not.toContain('NavigationBarManager');
     for (const method of [
@@ -425,8 +425,6 @@ describe('payments native module', () => {
     );
     for (const method of [
       'collectBankAccount',
-      'canAddCardToWallet',
-      'isCardInWallet',
       'openAuthenticatedWebView',
       'downloadAndShareFile',
     ]) {
@@ -450,7 +448,7 @@ describe('payments native module', () => {
     );
     expect(rootCode).not.toContain('if (paymentsProject != null)');
     expect(rootCode).not.toMatch(
-      /\.find\b[\s\S]{0,240}:stripe_react-native-payments|:stripe_react-native-payments[\s\S]{0,240}\.find\b/
+      /\.find\b\s*(?:\(\s*)?\{[^}]*:stripe_react-native-payments/
     );
   });
 

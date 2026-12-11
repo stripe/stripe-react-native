@@ -80,3 +80,5 @@ function CardWalletScreen({ card }: { card: IssuedCard }) {
   );
 }
 ```
+
+`@stripe/stripe-react-native` does not re-export `canAddCardToWallet`, `isCardInWallet`, or `AddToWalletButton`. `isCardInWallet` is not part of `@stripe/react-native-issuing`.

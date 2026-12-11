@@ -1,11 +1,8 @@
 import { type TurboModule, TurboModuleRegistry } from 'react-native';
 import type {
-  CanAddCardToWalletParams,
-  CanAddCardToWalletResult,
   ConfirmPaymentResult,
   ConfirmSetupIntentResult,
   FinancialConnections,
-  IsCardInWalletResult,
   PaymentMethod,
   VerifyMicrodepositsParams,
 } from '../types';
@@ -27,7 +24,7 @@ export interface Spec extends TurboModule {
     client?: UnsafeObject<NativeCallClient> | null
   ): Promise<ConfirmSetupIntentResult | ConfirmPaymentResult>;
   getConstants(): {
-    API_VERSIONS: { CORE: string; ISSUING: string };
+    API_VERSIONS: { CORE: string };
     SYSTEM_INFO: {
       sdkVersion: string;
       osVersion: string;
@@ -38,12 +35,6 @@ export interface Spec extends TurboModule {
       reactNativeVersion: string;
     };
   };
-  canAddCardToWallet(
-    params: UnsafeObject<CanAddCardToWalletParams>
-  ): Promise<CanAddCardToWalletResult>;
-  isCardInWallet(
-    params: UnsafeObject<{ cardLastFour: string }>
-  ): Promise<IsCardInWalletResult>;
   collectBankAccountToken(
     clientSecret: string,
     params: UnsafeObject<PaymentMethod.CollectBankAccountTokenParams>,

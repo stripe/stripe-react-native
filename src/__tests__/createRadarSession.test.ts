@@ -20,7 +20,7 @@ jest.mock('../specs/NativeStripeSdkModule', () => ({
   __esModule: true,
   default: {
     getConstants: () => ({
-      API_VERSIONS: { CORE: '', ISSUING: '' },
+      API_VERSIONS: { CORE: '' },
       SYSTEM_INFO: {
         sdkVersion: '',
         osVersion: '',

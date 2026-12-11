@@ -22,8 +22,6 @@ import type {
   VerifyMicrodepositsForSetupResult,
   CollectBankAccountForSetupResult,
   CollectBankAccountForPaymentResult,
-  CanAddCardToWalletParams,
-  CanAddCardToWalletResult,
   FinancialConnections,
   PlatformPay,
   PlatformPayError,
@@ -49,7 +47,6 @@ import {
   collectBankAccountForSetup,
   verifyMicrodepositsForPayment,
   verifyMicrodepositsForSetup,
-  canAddCardToWallet,
   collectBankAccountToken,
   collectFinancialConnectionsAccounts,
   resetPaymentSheetCustomer,
@@ -230,15 +227,6 @@ export function useStripe() {
     [guard]
   );
 
-  const _canAddCardToWallet = useCallback(
-    async (
-      params: CanAddCardToWalletParams
-    ): Promise<CanAddCardToWalletResult> => {
-      return canAddCardToWallet(params);
-    },
-    []
-  );
-
   const _collectBankAccountToken = useCallback(
     async (
       clientSecret: string,
@@ -358,7 +346,6 @@ export function useStripe() {
     collectBankAccountForSetup: _collectBankAccountForSetup,
     verifyMicrodepositsForPayment: _verifyMicrodepositsForPayment,
     verifyMicrodepositsForSetup: _verifyMicrodepositsForSetup,
-    canAddCardToWallet: _canAddCardToWallet,
     collectBankAccountToken: _collectBankAccountToken,
     collectFinancialConnectionsAccounts: _collectFinancialConnectionsAccounts,
     /**

@@ -95,8 +95,6 @@ class PaymentsModuleRegistrationTest {
     }
     val unextractedStay = listOf(
       "collectBankAccount",
-      "canAddCardToWallet",
-      "isCardInWallet",
       "openAuthenticatedWebView",
       "downloadAndShareFile",
     )
@@ -122,10 +120,10 @@ class PaymentsModuleRegistrationTest {
       .containsExactlyElementsIn(paymentViews)
     val unextractedViews = StripeSdkPackage().createViewManagers(context).map { it.name }
     assertThat(unextractedViews).containsAtLeast(
-      "AddToWalletButton",
       "NavigationBar",
       "StripeConnectInlineHost",
     )
+    assertThat(unextractedViews).doesNotContain("AddToWalletButton")
     assertThat(unextractedViews).containsNoneIn(paymentViews)
   }
 

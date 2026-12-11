@@ -1,9 +1,5 @@
 import { useCallback, useState } from 'react';
-import type {
-  PlatformPay,
-  CanAddCardToWalletParams,
-  CanAddCardToWalletResult,
-} from '../types';
+import type { PlatformPay } from '../types';
 import { useStripe } from './useStripe';
 
 /**
@@ -18,7 +14,6 @@ export function usePlatformPay() {
     createPlatformPayToken,
     dismissPlatformPay,
     updatePlatformPaySheet,
-    canAddCardToWallet,
     openPlatformPaySetup,
   } = useStripe();
   const [loading, setLoading] = useState(false);
@@ -110,20 +105,6 @@ export function usePlatformPay() {
     [updatePlatformPaySheet]
   );
 
-  const _canAddCardToWallet = useCallback(
-    async (
-      params: CanAddCardToWalletParams
-    ): Promise<CanAddCardToWalletResult> => {
-      setLoading(true);
-
-      const result = await canAddCardToWallet(params);
-      setLoading(false);
-
-      return result;
-    },
-    [canAddCardToWallet]
-  );
-
   const _openPlatformPaySetup = useCallback(async (): Promise<void> => {
     return openPlatformPaySetup();
   }, [openPlatformPaySetup]);
@@ -176,13 +157,6 @@ export function usePlatformPay() {
      * @returns An object with an optional 'error' field, which is only populated if something went wrong.
      */
     updatePlatformPaySheet: _updatePlatformPaySheet,
-    /**
-     * Check if the app & device support adding this card to the native wallet.
-     * @param params An object containing fields for `primaryAccountIdentifier`, `cardLastFour`, and `testEnv`.
-     *
-     * @returns A promise resolving to an object of type CanAddCardToWalletResult. Check the `canAddCard` field, if it's true, you should show the `<AddToWalletButton />`
-     */
-    canAddCardToWallet: _canAddCardToWallet,
     /**
      * iOS only, this is a no-op on Android. Use this method to move users to the interface for adding credit cards.
      * This method transfers control to the Wallet app on iPhone or to the Settings

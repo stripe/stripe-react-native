@@ -18,7 +18,7 @@ Every public API that takes a client runs on that client.
 
 An explicit `client` argument wins over `useStripeClient()`. Silent use of the wrong account is forbidden. A missing row is a hole, not a platform default.
 
-A row's Implementation is `this PR` or `payments package`. The package implements the row's Rule. The Rule is already chosen. Where today's code still uses the process key or `STPAPIClient.shared`, "What the code does today" records that. The violation ends when the named implementation wires the row's Rule.
+A row's Implementation is `this PR`, `payments package`, or `issuing package`. The package implements the row's Rule. The Rule is already chosen. Where today's code still uses the process key or `STPAPIClient.shared`, "What the code does today" records that. The violation ends when the named implementation wires the row's Rule.
 
 A change that alters a row, or code a row describes, updates this file and `docs/migration-1.0.md` in the same change.
 
@@ -44,7 +44,7 @@ Follow-on calls take no client parameter and have no row of their own. Each runs
 
 A JavaScript guard applies only when the legacy call site sends `client: null` and the call runs under a provider. The guard fires when the nearest provider's client is not the process client: a nested provider whose client differs, a sibling root provider that is not the most recently mounted root, or any provider after a later `installStripeClient` call installed a different client. Under any provider before any client is installed, the guard does not fire and native reports not initialised. A call site that sends the context client has no JavaScript guard. Native applies that API's row. A guarded call returns or reports the `client_mismatch` error. It never returns a success value.
 
-A `no-client` API is never guarded, because no call client can differ. Under a nested provider, `useStripe().canAddCardToWallet`, `resetPaymentSheetCustomer`, `openPlatformPaySetup`, and `updatePlatformPaySheet`, and `useOnramp().isSamsungPaySupported` and `getCryptoTokenDisplayData`, call native.
+A `no-client` API is never guarded, because no call client can differ. Under a nested provider, `resetPaymentSheetCustomer`, `openPlatformPaySetup`, and `updatePlatformPaySheet`, and `useOnramp().isSamsungPaySupported` and `getCryptoTokenDisplayData`, call native.
 
 | Legacy call site | Sends `client: null` | JS guard |
 | --- | --- | --- |
@@ -53,10 +53,9 @@ A `no-client` API is never guarded, because no call client can differ. Under a n
 | `useCheckoutElements` | Yes | Yes |
 | `useEmbeddedPaymentElement` (after the per-view prop) | No | No |
 | `PaymentMethodMessagingElement` | No | No |
-| `AddToWalletButton` | No | No |
 | Imperative functions in `functions.ts`, and `createCheckoutElements` | Yes | Silent path |
 
-`functions.ts` and `createCheckoutElements` have no provider, so they cannot guard. They are the silent path. `useEmbeddedPaymentElement` and `AddToWalletButton` send the context client and have no JavaScript guard. `useCheckoutElements` reports the guard's error in its `error` state, and its `reload` rejects with it.
+`functions.ts` and `createCheckoutElements` have no provider, so they cannot guard. They are the silent path. `useEmbeddedPaymentElement` sends the context client and has no JavaScript guard. `useCheckoutElements` reports the guard's error in its `error` state, and its `reload` rejects with it.
 
 ## Enumeration
 
@@ -115,12 +114,10 @@ The holder outlives a JS reload. `invalidate` clears the process client only whe
 | `StripeSdk.confirmPlatformPayDeferred` | ios | call-client | this PR | `STPApplePayContext.apiClient`. A `requires_action` result after `onConfirm` cannot be completed on a differing client, because `StripeSdk.handleNextAction` on ios is `hard-fail` | — |
 | `component:AddressSheetView` | ios | call-client | payments package | `AddressSheetView.client` sets `AddressViewController.Configuration.apiClient` (publishable key and `stripeAccountId`). A null prop keeps `STPAPIClient.shared` | stripe-ios 27.0.0 `AddressViewController.Configuration.apiClient` is public |
 | `component:AddressSheetView` | android | call-client | payments package | `AddressSheetView.client` passes the publishable key to `AddressLauncher.present`. A null prop keeps the process publishable key | stripe-android 24.0.0 `AddressLauncher.present(publishableKey:)` takes a publishable key and does not take `stripeAccountId`. This API on Android drops `stripeAccountId` |
-| `component:AddToWalletButton` | ios | call-client | this PR | `STPPushProvisioningContext.apiClient` set to the button's own client whenever it passes one (`AddToWalletButtonView.swift:109-113`) | — |
-| `component:AddToWalletButton` | android | call-client | this PR | `setClient` is a no-op (`AddToWalletButtonManager.kt:78-84`). No publishable key is read | stripe-android-issuing-push-provisioning 1.3.0 has no publishable-key API. The ephemeral key scopes the call |
-| `StripeSdk.canAddCardToWallet` | ios | no-client | this PR | `PKAddPaymentPassViewController.canAddPaymentPass()`. No `STPAPIClient` | — |
-| `StripeSdk.canAddCardToWallet` | android | no-client | this PR | `TapAndPayProxy.checkEligibility`. No publishable key | — |
-| `StripeSdk.isCardInWallet` | ios | no-client | this PR | `PKPassLibrary` pass lookup. No `STPAPIClient` | — |
-| `StripeSdk.isCardInWallet` | android | no-client | this PR | `TapAndPayProxy.findExistingToken`. No `PaymentConfiguration` | — |
+| `AddToWalletButton` | ios | call-client | issuing package | `STPPushProvisioningContext.apiClient` set to the controller's client (`IssuingAddToWalletButtonView.swift:184`). A client with no publishable key keeps `STPAPIClient.shared` | — |
+| `AddToWalletButton` | android | no-client | issuing package | Push provisioning through `PushProvisioningActivityStarter`, scoped by the ephemeral key. `setClient` is a no-op (`AddToWalletButtonManager.kt:82-88`). No publishable key is read. No `PaymentConfiguration` | The button takes a `client` prop and sends it, but no call client can change the result |
+| `canAddCardToWallet` | ios | no-client | issuing package | `PKAddPaymentPassViewController.canAddPaymentPass()` and a `PKPassLibrary` pass lookup. Reads `testEnv`, `hasPairedAppleWatch`, and `primaryAccountIdentifier`, never `client` (`StripeIssuingClient.swift:37-39`). No `STPAPIClient` | The JS function takes a `StripeClient` first and sends it, but no call client can change the result |
+| `canAddCardToWallet` | android | no-client | issuing package | TapAndPay eligibility and token lookup. Reads `cardLastFour`, `cardBrand`, and `supportsTapToPay`, never `client` (`StripeIssuingModule.kt:419-434`). No `PaymentConfiguration` | The JS function takes a `StripeClient` first and sends it, but no call client can change the result |
 | `StripeSdk.resetPaymentSheetCustomer`, `StripeSdk.clearCheckoutLocalCustomerData` | ios | no-client | this PR | `PaymentSheet.resetCustomer()` and `CheckoutElementsController.clearLocalCustomerData()` clear the saved customer for every client | — |
 | `StripeSdk.resetPaymentSheetCustomer`, `StripeSdk.clearCheckoutLocalCustomerData` | android | no-client | this PR | `PaymentSheet.resetCustomer(context)` and `CheckoutElementsController.clearLocalCustomerData(context)` clear the saved customer for every client | — |
 | `StripeSdk.isPlatformPaySupported` | ios | no-client | this PR | `StripeAPI.deviceSupportsApplePay()`. No `STPAPIClient` | — |

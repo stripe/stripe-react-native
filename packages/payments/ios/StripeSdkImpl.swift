@@ -215,7 +215,6 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         return [
             "API_VERSIONS": [
                 "CORE": STPAPIClient.apiVersion,
-                "ISSUING": STPAPIClient.apiVersion,
             ],
             "SYSTEM_INFO": [
                 "sdkVersion": StripeAPIConfiguration.STPSDKVersion,

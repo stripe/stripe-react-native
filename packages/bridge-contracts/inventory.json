@@ -71,9 +71,6 @@
     "family": "financial-connections"
   },
 
-  "StripeSdk.canAddCardToWallet": { "family": "issuing" },
-  "StripeSdk.isCardInWallet": { "family": "issuing" },
-  "component:AddToWalletButton": { "family": "issuing" },
 
   "OnrampSdk.configureOnramp": { "family": "onramp" },
   "OnrampSdk.registerLinkUser": { "family": "onramp" },

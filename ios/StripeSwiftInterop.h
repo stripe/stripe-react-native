@@ -4,8 +4,6 @@
 // stripe_react_native-Swift.h is missing some type defs.
 @protocol STPAuthenticationContext;
 @protocol PKPaymentAuthorizationViewControllerDelegate;
-@protocol STPIssuingCardEphemeralKeyProvider;
-@protocol PKAddPaymentPassViewControllerDelegate;
 @protocol STPAUBECSDebitFormViewDelegate;
 @protocol STPPaymentCardTextFieldDelegate;
 @protocol STPCardFormViewDelegate;

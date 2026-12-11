@@ -275,7 +275,6 @@
     },
     "ios": {
       "componentProvider": {
-        "AddToWalletButton": "AddToWalletButtonComponentView",
         "NavigationBar": "NavigationBarComponentView",
         "StripeConnectInlineHost": "ConnectInlineHostComponentView"
       }

@@ -36,8 +36,6 @@ import { PaymentMethodMessagingElement } from '../../components/PaymentMethodMes
 // eslint-disable-next-line import/no-relative-packages
 import { AddressSheet as PaymentsAddressSheet } from '../../../packages/payments/src/AddressSheet';
 import { PlatformPayButton } from '../../components/PlatformPayButton';
-import { AddToWalletButton } from '../../components/AddToWalletButton';
-import NativeAddToWalletButton from '../../specs/NativeAddToWalletButton';
 import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
 import NativeOnrampSdk from '../../specs/NativeOnrampSdkModule';
 import * as stripe from '../../functions';
@@ -607,17 +605,6 @@ function componentAdapters(): typeof adapters {
         onShippingContactSelected: jest.fn(),
       })
     ),
-    'component:AddToWalletButton': component(
-      AddToWalletButton,
-      NativeAddToWalletButton,
-      ({ cardDetails, token, ephemeralKey }) => ({
-        cardDetails: toJs(cardDetails),
-        token: toJs(token),
-        ephemeralKey: toJs(ephemeralKey),
-        androidAssetSource: { uri: 'bridge-contracts.png' },
-        onComplete: jest.fn(),
-      })
-    ),
     'component:EmbeddedPaymentElementView': async (input) => {
       const intentConfig = toJs(input.intentConfiguration);
       const configuration = toJs(input.configuration);
@@ -705,14 +692,6 @@ function checkoutAndVerticalAdapters(): typeof adapters {
         mock: native.collectFinancialConnectionsAccounts,
         args: [clientSecret, params],
       };
-    },
-    'StripeSdk.canAddCardToWallet': async ({ params }) => {
-      await stripe.canAddCardToWallet(toJs(params));
-      return { mock: native.canAddCardToWallet, args: [params] };
-    },
-    'StripeSdk.isCardInWallet': async ({ params }) => {
-      await stripe.isCardInWallet(toJs(params));
-      return { mock: native.isCardInWallet, args: [params] };
     },
     'OnrampSdk.configureOnramp': onrampCall(
       (hook, { config }) => hook.configure(toJs(config)),

@@ -173,7 +173,6 @@ jest.mock('../specs/NativeStripeSdkModule', () => ({
     collectFinancialConnectionsAccounts: jest.fn(async () => ({
       session: {},
     })),
-    canAddCardToWallet: jest.fn(async () => ({ canAddCard: false })),
     confirmPlatformPay: jest.fn(async () => ({
       paymentIntent: { id: 'pi_native' },
     })),
@@ -196,7 +195,7 @@ jest.mock('../specs/NativeStripeSdkModule', () => ({
     ),
     destroyCheckout: jest.fn(async () => undefined),
     getConstants: () => ({
-      API_VERSIONS: { CORE: '', ISSUING: '' },
+      API_VERSIONS: { CORE: '' },
       SYSTEM_INFO: {
         sdkVersion: '',
         osVersion: '',
@@ -235,7 +234,6 @@ const mockCollectBankAccountToken =
   NativeStripeSdk.collectBankAccountToken as jest.Mock;
 const mockCollectFinancialConnectionsAccounts =
   NativeStripeSdk.collectFinancialConnectionsAccounts as jest.Mock;
-const mockCanAddCardToWallet = NativeStripeSdk.canAddCardToWallet as jest.Mock;
 const mockConfirmPlatformPay = NativePayments.confirmPlatformPay as jest.Mock;
 const mockCreatePlatformPayPaymentMethod =
   NativePayments.createPlatformPayPaymentMethod as jest.Mock;
@@ -323,7 +321,6 @@ function clearNativeMocks() {
   mockCollectBankAccount.mockClear();
   mockCollectBankAccountToken.mockClear();
   mockCollectFinancialConnectionsAccounts.mockClear();
-  mockCanAddCardToWallet.mockClear();
   mockConfirmPlatformPay.mockClear();
   mockCreatePlatformPayPaymentMethod.mockClear();
   mockUpdatePlatformPaySheet.mockClear();
@@ -804,26 +801,6 @@ const noClientNestedCases: {
   nativeResult: unknown;
   expected: unknown;
 }[] = [
-  {
-    id: 'canAddCardToWallet',
-    hook: 'stripe',
-    run: (api) =>
-      (api as StripeApi).canAddCardToWallet({
-        primaryAccountIdentifier: 'id',
-        cardLastFour: '4242',
-        cardBrand: 'Visa',
-      }),
-    nativeMock: mockCanAddCardToWallet,
-    nativeArgs: [
-      {
-        primaryAccountIdentifier: 'id',
-        cardLastFour: '4242',
-        cardBrand: 'Visa',
-      },
-    ],
-    nativeResult: { canAddCard: true, details: { token: null } },
-    expected: { canAddCard: true, details: { token: null } },
-  },
   {
     id: 'resetPaymentSheetCustomer',
     hook: 'stripe',

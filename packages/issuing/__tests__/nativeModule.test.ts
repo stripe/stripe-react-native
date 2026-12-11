@@ -76,6 +76,24 @@ describe('issuing native module', () => {
     expect(libraryGradle).toContain('play-services-tapandpay');
     expect(podspec).not.toContain('StripePayments');
     expect(podspec).not.toContain('StripePaymentsUI');
+    const umbrellaGradle = readRepo('android/build.gradle');
+    expect(umbrellaGradle).not.toContain(
+      'stripe-android-issuing-push-provisioning'
+    );
+    const spm = readRepo('packages/core/stripe_spm.rb');
+    expect(spm).toMatch(
+      /CORE_PRODUCTS = %w\[\s*StripeFinancialConnections\s*\]\.freeze/
+    );
+    expect(spm).not.toMatch(/CORE_PRODUCTS = %w\[[^\]]*StripeIssuing/);
+    const umbrellaPodspec = readRepo('stripe-react-native.podspec');
+    expect(umbrellaPodspec).not.toContain("dependency 'StripeIssuing'");
+    expect(umbrellaPodspec).not.toContain('StripeIssuing.modulemap');
+    const unextracted = readRepo('ios/StripeSdk.mm');
+    expect(unextracted).not.toContain('canAddCardToWallet');
+    expect(unextracted).not.toContain('isCardInWallet');
+    expect(readRepo('src/index.tsx')).not.toContain('AddToWalletButton');
+    expect(readRepo('src/functions.ts')).not.toContain('canAddCardToWallet');
+    expect(readRepo('src/functions.ts')).not.toContain('isCardInWallet');
     const button = readRepo(
       'packages/issuing/android/src/main/java/com/reactnativestripe/issuing/AddToWalletButtonView.kt'
     );

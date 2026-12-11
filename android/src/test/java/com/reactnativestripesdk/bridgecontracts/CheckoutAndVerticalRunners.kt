@@ -91,16 +91,6 @@ internal object CheckoutAndVerticalRunners {
           )
         }
       },
-      "StripeSdk.canAddCardToWallet" to { fixture ->
-        BridgeRunners.unextractedResult { module, promise ->
-          module.canAddCardToWallet(requireNotNull(fixture.map("params")), promise)
-        }
-      },
-      "StripeSdk.isCardInWallet" to { fixture ->
-        BridgeRunners.unextractedResult { module, promise ->
-          module.isCardInWallet(requireNotNull(fixture.map("params")), promise)
-        }
-      },
       "OnrampSdk.configureOnramp" to { fixture ->
         val config = requireNotNull(fixture.map("config"))
         configureOnramp(fixture, config).with("configuration" to mapConfig(config, BridgeRunners.PUBLISHABLE_KEY))

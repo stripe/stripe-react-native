@@ -20,7 +20,6 @@ extension BridgeRunners {
         "component:PaymentMethodMessagingElementView": paymentMethodMessaging,
         "component:AddressSheetView": addressSheet,
         "component:ApplePayButton": applePayButton,
-        "component:AddToWalletButton": addToWallet,
     ]
 
     /// The element view loads its message over the network, so this calls the mappers the view calls.
@@ -183,48 +182,6 @@ extension BridgeRunners {
         contact.name = PersonNameComponents(givenName: "Jenny", familyName: "Rosen")
         sdk.paymentAuthorizationViewController(controller, didSelectShippingContact: contact) { _ in }
         return BridgeObservation(roots: ["events": events as NSDictionary])
-    }
-
-    private static func addToWallet(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let view = AddToWalletButtonView(frame: .zero)
-        view.cardDetails = fixture.dictionary("cardDetails")
-        view.client = fixture.dictionary("client")
-        view.ephemeralKey = fixture.dictionary("ephemeralKey")
-        var key: [AnyHashable: Any]?
-        view.createIssuingCardKey(withAPIVersion: "2020-08-27") { json, _ in key = json }
-        let (error, passRequest) = view.buildRequestConfiguration()
-
-        var completed: [AnyHashable: Any]?
-        view.onCompleteAction = { completed = $0 }
-        if passRequest == nil {
-            // beginPushProvisioning sends this error and returns before the sheet exists.
-            view.onCompleteAction?(error as? [AnyHashable: Any])
-        } else {
-            // PassKit calls the delegate when the customer closes the wallet sheet. The sheet is
-            // never shown, so a plain view controller stands in for it; the view only dismisses it.
-            let canceled = NSError(domain: PKPassKitErrorDomain, code: PKAddPaymentPassError.userCancelled.rawValue)
-            let standIn = UIViewController()
-            withExtendedLifetime(standIn) {
-                let sheet = Unmanaged<PKAddPaymentPassViewController>
-                    .fromOpaque(Unmanaged.passUnretained(standIn).toOpaque())
-                    .takeUnretainedValue()
-                view.addPaymentPassViewController(sheet, didFinishAdding: nil, error: canceled)
-            }
-        }
-
-        return BridgeObservation(
-            roots: [
-                "ephemeralKey": key.map { $0 as NSDictionary },
-                "passRequest": passRequest ?? error,
-                "events": ["onCompleteAction": completed as Any] as NSDictionary,
-            ],
-            aliases: [
-                "passRequest.name": "passRequest.cardholderName",
-                "passRequest.description": "passRequest.localizedDescription",
-                "passRequest.lastFour": "passRequest.primaryAccountSuffix",
-                "passRequest.brand": "passRequest.paymentNetwork",
-            ]
-        )
     }
 
     private static func color(_ cgColor: CGColor?) -> Any { cgColor.map { UIColor(cgColor: $0) } as Any }

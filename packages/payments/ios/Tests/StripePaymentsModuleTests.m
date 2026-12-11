@@ -144,8 +144,6 @@ static NSObject *StripePaymentsSharedImpl(void)
   }
   for (NSString *method in @[
     @"collectBankAccount",
-    @"canAddCardToWallet",
-    @"isCardInWallet",
     @"openAuthenticatedWebView",
     @"downloadAndShareFile",
   ]) {

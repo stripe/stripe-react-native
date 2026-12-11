@@ -127,15 +127,15 @@ function Screen() {
 
 ### The process client
 
-An app has one process client: the client native Stripe is configured with. The process client is the client last installed. A root `StripeClientProvider` installs, and so does `installStripeClient`. Mounting or unmounting a root provider, or changing a root provider's client, installs the most recently mounted root provider that is still mounted. This replaces any earlier `installStripeClient` call. When no root provider is left mounted, the process client does not change. A nested provider never installs. It changes only what `useStripeClient()` returns, for APIs that take a client. A root `StripeClientProvider` renders its children after native Stripe is configured for its client the first time. If that fails, it renders them and logs the error. `@stripe/stripe-react-native` calls that pass no client run on the process client. `useEmbeddedPaymentElement`, `PaymentMethodMessagingElement`, and `AddToWalletButton` pass the nearest provider's client ([Legacy call sites](decisions/0001-per-call-client.md#legacy-call-sites)). The SDK never installs a client on its own for a single call. Switching the process client while a payment flow is in progress (by mounting or unmounting a root provider, or by calling `installStripeClient`) is the app's responsibility: a flow started without a client may finish on either client. A sheet, element, or controller created with a client keeps that client, or fails with `client_mismatch` before a follow-on call that reaches Stripe where its row is `hard-fail` ([Long-lived objects](decisions/0001-per-call-client.md#long-lived-objects)).
+An app has one process client: the client native Stripe is configured with. The process client is the client last installed. A root `StripeClientProvider` installs, and so does `installStripeClient`. Mounting or unmounting a root provider, or changing a root provider's client, installs the most recently mounted root provider that is still mounted. This replaces any earlier `installStripeClient` call. When no root provider is left mounted, the process client does not change. A nested provider never installs. It changes only what `useStripeClient()` returns, for APIs that take a client. A root `StripeClientProvider` renders its children after native Stripe is configured for its client the first time. If that fails, it renders them and logs the error. `@stripe/stripe-react-native` calls that pass no client run on the process client. `useEmbeddedPaymentElement` and `PaymentMethodMessagingElement` pass the nearest provider's client ([Legacy call sites](decisions/0001-per-call-client.md#legacy-call-sites)). The SDK never installs a client on its own for a single call. Switching the process client while a payment flow is in progress (by mounting or unmounting a root provider, or by calling `installStripeClient`) is the app's responsibility: a flow started without a client may finish on either client. A sheet, element, or controller created with a client keeps that client, or fails with `client_mismatch` before a follow-on call that reaches Stripe where its row is `hard-fail` ([Long-lived objects](decisions/0001-per-call-client.md#long-lived-objects)).
 
 `appInfo` is set by the SDK and is the same for every client in the process.
 
 Calling `installStripeClient` for a single call is the forbidden swap: it changes the process client for every later legacy call. Package code passes `resolveClientArgs(client)` on the bridge instead.
 
-Calls from `@stripe/stripe-react-native` that pass no per-call client use the process client. `useEmbeddedPaymentElement`, `PaymentMethodMessagingElement`, and `AddToWalletButton` pass the nearest provider's client instead. A call that takes a client runs on that client, or fails when that API cannot take one. [Which client each API uses](#which-client-each-api-uses) is the list. Legacy `@stripe/stripe-react-native` calls do not detect a process-client switch mid-flow; they keep using whichever client is installed when native runs.
+Calls from `@stripe/stripe-react-native` that pass no per-call client use the process client. `useEmbeddedPaymentElement` and `PaymentMethodMessagingElement` pass the nearest provider's client instead. A call that takes a client runs on that client, or fails when that API cannot take one. [Which client each API uses](#which-client-each-api-uses) is the list. Legacy `@stripe/stripe-react-native` calls do not detect a process-client switch mid-flow; they keep using whichever client is installed when native runs.
 
-A legacy hook call or `CustomerSheet` that sends no client, under a `StripeClientProvider` whose client is not the process client, returns `{ error }` with `stripeErrorCode: 'client_mismatch'` and does not call native. That provider is a nested provider whose client differs, a sibling root provider that is not the most recently mounted root, or any provider after a later `installStripeClient` call installed a different client. Under any provider before any client is installed, the call reaches native, which reports that Stripe is not initialised. `useCheckoutElements` reports that error in its `error` state. A hook call whose row is `no-client`, such as `resetPaymentSheetCustomer`, `canAddCardToWallet`, `openPlatformPaySetup`, `updatePlatformPaySheet`, `isSamsungPaySupported`, or `getCryptoTokenDisplayData`, reads no account and calls native under any provider. Imperative functions imported from `@stripe/stripe-react-native`, including `createCheckoutElements`, have no provider: under the same provider they still run on the process client without that error.
+A legacy hook call or `CustomerSheet` that sends no client, under a `StripeClientProvider` whose client is not the process client, returns `{ error }` with `stripeErrorCode: 'client_mismatch'` and does not call native. That provider is a nested provider whose client differs, a sibling root provider that is not the most recently mounted root, or any provider after a later `installStripeClient` call installed a different client. Under any provider before any client is installed, the call reaches native, which reports that Stripe is not initialised. `useCheckoutElements` reports that error in its `error` state. A hook call whose row is `no-client`, such as `resetPaymentSheetCustomer`, `openPlatformPaySetup`, `updatePlatformPaySheet`, `isSamsungPaySupported`, or `getCryptoTokenDisplayData`, reads no account and calls native under any provider. Imperative functions imported from `@stripe/stripe-react-native`, including `createCheckoutElements`, have no provider: under the same provider they still run on the process client without that error.
 
 ### Which client each API uses
 
@@ -190,12 +190,10 @@ The rule is the same on both platforms. Each API on each platform is `call-clien
 | `StripeSdk.confirmPlatformPayDeferred` | ios | call-client | this PR | Runs on the call's client. A result that needs a next action cannot be completed on a differing client, because `StripeSdk.handleNextAction` is `hard-fail`. | — |
 | `component:AddressSheetView` | ios | call-client | payments package | `AddressSheetView.client` sets `AddressViewController.Configuration.apiClient` (publishable key and `stripeAccountId`). A null prop keeps `STPAPIClient.shared`. | — |
 | `component:AddressSheetView` | android | call-client | payments package | `AddressSheetView.client` passes the publishable key to `AddressLauncher.present`. A null prop keeps the process publishable key. That API drops `stripeAccountId`. | — |
-| `component:AddToWalletButton` | ios | call-client | this PR | Runs on the call's client. | — |
-| `component:AddToWalletButton` | android | call-client | this PR | Reads no publishable key. The ephemeral key scopes the call, so the button's client is not used. | — |
-| `StripeSdk.canAddCardToWallet` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
-| `StripeSdk.canAddCardToWallet` | android | no-client | this PR | Takes no client. No publishable key is read. | — |
-| `StripeSdk.isCardInWallet` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
-| `StripeSdk.isCardInWallet` | android | no-client | this PR | Takes no client. No publishable key is read. | — |
+| `AddToWalletButton` | ios | call-client | issuing package | Provisions on the controller's client. | — |
+| `AddToWalletButton` | android | no-client | issuing package | Takes the controller's client, but native does not read it. The ephemeral key scopes push provisioning, and no publishable key is read. | — |
+| `canAddCardToWallet` | ios | no-client | issuing package | Takes a `StripeClient` first, but native does not read it. PassKit checks the device and its passes, and no publishable key is read. Throws `StripeError`. It does not return `{ error }`. | — |
+| `canAddCardToWallet` | android | no-client | issuing package | Takes a `StripeClient` first, but native does not read it. TapAndPay checks the device and its tokens, and no publishable key is read. Throws `StripeError`. It does not return `{ error }`. | — |
 | `StripeSdk.resetPaymentSheetCustomer, StripeSdk.clearCheckoutLocalCustomerData` | ios | no-client | this PR | Takes no client. Clears the saved customer for every client. | — |
 | `StripeSdk.resetPaymentSheetCustomer, StripeSdk.clearCheckoutLocalCustomerData` | android | no-client | this PR | Takes no client. Clears the saved customer for every client. | — |
 | `StripeSdk.isPlatformPaySupported` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
@@ -678,4 +676,57 @@ if (messaging.status === 'error') {
 ```
 
 `@stripe/stripe-react-native` still exposes `<PaymentMethodMessagingElement configuration appearance onStateChange />` until an app switches imports.
+
+## @stripe/react-native-issuing
+
+Issuing push provisioning belongs to `@stripe/react-native-issuing`. This package depends on `@stripe/react-native-core` only. It does not depend on `@stripe/react-native-payments`. An app that installs only this package and core does not link the payments native module. iOS uses PassKit. Android uses Google's TapAndPay Provision Button.
+
+Old: `canAddCardToWallet` and `isCardInWallet` from `@stripe/stripe-react-native`, including `useStripe().canAddCardToWallet` and `usePlatformPay().canAddCardToWallet`. The root types `IsCardInWalletResult` and `AddToWalletButtonProps` came from that package. A failure resolves `{ error }`. `AddToWalletButton` takes `cardDetails`, `ephemeralKey`, `token`, `testEnv`, `iOSButtonStyle`, and a required `androidAssetSource`. `onComplete` receives `{ error }`.
+
+New: `canAddCardToWallet`, `createAddToWallet`, `useAddToWallet`, `AddToWalletButton`, and `AddToWalletController` from `@stripe/react-native-issuing`. `canAddCardToWallet` takes a `StripeClient` first and throws `StripeError`. It does not return `{ error }`. `isCardInWallet` is not part of this package.
+
+On Android, an inactive Google Pay token is still addable. `canAddCardToWallet` returns `{ canAddCard: true }` with no `details.status`, even when there is no eligible tokenization target, and the button still runs tokenize. No eligible target and no wallet token returns `{ canAddCard: false }` with no `details.status`. `details.status` of `CARD_ALREADY_EXISTS` is returned only for an active wallet token when Google reports no eligible tokenization target. An active token with an eligible target returns `{ canAddCard: true }` with no `details.status`.
+
+`createAddToWallet` returns a controller. Soft ineligibility is `status: 'ineligible'`. `details.status` is set only when the platform reports a reason. It is not a throw. A missing ephemeral key, a missing card field, or a bridge failure throws.
+
+`useAddToWallet` reports `status` of `idle`, `loading`, `ready`, `ineligible`, or `error`. `getConfiguration` runs when `enabled` is not `false`. `reload` destroys the previous controller and creates another one.
+
+`AddToWalletButton` takes the controller or the hook result. It does not take `cardDetails`, `ephemeralKey`, `token`, or `testEnv` as its own props. `onComplete` receives `AddToWalletResult`: `completed`, `canceled`, or `failed`. `failed` includes `error`. The controller does not refresh its eligibility after a `completed` result. Call `reload()` on the `useAddToWallet` result to check the card again, so a card now in the wallet reports `ineligible`.
+
+`iOSButtonStyle` is absent. `iosTheme` is iOS-only, `'light'` or `'dark'`, default `'light'`. `androidAssetSource` is not part of this package. `androidDisplayMode` is `'primary'` or `'condensed'`, default `'primary'`.
+
+Pass the Issuing card ephemeral key object from your server as `ephemeralKey`. Create it with the API version in `API_VERSIONS.ISSUING` from `@stripe/react-native-core`. `AddToWalletButton` provisions on the controller's client.
+
+```tsx
+import { API_VERSIONS, createStripeClient } from '@stripe/react-native-core';
+import { canAddCardToWallet, createAddToWallet } from '@stripe/react-native-issuing';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const ephemeralKey = await fetch('/ephemeral-key', {
+  method: 'POST',
+  body: JSON.stringify({ issuingCardId: card.id, apiVersion: API_VERSIONS.ISSUING }),
+}).then((response) => response.json());
+
+const { canAddCard, details } = await canAddCardToWallet(client, {
+  primaryAccountIdentifier: card.wallet?.primary_account_identifier ?? null,
+  cardLastFour: card.last4,
+  cardBrand: card.brand,
+  testEnv: true,
+});
+
+const addToWallet = await createAddToWallet(client, {
+  ephemeralKey,
+  cardDetails: {
+    primaryAccountIdentifier: card.wallet?.primary_account_identifier ?? null,
+    name: card.cardholder.name,
+    description: card.description ?? 'Company card',
+    lastFour: card.last4,
+    brand: card.brand,
+  },
+  testEnv: true,
+});
+```
+
+`@stripe/stripe-react-native` does not re-export `canAddCardToWallet`, `isCardInWallet`, or `AddToWalletButton`. `useStripe()` and `usePlatformPay()` do not return `canAddCardToWallet`. `IsCardInWalletResult` is removed. `AddToWalletButtonProps` is exported from `@stripe/react-native-issuing`. `isCardInWallet` is not part of `@stripe/react-native-issuing`. `GooglePayCardToken`, `GooglePayCardTokenStatus`, `CanAddCardToWalletParams`, `CanAddCardToWalletResult`, and `CanAddCardToWalletStatus` are exported from `@stripe/react-native-issuing`, not `@stripe/stripe-react-native`. `GooglePayCardTokenStatus` and `CanAddCardToWalletStatus` were runtime enums on the root package and are string-literal types in `@stripe/react-native-issuing`. Compare against strings such as `'CARD_ALREADY_EXISTS'` instead of enum members such as `CanAddCardToWalletStatus.CARD_ALREADY_EXISTS`. The `GooglePayCardToken` fields `fpanLastFour`, `dpanLastFour`, `issuer`, `status`, and `cardLastFour` are now optional. `Constants.API_VERSIONS` on `@stripe/stripe-react-native` has no `ISSUING`. Use `API_VERSIONS.ISSUING` from `@stripe/react-native-core`.
 

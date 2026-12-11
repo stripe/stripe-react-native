@@ -55,7 +55,16 @@
   },
   "scopeChanges": {},
   "floorResets": {
-    "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutGooglePayProbe.kt": "Jacoco measures 74.5% lines on the packages built on this branch (Issuing and Onramp)"
+    "android/src/main/java/com/reactnativestripesdk/pushprovisioning/AddToWalletButtonManager.kt": "The source moved into packages/issuing/android/src/main/java/com/reactnativestripe/issuing/AddToWalletButtonManager.kt and Jacoco measures it there",
+    "android/src/main/java/com/reactnativestripesdk/pushprovisioning/AddToWalletButtonView.kt": "The source moved into packages/issuing/android/src/main/java/com/reactnativestripe/issuing/AddToWalletButtonView.kt and Jacoco measures it there",
+    "android/src/main/java/com/reactnativestripesdk/pushprovisioning/AddToWalletCompleteEvent.kt": "The source moved into packages/issuing/android/src/main/java/com/reactnativestripe/issuing/AddToWalletButtonView.kt and Jacoco measures it there",
+    "android/src/main/java/com/reactnativestripesdk/pushprovisioning/EphemeralKeyProvider.kt": "The source moved into packages/issuing/android/src/main/java/com/reactnativestripe/issuing/EphemeralKeyProvider.kt and Jacoco measures it there",
+    "android/src/main/java/com/reactnativestripesdk/pushprovisioning/PushProvisioningProxy.kt": "The source moved into packages/issuing/android/src/main/java/com/reactnativestripe/issuing/AddToWalletButtonView.kt and Jacoco measures it there",
+    "android/src/main/java/com/reactnativestripesdk/pushprovisioning/TapAndPayProxy.kt": "The source moved into packages/issuing/android/src/main/java/com/reactnativestripe/issuing/StripeIssuingModule.kt and Jacoco measures it there",
+    "ios/NewArch/AddToWalletButtonComponentView.mm": "AddToWalletButtonComponentView moved into packages/issuing/ios/StripeIssuingAddToWalletButtonComponentView.mm as the Fabric component view StripeIssuingAddToWalletButtonComponentView; the hosted view is StripeIssuingAddToWalletButtonView in packages/issuing/ios/IssuingAddToWalletButtonView.swift",
+    "ios/PaymentPassFinder.swift": "PaymentPassFinder.findPassWith moved into packages/issuing/ios/IssuingWallet.swift as IssuingPassLibrary.locate and xccov measures it there",
+    "ios/PushProvisioning/AddToWalletButtonView.swift": "AddToWalletButtonView moved into packages/issuing/ios/IssuingAddToWalletButtonView.swift as StripeIssuingAddToWalletButtonView; passButtonStyle, cardholderNameError, paymentNetwork, and completionStatus are in packages/issuing/ios/IssuingWallet.swift",
+    "ios/PushProvisioning/PushProvisioningUtils.swift": "PushProvisioningUtils.canAddCardToWallet moved into packages/issuing/ios/StripeIssuingClient.swift; IssuingPassLibrary pass lookup and eligibilityStatus are in packages/issuing/ios/IssuingWallet.swift"
   },
   "native": {
     "ios": {
@@ -179,10 +188,6 @@
         "lines": 0,
         "functions": 0
       },
-      "ios/NewArch/AddToWalletButtonComponentView.mm": {
-        "lines": 5.55,
-        "functions": 12.5
-      },
       "ios/NewArch/AddressSheetViewComponentView.mm": {
         "lines": 3.89,
         "functions": 11.11
@@ -267,21 +272,9 @@
         "lines": 0,
         "functions": 0
       },
-      "ios/PaymentPassFinder.swift": {
-        "lines": 38.88,
-        "functions": 15.38
-      },
       "ios/PaymentSheetAppearance.swift": {
         "lines": 81.29,
         "functions": 82.14
-      },
-      "ios/PushProvisioning/AddToWalletButtonView.swift": {
-        "lines": 40.83,
-        "functions": 42.85
-      },
-      "ios/PushProvisioning/PushProvisioningUtils.swift": {
-        "lines": 77.52,
-        "functions": 37.5
       },
       "ios/StripeContainerView.swift": {
         "lines": 0,
@@ -892,30 +885,6 @@
       "android/src/main/java/com/reactnativestripesdk/customersheet/ReactNativeCustomerSessionProvider.kt": {
         "lines": 81.81,
         "functions": 50
-      },
-      "android/src/main/java/com/reactnativestripesdk/pushprovisioning/AddToWalletButtonManager.kt": {
-        "lines": 0,
-        "functions": 0
-      },
-      "android/src/main/java/com/reactnativestripesdk/pushprovisioning/AddToWalletButtonView.kt": {
-        "lines": 33,
-        "functions": 33.33
-      },
-      "android/src/main/java/com/reactnativestripesdk/pushprovisioning/AddToWalletCompleteEvent.kt": {
-        "lines": 80,
-        "functions": 66.66
-      },
-      "android/src/main/java/com/reactnativestripesdk/pushprovisioning/EphemeralKeyProvider.kt": {
-        "lines": 20,
-        "functions": 14.28
-      },
-      "android/src/main/java/com/reactnativestripesdk/pushprovisioning/PushProvisioningProxy.kt": {
-        "lines": 59.7,
-        "functions": 90
-      },
-      "android/src/main/java/com/reactnativestripesdk/pushprovisioning/TapAndPayProxy.kt": {
-        "lines": 23.95,
-        "functions": 42.1
       },
       "android/src/main/java/com/reactnativestripesdk/utils/DefaultActivityLifecycleCallbacks.kt": {
         "lines": 75,

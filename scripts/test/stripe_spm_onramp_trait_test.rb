@@ -172,7 +172,7 @@ class StripeSpmOnrampTraitTest < Minitest::Test
     umbrella_native = FakeNativeTarget.new(StripeSPM::POD_NAME)
     umbrella_config = Struct.new(:build_settings).new({})
     umbrella_native.define_singleton_method(:build_configurations) { [umbrella_config] }
-    %w[StripeFinancialConnections StripeIssuing].each do |product|
+    %w[StripeFinancialConnections].each do |product|
       umbrella_native.package_product_dependencies << FakeProduct.new(product)
     end
 

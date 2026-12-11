@@ -1,9 +1,7 @@
 package com.reactnativestripesdk.mappers
 
 import android.annotation.SuppressLint
-import com.facebook.react.bridge.WritableMap
 import com.google.common.truth.Truth.assertThat
-import com.reactnativestripesdk.utils.createCanAddCardResult
 import com.reactnativestripesdk.utils.mapCaptureMethod
 import com.reactnativestripesdk.utils.mapConfirmationMethod
 import com.reactnativestripesdk.utils.mapIntentStatus
@@ -21,9 +19,7 @@ import com.stripe.android.model.PaymentIntent
 import com.stripe.android.model.PaymentMethod
 import com.stripe.android.model.StripeIntent
 import com.stripe.android.paymentsheet.PaymentSheet
-import org.junit.Assert
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -34,63 +30,6 @@ import org.robolectric.RobolectricTestRunner
 @SuppressLint("RestrictedApi")
 @RunWith(RobolectricTestRunner::class)
 class PaymentMappersTest {
-  @Test
-  fun createCanAddCardResult_NoStatus() {
-    val result =
-      createCanAddCardResult(
-        true,
-        null,
-        null,
-      )
-    Assert.assertNotNull(result.getMap("details"))
-    Assert.assertNull(result.getMap("details")?.getString("status"))
-    Assert.assertNull(result.getMap("details")?.getMap("token"))
-    Assert.assertTrue(result.getBoolean("canAddCard"))
-  }
-
-  @Test
-  fun createCanAddCardResult_WithToken() {
-    val tokenMap = readableMapOf("key" to "value") as WritableMap
-    val result =
-      createCanAddCardResult(
-        true,
-        "CARD_ALREADY_EXISTS",
-        tokenMap,
-      )
-    Assert.assertTrue(result.getBoolean("canAddCard"))
-    val details = result.getMap("details")
-    Assert.assertEquals(details?.getString("status"), "CARD_ALREADY_EXISTS")
-    Assert.assertEquals(details?.getMap("token")?.getString("key"), "value")
-  }
-
-  @Test
-  fun createCanAddCardResult_UnsupportedDevice() {
-    val result =
-      createCanAddCardResult(
-        false,
-        "UNSUPPORTED_DEVICE",
-        null,
-      )
-    Assert.assertFalse(result.getBoolean("canAddCard"))
-    val details = result.getMap("details")
-    Assert.assertEquals(details?.getString("status"), "UNSUPPORTED_DEVICE")
-    Assert.assertNull(details?.getMap("token"))
-  }
-
-  @Test
-  fun createCanAddCardResult_MissingConfiguration() {
-    val result =
-      createCanAddCardResult(
-        false,
-        "MISSING_CONFIGURATION",
-        null,
-      )
-    Assert.assertFalse(result.getBoolean("canAddCard"))
-    val details = result.getMap("details")
-    Assert.assertEquals(details?.getString("status"), "MISSING_CONFIGURATION")
-    Assert.assertNull(details?.getMap("token"))
-  }
-
   @Test
   fun mapPaymentMethodType_Multibanco_ReturnsString() {
     assertEquals("Multibanco", mapPaymentMethodType(PaymentMethod.Type.Multibanco))

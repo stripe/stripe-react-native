@@ -1,5 +1,5 @@
 const mockConstants = {
-  API_VERSIONS: { CORE: '2024-06-20', ISSUING: 'issuing-test' },
+  API_VERSIONS: { CORE: '2024-06-20' },
   SYSTEM_INFO: {
     sdkVersion: '26.16.1',
     osVersion: '18.0',

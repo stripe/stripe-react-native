@@ -25,22 +25,17 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.UiThreadUtil
-import com.facebook.react.bridge.WritableMap
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.modules.systeminfo.ReactNativeVersion
 import com.reactnativestripe.core.ProcessClientGuard
 import com.reactnativestripe.core.StripeClientHolder
-import com.reactnativestripesdk.pushprovisioning.PushProvisioningProxy
-import com.reactnativestripesdk.pushprovisioning.TapAndPayProxy
 import com.reactnativestripesdk.utils.DefaultActivityLifecycleCallbacks
 import com.reactnativestripesdk.utils.ErrorType
 import com.reactnativestripesdk.utils.StripeUIManager
-import com.reactnativestripesdk.utils.createCanAddCardResult
 import com.reactnativestripesdk.utils.createError
 import com.reactnativestripesdk.utils.createMissingActivityError
 import com.reactnativestripesdk.utils.createMissingInitError
 import com.reactnativestripesdk.utils.createResult
-import com.reactnativestripesdk.utils.getBooleanOr
 import com.reactnativestripesdk.utils.getValOr
 import com.reactnativestripesdk.utils.mapFromPaymentIntentResult
 import com.reactnativestripesdk.utils.mapFromSetupIntentResult
@@ -149,11 +144,7 @@ class StripeSdkModule(
       }
 
     return mapOf(
-      "API_VERSIONS" to
-        mapOf(
-          "CORE" to ApiVersion.API_VERSION_CODE,
-          "ISSUING" to PushProvisioningProxy.getApiVersion(),
-        ),
+      "API_VERSIONS" to mapOf("CORE" to ApiVersion.API_VERSION_CODE),
       "SYSTEM_INFO" to
         mapOf(
           "sdkVersion" to STRIPE_ANDROID_SDK_VERSION,
@@ -173,72 +164,6 @@ class StripeSdkModule(
             },
         ),
     )
-  }
-
-  @ReactMethod
-  override fun canAddCardToWallet(
-    params: ReadableMap,
-    promise: Promise,
-  ) {
-    bindInstalledClient()
-    val last4 =
-      getValOr(params, "cardLastFour", null) ?: run {
-        promise.resolve(createError("Failed", "You must provide cardLastFour"))
-        return
-      }
-
-    val cardBrand =
-      getValOr(params, "cardBrand", null) ?: run {
-        promise.resolve(createError("Failed", "You must provide cardBrand"))
-        return
-      }
-
-    if (params.getBooleanOr("supportsTapToPay", true) &&
-      !PushProvisioningProxy.isNFCEnabled(
-        reactApplicationContext,
-      )
-    ) {
-      promise.resolve(createCanAddCardResult(false, "UNSUPPORTED_DEVICE"))
-      return
-    }
-
-    getCurrentActivityOrResolveWithError(promise)?.let { activity ->
-      TapAndPayProxy.checkEligibility(activity, last4, cardBrand) { canAdd, token, error ->
-        val result =
-          error?.let {
-            createCanAddCardResult(false, "MISSING_CONFIGURATION")
-          } ?: run {
-            val status = if (!canAdd) "CARD_ALREADY_EXISTS" else null
-            createCanAddCardResult(canAdd, status, token)
-          }
-        promise.resolve(result)
-      }
-    }
-  }
-
-  @ReactMethod
-  override fun isCardInWallet(
-    params: ReadableMap,
-    promise: Promise,
-  ) {
-    bindInstalledClient()
-    val last4 =
-      getValOr(params, "cardLastFour", null) ?: run {
-        promise.resolve(createError("Failed", "You must provide cardLastFour"))
-        return
-      }
-    getCurrentActivityOrResolveWithError(promise)?.let {
-      PushProvisioningProxy.isCardInWallet(it, last4) { isCardInWallet, token, error ->
-        val result: WritableMap =
-          error ?: run {
-            val map = Arguments.createMap()
-            map.putBoolean("isInWallet", isCardInWallet)
-            map.putMap("token", token)
-            map
-          }
-        promise.resolve(result)
-      }
-    }
   }
 
   @ReactMethod
