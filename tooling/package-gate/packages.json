@@ -84,7 +84,8 @@
       "status": "ready",
       "families": ["onramp"],
       "expo": {
-        "probe": "probes/onramp.tsx"
+        "probe": "probes/onramp.tsx",
+        "plugin": "@stripe/react-native-onramp"
       }
     }
   },

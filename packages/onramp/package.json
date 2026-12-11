@@ -19,6 +19,8 @@
     "!ios/build",
     "!ios/Tests",
     "!ios/**/Tests",
+    "plugin",
+    "app.plugin.js",
     "stripe-react-native-onramp.podspec",
     "README.md",
     "LICENSE"
