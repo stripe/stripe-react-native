@@ -576,6 +576,17 @@ class StripeFinancialConnectionsModuleTest {
     val payment = RecordingPromise()
     module.collectBankAccount(true, "pi_secret", params, null, payment)
     shadowOf(Looper.getMainLooper()).idle()
+    assertNotNull(ReflectionHelpers.getStaticField<Any?>(FinancialConnections::class.java, "eventListener"))
+    callbacks[0](
+      CollectBankAccountResult.Completed(
+        CollectBankAccountResponse(
+          paymentIntent(id = "pi_collected", status = StripeIntent.Status.RequiresConfirmation),
+          session(),
+        ),
+      ),
+    )
+    assertEquals("pi_collected", (payment.resolved as ReadableMap).getMap("paymentIntent")!!.getString("id"))
+
     val setup = RecordingPromise()
     module.collectBankAccount(false, "seti_secret", params, null, setup)
     shadowOf(Looper.getMainLooper()).idle()
@@ -586,17 +597,7 @@ class StripeFinancialConnectionsModuleTest {
       ),
       calls,
     )
-    assertNotNull(ReflectionHelpers.getStaticField<Any?>(FinancialConnections::class.java, "eventListener"))
-
-    callbacks[0](
-      CollectBankAccountResult.Completed(
-        CollectBankAccountResponse(
-          paymentIntent(id = "pi_collected", status = StripeIntent.Status.RequiresConfirmation),
-          session(),
-        ),
-      ),
-    )
-    assertEquals("pi_collected", (payment.resolved as ReadableMap).getMap("paymentIntent")!!.getString("id"))
+    assertEquals(1, payment.resolveCount)
     callbacks[1](
       CollectBankAccountResult.Completed(
         CollectBankAccountResponse(
@@ -606,6 +607,81 @@ class StripeFinancialConnectionsModuleTest {
       ),
     )
     assertEquals("seti_collected", (setup.resolved as ReadableMap).getMap("setupIntent")!!.getString("id"))
+  }
+
+  @Test
+  fun anOverlappingPresentSettlesTheEarlierPromiseAsCanceled() {
+    installClient("pk_test_123")
+    val (module, _) = hostedModule()
+    val sessionCallbacks = mutableListOf<(FinancialConnectionsSheetResult) -> Unit>()
+    val tokenCallbacks = mutableListOf<(FinancialConnectionsSheetForTokenResult) -> Unit>()
+    val bankCallbacks = mutableListOf<(CollectBankAccountResult) -> Unit>()
+    FinancialConnectionsPresentation.presentSession = { _, _, _, _, callback -> sessionCallbacks.add(callback) }
+    FinancialConnectionsPresentation.presentToken = { _, _, _, _, callback -> tokenCallbacks.add(callback) }
+    FinancialConnectionsPresentation.collectPayment = { _, _, _, _, _, _, _, callback -> bankCallbacks.add(callback) }
+    val bankParams =
+      JavaOnlyMap.of(
+        "paymentMethodType",
+        "USBankAccount",
+        "paymentMethodData",
+        JavaOnlyMap.of("billingDetails", JavaOnlyMap.of("name", "Jane Doe")),
+      )
+
+    val first = RecordingPromise()
+    module.collectFinancialConnectionsAccounts("fcsess_first", JavaOnlyMap(), null, first)
+    shadowOf(Looper.getMainLooper()).idle()
+    assertEquals(0, first.resolveCount)
+
+    val second = RecordingPromise()
+    module.collectBankAccountToken("fcsess_second", JavaOnlyMap(), null, second)
+    shadowOf(Looper.getMainLooper()).idle()
+    assertFailed(first, "The flow has been canceled.", code = "Canceled")
+    assertEquals(0, second.resolveCount)
+
+    val third = RecordingPromise()
+    module.collectBankAccount(true, "pi_secret", bankParams, null, third)
+    shadowOf(Looper.getMainLooper()).idle()
+    assertFailed(second, "The flow has been canceled.", code = "Canceled")
+
+    val fourth = RecordingPromise()
+    module.collectFinancialConnectionsAccounts("fcsess_fourth", JavaOnlyMap(), null, fourth)
+    shadowOf(Looper.getMainLooper()).idle()
+    assertFailed(third, "Bank account collection was canceled.", code = "Canceled")
+
+    sessionCallbacks[0](FinancialConnectionsSheetResult.Completed(session()))
+    tokenCallbacks[0](FinancialConnectionsSheetForTokenResult.Canceled)
+    bankCallbacks[0](CollectBankAccountResult.Cancelled)
+    assertEquals(1, first.resolveCount)
+    assertEquals(1, second.resolveCount)
+    assertEquals(1, third.resolveCount)
+    assertEquals(0, fourth.resolveCount)
+
+    sessionCallbacks[1](FinancialConnectionsSheetResult.Completed(session()))
+    assertEquals("fcsess_123", (fourth.resolved as ReadableMap).getMap("session")!!.getString("id"))
+    assertEquals(1, fourth.resolveCount)
+  }
+
+  @Test
+  fun invalidateSettlesThePendingPromiseAsCanceled() {
+    installClient("pk_test_123")
+    val (module, _) = hostedModule()
+    var complete: ((FinancialConnectionsSheetForTokenResult) -> Unit)? = null
+    FinancialConnectionsPresentation.presentToken = { _, _, _, _, callback -> complete = callback }
+
+    val promise = RecordingPromise()
+    module.collectBankAccountToken("fcsess_secret", JavaOnlyMap(), null, promise)
+    shadowOf(Looper.getMainLooper()).idle()
+    assertEquals(0, promise.resolveCount)
+
+    module.invalidate()
+    assertFailed(promise, "The flow has been canceled.", code = "Canceled")
+    assertNull(ReflectionHelpers.getStaticField(FinancialConnections::class.java, "eventListener"))
+
+    complete!!(FinancialConnectionsSheetForTokenResult.Canceled)
+    assertEquals(1, promise.resolveCount)
+
+    module.invalidate()
+    assertEquals(1, promise.resolveCount)
   }
 
   @Test

@@ -46,6 +46,7 @@ class StripeFinancialConnectionsModule(
   reactContext: ReactApplicationContext,
 ) : NativeStripeFinancialConnectionsModuleSpec(reactContext) {
   private var signal = UnregisterSignal()
+  private var pending: PendingCall? = null
 
   override fun addListener(eventType: String) = Unit
 
@@ -115,8 +116,7 @@ class StripeFinancialConnectionsModule(
       )
     UiThreadUtil.runOnUiThread {
       val activity = activity(promise) ?: return@runOnUiThread
-      resetSignal()
-      listen()
+      val call = begin(promise, CANCELED_BANK)
       val collect =
         if (isPaymentIntent) {
           FinancialConnectionsPresentation.collectPayment
@@ -132,7 +132,9 @@ class StripeFinancialConnectionsModule(
         collectParams,
         consent.value,
       ) { result ->
-        onBankAccount(result, isPaymentIntent, promise)
+        if (finish(call)) {
+          onBankAccount(result, isPaymentIntent, promise)
+        }
       }
     }
   }
@@ -201,8 +203,7 @@ class StripeFinancialConnectionsModule(
     val keys = callKeys(client) ?: return
     UiThreadUtil.runOnUiThread {
       val activity = activity(promise) ?: return@runOnUiThread
-      resetSignal()
-      listen()
+      val call = begin(promise, CANCELED_FLOW)
       val accountId = params.getString("connectedAccountId") ?: keys.stripeAccountId
       val configuration =
         FinancialConnectionsSheet.Configuration(
@@ -212,19 +213,59 @@ class StripeFinancialConnectionsModule(
         )
       if (forToken) {
         FinancialConnectionsPresentation.presentToken(activity, signal, configuration, consent) { result ->
-          onToken(result, promise)
+          if (finish(call)) {
+            onToken(result, promise)
+          }
         }
       } else {
         FinancialConnectionsPresentation.presentSession(activity, signal, configuration, consent) { result ->
-          onSession(result, promise)
+          if (finish(call)) {
+            onSession(result, promise)
+          }
         }
       }
     }
   }
 
   override fun invalidate() {
+    cancelPending()
     resetSignal()
     super.invalidate()
+  }
+
+  /**
+   * One sheet runs at a time: a new call unregisters the previous launcher, so the
+   * previous promise is settled as Canceled here because its callback will not run.
+   */
+  private fun begin(
+    promise: Promise,
+    canceledMessage: String,
+  ): PendingCall {
+    cancelPending()
+    resetSignal()
+    listen()
+    val call = PendingCall(promise, canceledMessage)
+    synchronized(this) { pending = call }
+    return call
+  }
+
+  private fun finish(call: PendingCall): Boolean =
+    synchronized(this) {
+      if (pending !== call) {
+        return false
+      }
+      pending = null
+      true
+    }
+
+  private fun cancelPending() {
+    val previous =
+      synchronized(this) {
+        val current = pending
+        pending = null
+        current
+      } ?: return
+    previous.promise.resolve(errorMap("Canceled", previous.canceledMessage))
   }
 
   internal fun onSession(
@@ -446,6 +487,11 @@ class StripeFinancialConnectionsModule(
 
 internal class ConsentRead(
   val value: FinancialConnectionsPreCollectedConsent?,
+)
+
+private class PendingCall(
+  val promise: Promise,
+  val canceledMessage: String,
 )
 
 @OptIn(ReactNativeSdkInternal::class)
