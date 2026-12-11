@@ -27,6 +27,42 @@ final class StripeConnectAuthSessionTests: XCTestCase {
         XCTAssertEqual(error?["localizedMessage"] as? String, "Invalid URL")
     }
 
+    func testACanceledSessionResolvesNil() {
+        let canceled = NSError(
+            domain: ASWebAuthenticationSessionErrorDomain,
+            code: ASWebAuthenticationSessionError.canceledLogin.rawValue
+        )
+
+        XCTAssertNil(StripeConnectAuthSession.authenticationResult(callbackURL: nil, error: canceled))
+    }
+
+    func testAnEmptyCallbackResolvesNil() {
+        XCTAssertNil(StripeConnectAuthSession.authenticationResult(callbackURL: nil, error: nil))
+    }
+
+    func testASessionErrorResolvesAFailedError() {
+        let failure = NSError(
+            domain: "StripeConnectAuthSessionTests",
+            code: 42,
+            userInfo: [NSLocalizedDescriptionKey: "The session failed"]
+        )
+
+        let result = StripeConnectAuthSession.authenticationResult(callbackURL: nil, error: failure)
+
+        let error = (result as? NSDictionary)?["error"] as? NSDictionary
+        XCTAssertEqual(error?["code"] as? String, "Failed")
+        XCTAssertEqual(error?["message"] as? String, "The session failed")
+        XCTAssertEqual(error?["localizedMessage"] as? String, "The session failed")
+    }
+
+    func testACallbackResolvesItsURL() {
+        let callbackURL = URL(string: "stripe-connect://auth?code=abc")!
+
+        let result = StripeConnectAuthSession.authenticationResult(callbackURL: callbackURL, error: nil)
+
+        XCTAssertEqual((result as? [String: Any])?["url"] as? String, "stripe-connect://auth?code=abc")
+    }
+
     func testDownloadResolvesInvalidURLWithoutStartingARequest() {
         var resolved: Any?
         StripeConnectAuthSession.downloadAndShareFile(

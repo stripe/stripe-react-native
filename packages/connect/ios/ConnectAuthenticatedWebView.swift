@@ -63,18 +63,7 @@ public class StripeConnectAuthSession: NSObject {
                 url: url,
                 callbackURLScheme: StripeConnectAuthSession.returnURLScheme
             ) { callbackURL, error in
-                if let error = error {
-                    if (error as NSError).code == ASWebAuthenticationSessionError.canceledLogin.rawValue {
-                        resolve([])
-                    } else {
-                        resolve(connectFailure(error as NSError))
-                    }
-                } else if let callbackURL = callbackURL {
-                    let result: [String: Any] = ["url": callbackURL.absoluteString]
-                    resolve(result)
-                } else {
-                    resolve([])
-                }
+                resolve(StripeConnectAuthSession.authenticationResult(callbackURL: callbackURL, error: error))
 
                 self.authenticationSession = nil
                 self.authenticationContextProvider = nil
@@ -94,6 +83,21 @@ public class StripeConnectAuthSession: NSObject {
                 return
             }
         }
+    }
+
+    // Cancellation and an empty callback resolve nil so JS treats them as a cancel.
+    static func authenticationResult(callbackURL: URL?, error: Error?) -> Any? {
+        if let error = error {
+            if (error as NSError).code == ASWebAuthenticationSessionError.canceledLogin.rawValue {
+                return nil
+            }
+            return connectFailure(error as NSError)
+        }
+        if let callbackURL = callbackURL {
+            let result: [String: Any] = ["url": callbackURL.absoluteString]
+            return result
+        }
+        return nil
     }
 
     private func download(

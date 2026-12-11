@@ -64,6 +64,9 @@ type ConnectCallbacks = {
 type PendingAuth = {
   id: string;
   documentId: string;
+  // The iOS native session resolves its own result, so app resume must not
+  // cancel it: the sign-in consent alert makes the app inactive and active.
+  awaitsNative?: boolean;
   timeoutId?: ReturnType<typeof setTimeout>;
 };
 
@@ -162,6 +165,22 @@ function isCanceled(error: unknown): boolean {
     return true;
   }
   return isRecord(error) && error.code === 'Canceled';
+}
+
+function throwIfNativeError(result: unknown): void {
+  if (!isRecord(result) || !isRecord(result.error)) {
+    return;
+  }
+  const { code, message } = result.error;
+  throw new Error(
+    typeof message === 'string' && message.length > 0
+      ? message
+      : `Authenticated web view failed (${String(code)})`
+  );
+}
+
+function nativeResultUrl(result: unknown): string | null {
+  return isRecord(result) && typeof result.url === 'string' ? result.url : null;
 }
 
 function financialConnectionsFailure(
@@ -311,7 +330,7 @@ export function EmbeddedComponent({
   }, []);
 
   const finishAuth = useCallback(
-    (id: string, url: string | null, documentId: string) => {
+    (id: string, url: string | null, documentId: string, failed = false) => {
       const pending = pendingAuth.current;
       if (!pending || pending.id !== id) {
         return;
@@ -329,7 +348,7 @@ export function EmbeddedComponent({
       );
       if (url) {
         componentAnalytics.logAuthenticatedWebViewRedirected(id);
-      } else {
+      } else if (!failed) {
         componentAnalytics.logAuthenticatedWebViewCanceled(id);
       }
     },
@@ -406,7 +425,7 @@ export function EmbeddedComponent({
         next === 'active';
       appState.current = next;
       const pending = pendingAuth.current;
-      if (!resumed || !pending || pending.timeoutId) {
+      if (!resumed || !pending || pending.awaitsNative || pending.timeoutId) {
         return;
       }
       pending.timeoutId = setTimeout(() => {
@@ -530,24 +549,17 @@ export function EmbeddedComponent({
           onLoadError?.(authenticationError(component));
           return;
         }
-        pendingAuth.current = { id, documentId };
-        componentAnalytics.logAuthenticatedWebViewOpened(id);
         const native = loadConnectAuthNative();
+        const awaitsNative = native != null && Platform.OS === 'ios';
+        pendingAuth.current = { id, documentId, awaitsNative };
+        componentAnalytics.logAuthenticatedWebViewOpened(id);
         try {
-          if (native && Platform.OS === 'ios') {
+          if (native && (awaitsNative || Platform.OS === 'android')) {
             const result = await native.openAuthenticatedWebView(id, url);
-            const resultUrl =
-              result &&
-              typeof result === 'object' &&
-              !Array.isArray(result) &&
-              typeof result.url === 'string'
-                ? result.url
-                : null;
-            finishAuth(id, resultUrl, documentId);
-            return;
-          }
-          if (native && Platform.OS === 'android') {
-            await native.openAuthenticatedWebView(id, url);
+            throwIfNativeError(result);
+            if (awaitsNative) {
+              finishAuth(id, nativeResultUrl(result), documentId);
+            }
             return;
           }
           await openExternalUrl(url);
@@ -556,7 +568,7 @@ export function EmbeddedComponent({
             id,
             error instanceof Error ? error : new Error(String(error))
           );
-          finishAuth(id, null, documentId);
+          finishAuth(id, null, documentId, true);
         }
         return;
       }
