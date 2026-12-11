@@ -137,6 +137,9 @@ export function useEmbeddedPaymentElement(
           );
         }
         const configuration = await getConfigurationRef.current();
+        if (!alive || loadToken.current !== token) {
+          return;
+        }
         const onPaymentOptionChange = configuration.onPaymentOptionChange;
         const created = await createEmbeddedPaymentElement(client, {
           ...configuration,

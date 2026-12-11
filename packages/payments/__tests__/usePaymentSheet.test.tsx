@@ -1,5 +1,5 @@
 import { DeviceEventEmitter, TurboModuleRegistry } from 'react-native';
-import { act, renderHook } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 import {
   FailedError,
   StripeError,
@@ -60,7 +60,9 @@ function client(publishableKey: string): StripeClient {
   return createStripeClient({ publishableKey });
 }
 
-function flowConfiguration(): CreatePaymentSheetOptions {
+function flowConfiguration(
+  onConfirm?: NonNullable<CreatePaymentSheetOptions['intent']>['onConfirm']
+): CreatePaymentSheetOptions {
   return {
     merchantDisplayName: 'Example Ltd.',
     returnURL: 'myapp://stripe-redirect',
@@ -71,8 +73,21 @@ function flowConfiguration(): CreatePaymentSheetOptions {
         currencyCode: 'usd',
         captureMethod: 'Automatic',
       },
+      onConfirm,
     },
   };
+}
+
+function nextMacrotask(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function initSurface(index: number): string | undefined {
+  return (
+    native.initPaymentSheet.mock.calls[index]?.[0] as {
+      confirmSurfaceId?: string;
+    }
+  ).confirmSurfaceId;
 }
 
 function flowPatch() {
@@ -309,11 +324,10 @@ describe('usePaymentSheet', () => {
     });
   });
 
-  it('destroys the sheet when configuration resolves after unmount', async () => {
+  it('drops a configuration that resolves after unmount', async () => {
     const stripe = client('pk_unmount');
     let resolveConfiguration: (value: CreatePaymentSheetOptions) => void = () =>
       undefined;
-    const onConfirm = jest.fn(async () => ({ clientSecret: 'pi_late_secret' }));
     const { unmount } = renderHook(() =>
       usePaymentSheet({
         client: stripe,
@@ -325,42 +339,137 @@ describe('usePaymentSheet', () => {
     );
     unmount();
     await act(async () => {
-      resolveConfiguration({
-        merchantDisplayName: 'Example Ltd.',
-        returnURL: 'myapp://stripe-redirect',
-        intent: {
-          mode: {
-            type: 'payment',
-            amount: 100,
-            currencyCode: 'usd',
-            captureMethod: 'Automatic',
-          },
-          onConfirm,
-        },
-      });
-      await Promise.resolve();
-      await Promise.resolve();
+      resolveConfiguration(ready);
+      await nextMacrotask();
+    });
+    expect(native.initPaymentSheet).not.toHaveBeenCalled();
+  });
+
+  it('keeps the ready sheet when an older configuration resolves after reload', async () => {
+    const stripe = client('pk_stale_configuration');
+    const pending: Array<(value: CreatePaymentSheetOptions) => void> = [];
+    const { result } = renderHook(() =>
+      usePaymentSheet({
+        client: stripe,
+        getConfiguration: () =>
+          new Promise((resolve) => {
+            pending.push(resolve);
+          }),
+      })
+    );
+    act(() => {
+      result.current.reload();
+    });
+    expect(pending).toHaveLength(2);
+    expect(native.initPaymentSheet).not.toHaveBeenCalled();
+    await act(async () => {
+      pending[1]?.(ready);
+      await nextMacrotask();
+    });
+    await waitFor(() =>
+      expect(native.initPaymentSheet).toHaveBeenCalledTimes(1)
+    );
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    const liveSurface = initSurface(0);
+
+    await act(async () => {
+      pending[0]?.({ ...ready, merchantDisplayName: 'Stale Ltd.' });
+      await nextMacrotask();
     });
     expect(native.initPaymentSheet).toHaveBeenCalledTimes(1);
-    const surface = (
-      native.initPaymentSheet.mock.calls[0]?.[0] as {
-        confirmSurfaceId?: string;
-      }
-    ).confirmSurfaceId;
-    native.intentCreationCallback.mockClear();
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
-      confirmSurfaceId: surface,
-      confirmRequestId: 'req-unmount',
-      paymentMethod: { id: 'pm_late' },
-      shouldSavePaymentMethod: false,
-    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.error).toBeNull();
     await act(async () => {
-      await Promise.resolve();
+      await expect(result.current.present()).resolves.toEqual({
+        status: 'completed',
+      });
     });
-    expect(onConfirm).not.toHaveBeenCalled();
-    expect(native.intentCreationCallback).not.toHaveBeenCalledWith(
-      expect.objectContaining({ clientSecret: expect.anything() })
+    expect(native.presentPaymentSheet).toHaveBeenCalledWith({
+      confirmSurfaceId: liveSurface,
+    });
+  });
+
+  it('drops an older sheet that finishes init after reload but before the newer configuration', async () => {
+    const stripe = client('pk_older_init');
+    const pending: Array<(value: CreatePaymentSheetOptions) => void> = [];
+    const inits: Array<(value: object) => void> = [];
+    native.initPaymentSheet.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          inits.push(resolve);
+        })
     );
+    const staleConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_stale_secret',
+    }));
+    const { result } = renderHook(() =>
+      usePaymentSheet({
+        client: stripe,
+        getConfiguration: () =>
+          new Promise((resolve) => {
+            pending.push(resolve);
+          }),
+      })
+    );
+    await act(async () => {
+      pending[0]?.(flowConfiguration(staleConfirm));
+      await nextMacrotask();
+    });
+    await waitFor(() =>
+      expect(native.initPaymentSheet).toHaveBeenCalledTimes(1)
+    );
+    act(() => {
+      result.current.reload();
+    });
+    expect(pending).toHaveLength(2);
+
+    await act(async () => {
+      inits[0]?.({});
+      await nextMacrotask();
+    });
+    await waitFor(() => expect(result.current.status).toBe('loading'));
+    expect(result.current.error).toBeNull();
+    native.intentCreationCallback.mockClear();
+    await act(async () => {
+      DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+        confirmSurfaceId: initSurface(0),
+        confirmRequestId: 'req-stale',
+        paymentMethod: { id: 'pm_stale' },
+        shouldSavePaymentMethod: false,
+      });
+      await nextMacrotask();
+    });
+    expect(staleConfirm).not.toHaveBeenCalled();
+    expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-stale',
+      error: {
+        code: 'Failed',
+        message: 'This Payment Sheet is no longer active.',
+        localizedMessage: 'This Payment Sheet is no longer active.',
+      },
+    });
+
+    await act(async () => {
+      pending[1]?.(ready);
+      await nextMacrotask();
+    });
+    await waitFor(() =>
+      expect(native.initPaymentSheet).toHaveBeenCalledTimes(2)
+    );
+    await act(async () => {
+      inits[1]?.({});
+      await nextMacrotask();
+    });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    await act(async () => {
+      await expect(result.current.present()).resolves.toEqual({
+        status: 'completed',
+      });
+    });
+    expect(native.presentPaymentSheet).toHaveBeenCalledWith({
+      confirmSurfaceId: initSurface(1),
+    });
   });
 
   it('rejects present and update immediately while disabled', async () => {
@@ -585,6 +694,146 @@ describe('useFlowController', () => {
     });
     expect(result.current.status).toBe('ready');
     expect(frames).toEqual(['loading', 'ready']);
+  });
+
+  it('keeps the selected controller when an older configuration resolves after reload', async () => {
+    const stripe = client('pk_flow_stale_configuration');
+    native.initPaymentSheet.mockResolvedValue({
+      paymentOption: { label: 'Card', image: 'img' },
+    });
+    const pending: Array<(value: CreatePaymentSheetOptions) => void> = [];
+    const { result } = renderHook(() =>
+      useFlowController({
+        client: stripe,
+        getConfiguration: () =>
+          new Promise((resolve) => {
+            pending.push(resolve);
+          }),
+      })
+    );
+    act(() => {
+      result.current.reload();
+    });
+    expect(pending).toHaveLength(2);
+    await act(async () => {
+      pending[1]?.(flowConfiguration());
+      await nextMacrotask();
+    });
+    await waitFor(() =>
+      expect(native.initPaymentSheet).toHaveBeenCalledTimes(1)
+    );
+    expect(native.initPaymentSheet).toHaveBeenCalledWith(
+      expect.objectContaining({ customFlow: true }),
+      resolveClientArgs(stripe)
+    );
+    await waitFor(() => expect(result.current.status).toBe('selected'));
+    const liveSurface = initSurface(0);
+
+    await act(async () => {
+      pending[0]?.({ ...flowConfiguration(), merchantDisplayName: 'Stale' });
+      await nextMacrotask();
+    });
+    expect(native.initPaymentSheet).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe('selected');
+    await act(async () => {
+      await expect(result.current.confirm()).resolves.toEqual({
+        status: 'completed',
+      });
+    });
+    expect(native.confirmPaymentSheetPayment).toHaveBeenCalledWith({
+      confirmSurfaceId: liveSurface,
+    });
+  });
+
+  it('drops an older flow controller that finishes init after reload but before the newer configuration', async () => {
+    const stripe = client('pk_flow_older_init');
+    const pending: Array<(value: CreatePaymentSheetOptions) => void> = [];
+    const inits: Array<(value: object) => void> = [];
+    native.initPaymentSheet.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          inits.push(resolve);
+        })
+    );
+    const staleConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_stale_secret',
+    }));
+    const { result } = renderHook(() =>
+      useFlowController({
+        client: stripe,
+        getConfiguration: () =>
+          new Promise((resolve) => {
+            pending.push(resolve);
+          }),
+      })
+    );
+    await act(async () => {
+      pending[0]?.(flowConfiguration(staleConfirm));
+      await nextMacrotask();
+    });
+    await waitFor(() =>
+      expect(native.initPaymentSheet).toHaveBeenCalledTimes(1)
+    );
+    act(() => {
+      result.current.reload();
+    });
+    expect(pending).toHaveLength(2);
+
+    await act(async () => {
+      inits[0]?.({});
+      await nextMacrotask();
+    });
+    await waitFor(() => expect(result.current.status).toBe('loading'));
+    expect(result.current.error).toBeNull();
+    await expect(result.current.confirm()).rejects.toMatchObject({
+      message: 'Payment Sheet is not ready to confirm.',
+    });
+    native.intentCreationCallback.mockClear();
+    await act(async () => {
+      DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+        confirmSurfaceId: initSurface(0),
+        confirmRequestId: 'req-flow-stale',
+        paymentMethod: { id: 'pm_stale' },
+        shouldSavePaymentMethod: false,
+      });
+      await nextMacrotask();
+    });
+    expect(staleConfirm).not.toHaveBeenCalled();
+    expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-flow-stale',
+      error: {
+        code: 'Failed',
+        message: 'This Payment Sheet is no longer active.',
+        localizedMessage: 'This Payment Sheet is no longer active.',
+      },
+    });
+
+    await act(async () => {
+      pending[1]?.(flowConfiguration());
+      await nextMacrotask();
+    });
+    await waitFor(() =>
+      expect(native.initPaymentSheet).toHaveBeenCalledTimes(2)
+    );
+    await act(async () => {
+      inits[1]?.({ paymentOption: { label: 'Card', image: 'img' } });
+      await nextMacrotask();
+    });
+    await waitFor(() => expect(result.current.status).toBe('selected'));
+    expect(native.initPaymentSheet).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ customFlow: true }),
+      resolveClientArgs(stripe)
+    );
+    await act(async () => {
+      await expect(result.current.confirm()).resolves.toEqual({
+        status: 'completed',
+      });
+    });
+    expect(native.confirmPaymentSheetPayment).toHaveBeenCalledWith({
+      confirmSurfaceId: initSurface(1),
+    });
   });
 
   it('selects a payment option, confirms, and reloads from context', async () => {

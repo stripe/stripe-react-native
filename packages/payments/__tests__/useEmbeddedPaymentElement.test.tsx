@@ -3,7 +3,7 @@ import {
   Platform,
   TurboModuleRegistry,
 } from 'react-native';
-import { act, renderHook } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 import {
   FailedError,
   createStripeClient,
@@ -60,6 +60,18 @@ const ready: CreateEmbeddedPaymentElementOptions = {
 
 function client(publishableKey: string): StripeClient {
   return createStripeClient({ publishableKey });
+}
+
+function nextMacrotask(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function createSurface(index: number): string | undefined {
+  return (
+    native.createEmbeddedPaymentElement.mock.calls[index]?.[1] as {
+      confirmSurfaceId?: string;
+    }
+  ).confirmSurfaceId;
 }
 
 beforeEach(() => {
@@ -591,14 +603,11 @@ describe('useEmbeddedPaymentElement', () => {
     expect(result.current.paymentOption).toBeUndefined();
   });
 
-  it('destroys the element when configuration resolves after unmount or a newer load', async () => {
+  it('drops a configuration that resolves after unmount or a newer load', async () => {
     const stripe = client('pk_unmount');
     let resolveConfiguration: (
       value: CreateEmbeddedPaymentElementOptions
     ) => void = () => undefined;
-    const onConfirm = jest.fn(async () => ({
-      clientSecret: 'pi_late_secret',
-    }));
     const { unmount } = renderHook(() =>
       useEmbeddedPaymentElement({
         client: stripe,
@@ -610,47 +619,10 @@ describe('useEmbeddedPaymentElement', () => {
     );
     unmount();
     await act(async () => {
-      resolveConfiguration({
-        ...ready,
-        intent: {
-          mode: {
-            type: 'payment',
-            amount: 100,
-            currencyCode: 'usd',
-            captureMethod: 'Automatic',
-          },
-          onConfirm,
-        },
-      });
-      await Promise.resolve();
-      await Promise.resolve();
+      resolveConfiguration(ready);
+      await nextMacrotask();
     });
-    expect(native.createEmbeddedPaymentElement).toHaveBeenCalledTimes(1);
-    const lateSurface = (
-      native.createEmbeddedPaymentElement.mock.calls[0]?.[1] as {
-        confirmSurfaceId?: string;
-      }
-    ).confirmSurfaceId;
-    DeviceEventEmitter.emit('onConfirmHandlerCallback', {
-      confirmSurfaceId: lateSurface,
-      confirmRequestId: 'req-unmount',
-      paymentMethod: { id: 'pm_late' },
-      shouldSavePaymentMethod: false,
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(onConfirm).not.toHaveBeenCalled();
-    expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
-    expect(native.intentCreationCallback).toHaveBeenCalledWith({
-      confirmRequestId: 'req-unmount',
-      error: {
-        code: 'Failed',
-        message: 'This Embedded Payment Element is no longer active.',
-        localizedMessage: 'This Embedded Payment Element is no longer active.',
-      },
-    });
-    native.intentCreationCallback.mockClear();
+    expect(native.createEmbeddedPaymentElement).not.toHaveBeenCalled();
 
     const pending: Array<(value: CreateEmbeddedPaymentElementOptions) => void> =
       [];
@@ -686,15 +658,10 @@ describe('useEmbeddedPaymentElement', () => {
       await reloaded;
     });
     expect(replaced.result.current.status).toBe('ready');
-    const createCalls = native.createEmbeddedPaymentElement.mock.calls;
-    const liveSurface = (
-      createCalls[createCalls.length - 1]?.[1] as {
-        confirmSurfaceId?: string;
-      }
-    ).confirmSurfaceId;
+    expect(native.createEmbeddedPaymentElement).toHaveBeenCalledTimes(1);
     await act(async () => {
       DeviceEventEmitter.emit('onConfirmHandlerCallback', {
-        confirmSurfaceId: liveSurface,
+        confirmSurfaceId: createSurface(0),
         confirmRequestId: 'req-embedded',
         paymentMethod: { id: 'pm_live' },
         shouldSavePaymentMethod: true,
@@ -743,28 +710,32 @@ describe('useEmbeddedPaymentElement', () => {
       })
     );
     expect(configs).toHaveLength(1);
+    await act(async () => {
+      configs[0]?.({
+        ...ready,
+        intent: { ...ready.intent, onConfirm: olderConfirm },
+      });
+      await nextMacrotask();
+    });
+    await waitFor(() =>
+      expect(native.createEmbeddedPaymentElement).toHaveBeenCalledTimes(1)
+    );
     let reloaded: Promise<void> = Promise.resolve();
     act(() => {
       reloaded = result.current.reload();
     });
     expect(configs).toHaveLength(2);
-    const firstConfig = configs[0];
-    const secondConfig = configs[1];
-    if (firstConfig == null || secondConfig == null) {
-      throw new Error('missing configuration');
-    }
     await act(async () => {
-      firstConfig({
-        ...ready,
-        intent: { ...ready.intent, onConfirm: olderConfirm },
-      });
-      secondConfig({
+      configs[1]?.({
         ...ready,
         intent: { ...ready.intent, onConfirm: newerConfirm },
       });
-      await Promise.resolve();
-      await Promise.resolve();
+      await nextMacrotask();
     });
+    await waitFor(() =>
+      expect(native.createEmbeddedPaymentElement).toHaveBeenCalledTimes(2)
+    );
+    // The older create loses on the iOS create generation and returns through the hook catch.
     const finishOlder = resolvers[0];
     const finishNewer = resolvers[1];
     if (finishOlder == null || finishNewer == null) {
@@ -788,6 +759,191 @@ describe('useEmbeddedPaymentElement', () => {
     expect(newer?.status).toBe('ready');
     expect(olderConfirm).not.toHaveBeenCalled();
     expect(newerConfirm).not.toHaveBeenCalled();
+  });
+
+  it('keeps the ready element when an older configuration resolves after reload', async () => {
+    const stripe = client('pk_stale_configuration');
+    const pending: Array<(value: CreateEmbeddedPaymentElementOptions) => void> =
+      [];
+    const staleConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_stale_secret',
+    }));
+    const liveConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_live_secret',
+    }));
+    const { result } = renderHook(() =>
+      useEmbeddedPaymentElement({
+        client: stripe,
+        getConfiguration: () =>
+          new Promise((resolve) => {
+            pending.push(resolve);
+          }),
+      })
+    );
+    act(() => {
+      void result.current.reload();
+    });
+    expect(pending).toHaveLength(2);
+    expect(native.createEmbeddedPaymentElement).not.toHaveBeenCalled();
+    await act(async () => {
+      pending[1]?.({
+        ...ready,
+        intent: { ...ready.intent, onConfirm: liveConfirm },
+      });
+      await nextMacrotask();
+    });
+    await waitFor(() =>
+      expect(native.createEmbeddedPaymentElement).toHaveBeenCalledTimes(1)
+    );
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    const liveSurface = createSurface(0);
+
+    await act(async () => {
+      pending[0]?.({
+        ...ready,
+        intent: { ...ready.intent, onConfirm: staleConfirm },
+      });
+      await nextMacrotask();
+    });
+    expect(native.createEmbeddedPaymentElement).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe('ready');
+    expect(result.current.error).toBeNull();
+    await act(async () => {
+      DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+        confirmSurfaceId: liveSurface,
+        confirmRequestId: 'req-live',
+        paymentMethod: { id: 'pm_live' },
+        shouldSavePaymentMethod: false,
+      });
+      await nextMacrotask();
+    });
+    expect(staleConfirm).not.toHaveBeenCalled();
+    expect(liveConfirm).toHaveBeenCalledTimes(1);
+    expect(liveConfirm).toHaveBeenCalledWith({
+      type: 'paymentMethod',
+      paymentMethod: { id: 'pm_live' },
+      shouldSavePaymentMethod: false,
+    });
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-live',
+      clientSecret: 'pi_live_secret',
+    });
+    await act(async () => {
+      await expect(result.current.confirm()).resolves.toEqual({
+        status: 'completed',
+      });
+    });
+    expect(native.confirmEmbeddedPaymentElement).toHaveBeenCalledWith(
+      -1,
+      liveSurface
+    );
+  });
+
+  it('drops an older element that finishes create after reload but before the newer configuration', async () => {
+    const stripe = client('pk_older_create');
+    const pending: Array<(value: CreateEmbeddedPaymentElementOptions) => void> =
+      [];
+    const creates: Array<(value: null) => void> = [];
+    native.createEmbeddedPaymentElement.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          creates.push(resolve);
+        })
+    );
+    const staleConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_stale_secret',
+    }));
+    const liveConfirm = jest.fn(async () => ({
+      clientSecret: 'pi_live_secret',
+    }));
+    const { result } = renderHook(() =>
+      useEmbeddedPaymentElement({
+        client: stripe,
+        getConfiguration: () =>
+          new Promise((resolve) => {
+            pending.push(resolve);
+          }),
+      })
+    );
+    await act(async () => {
+      pending[0]?.({
+        ...ready,
+        intent: { ...ready.intent, onConfirm: staleConfirm },
+      });
+      await nextMacrotask();
+    });
+    await waitFor(() =>
+      expect(native.createEmbeddedPaymentElement).toHaveBeenCalledTimes(1)
+    );
+    let reloaded: Promise<void> = Promise.resolve();
+    act(() => {
+      reloaded = result.current.reload();
+    });
+    expect(pending).toHaveLength(2);
+
+    await act(async () => {
+      creates[0]?.(null);
+      await nextMacrotask();
+    });
+    expect(result.current.controller).toBeNull();
+    expect(result.current.status).toBe('loading');
+    expect(result.current.error).toBeNull();
+    native.intentCreationCallback.mockClear();
+    await act(async () => {
+      DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+        confirmSurfaceId: createSurface(0),
+        confirmRequestId: 'req-stale',
+        paymentMethod: { id: 'pm_stale' },
+        shouldSavePaymentMethod: false,
+      });
+      await nextMacrotask();
+    });
+    expect(staleConfirm).not.toHaveBeenCalled();
+    expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-stale',
+      error: {
+        code: 'Failed',
+        message: 'This Embedded Payment Element is no longer active.',
+        localizedMessage: 'This Embedded Payment Element is no longer active.',
+      },
+    });
+
+    await act(async () => {
+      pending[1]?.({
+        ...ready,
+        intent: { ...ready.intent, onConfirm: liveConfirm },
+      });
+      await nextMacrotask();
+    });
+    await waitFor(() =>
+      expect(native.createEmbeddedPaymentElement).toHaveBeenCalledTimes(2)
+    );
+    await act(async () => {
+      creates[1]?.(null);
+      await nextMacrotask();
+    });
+    await act(async () => {
+      await reloaded;
+    });
+    expect(result.current.status).toBe('ready');
+    native.intentCreationCallback.mockClear();
+    await act(async () => {
+      DeviceEventEmitter.emit('onConfirmHandlerCallback', {
+        confirmSurfaceId: createSurface(1),
+        confirmRequestId: 'req-live',
+        paymentMethod: { id: 'pm_live' },
+        shouldSavePaymentMethod: false,
+      });
+      await nextMacrotask();
+    });
+    expect(staleConfirm).not.toHaveBeenCalled();
+    expect(liveConfirm).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
+    expect(native.intentCreationCallback).toHaveBeenCalledWith({
+      confirmRequestId: 'req-live',
+      clientSecret: 'pi_live_secret',
+    });
   });
 
   it('ignores a load error that arrives after unmount', async () => {

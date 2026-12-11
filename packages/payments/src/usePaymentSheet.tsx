@@ -115,6 +115,9 @@ function useSheet(
           );
         }
         const configuration = await getConfigurationRef.current();
+        if (!alive || loadToken.current !== token) {
+          return;
+        }
         const created = flow
           ? await createFlowController(client, configuration)
           : await createPaymentSheet(client, configuration);
