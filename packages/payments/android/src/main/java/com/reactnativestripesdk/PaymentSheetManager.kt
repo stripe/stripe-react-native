@@ -763,13 +763,12 @@ class PaymentSheetManager(
           val imageString =
             try {
               convertDrawableToBase64(paymentOption.icon())
-            } catch (e: Exception) {
-              val result =
-                createError(
-                  PaymentSheetErrorType.Failed.toString(),
-                  "Failed to process payment option image: ${e.message}",
-                )
-              resolvePromise(viewModel, result)
+            } catch (_: Exception) {
+              val option: WritableMap = Arguments.createMap()
+              option.putString("label", paymentOption.label)
+              option.putString("image", "")
+              val additionalFields: Map<String, Any> = mapOf("didCancel" to paymentOptionResult.didCancel)
+              resolvePromise(viewModel, createResult("paymentOption", option, additionalFields))
               return@launch
             }
 

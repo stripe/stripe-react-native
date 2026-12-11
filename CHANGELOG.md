@@ -34,6 +34,7 @@
 * [Fixed] iOS: destroying a Checkout controller waits until an in-flight confirmation leaves the shared checkout session, so creating the next checkout does not fail while the session is still idle.
 * [Fixed] Android: Address Sheet uses the publishable key of the Stripe client installed when the sheet opens.
 * [Fixed] iOS: Financial Connections no longer changes the shared Stripe client's `stripeAccountId` while a sheet is open.
+* [Fixed] Android: Flow Controller presentPaymentSheet returns the selected payment option with an empty image when its icon cannot be encoded, instead of code Failed, matching iOS.
 
 ## 0.87.0 - 2026-12-08
 

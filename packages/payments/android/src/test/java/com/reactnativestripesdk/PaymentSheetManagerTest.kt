@@ -34,6 +34,8 @@ import com.stripe.android.paymentelement.ConfirmCustomPaymentMethodCallback
 import com.stripe.android.paymentelement.CreateIntentWithConfirmationTokenCallback
 import com.stripe.android.paymentelement.PaymentMethodOptionsSetupFutureUsagePreview
 import com.stripe.android.paymentsheet.CreateIntentCallback
+import com.stripe.android.paymentsheet.PaymentOptionResult
+import com.stripe.android.paymentsheet.PaymentOptionResultCallback
 import com.stripe.android.paymentsheet.PaymentSheet
 import com.stripe.android.paymentsheet.model.PaymentOption
 import kotlinx.coroutines.CoroutineStart
@@ -1634,6 +1636,76 @@ class PaymentSheetManagerTest {
         verify(replacement, never()).presentPaymentOptions()
         verify(replacement, never()).confirm()
         presentPromise.resolveCalls.expectNoEvents()
+      }
+    } finally {
+      module.invalidate()
+      context.onHostPause()
+      host.pause().stop().destroy()
+      restoreProcessClient(context, savedStripe, savedKey, savedAccount)
+      restorePaymentConfiguration(context, savedConfiguration)
+    }
+  }
+
+  @Test
+  @OptIn(ApiConfigurationPreview::class, ReactNativeSdkInternal::class)
+  @Suppress("LongMethod")
+  fun presentReturnsTheSelectedOptionWithAnEmptyImageWhenItsIconThrows() = runTest {
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    val savedStripe = StripeClientHolder.stripe
+    val savedKey = StripeClientHolder.publishableKey
+    val savedAccount = StripeClientHolder.stripeAccountId
+    val savedConfiguration = savedPaymentConfiguration(context)
+    installProcessClient(context)
+    PaymentConfiguration.init(context, "pk_test_installed")
+    context.onHostResume(host.get())
+    val module = StripePaymentsModule(context)
+    val optionCallbacks = mutableListOf<PaymentOptionResultCallback>()
+    try {
+      mockConstruction(
+        PaymentSheet.FlowController.Builder::class.java,
+        withSettings().defaultAnswer(RETURNS_SELF),
+      ) { builder, construction ->
+        optionCallbacks.add(construction.arguments().filterIsInstance<PaymentOptionResultCallback>().single())
+        val controller = mock(PaymentSheet.FlowController::class.java)
+        doReturn(controller).`when`(builder).build(any(FragmentActivity::class.java))
+        doAnswer { invocation ->
+          invocation.getArgument<PaymentSheet.FlowController.ConfigCallback>(2).onConfigured(true, null)
+          null
+        }.`when`(controller).configureWithIntentConfiguration(
+          any(PaymentSheet.IntentConfiguration::class.java),
+          any(PaymentSheet.Configuration::class.java),
+          any(PaymentSheet.FlowController.ConfigCallback::class.java),
+        )
+      }.use {
+        val initPromise = RecordingPromise()
+        module.initPaymentSheet(
+          customFlowArguments("controller-a", "surface-a", "confirmHandler"),
+          readableMapOf("publishableKey" to "pk_test_a"),
+          initPromise,
+        )
+        idleMainUntil { initPromise.settled != null }
+        assertNull(checkNotNull(initPromise.settled).getMap("error"))
+
+        for (didCancel in listOf(false, true)) {
+          val presentPromise = RecordingPromise()
+          module.presentPaymentSheet(
+            readableMapOf("controllerId" to "controller-a", "confirmSurfaceId" to "surface-a"),
+            presentPromise,
+          )
+          val option = paymentOption(ThrowingDrawable())
+          val optionResult = mock(PaymentOptionResult::class.java)
+          `when`(optionResult.paymentOption).thenReturn(option)
+          `when`(optionResult.didCancel).thenReturn(didCancel)
+          optionCallbacks.single().onPaymentOptionResult(optionResult)
+          idleMainUntil { presentPromise.settled != null }
+
+          val result = checkNotNull(presentPromise.settled) { "didCancel=$didCancel" }
+          assertNull("didCancel=$didCancel", result.getMap("error"))
+          assertEquals("Card", result.getMap("paymentOption")?.getString("label"))
+          assertEquals("", result.getMap("paymentOption")?.getString("image"))
+          assertEquals(didCancel, result.getBoolean("didCancel"))
+        }
       }
     } finally {
       module.invalidate()
