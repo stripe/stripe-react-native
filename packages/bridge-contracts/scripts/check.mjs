@@ -702,6 +702,7 @@ function typecheckInputs(fixtures, required, paramNames, fail) {
     "import type { Spec as StripeCoreSdk } from '../packages/core/src/specs/NativeStripeCoreSdkModule';",
     "import type { Spec as OnrampSdk } from './specs/NativeOnrampSdkModule';",
     "import type { Spec as StripePayments } from '../packages/payments/src/specs/NativeStripePaymentsModule';",
+    "import type { Spec as StripeFinancialConnections } from '../packages/financial-connections/src/specs/NativeStripeFinancialConnectionsModule';",
     'type StripeSdk = StripePaymentsSdk & StripeCoreSdk;',
     // JSON cannot name enum members, so string enums become their values.
     // Spec params typed `Object` stay untyped; only a type that declares

@@ -1,7 +1,7 @@
-@testable import stripe_react_native
 @_spi(ReactNativeSDK) import StripeCore
 import StripeFinancialConnections
-@testable import StripeReactNativePayments
+import StripeReactNativeCore
+@testable import StripeReactNativeFinancialConnections
 import XCTest
 
 final class FinancialConnectionsMapperTests: XCTestCase {
@@ -14,14 +14,14 @@ final class FinancialConnectionsMapperTests: XCTestCase {
                 financialConnectionsSessionId: "fcsess_test"
             )
 
-            let result = Mappers.financialConnectionsEventToMap(event)
+            let result = mapEvent(event)
 
             let expected: [String: Any] = [
                 "name": name.rawValue,
                 "financialConnectionsSessionId": "fcsess_test",
                 "metadata": [String: Any](),
             ]
-            XCTAssertEqual(result as NSDictionary, expected as NSDictionary)
+            XCTAssertEqual(result, expected as NSDictionary)
         }
     }
 
@@ -32,21 +32,21 @@ final class FinancialConnectionsMapperTests: XCTestCase {
             metadata: FinancialConnectionsEvent.Metadata(errorCode: .noEligibleAccounts)
         )
 
-        let result = Mappers.financialConnectionsEventToMap(event)
+        let result = mapEvent(event)
 
         let expected: [String: Any] = [
             "name": "error",
             "financialConnectionsSessionId": "fcsess_test",
             "metadata": ["errorCode": "no_eligible_accounts"],
         ]
-        XCTAssertEqual(result as NSDictionary, expected as NSDictionary)
+        XCTAssertEqual(result, expected as NSDictionary)
     }
 
     func test_mapToPreCollectedConsent_mapsValues() throws {
-        let result = try FinancialConnections.mapToPreCollectedConsent([
+        let result = try readConsent([
             "preCollectedConsent": [
                 "consent": "fccons_test",
-                "collectedAt": 1_725_000_123,
+                "collectedAt": NSNumber(value: 1_725_000_123),
             ],
         ])
 
@@ -55,20 +55,20 @@ final class FinancialConnectionsMapperTests: XCTestCase {
     }
 
     func test_mapToPreCollectedConsent_returnsNilWhenAbsent() throws {
-        XCTAssertNil(try FinancialConnections.mapToPreCollectedConsent([:]))
+        XCTAssertNil(try readConsent([:]))
     }
 
     func test_mapToPreCollectedConsent_throwsWhenConsentMissing() {
         XCTAssertThrowsError(
-            try FinancialConnections.mapToPreCollectedConsent([
-                "preCollectedConsent": ["collectedAt": 1_725_000_123],
+            try readConsent([
+                "preCollectedConsent": ["collectedAt": NSNumber(value: 1_725_000_123)],
             ])
         )
     }
 
     func test_mapToPreCollectedConsent_throwsWhenCollectedAtIsNotNumeric() {
         XCTAssertThrowsError(
-            try FinancialConnections.mapToPreCollectedConsent([
+            try readConsent([
                 "preCollectedConsent": [
                     "consent": "fccons_test",
                     "collectedAt": "not-a-number",
@@ -79,19 +79,21 @@ final class FinancialConnectionsMapperTests: XCTestCase {
 
     func test_mapToFinancialConnectionsReturnURL_validScheme() {
         XCTAssertEqual(
-            Mappers.mapToFinancialConnectionsReturnURL(urlScheme: "myapp"),
+            financialConnectionsReturnURL(["urlScheme": "myapp"]),
             "myapp://financial_connections_redirect"
         )
         XCTAssertEqual(
-            Mappers.mapToFinancialConnectionsReturnURL(urlScheme: "com.example.app"),
+            financialConnectionsReturnURL(["urlScheme": "com.example.app"]),
             "com.example.app://financial_connections_redirect"
         )
     }
 
     func test_mapToFinancialConnectionsReturnURL_emptyScheme() {
-        XCTAssertEqual(
-            Mappers.mapToFinancialConnectionsReturnURL(urlScheme: ""),
-            "://financial_connections_redirect"
-        )
+        let saved = StripeClientHolder.urlScheme
+        StripeClientHolder.setUrlScheme(nil)
+        defer { StripeClientHolder.setUrlScheme(saved) }
+
+        XCTAssertNil(financialConnectionsReturnURL(["urlScheme": ""]))
+        XCTAssertNil(financialConnectionsReturnURL(nil))
     }
 }

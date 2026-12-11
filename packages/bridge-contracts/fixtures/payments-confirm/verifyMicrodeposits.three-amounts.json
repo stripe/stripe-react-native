@@ -1,10 +1,11 @@
 {
-  "method": "StripeSdk.verifyMicrodeposits",
+  "method": "StripeFinancialConnections.verifyMicrodeposits",
   "description": "amounts must hold exactly two values; checked before any network call.",
   "input": {
     "isPaymentIntent": false,
     "clientSecret": "seti_bridge_secret_contracts",
-    "params": { "amounts": [32, 45, 60] }
+    "params": { "amounts": [32, 45, 60] },
+    "client": null
   },
   "expect": {
     "shared": {
@@ -16,5 +17,8 @@
     "isPaymentIntent": "result.error.code",
     "clientSecret": "result.error.code",
     "params.amounts": "result.error.message"
+  },
+  "unasserted": {
+    "client": "The spec requires client. Null is the omitted call client, and these assertions do not read it."
   }
 }

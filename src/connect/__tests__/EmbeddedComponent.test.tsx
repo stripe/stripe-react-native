@@ -45,12 +45,15 @@ jest.mock('react-native-webview', () => {
 
 jest.mock('../../specs/NativeStripeSdkModule', () =>
   mockCreateNativeStripeSdkMock({
-    collectBankAccountToken: jest.fn(),
-    collectFinancialConnectionsAccounts: jest.fn(),
     openAuthenticatedWebView: jest.fn(),
     downloadAndShareFile: jest.fn(),
   })
 );
+
+jest.mock('@stripe/react-native-financial-connections', () => ({
+  collectBankAccountToken: jest.fn(),
+  collectFinancialConnectionsAccounts: jest.fn(),
+}));
 
 import React from 'react';
 import { render, waitFor, act, cleanup } from '@testing-library/react-native';
@@ -63,10 +66,16 @@ import {
   TurboModuleRegistry,
 } from 'react-native';
 import {
+  CanceledError,
   createStripeClient,
+  FailedError,
   installStripeClient,
   StripeClientProvider,
 } from '@stripe/react-native-core';
+import {
+  collectBankAccountToken,
+  collectFinancialConnectionsAccounts,
+} from '@stripe/react-native-financial-connections';
 import 'react-native-webview';
 import vm from 'vm';
 import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
@@ -1495,7 +1504,7 @@ describe('EmbeddedComponent', () => {
         sendBridgeMessage({ type: 'openFinancialConnections', data });
       });
 
-      expect(NativeStripeSdk.collectBankAccountToken).not.toHaveBeenCalled();
+      expect(collectBankAccountToken).not.toHaveBeenCalled();
       expect(lastInjectedScript()).toContain(code);
     });
 
@@ -1560,9 +1569,7 @@ describe('EmbeddedComponent', () => {
 
       it('drops a Financial Connections result after the document is replaced', async () => {
         let resolveCollect: (value: object) => void = () => {};
-        (
-          NativeStripeSdk.collectBankAccountToken as jest.Mock
-        ).mockImplementationOnce(
+        (collectBankAccountToken as jest.Mock).mockImplementationOnce(
           () =>
             new Promise((resolve) => {
               resolveCollect = resolve;
@@ -1824,10 +1831,9 @@ describe('EmbeddedComponent', () => {
           }
           return { initialise: jest.fn(async () => undefined) };
         }) as typeof TurboModuleRegistry.getEnforcing);
-      const mockCollectBankAccountToken =
-        NativeStripeSdk.collectBankAccountToken as jest.Mock;
+      const mockCollectBankAccountToken = collectBankAccountToken as jest.Mock;
       const mockCollectFinancialConnectionsAccounts =
-        NativeStripeSdk.collectFinancialConnectionsAccounts as jest.Mock;
+        collectFinancialConnectionsAccounts as jest.Mock;
       mockCollectBankAccountToken.mockResolvedValue({
         session: mockSession,
         token: mockToken,
@@ -1844,9 +1850,14 @@ describe('EmbeddedComponent', () => {
         await openFinancialConnections();
 
         expect(mockCollectBankAccountToken).toHaveBeenCalledWith(
+          expect.objectContaining({
+            publishableKey: 'pk_test_123',
+            iosUrlScheme: 'myapp',
+          }),
           'client_secret',
-          { connectedAccountId: 'connected_account' },
-          { publishableKey: 'pk_test_123', urlScheme: 'myapp' }
+          expect.objectContaining({
+            connectedAccountId: 'connected_account',
+          })
         );
         expect(mockCollectFinancialConnectionsAccounts).not.toHaveBeenCalled();
         expect(getLastFinancialConnectionsResult()).toEqual({
@@ -1876,8 +1887,7 @@ describe('EmbeddedComponent', () => {
           }
           return { initialise: jest.fn(async () => undefined) };
         }) as typeof TurboModuleRegistry.getEnforcing);
-      const mockCollectBankAccountToken =
-        NativeStripeSdk.collectBankAccountToken as jest.Mock;
+      const mockCollectBankAccountToken = collectBankAccountToken as jest.Mock;
       mockCollectBankAccountToken.mockResolvedValue({
         session: mockSession,
         token: mockToken,
@@ -1914,9 +1924,14 @@ describe('EmbeddedComponent', () => {
         });
 
         expect(mockCollectBankAccountToken).toHaveBeenCalledWith(
+          expect.objectContaining({
+            publishableKey: 'pk_test_123',
+            iosUrlScheme: 'secondapp',
+          }),
           'client_secret',
-          { connectedAccountId: 'connected_account' },
-          { publishableKey: 'pk_test_123', urlScheme: 'secondapp' }
+          expect.objectContaining({
+            connectedAccountId: 'connected_account',
+          })
         );
       } finally {
         await installStripeClient(
@@ -1933,8 +1948,7 @@ describe('EmbeddedComponent', () => {
         ...mockInitParams,
         publishableKey: 'pk_test_connect',
       });
-      const mockCollectBankAccountToken =
-        NativeStripeSdk.collectBankAccountToken as jest.Mock;
+      const mockCollectBankAccountToken = collectBankAccountToken as jest.Mock;
       mockCollectBankAccountToken.mockResolvedValue({
         session: mockSession,
         token: mockToken,
@@ -1942,14 +1956,17 @@ describe('EmbeddedComponent', () => {
 
       await openFinancialConnections();
 
-      expect(mockCollectBankAccountToken).toHaveBeenCalledWith(
-        'client_secret',
-        { connectedAccountId: 'connected_account' },
-        { publishableKey: 'pk_test_connect' }
+      const [bankClient, clientSecret, params] =
+        mockCollectBankAccountToken.mock.calls[0];
+      expect(clientSecret).toBe('client_secret');
+      expect(bankClient.publishableKey).toBe('pk_test_connect');
+      expect(bankClient.stripeAccountId).toBeUndefined();
+      expect(params).toEqual(
+        expect.objectContaining({
+          connectedAccountId: 'connected_account',
+        })
       );
-      expect(mockCollectBankAccountToken.mock.calls[0][2]).not.toHaveProperty(
-        'stripeAccountId'
-      );
+      expect(params).not.toHaveProperty('stripeAccountId');
     });
 
     it('passes the nearest provider urlScheme on iOS', async () => {
@@ -1970,7 +1987,7 @@ describe('EmbeddedComponent', () => {
           publishableKey: 'pk_test_connect',
         });
         const mockCollectBankAccountToken =
-          NativeStripeSdk.collectBankAccountToken as jest.Mock;
+          collectBankAccountToken as jest.Mock;
         mockCollectBankAccountToken.mockResolvedValue({
           session: mockSession,
           token: mockToken,
@@ -2008,10 +2025,18 @@ describe('EmbeddedComponent', () => {
         });
 
         expect(mockCollectBankAccountToken).toHaveBeenCalledWith(
+          expect.objectContaining({
+            publishableKey: 'pk_test_connect',
+            iosUrlScheme: 'myapp',
+          }),
           'client_secret',
-          { connectedAccountId: 'connected_account' },
-          { publishableKey: 'pk_test_connect', urlScheme: 'myapp' }
+          expect.objectContaining({
+            connectedAccountId: 'connected_account',
+          })
         );
+        expect(
+          mockCollectBankAccountToken.mock.calls[0][0].stripeAccountId
+        ).toBeUndefined();
         expect(mockCollectBankAccountToken.mock.calls[0][2]).not.toHaveProperty(
           'stripeAccountId'
         );
@@ -2023,7 +2048,7 @@ describe('EmbeddedComponent', () => {
     });
 
     it('forwards a session-only result with a null token', async () => {
-      (NativeStripeSdk.collectBankAccountToken as jest.Mock).mockResolvedValue({
+      (collectBankAccountToken as jest.Mock).mockResolvedValue({
         session: mockSession,
       });
 
@@ -2038,24 +2063,28 @@ describe('EmbeddedComponent', () => {
     });
 
     it.each([
-      ['a token without a session', { token: mockToken }],
-      ['neither a session, token, nor error', {}],
-    ])('reports an unexpected error for %s', async (_description, result) => {
-      (NativeStripeSdk.collectBankAccountToken as jest.Mock).mockResolvedValue(
-        result
-      );
+      [
+        'a missing session',
+        new FailedError('Missing Financial Connections session'),
+      ],
+      ['a missing token', new FailedError('Missing bank account token')],
+    ])('reports a package failure for %s', async (_description, error) => {
+      (collectBankAccountToken as jest.Mock).mockRejectedValue(error);
 
       await openFinancialConnections();
 
-      expectUnexpectedError(
-        'Financial Connections completed without a session'
-      );
+      expect(getLastFinancialConnectionsResult()).toEqual({
+        id: 'request',
+        financialConnectionsSession: null,
+        token: null,
+        error: { code: 'Failed', message: error.message },
+      });
     });
 
     it('reports cancellation without an error', async () => {
-      (NativeStripeSdk.collectBankAccountToken as jest.Mock).mockResolvedValue({
-        error: { code: 'Canceled', message: 'Canceled' },
-      });
+      (collectBankAccountToken as jest.Mock).mockRejectedValue(
+        new CanceledError('Canceled')
+      );
 
       await openFinancialConnections();
 
@@ -2068,9 +2097,9 @@ describe('EmbeddedComponent', () => {
     });
 
     it('forwards native errors', async () => {
-      (NativeStripeSdk.collectBankAccountToken as jest.Mock).mockResolvedValue({
-        error: { code: 'Failed', message: 'Native error' },
-      });
+      (collectBankAccountToken as jest.Mock).mockRejectedValue(
+        new FailedError('Native error')
+      );
 
       await openFinancialConnections();
 
@@ -2083,7 +2112,7 @@ describe('EmbeddedComponent', () => {
     });
 
     it('reports rejected promises as unexpected errors', async () => {
-      (NativeStripeSdk.collectBankAccountToken as jest.Mock).mockRejectedValue(
+      (collectBankAccountToken as jest.Mock).mockRejectedValue(
         new Error('Rejected')
       );
 
@@ -2259,9 +2288,7 @@ describe('EmbeddedComponent', () => {
     });
 
     it('calls window.callSetterWithSerializableValue for the Financial Connections result on the wrapper origin and path, not a foreign origin', async () => {
-      (NativeStripeSdk.collectBankAccountToken as jest.Mock).mockResolvedValue(
-        {}
-      );
+      (collectBankAccountToken as jest.Mock).mockResolvedValue({});
       mockLoadWebView = true;
       renderComponent({ component: 'account-onboarding' });
       await waitFor(() => expect(webViewOnMessage).toBeDefined());

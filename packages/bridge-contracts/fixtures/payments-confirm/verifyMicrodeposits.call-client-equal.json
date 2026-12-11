@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.verifyMicrodeposits",
+  "method": "StripeFinancialConnections.verifyMicrodeposits",
   "description": "amounts must hold exactly two values; checked before any network call. The call also passes a client with the runners' process key (pk_test_bridge_contracts); native accepts it and the result is unchanged.",
   "input": {
     "isPaymentIntent": false,

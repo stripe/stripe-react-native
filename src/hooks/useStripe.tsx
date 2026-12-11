@@ -17,14 +17,8 @@ import type {
   SetupIntent,
   CreateTokenResult,
   Token,
-  VerifyMicrodepositsParams,
-  VerifyMicrodepositsForPaymentResult,
-  VerifyMicrodepositsForSetupResult,
-  CollectBankAccountForSetupResult,
-  CollectBankAccountForPaymentResult,
   CanAddCardToWalletParams,
   CanAddCardToWalletResult,
-  FinancialConnections,
   PlatformPay,
   PlatformPayError,
   CreateRadarSessionResult,
@@ -45,13 +39,7 @@ import {
   presentPaymentSheet,
   confirmPaymentSheetPayment,
   createToken,
-  collectBankAccountForPayment,
-  collectBankAccountForSetup,
-  verifyMicrodepositsForPayment,
-  verifyMicrodepositsForSetup,
   canAddCardToWallet,
-  collectBankAccountToken,
-  collectFinancialConnectionsAccounts,
   resetPaymentSheetCustomer,
   isPlatformPaySupported,
   confirmPlatformPaySetupIntent,
@@ -63,8 +51,6 @@ import {
   openPlatformPaySetup,
   createRadarSession,
 } from '../functions';
-import type { CollectBankAccountTokenParams } from '../types/PaymentMethod';
-import type { CollectFinancialConnectionsAccountsParams } from '../types/FinancialConnections';
 
 /**
  * useStripe hook
@@ -190,46 +176,6 @@ export function useStripe() {
     []
   );
 
-  const _collectBankAccountForPayment = useCallback(
-    async (
-      clientSecret: string,
-      params: PaymentMethod.CollectBankAccountParams
-    ): Promise<CollectBankAccountForPaymentResult> => {
-      return guard(() => collectBankAccountForPayment(clientSecret, params));
-    },
-    [guard]
-  );
-
-  const _collectBankAccountForSetup = useCallback(
-    async (
-      clientSecret: string,
-      params: PaymentMethod.CollectBankAccountParams
-    ): Promise<CollectBankAccountForSetupResult> => {
-      return guard(() => collectBankAccountForSetup(clientSecret, params));
-    },
-    [guard]
-  );
-
-  const _verifyMicrodepositsForPayment = useCallback(
-    async (
-      clientSecret: string,
-      params: VerifyMicrodepositsParams
-    ): Promise<VerifyMicrodepositsForPaymentResult> => {
-      return guard(() => verifyMicrodepositsForPayment(clientSecret, params));
-    },
-    [guard]
-  );
-
-  const _verifyMicrodepositsForSetup = useCallback(
-    async (
-      clientSecret: string,
-      params: VerifyMicrodepositsParams
-    ): Promise<VerifyMicrodepositsForSetupResult> => {
-      return guard(() => verifyMicrodepositsForSetup(clientSecret, params));
-    },
-    [guard]
-  );
-
   const _canAddCardToWallet = useCallback(
     async (
       params: CanAddCardToWalletParams
@@ -237,28 +183,6 @@ export function useStripe() {
       return canAddCardToWallet(params);
     },
     []
-  );
-
-  const _collectBankAccountToken = useCallback(
-    async (
-      clientSecret: string,
-      params?: CollectBankAccountTokenParams
-    ): Promise<FinancialConnections.TokenResult> => {
-      return guard(() => collectBankAccountToken(clientSecret, params));
-    },
-    [guard]
-  );
-
-  const _collectFinancialConnectionsAccounts = useCallback(
-    async (
-      clientSecret: string,
-      params?: CollectFinancialConnectionsAccountsParams
-    ): Promise<FinancialConnections.SessionResult> => {
-      return guard(() =>
-        collectFinancialConnectionsAccounts(clientSecret, params)
-      );
-    },
-    [guard]
   );
 
   const _resetPaymentSheetCustomer = useCallback(async (): Promise<null> => {
@@ -354,13 +278,7 @@ export function useStripe() {
     presentPaymentSheet: _presentPaymentSheet,
     initPaymentSheet: _initPaymentSheet,
     createToken: _createToken,
-    collectBankAccountForPayment: _collectBankAccountForPayment,
-    collectBankAccountForSetup: _collectBankAccountForSetup,
-    verifyMicrodepositsForPayment: _verifyMicrodepositsForPayment,
-    verifyMicrodepositsForSetup: _verifyMicrodepositsForSetup,
     canAddCardToWallet: _canAddCardToWallet,
-    collectBankAccountToken: _collectBankAccountToken,
-    collectFinancialConnectionsAccounts: _collectFinancialConnectionsAccounts,
     /**
      * You must call this method when the user logs out from your app. This will ensure that
      * any persisted authentication state in the PaymentSheet, such as authentication cookies,

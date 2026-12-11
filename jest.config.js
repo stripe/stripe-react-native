@@ -32,6 +32,10 @@ module.exports = async () => {
     moduleNameMapper: {
       '^.+/package\\.json$': '<rootDir>/package.json',
       '^@stripe/react-native-payments/(.*)$': '<rootDir>/packages/payments/$1',
+      '^@stripe/react-native-financial-connections$':
+        '<rootDir>/packages/financial-connections/src/index.ts',
+      '^@stripe/react-native-financial-connections/(.*)$':
+        '<rootDir>/packages/financial-connections/$1',
     },
     collectCoverage: true,
     coverageDirectory: '<rootDir>/coverage/jest',

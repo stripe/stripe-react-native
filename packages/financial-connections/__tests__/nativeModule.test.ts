@@ -152,8 +152,23 @@ describe('financial connections native module', () => {
     );
     expect(podspec).toContain("s.platforms    = { :ios => '15.0' }");
     expect(podspec).toContain("s.dependency 'stripe-react-native-core'");
-    expect(podspec).toContain("'StripeFinancialConnections'");
+    expect(podspec).toContain("products: ['StripeFinancialConnections']");
+    expect(podspec).toContain(
+      "s.dependency 'StripeFinancialConnections', stripe_version"
+    );
+    expect(podspec).not.toContain("s.dependency 'StripePayments'");
+    expect(podspec).not.toMatch(/products:\s*\[[^\]]*StripePayments/);
     expect(podspec).toContain('StripeReactNativeFinancialConnections');
+    expect(readRepo('packages/core/stripe_spm.rb'))
+      .toContain(`CORE_PRODUCTS = %w[
+    StripeIssuing
+  ]`);
+    expect(readRepo('stripe-react-native.podspec')).not.toContain(
+      "core.dependency 'StripeFinancialConnections'"
+    );
+    expect(readRepo('android/build.gradle')).not.toContain(
+      'com.stripe:financial-connections:'
+    );
     for (const forbidden of [
       'StripePaymentSheet',
       'stripe-react-native-payments',

@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.collectBankAccountToken",
+  "method": "StripeFinancialConnections.collectBankAccountToken",
   "description": "Pre-collected consent without a consent string. Both platforms resolve the same error before presenting anything.",
   "skipTypecheck": "PreCollectedConsent requires consent; this fixture omits it to pin the validation.",
   "input": {

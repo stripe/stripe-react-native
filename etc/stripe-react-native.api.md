@@ -1332,9 +1332,6 @@ export enum CollectBankAccountError {
 }
 
 // @public (undocumented)
-export const collectBankAccountForPayment: (clientSecret: string, params: PaymentMethod.CollectBankAccountParams) => Promise<CollectBankAccountForPaymentResult>;
-
-// @public (undocumented)
 export type CollectBankAccountForPaymentResult = {
     paymentIntent: PaymentIntent.Result;
     error?: undefined;
@@ -1342,9 +1339,6 @@ export type CollectBankAccountForPaymentResult = {
     paymentIntent?: undefined;
     error: StripeError<CollectBankAccountError>;
 };
-
-// @public (undocumented)
-export const collectBankAccountForSetup: (clientSecret: string, params: PaymentMethod.CollectBankAccountParams) => Promise<CollectBankAccountForSetupResult>;
 
 // @public (undocumented)
 export type CollectBankAccountForSetupResult = {
@@ -1382,9 +1376,6 @@ type CollectBankAccountParams_2 = {
     };
 };
 
-// @public
-export const collectBankAccountToken: (clientSecret: string, params?: CollectBankAccountTokenParams) => Promise<FinancialConnections.TokenResult>;
-
 // @public (undocumented)
 type CollectBankAccountTokenParams = {
     style?: UserInterfaceStyle;
@@ -1392,9 +1383,6 @@ type CollectBankAccountTokenParams = {
     connectedAccountId?: string;
     preCollectedConsent?: PreCollectedConsent;
 };
-
-// @public
-export const collectFinancialConnectionsAccounts: (clientSecret: string, params?: CollectFinancialConnectionsAccountsParams) => Promise<FinancialConnections.SessionResult>;
 
 // @public (undocumented)
 type CollectFinancialConnectionsAccountsParams = {
@@ -2172,7 +2160,7 @@ declare namespace FinancialConnections {
         PreCollectedConsent,
         CollectFinancialConnectionsAccountsParams,
         SessionResult,
-        TokenResult,
+        TokenResult_2 as TokenResult,
         Session,
         BankAccountToken,
         Account,
@@ -3620,7 +3608,7 @@ declare namespace PlatformPay {
         ShippingContact,
         IsGooglePaySupportedParams,
         PaymentMethodResult,
-        TokenResult_2 as TokenResult,
+        TokenResult,
         ConfirmPaymentResult_2 as ConfirmPaymentResult,
         ConfirmSetupIntentResult_2 as ConfirmSetupIntentResult
     }
@@ -4048,9 +4036,6 @@ type SessionResult = {
     error: StripeError<FinancialConnectionsSheetError>;
 };
 
-// @public (undocumented)
-export const setFinancialConnectionsForceNativeFlow: (enabled: boolean) => Promise<void>;
-
 declare namespace SetupIntent {
     export {
         Result_4 as Result,
@@ -4412,17 +4397,6 @@ export { Token }
 
 // @public (undocumented)
 type TokenResult = {
-    session: Session;
-    token: BankAccountToken;
-    error?: undefined;
-} | {
-    session?: undefined;
-    token?: undefined;
-    error: StripeError<FinancialConnectionsSheetError>;
-};
-
-// @public (undocumented)
-type TokenResult_2 = {
     token: Result_5;
     shippingContact?: ShippingContact;
     error?: undefined;
@@ -4430,6 +4404,17 @@ type TokenResult_2 = {
     token?: undefined;
     shippingContact?: undefined;
     error: StripeError<PlatformPayError>;
+};
+
+// @public (undocumented)
+type TokenResult_2 = {
+    session: Session;
+    token: BankAccountToken;
+    error?: undefined;
+} | {
+    session?: undefined;
+    token?: undefined;
+    error: StripeError<FinancialConnectionsSheetError>;
 };
 
 // @public (undocumented)
@@ -4542,13 +4527,6 @@ export interface UseEmbeddedPaymentElementResult {
     paymentOption: PaymentOptionDisplayData | null;
     update: (intentConfig: PaymentSheet.IntentConfiguration) => void;
 }
-
-// @public
-export function useFinancialConnectionsSheet(): {
-    collectBankAccountToken: (clientSecret: string, params?: CollectBankAccountTokenParams) => Promise<TokenResult>;
-    collectFinancialConnectionsAccounts: (clientSecret: string, params?: CollectFinancialConnectionsAccountsParams) => Promise<SessionResult>;
-    loading: boolean;
-};
 
 // @public
 export function useLinkController(): {
@@ -4667,13 +4645,7 @@ export function useStripe(): {
     presentPaymentSheet: (options?: PaymentSheet.PresentOptions) => Promise<PresentPaymentSheetResult>;
     initPaymentSheet: (params: PaymentSheet.SetupParams) => Promise<InitPaymentSheetResult>;
     createToken: (params: Token.CreateParams) => Promise<CreateTokenResult>;
-    collectBankAccountForPayment: (clientSecret: string, params: PaymentMethod.CollectBankAccountParams) => Promise<CollectBankAccountForPaymentResult>;
-    collectBankAccountForSetup: (clientSecret: string, params: PaymentMethod.CollectBankAccountParams) => Promise<CollectBankAccountForSetupResult>;
-    verifyMicrodepositsForPayment: (clientSecret: string, params: VerifyMicrodepositsParams) => Promise<VerifyMicrodepositsForPaymentResult>;
-    verifyMicrodepositsForSetup: (clientSecret: string, params: VerifyMicrodepositsParams) => Promise<VerifyMicrodepositsForSetupResult>;
     canAddCardToWallet: (params: CanAddCardToWalletParams) => Promise<CanAddCardToWalletResult>;
-    collectBankAccountToken: (clientSecret: string, params?: CollectBankAccountTokenParams) => Promise<FinancialConnections.TokenResult>;
-    collectFinancialConnectionsAccounts: (clientSecret: string, params?: CollectFinancialConnectionsAccountsParams) => Promise<FinancialConnections.SessionResult>;
     resetPaymentSheetCustomer: () => Promise<null>;
     isPlatformPaySupported: (params?: {
         googlePay?: PlatformPay.IsGooglePaySupportedParams;
@@ -4731,9 +4703,6 @@ export enum VerifyMicrodepositsError {
 }
 
 // @public (undocumented)
-export const verifyMicrodepositsForPayment: (clientSecret: string, params: VerifyMicrodepositsParams) => Promise<VerifyMicrodepositsForPaymentResult>;
-
-// @public (undocumented)
 export type VerifyMicrodepositsForPaymentResult = {
     paymentIntent: PaymentIntent.Result;
     error?: undefined;
@@ -4741,9 +4710,6 @@ export type VerifyMicrodepositsForPaymentResult = {
     paymentIntent?: undefined;
     error: StripeError<VerifyMicrodepositsError>;
 };
-
-// @public (undocumented)
-export const verifyMicrodepositsForSetup: (clientSecret: string, params: VerifyMicrodepositsParams) => Promise<VerifyMicrodepositsForSetupResult>;
 
 // @public (undocumented)
 export type VerifyMicrodepositsForSetupResult = {

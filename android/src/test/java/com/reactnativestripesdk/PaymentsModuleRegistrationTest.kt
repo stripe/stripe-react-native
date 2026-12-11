@@ -94,7 +94,6 @@ class PaymentsModuleRegistrationTest {
       assertThat(unextractedMethods).doesNotContain(method)
     }
     val unextractedStay = listOf(
-      "collectBankAccount",
       "canAddCardToWallet",
       "isCardInWallet",
       "openAuthenticatedWebView",

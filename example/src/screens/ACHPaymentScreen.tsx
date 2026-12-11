@@ -1,17 +1,18 @@
 import { PaymentIntent } from '@stripe/stripe-react-native';
 import React, { useState } from 'react';
 import { Alert, StyleSheet, TextInput, View } from 'react-native';
+import { useConfirmPayment } from '@stripe/stripe-react-native';
 import {
-  useConfirmPayment,
-  verifyMicrodepositsForPayment,
-  VerifyMicrodepositsParams,
   collectBankAccountForPayment,
-  FinancialConnections,
-} from '@stripe/stripe-react-native';
+  verifyMicrodepositsForPayment,
+  type FinancialConnectionsEvent,
+  type VerifyMicrodepositsParams,
+} from '@stripe/react-native-financial-connections';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent } from '../api/backend';
 import { colors } from '../colors';
+import { installedBankClient, sheetError } from '../financialConnectionsClient';
 
 export default function ACHPaymentScreen() {
   const [name, setName] = useState('David Wallace');
@@ -133,25 +134,34 @@ export default function ACHPaymentScreen() {
 
     setSecret(clientSecret);
 
-    const onEvent = (event: FinancialConnections.FinancialConnectionsEvent) => {
+    const onEvent = (event: FinancialConnectionsEvent) => {
       let value = JSON.stringify(event, null, 2);
       console.log(`Received Financial Connections event: ${value}`);
     };
 
-    const { paymentIntent, error } = await collectBankAccountForPayment(
-      clientSecret,
-      {
-        paymentMethodType: 'USBankAccount',
-        paymentMethodData: {
-          billingDetails: {
-            name,
-            email,
+    let paymentIntent:
+      | { status: string; nextAction: { type: string } | null }
+      | undefined;
+    let error: { code: string; message: string } | undefined;
+    try {
+      paymentIntent = await collectBankAccountForPayment(
+        await installedBankClient(),
+        clientSecret,
+        {
+          paymentMethodType: 'USBankAccount',
+          paymentMethodData: {
+            billingDetails: {
+              name,
+              email,
+            },
           },
-        },
-        style: 'alwaysLight',
-        onEvent: onEvent,
-      }
-    );
+          style: 'alwaysLight',
+          onEvent: onEvent,
+        }
+      );
+    } catch (caught) {
+      error = sheetError(caught);
+    }
 
     if (error) {
       console.log(error);
@@ -184,10 +194,17 @@ export default function ACHPaymentScreen() {
         }
       : { descriptorCode: verificationText };
 
-    const { paymentIntent, error } = await verifyMicrodepositsForPayment(
-      secret,
-      params
-    );
+    let paymentIntent: { status: string } | undefined;
+    let error: { code: string; message: string } | undefined;
+    try {
+      paymentIntent = await verifyMicrodepositsForPayment(
+        await installedBankClient(),
+        secret,
+        params
+      );
+    } catch (caught) {
+      error = sheetError(caught);
+    }
 
     if (error) {
       Alert.alert(`Error code: ${error.code}`, error.message);

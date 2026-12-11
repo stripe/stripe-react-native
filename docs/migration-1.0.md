@@ -702,5 +702,5 @@ const client = createStripeClient({ publishableKey: 'pk_...' });
 const { session } = await collectFinancialConnectionsAccounts(client, clientSecret);
 ```
 
-`@stripe/stripe-react-native` still exposes the previous functions and `useFinancialConnectionsSheet` until an app switches imports.
+`@stripe/stripe-react-native` does not export these functions. Connect onboarding calls `collectBankAccountToken` through a lazy `require` of this package. If the package is not installed, that request returns an install error and the rest of Connect still runs.
 

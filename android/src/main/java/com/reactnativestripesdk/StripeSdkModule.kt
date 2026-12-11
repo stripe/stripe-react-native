@@ -28,32 +28,17 @@ import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.modules.systeminfo.ReactNativeVersion
-import com.reactnativestripe.core.ProcessClientGuard
 import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.pushprovisioning.PushProvisioningProxy
 import com.reactnativestripesdk.pushprovisioning.TapAndPayProxy
 import com.reactnativestripesdk.utils.DefaultActivityLifecycleCallbacks
-import com.reactnativestripesdk.utils.ErrorType
-import com.reactnativestripesdk.utils.StripeUIManager
 import com.reactnativestripesdk.utils.createCanAddCardResult
 import com.reactnativestripesdk.utils.createError
 import com.reactnativestripesdk.utils.createMissingActivityError
-import com.reactnativestripesdk.utils.createMissingInitError
-import com.reactnativestripesdk.utils.createResult
 import com.reactnativestripesdk.utils.getBooleanOr
 import com.reactnativestripesdk.utils.getValOr
-import com.reactnativestripesdk.utils.mapFromPaymentIntentResult
-import com.reactnativestripesdk.utils.mapFromSetupIntentResult
-import com.reactnativestripesdk.utils.mapToPaymentMethodType
-import com.reactnativestripesdk.utils.mapToPreCollectedConsent
-import com.stripe.android.ApiResultCallback
-import com.stripe.android.Stripe
 import com.stripe.android.core.ApiVersion
 import com.stripe.android.core.reactnative.ReactNativeSdkInternal
-import com.stripe.android.model.PaymentIntent
-import com.stripe.android.model.PaymentMethod
-import com.stripe.android.model.SetupIntent
-import com.stripe.android.payments.bankaccount.CollectBankAccountConfiguration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -66,48 +51,7 @@ class StripeSdkModule(
 
   private val application = reactContext.applicationContext as Application
 
-  private data class InstalledCall(
-    val stripe: Stripe,
-    val publishableKey: String,
-    val stripeAccountId: String?,
-  )
-
-  private fun tokenStripeAndAccount(
-    callClient: ProcessClientGuard.CallClient?,
-    installed: StripeClientHolder.Installed,
-  ): Pair<Stripe, String?>? {
-    val processStripe = installed.stripe ?: return null
-    return if (callClient != null) {
-      CallStripeInstances.stripe(reactApplicationContext, callClient) to callClient.stripeAccountId
-    } else {
-      processStripe to installed.stripeAccountId
-    }
-  }
-
-  private fun installedCall(
-    client: ReadableMap?,
-    promise: Promise,
-  ): InstalledCall? {
-    val installed = StripeClientHolder.installed()
-    val callClient = ProcessClientGuard.callClientOrNull(client, installed)
-    val (stripe, account) =
-      tokenStripeAndAccount(callClient, installed) ?: run {
-        promise.resolve(createMissingInitError())
-        return null
-      }
-    val publishableKey =
-      callClient?.publishableKey ?: installed.publishableKey ?: run {
-        promise.resolve(createMissingInitError())
-        return null
-      }
-    return InstalledCall(stripe, publishableKey, account)
-  }
-
   private var boundClientGeneration = -1
-
-  private val stripeUIManagers = mutableListOf<StripeUIManager>()
-  private var collectBankAccountLauncherManager: CollectBankAccountLauncherManager? = null
-  private var financialConnectionsSheetManager: FinancialConnectionsSheetManager? = null
 
   internal var composeCompatView: StripeAbstractComposeView.CompatView? = null
 
@@ -120,20 +64,6 @@ class StripeSdkModule(
   override fun invalidate() {
     application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
     super.invalidate()
-
-    stripeUIManagers.forEach { it.destroy() }
-    stripeUIManagers.clear()
-  }
-
-  private fun registerStripeUIManager(uiManager: StripeUIManager) {
-    uiManager.create()
-    stripeUIManagers.add(uiManager)
-  }
-
-  private fun unregisterStripeUIManager(uiManager: StripeUIManager?) {
-    val uiManager = uiManager ?: return
-    uiManager.destroy()
-    stripeUIManagers.remove(uiManager)
   }
 
   @SuppressLint("RestrictedApi")
@@ -239,232 +169,6 @@ class StripeSdkModule(
         promise.resolve(result)
       }
     }
-  }
-
-  @ReactMethod
-  override fun collectBankAccount(
-    isPaymentIntent: Boolean,
-    clientSecret: String,
-    params: ReadableMap,
-    client: ReadableMap?,
-    promise: Promise,
-  ) {
-    bindInstalledClient()
-    val paymentMethodData = params.getMap("paymentMethodData")
-    val paymentMethodType = mapToPaymentMethodType(getValOr(params, "paymentMethodType", null))
-    val billingDetails = paymentMethodData?.getMap("billingDetails")
-    val accountName = billingDetails?.getString("name")
-    if (paymentMethodType == PaymentMethod.Type.USBankAccount && accountName.isNullOrEmpty()) {
-      promise.resolve(
-        createError(
-          ErrorType.Failed.toString(),
-          "You must provide a name when collecting US bank account details.",
-        ),
-      )
-      return
-    }
-    val call = installedCall(client, promise) ?: return
-    if (paymentMethodType != PaymentMethod.Type.USBankAccount) {
-      promise.resolve(
-        createError(
-          ErrorType.Failed.toString(),
-          "collectBankAccount currently only accepts the USBankAccount payment method type.",
-        ),
-      )
-      return
-    }
-
-    val collectParams =
-      CollectBankAccountConfiguration.USBankAccount(
-        accountName ?: "",
-        billingDetails?.getString("email"),
-      )
-
-    val preCollectedConsent =
-      mapToPreCollectedConsent(params).getOrElse {
-        promise.resolve(createError(ErrorType.Failed.toString(), it.message))
-        return
-      }
-
-    unregisterStripeUIManager(collectBankAccountLauncherManager)
-    collectBankAccountLauncherManager =
-      CollectBankAccountLauncherManager(
-        context = reactApplicationContext,
-        publishableKey = call.publishableKey,
-        stripeAccountId = call.stripeAccountId,
-        clientSecret = clientSecret,
-        isPaymentIntent = isPaymentIntent,
-        collectParams = collectParams,
-        preCollectedConsent = preCollectedConsent,
-      ).also {
-        registerStripeUIManager(it)
-        it.present(promise)
-      }
-  }
-
-  @ReactMethod
-  @Suppress("LongMethod")
-  override fun verifyMicrodeposits(
-    isPaymentIntent: Boolean,
-    clientSecret: String,
-    params: ReadableMap,
-    client: ReadableMap?,
-    promise: Promise,
-  ) {
-    bindInstalledClient()
-    val call = installedCall(client, promise) ?: return
-    val amounts = params.getArray("amounts")
-    val descriptorCode = params.getString("descriptorCode")
-
-    if ((amounts != null && descriptorCode != null) || (amounts == null && descriptorCode == null)) {
-      promise.resolve(
-        createError(
-          ErrorType.Failed.toString(),
-          "You must provide either amounts OR descriptorCode, not both.",
-        ),
-      )
-      return
-    }
-
-    val paymentCallback =
-      object : ApiResultCallback<PaymentIntent> {
-        override fun onError(e: Exception) {
-          promise.resolve(createError(ErrorType.Failed.toString(), e))
-        }
-
-        override fun onSuccess(result: PaymentIntent) {
-          promise.resolve(createResult("paymentIntent", mapFromPaymentIntentResult(result)))
-        }
-      }
-
-    val setupCallback =
-      object : ApiResultCallback<SetupIntent> {
-        override fun onError(e: Exception) {
-          promise.resolve(createError(ErrorType.Failed.toString(), e))
-        }
-
-        override fun onSuccess(result: SetupIntent) {
-          promise.resolve(createResult("setupIntent", mapFromSetupIntentResult(result)))
-        }
-      }
-
-    amounts?.let {
-      if (it.size() != 2) {
-        promise.resolve(
-          createError(
-            ErrorType.Failed.toString(),
-            "Expected 2 integers in the amounts array, but received ${it.size()}",
-          ),
-        )
-        return
-      }
-
-      if (isPaymentIntent) {
-        call.stripe.verifyPaymentIntentWithMicrodeposits(
-          clientSecret,
-          it.getInt(0),
-          it.getInt(1),
-          paymentCallback,
-        )
-      } else {
-        call.stripe.verifySetupIntentWithMicrodeposits(
-          clientSecret,
-          it.getInt(0),
-          it.getInt(1),
-          setupCallback,
-        )
-      }
-    } ?: descriptorCode?.let {
-      if (isPaymentIntent) {
-        call.stripe.verifyPaymentIntentWithMicrodeposits(
-          clientSecret,
-          it,
-          paymentCallback,
-        )
-      } else {
-        call.stripe.verifySetupIntentWithMicrodeposits(
-          clientSecret,
-          it,
-          setupCallback,
-        )
-      }
-    }
-  }
-
-  @ReactMethod
-  override fun collectBankAccountToken(
-    clientSecret: String,
-    params: ReadableMap,
-    client: ReadableMap?,
-    promise: Promise,
-  ) {
-    bindInstalledClient()
-    val preCollectedConsent =
-      mapToPreCollectedConsent(params).getOrElse {
-        promise.resolve(createError(ErrorType.Failed.toString(), it.message))
-        return
-      }
-    val call = installedCall(client, promise) ?: return
-
-    // Use connectedAccountId from params if provided, otherwise fall back to the call's or global stripeAccountId
-    val accountId = getValOr(params, "connectedAccountId", null) ?: call.stripeAccountId
-
-    unregisterStripeUIManager(financialConnectionsSheetManager)
-    financialConnectionsSheetManager =
-      FinancialConnectionsSheetManager(
-        context = reactApplicationContext,
-        clientSecret = clientSecret,
-        mode = FinancialConnectionsSheetManager.Mode.ForToken,
-        publishableKey = call.publishableKey,
-        stripeAccountId = accountId,
-        preCollectedConsent = preCollectedConsent,
-      ).also {
-        registerStripeUIManager(it)
-        it.present(promise)
-      }
-  }
-
-  @ReactMethod
-  override fun collectFinancialConnectionsAccounts(
-    clientSecret: String,
-    params: ReadableMap,
-    client: ReadableMap?,
-    promise: Promise,
-  ) {
-    bindInstalledClient()
-    val call = installedCall(client, promise) ?: return
-
-    // Use connectedAccountId from params if provided, otherwise fall back to the call's or global stripeAccountId
-    val accountId = getValOr(params, "connectedAccountId", null) ?: call.stripeAccountId
-
-    val preCollectedConsent =
-      mapToPreCollectedConsent(params).getOrElse {
-        promise.resolve(createError(ErrorType.Failed.toString(), it.message))
-        return
-      }
-
-    unregisterStripeUIManager(financialConnectionsSheetManager)
-    financialConnectionsSheetManager =
-      FinancialConnectionsSheetManager(
-        context = reactApplicationContext,
-        clientSecret = clientSecret,
-        mode = FinancialConnectionsSheetManager.Mode.ForSession,
-        publishableKey = call.publishableKey,
-        stripeAccountId = accountId,
-        preCollectedConsent = preCollectedConsent,
-      ).also {
-        registerStripeUIManager(it)
-        it.present(promise)
-      }
-  }
-
-  @ReactMethod
-  override fun setFinancialConnectionsForceNativeFlow(
-    enabled: Boolean,
-    promise: Promise,
-  ) {
-    bindInstalledClient()
-    // noop, iOS only
   }
 
   @ReactMethod

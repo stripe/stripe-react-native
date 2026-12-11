@@ -1,16 +1,17 @@
 import { SetupIntent } from '@stripe/stripe-react-native';
 import React, { useState } from 'react';
 import { Alert, StyleSheet, TextInput, View } from 'react-native';
+import { useConfirmSetupIntent } from '@stripe/stripe-react-native';
 import {
-  useConfirmSetupIntent,
-  verifyMicrodepositsForSetup,
-  VerifyMicrodepositsParams,
   collectBankAccountForSetup,
-} from '@stripe/stripe-react-native';
+  verifyMicrodepositsForSetup,
+  type VerifyMicrodepositsParams,
+} from '@stripe/react-native-financial-connections';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createSetupIntent } from '../api/backend';
 import { colors } from '../colors';
+import { installedBankClient, sheetError } from '../financialConnectionsClient';
 
 export default function ACHSetupScreen() {
   const [name, setName] = useState('David Wallace');
@@ -120,19 +121,28 @@ export default function ACHSetupScreen() {
 
     setSecret(clientSecret);
 
-    const { setupIntent, error } = await collectBankAccountForSetup(
-      clientSecret,
-      {
-        paymentMethodType: 'USBankAccount',
-        paymentMethodData: {
-          billingDetails: {
-            name,
-            email,
+    let setupIntent:
+      | { status: string; nextAction: { type: string } | null }
+      | undefined;
+    let error: { code: string; message: string } | undefined;
+    try {
+      setupIntent = await collectBankAccountForSetup(
+        await installedBankClient(),
+        clientSecret,
+        {
+          paymentMethodType: 'USBankAccount',
+          paymentMethodData: {
+            billingDetails: {
+              name,
+              email,
+            },
           },
-        },
-        style: 'automatic',
-      }
-    );
+          style: 'automatic',
+        }
+      );
+    } catch (caught) {
+      error = sheetError(caught);
+    }
 
     if (error) {
       console.log(error);
@@ -165,10 +175,17 @@ export default function ACHSetupScreen() {
         }
       : { descriptorCode: verificationText };
 
-    const { setupIntent, error } = await verifyMicrodepositsForSetup(
-      secret,
-      params
-    );
+    let setupIntent: { status: string } | undefined;
+    let error: { code: string; message: string } | undefined;
+    try {
+      setupIntent = await verifyMicrodepositsForSetup(
+        await installedBankClient(),
+        secret,
+        params
+      );
+    } catch (caught) {
+      error = sheetError(caught);
+    }
 
     if (error) {
       Alert.alert(`Error code: ${error.code}`, error.message);

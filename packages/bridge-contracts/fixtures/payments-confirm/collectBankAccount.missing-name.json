@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.collectBankAccount",
+  "method": "StripeFinancialConnections.collectBankAccount",
   "description": "US bank account collection needs billingDetails.name; checked before the Financial Connections sheet is launched.",
   "input": {
     "isPaymentIntent": true,
@@ -9,7 +9,8 @@
       "paymentMethodData": {
         "billingDetails": { "name": "", "email": "jenny@example.com" }
       }
-    }
+    },
+    "client": null
   },
   "expect": {
     "shared": {
@@ -24,6 +25,7 @@
     "params.paymentMethodData.billingDetails.name": "result.error.message"
   },
   "unasserted": {
-    "params.paymentMethodData.billingDetails.email": "Read only after the name check, which fails first."
+    "params.paymentMethodData.billingDetails.email": "Read only after the name check, which fails first.",
+    "client": "The spec requires client. Null is the omitted call client, and these assertions do not read it."
   }
 }

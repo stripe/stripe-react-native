@@ -204,7 +204,7 @@ describe('payments native module', () => {
     expect(rootPodspec).toContain(
       "core.dependency 'stripe-react-native-payments'"
     );
-    expect(rootPodspec).toContain(
+    expect(rootPodspec).not.toContain(
       "core.dependency 'StripeFinancialConnections', stripe_version"
     );
     expect(rootPodspec).toContain(
@@ -217,7 +217,6 @@ describe('payments native module', () => {
     );
     const spm = readRepo('packages/core/stripe_spm.rb');
     expect(spm).toContain(`CORE_PRODUCTS = %w[
-    StripeFinancialConnections
     StripeIssuing
   ]`);
     expect(spm).not.toContain('UNEXTRACTED_PRODUCTS');
@@ -315,8 +314,9 @@ describe('payments native module', () => {
       expect(moduleSource).toContain(`RCT_EXPORT_METHOD(${method}`);
       expect(legacyModule).not.toContain(`RCT_EXPORT_METHOD(${method}`);
     }
+    expect(legacyModule).not.toContain('RCT_EXPORT_METHOD(collectBankAccount');
+    expect(moduleSource).not.toContain('RCT_EXPORT_METHOD(collectBankAccount');
     for (const method of [
-      'collectBankAccount',
       'canAddCardToWallet',
       'isCardInWallet',
       'openAuthenticatedWebView',
@@ -423,8 +423,9 @@ describe('payments native module', () => {
     const legacyModuleKt = readRepo(
       'android/src/main/java/com/reactnativestripesdk/StripeSdkModule.kt'
     );
+    expect(legacyModuleKt).not.toContain('fun collectBankAccount(');
+    expect(moduleSourceKt).not.toContain('fun collectBankAccount(');
     for (const method of [
-      'collectBankAccount',
       'canAddCardToWallet',
       'isCardInWallet',
       'openAuthenticatedWebView',
@@ -454,7 +455,7 @@ describe('payments native module', () => {
     );
   });
 
-  it('keeps financial-connections on the root Android module without redeclaring stripe-android or payment-method-messaging', () => {
+  it('leaves the full financial-connections artifact off the root Android module', () => {
     const rootGradle = readRepo('android/build.gradle');
     const declares = (configuration: string, artifact: string) =>
       rootGradle.split('\n').some((line) => {
@@ -478,7 +479,7 @@ describe('payments native module', () => {
             line.replace(/\/\/.*$/, '').trim() ===
             'implementation("com.stripe:financial-connections:$stripeVersion")'
         )
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it('wires verifyPaymentsGuards into the Android unit lanes (wiring check; the task runs the guards)', () => {

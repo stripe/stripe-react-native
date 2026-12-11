@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.collectFinancialConnectionsAccounts",
+  "method": "StripeFinancialConnections.collectFinancialConnectionsAccounts",
   "description": "Financial Connections options with pre-collected consent. Both platforms map the consent the same way before presenting the sheet, which needs the network. The call also passes a null client; native accepts it and the result is unchanged.",
   "input": {
     "clientSecret": "fcsess_client_secret_bridge_contracts",

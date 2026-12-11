@@ -9,13 +9,18 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useFinancialConnectionsSheet } from '@stripe/stripe-react-native';
+import {
+  collectBankAccountToken,
+  collectFinancialConnectionsAccounts,
+  setFinancialConnectionsForceNativeFlow,
+  type FinancialConnectionsEvent,
+  type PreCollectedConsent,
+} from '@stripe/react-native-financial-connections';
 import {
   createStripeClient,
   installStripeClient,
+  type StripeClient,
 } from '@stripe/react-native-core';
-import type { FinancialConnections } from '@stripe/stripe-react-native';
-import { setFinancialConnectionsForceNativeFlow } from '@stripe/stripe-react-native/src/functions';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { fetchPublishableKey } from '../helpers';
@@ -25,8 +30,6 @@ import {
   FINANCIAL_CONNECTIONS_CUSTOM_PK,
   FINANCIAL_CONNECTIONS_CUSTOM_SK,
 } from '../Config';
-import type { FinancialConnectionsEvent } from '@stripe/stripe-react-native/src/types/FinancialConnections';
-
 // The financial_connections_pre_collected_consent preview isn't enabled on
 // the Financial Connections backend's default merchant, so route
 // pre-collected consent requests through custom_keys when a demo account is
@@ -103,11 +106,31 @@ export default function CollectBankAccountScreen() {
   // Set once launchWithPendingConsent swaps in the playground's publishable
   // key, so the default-merchant flow can restore it before launching again.
   const usingCustomStripeKeyRef = React.useRef(false);
-  const {
-    loading,
-    collectBankAccountToken,
-    collectFinancialConnectionsAccounts,
-  } = useFinancialConnectionsSheet();
+  const clientRef = React.useRef<StripeClient | null>(null);
+  const [presenting, setPresenting] = React.useState(false);
+
+  const rememberClient = (client: StripeClient) => {
+    clientRef.current = client;
+    return client;
+  };
+
+  const clientForSheet = async (): Promise<StripeClient> => {
+    if (clientRef.current) {
+      return clientRef.current;
+    }
+    const publishableKey =
+      defaultPublishableKey ?? (await fetchPublishableKey('us_bank_account'));
+    if (!publishableKey) {
+      throw new Error('Missing publishable key');
+    }
+    const client = createStripeClient({
+      publishableKey,
+      iosMerchantIdentifier: 'merchant.com.stripe.react.native',
+      iosUrlScheme: 'com.stripe.react.native',
+    });
+    await installStripeClient(client);
+    return rememberClient(client);
+  };
 
   React.useEffect(() => {
     fetchClientSecret();
@@ -140,17 +163,39 @@ export default function CollectBankAccountScreen() {
 
   const collectToken = async (
     secret: string,
-    preCollectedConsent?: FinancialConnections.PreCollectedConsent
+    preCollectedConsent?: PreCollectedConsent
   ) => {
     setEventLog(null);
     const events: FinancialConnectionsEvent[] = [];
-    const { session, token, error } = await collectBankAccountToken(secret, {
-      preCollectedConsent,
-      onEvent: (event: FinancialConnectionsEvent) => {
-        console.log('Event received:', event);
-        events.push(event);
-      },
-    });
+    setPresenting(true);
+    let session: { id: string } | undefined;
+    let token: unknown;
+    let error: { code: string; message: string } | undefined;
+    try {
+      const result = await collectBankAccountToken(
+        await clientForSheet(),
+        secret,
+        {
+          preCollectedConsent,
+          onEvent: (event: FinancialConnectionsEvent) => {
+            console.log('Event received:', event);
+            events.push(event);
+          },
+        }
+      );
+      session = result.session;
+      token = result.token;
+    } catch (caught) {
+      error = {
+        code:
+          caught != null && typeof caught === 'object' && 'code' in caught
+            ? String((caught as { code?: unknown }).code)
+            : 'Failed',
+        message: caught instanceof Error ? caught.message : String(caught),
+      };
+    } finally {
+      setPresenting(false);
+    }
     setEventLog({
       flow: 'token',
       events,
@@ -176,21 +221,38 @@ export default function CollectBankAccountScreen() {
 
   const collectSession = async (
     secret: string,
-    preCollectedConsent?: FinancialConnections.PreCollectedConsent
+    preCollectedConsent?: PreCollectedConsent
   ) => {
     setEventLog(null);
     const events: FinancialConnectionsEvent[] = [];
-    const { session, error } = await collectFinancialConnectionsAccounts(
-      secret,
-      {
-        preCollectedConsent,
-        onEvent: (event: FinancialConnectionsEvent) => {
-          console.log('Event received:', event);
-          console.log('Institution name:', event.metadata.institutionName);
-          events.push(event);
-        },
-      }
-    );
+    setPresenting(true);
+    let session: { id: string } | undefined;
+    let error: { code: string; message: string } | undefined;
+    try {
+      const result = await collectFinancialConnectionsAccounts(
+        await clientForSheet(),
+        secret,
+        {
+          preCollectedConsent,
+          onEvent: (event: FinancialConnectionsEvent) => {
+            console.log('Event received:', event);
+            console.log('Institution name:', event.metadata.institutionName);
+            events.push(event);
+          },
+        }
+      );
+      session = result.session;
+    } catch (caught) {
+      error = {
+        code:
+          caught != null && typeof caught === 'object' && 'code' in caught
+            ? String((caught as { code?: unknown }).code)
+            : 'Failed',
+        message: caught instanceof Error ? caught.message : String(caught),
+      };
+    } finally {
+      setPresenting(false);
+    }
     setEventLog({
       flow: 'session',
       events,
@@ -277,11 +339,13 @@ export default function CollectBankAccountScreen() {
           : { balances_permission: true }),
       });
       await installStripeClient(
-        createStripeClient({
-          publishableKey: result.publishable_key,
-          iosMerchantIdentifier: 'merchant.com.stripe.react.native',
-          iosUrlScheme: 'com.stripe.react.native',
-        })
+        rememberClient(
+          createStripeClient({
+            publishableKey: result.publishable_key,
+            iosMerchantIdentifier: 'merchant.com.stripe.react.native',
+            iosUrlScheme: 'com.stripe.react.native',
+          })
+        )
       );
       usingCustomStripeKeyRef.current = true;
       const preCollectedConsent = {
@@ -309,11 +373,13 @@ export default function CollectBankAccountScreen() {
       return;
     }
     await installStripeClient(
-      createStripeClient({
-        publishableKey: defaultPublishableKey,
-        iosMerchantIdentifier: 'merchant.com.stripe.react.native',
-        iosUrlScheme: 'com.stripe.react.native',
-      })
+      rememberClient(
+        createStripeClient({
+          publishableKey: defaultPublishableKey,
+          iosMerchantIdentifier: 'merchant.com.stripe.react.native',
+          iosUrlScheme: 'com.stripe.react.native',
+        })
+      )
     );
     usingCustomStripeKeyRef.current = false;
   };
@@ -385,14 +451,14 @@ export default function CollectBankAccountScreen() {
           variant="primary"
           onPress={handleCollectTokenPress}
           title={!clientSecret ? 'loading...' : 'Collect token'}
-          loading={loading || consentLoading}
+          loading={presenting || consentLoading}
           disabled={!clientSecret || consentLoading}
         />
         <Button
           variant="primary"
           onPress={handleCollectSessionPress}
           title={!clientSecret ? 'loading...' : 'Collect session'}
-          loading={loading || consentLoading}
+          loading={presenting || consentLoading}
           disabled={!clientSecret || consentLoading}
         />
         {eventLog && <EventLogView log={eventLog} />}

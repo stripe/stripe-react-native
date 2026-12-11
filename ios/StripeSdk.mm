@@ -4,9 +4,9 @@
 @interface StripeLegacySdkModule () <StripeSdkEmitter>
 @end
 
-// Financial Connections, push provisioning, and Connect stay on this class
-// until those packages exist. The TurboModule name StripePayments belongs to
-// the payments package.
+// Push provisioning and Connect stay on this class until those packages exist.
+// The TurboModule name StripePayments belongs to the payments package.
+// Financial Connections is StripeFinancialConnections on its own package.
 RCT_EXTERN void RCTRegisterModule(Class);
 
 @implementation StripeLegacySdkModule
@@ -56,42 +56,6 @@ RCT_EXPORT_METHOD(canAddCardToWallet:(nonnull NSDictionary *)params
   [StripeSdkImpl.shared canAddCardToWallet:params resolver:resolve rejecter:reject];
 }
 
-RCT_EXPORT_METHOD(collectBankAccount:(BOOL)isPaymentIntent
-                        clientSecret:(nonnull NSString *)clientSecret
-                              params:(nonnull NSDictionary *)params
-                              client:(nullable NSDictionary *)client
-                             resolve:(nonnull RCTPromiseResolveBlock)resolve
-                              reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  [StripeSdkImpl.shared collectBankAccount:isPaymentIntent
-                              clientSecret:clientSecret
-                                    params:params
-                                    client:client
-                                  resolver:resolve
-                                  rejecter:reject];
-}
-
-RCT_EXPORT_METHOD(collectBankAccountToken:(nonnull NSString *)clientSecret
-                                   params:(nonnull NSDictionary *)params
-                                   client:(nullable NSDictionary *)client
-                                  resolve:(nonnull RCTPromiseResolveBlock)resolve
-                                   reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  [StripeSdkImpl.shared collectBankAccountToken:clientSecret params:params client:client resolver:resolve rejecter:reject];
-}
-
-RCT_EXPORT_METHOD(collectFinancialConnectionsAccounts:(nonnull NSString *)clientSecret
-                                               params:(nonnull NSDictionary *)params
-                                               client:(nullable NSDictionary *)client
-                                              resolve:(nonnull RCTPromiseResolveBlock)resolve
-                                               reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  [StripeSdkImpl.shared collectFinancialConnectionsAccounts:clientSecret
-                                                     params:params
-                                                     client:client
-                                                   resolver:resolve
-                                                   rejecter:reject];
-}
 
 RCT_EXPORT_METHOD(isCardInWallet:(nonnull NSDictionary *)params
                          resolve:(nonnull RCTPromiseResolveBlock)resolve
@@ -100,12 +64,6 @@ RCT_EXPORT_METHOD(isCardInWallet:(nonnull NSDictionary *)params
   [StripeSdkImpl.shared isCardInWallet:params resolver:resolve rejecter:reject];
 }
 
-RCT_EXPORT_METHOD(setFinancialConnectionsForceNativeFlow:(BOOL)enabled
-                                                 resolve:(nonnull RCTPromiseResolveBlock)resolve
-                                                  reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  [StripeSdkImpl.shared setFinancialConnectionsForceNativeFlow:enabled resolver:resolve rejecter:reject];
-}
 
 RCT_EXPORT_METHOD(openAuthenticatedWebView:(nonnull NSString *)id
                                        url:(nonnull NSString *)url
@@ -149,20 +107,6 @@ RCT_EXPORT_METHOD(pollAndClearPendingStripeConnectUrls:(nonnull RCTPromiseResolv
   resolve(@[]);
 }
 
-RCT_EXPORT_METHOD(verifyMicrodeposits:(BOOL)isPaymentIntent
-                         clientSecret:(nonnull NSString *)clientSecret
-                               params:(nonnull NSDictionary *)params
-                               client:(nullable NSDictionary *)client
-                              resolve:(nonnull RCTPromiseResolveBlock)resolve
-                               reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  [StripeSdkImpl.shared verifyMicrodeposits:isPaymentIntent
-                               clientSecret:clientSecret
-                                     params:params
-                                     client:client
-                                   resolver:resolve
-                                   rejecter:reject];
-}
 /* clang-format on */
 
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:

@@ -144,6 +144,15 @@ static NSObject *StripePaymentsSharedImpl(void)
   }
   for (NSString *method in @[
     @"collectBankAccount",
+    @"collectBankAccountToken",
+    @"collectFinancialConnectionsAccounts",
+    @"verifyMicrodeposits",
+    @"setFinancialConnectionsForceNativeFlow",
+  ]) {
+    XCTAssertFalse([self class:legacy declaresMethod:method], @"%@ is still on StripeUnextracted", method);
+    XCTAssertFalse([self class:payments declaresMethod:method], @"%@ was moved onto StripePayments", method);
+  }
+  for (NSString *method in @[
     @"canAddCardToWallet",
     @"isCardInWallet",
     @"openAuthenticatedWebView",
