@@ -679,3 +679,28 @@ if (messaging.status === 'error') {
 
 `@stripe/stripe-react-native` still exposes `<PaymentMethodMessagingElement configuration appearance onStateChange />` until an app switches imports.
 
+## @stripe/react-native-financial-connections
+
+Bank linking and ACH collection belong to `@stripe/react-native-financial-connections`. This package depends on `@stripe/react-native-core` only. It does not depend on `@stripe/react-native-payments`, and it does not confirm or retrieve PaymentIntents or SetupIntents.
+
+Old: `collectFinancialConnectionsAccounts`, `collectBankAccountToken`, `collectBankAccountForPayment`, `collectBankAccountForSetup`, `verifyMicrodepositsForPayment`, `verifyMicrodepositsForSetup`, and `setFinancialConnectionsForceNativeFlow` from `@stripe/stripe-react-native`. A canceled or failed sheet resolves `{ error }`. `useFinancialConnectionsSheet()` returns `{ loading, collectFinancialConnectionsAccounts, collectBankAccountToken }`.
+
+New: the same headless calls from `@stripe/react-native-financial-connections`, each taking a `StripeClient` first. They throw `StripeError`. They do not return `{ error }`. `collectFinancialConnectionsAccounts` resolves `{ session }`. `collectBankAccountToken` resolves `{ session, token }`. `collectBankAccountForPayment` and `verifyMicrodepositsForPayment` resolve the PaymentIntent. `collectBankAccountForSetup` and `verifyMicrodepositsForSetup` resolve the SetupIntent.
+
+`useFinancialConnectionsSheet` is not part of this package. Use `useFinancialConnectionsAccountsSheet`, `useFinancialConnectionsTokenSheet`, `useCollectBankAccountForPayment`, or `useCollectBankAccountForSetup`. Each hook reports `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. `getConfiguration` runs when `enabled` is not `false`. `present()` resolves the session, token, or intent and throws `StripeError` on cancel or failure.
+
+`setFinancialConnectionsForceNativeFlow` is an iOS-only example/test helper. It resolves without doing anything on Android.
+
+Every export is in preview and may be removed.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import { collectFinancialConnectionsAccounts } from '@stripe/react-native-financial-connections';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const { session } = await collectFinancialConnectionsAccounts(client, clientSecret);
+```
+
+`@stripe/stripe-react-native` still exposes the previous functions and `useFinancialConnectionsSheet` until an app switches imports.
+

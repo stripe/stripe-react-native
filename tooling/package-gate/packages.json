@@ -63,8 +63,12 @@
     "@stripe/react-native-financial-connections": {
       "alias": "financial-connections",
       "dir": "packages/financial-connections",
-      "status": "shell",
-      "families": ["financial-connections"]
+      "status": "ready",
+      "families": ["financial-connections"],
+      "expo": {
+        "probe": "probes/financial-connections.tsx",
+        "plugin": "@stripe/react-native-financial-connections"
+      }
     },
     "@stripe/react-native-connect": {
       "alias": "connect",

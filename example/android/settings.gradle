@@ -41,6 +41,17 @@ if (settings.findProject(paymentsProjectPath) == null) {
     project(paymentsProjectPath).projectDir = new File(settingsDir, '../../packages/payments/android')
 }
 
+// Codegen emits the Financial Connections header only when this app depends
+// on the package. The module name does not collide with StripeSdk or
+// StripePayments, so it always registers.
+def financialConnectionsProjectPath = ':stripe_react-native-financial-connections'
+if (settings.findProject(financialConnectionsProjectPath) == null) {
+    include financialConnectionsProjectPath
+}
+// Autolinking points this module at the example node_modules symlink.
+// Use the workspace directory so Kotlin compiles one path.
+project(financialConnectionsProjectPath).projectDir = new File(settingsDir, '../../packages/financial-connections/android')
+
 // Kotlin 2.2 incremental compilation cannot see a module's own internal
 // declarations when the project path goes through a symlink
 // (https://youtrack.jetbrains.com/issue/KT-80039). KGP records the previous
