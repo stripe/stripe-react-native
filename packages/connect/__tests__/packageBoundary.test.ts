@@ -146,15 +146,18 @@ describe('@stripe/react-native-connect package boundary', () => {
       '!types/react-test-renderer.d.ts',
       'plugin',
       'android',
+      '!android/build',
       '!android/src/test*',
       '!android/src/test*/**',
       'ios',
+      '!ios/build',
       '!ios/Tests',
       '!ios/**/Tests',
       'native',
       'app.plugin.js',
       'stripe-react-native-connect.podspec',
       'README.md',
+      'LICENSE',
     ]);
     expect(
       fs.existsSync(
@@ -170,7 +173,11 @@ describe('@stripe/react-native-connect package boundary', () => {
     expect(manifest.files).toContain('android');
     expect(
       manifest.files?.filter((entry) => entry.startsWith('!android'))
-    ).toEqual(['!android/src/test*', '!android/src/test*/**']);
+    ).toEqual([
+      '!android/build',
+      '!android/src/test*',
+      '!android/src/test*/**',
+    ]);
     expect(read('android/build.gradle')).toMatch(
       /^\s*consumerProguardFiles\s+"proguard-rules\.pro"$/m
     );
