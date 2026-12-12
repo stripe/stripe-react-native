@@ -2207,6 +2207,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             completion(false)
             return
         }
+        // The root can't present while a modal or inline sheet is open, so use the top-most view controller.
+        let presenter = findViewControllerPresenter(from: rootViewController)
+        // UIKit drops these presentations without calling back, which would leave the promise pending.
+        guard !presenter.isBeingDismissed, !presenter.isBeingPresented, presenter.viewIfLoaded?.window != nil else {
+            try? FileManager.default.removeItem(at: fileURL)
+            completion(false)
+            return
+        }
 
         let activityVC = UIActivityViewController(
             activityItems: [fileURL],
@@ -2215,10 +2223,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
         // iPad support
         if let popover = activityVC.popoverPresentationController {
-            popover.sourceView = rootViewController.view
+            popover.sourceView = presenter.view
             popover.sourceRect = CGRect(
-                x: rootViewController.view.bounds.midX,
-                y: rootViewController.view.bounds.midY,
+                x: presenter.view.bounds.midX,
+                y: presenter.view.bounds.midY,
                 width: 0,
                 height: 0
             )
@@ -2231,7 +2239,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             completion(completed)
         }
 
-        rootViewController.present(activityVC, animated: true)
+        presenter.present(activityVC, animated: true)
     }
 
     public func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
