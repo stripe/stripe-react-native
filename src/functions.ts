@@ -33,9 +33,6 @@ import type {
   VerifyMicrodepositsForSetupResult,
   CollectBankAccountForPaymentResult,
   CollectBankAccountForSetupResult,
-  IsCardInWalletResult,
-  CanAddCardToWalletParams,
-  CanAddCardToWalletResult,
   FinancialConnections,
   PlatformPay,
   CreateRadarSessionResult,
@@ -715,59 +712,6 @@ export const collectFinancialConnectionsAccounts = async (
   }
 };
 
-/**
- * Check if the app & device support adding this card to the native wallet.
- * @param params An object containing fields for `primaryAccountIdentifier`, `cardLastFour`, and `testEnv`.
- *
- * @returns A promise resolving to an object of type CanAddCardToWalletResult. Check the `canAddCard` field, if it's true, you should show the `<AddToWalletButton />`
- */
-export const canAddCardToWallet = async (
-  params: CanAddCardToWalletParams
-): Promise<CanAddCardToWalletResult> => {
-  try {
-    const { canAddCard, details, error } =
-      await nativeUnextracted().canAddCardToWallet(params);
-
-    if (error) {
-      return {
-        error,
-      };
-    }
-    return {
-      canAddCard: canAddCard as boolean,
-      details: details,
-    };
-  } catch (error: any) {
-    return {
-      error: createError(error),
-    };
-  }
-};
-
-/** @deprecated Please use `canAddCardToWallet` instead. */
-export const isCardInWallet = async (params: {
-  cardLastFour: string;
-}): Promise<IsCardInWalletResult> => {
-  try {
-    const { isInWallet, token, error } =
-      await nativeUnextracted().isCardInWallet(params);
-
-    if (error) {
-      return {
-        error,
-      };
-    }
-    return {
-      isInWallet: isInWallet as boolean,
-      token: token,
-    };
-  } catch (error: any) {
-    return {
-      error: createError(error),
-    };
-  }
-};
-
 type UnextractedConstants = ReturnType<UnextractedModule['getConstants']>;
 
 let cachedConstants: UnextractedConstants | undefined;
@@ -779,7 +723,7 @@ function unextractedConstants(): UnextractedConstants {
 
 // Structural type so the public signature does not name the TurboModule spec.
 export const Constants: {
-  API_VERSIONS: { CORE: string; ISSUING: string };
+  API_VERSIONS: { CORE: string };
   SYSTEM_INFO: {
     sdkVersion: string;
     osVersion: string;

@@ -13,7 +13,6 @@ import android.widget.EditText
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.fragment.app.FragmentActivity
-import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.CatalystInstance
 import com.facebook.react.bridge.DynamicFromObject
 import com.facebook.react.uimanager.DisplayMetricsHolder
@@ -21,7 +20,6 @@ import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.UIManagerModule
 import com.facebook.react.uimanager.events.Event
 import com.facebook.react.uimanager.events.EventDispatcher
-import com.google.android.gms.tapandpay.TapAndPayClient
 import com.google.android.material.shape.MaterialShapeDrawable
 import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.AuBECSDebitFormView
@@ -38,18 +36,12 @@ import com.reactnativestripesdk.PaymentMethodMessagingElementView
 import com.reactnativestripesdk.PaymentMethodMessagingElementViewManager
 import com.reactnativestripesdk.addresssheet.AddressSheetEvent
 import com.reactnativestripesdk.addresssheet.AddressSheetView
-import com.reactnativestripesdk.pushprovisioning.AddToWalletButtonManager
-import com.reactnativestripesdk.pushprovisioning.AddToWalletButtonView
-import com.reactnativestripesdk.pushprovisioning.AddToWalletCompleteEvent
-import com.reactnativestripesdk.pushprovisioning.TapAndPayProxy
 import com.reactnativestripesdk.setHolderFields
 import com.reactnativestripesdk.withInstalledClient
 import com.stripe.android.PaymentConfiguration
 import com.stripe.android.model.PaymentMethod
 import com.stripe.android.paymentmethodmessaging.element.PaymentMethodMessagingElement
 import com.stripe.android.paymentmethodmessaging.element.PaymentMethodMessagingElementPreview
-import com.stripe.android.pushProvisioning.PushProvisioningActivity
-import com.stripe.android.pushProvisioning.PushProvisioningActivityStarter
 import kotlinx.coroutines.channels.Channel
 import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.Mockito.mock
@@ -81,7 +73,6 @@ internal object ComponentRunners {
       "component:AuBECSDebitForm" to ::auBecsDebitForm,
       "component:PaymentMethodMessagingElementView" to ::paymentMethodMessaging,
       "component:AddressSheetView" to ::addressSheet,
-      "component:AddToWalletButton" to ::addToWallet,
       "component:EmbeddedPaymentElementView" to ::embeddedPaymentElement,
     )
 
@@ -354,56 +345,6 @@ internal object ComponentRunners {
     view.onAfterUpdateTransaction()
     shadowOf(Looper.getMainLooper()).idle()
     return lastEventData<AddressSheetEvent>(dispatcher)
-  }
-
-  /**
-   * Taps the button, then hands the activity listener push provisioning registers the results an
-   * app gets back: provisioning succeeds, so the token the tap stored is tokenized through
-   * TapAndPay, and the customer then cancels TapAndPay's identity check.
-   */
-  private fun addToWallet(fixture: BridgeFixture): BridgeObservation {
-    val dispatcher = mock(EventDispatcher::class.java)
-    val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-    val context = recordingContext(dispatcher, activity)
-    val view = AddToWalletButtonView(context)
-    val manager = AddToWalletButtonManager()
-    view.setCardDetails(fixture.map("cardDetails"))
-    manager.setClient(view, DynamicFromObject(fixture.map("client")))
-    view.setEphemeralKey(requireNotNull(fixture.map("ephemeralKey")))
-    view.setToken(fixture.map("token"))
-    TapAndPayClient.lastTokenizeArguments = null
-    view.performClick()
-    val listener =
-      mockingDetails(context.reactApplicationContext)
-        .invocations
-        .single { it.method.name == "addActivityEventListener" }
-        .arguments
-        .single() as ActivityEventListener
-    listener.onActivityResult(
-      activity,
-      PushProvisioningActivityStarter.REQUEST_CODE,
-      PushProvisioningActivity.RESULT_OK,
-      null,
-    )
-    val tokenize = TapAndPayClient.lastTokenizeArguments
-    TapAndPayClient.lastTokenizeArguments = null
-    listener.onActivityResult(activity, TapAndPayProxy.REQUEST_CODE_TOKENIZE, Activity.RESULT_CANCELED, null)
-    return BridgeObservation(
-      roots =
-        mapOf(
-          "ephemeralKey" to BridgeAssert.child(view, "ephemeralKey"),
-          "tokenize" to
-            tokenize?.let {
-              mapOf(
-                "tokenReferenceId" to it[1],
-                "tokenServiceProvider" to it[2],
-                "displayName" to it[3],
-                "network" to it[4],
-              )
-            },
-          "events" to mapOf("onCompleteAction" to lastEventData<AddToWalletCompleteEvent>(dispatcher)),
-        ),
-    )
   }
 
   private fun shapeStyle(background: android.graphics.drawable.Drawable?): Map<String, Any?> {

@@ -1,0 +1,13 @@
+# TapAndPay is called through reflection. R8 must keep the members or a
+# minified app that only has core and issuing strips the calls.
+-keepclassmembers class com.google.android.gms.tapandpay.** {
+  public *;
+}
+
+-keepclassmembers class com.stripe.android.pushProvisioning.** {
+  public *;
+}
+
+# play-services-tapandpay is a private Google SDK that apps provide themselves.
+-dontwarn com.google.android.gms.tapandpay.**
+-dontwarn com.stripe.android.pushProvisioning.**

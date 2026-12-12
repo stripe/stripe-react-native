@@ -341,6 +341,29 @@ export function nativeLoaderPlan(
   };
 }
 
+const ISSUING_CONTRACT_TEST =
+  'packages/issuing/__tests__/bridgeContracts.test.tsx';
+
+/**
+ * Jest files for the JS step. The root contract test skips the issuing
+ * fixture family, so once packages/issuing exists its contract test is the
+ * only JS check of those fixtures and must not be skipped.
+ */
+export function jestContractTests(root = repoRoot) {
+  const tests = ['src/types/__tests__/bridgeContracts.test.tsx'];
+  if (!fs.existsSync(path.join(root, 'packages/issuing'))) {
+    return tests;
+  }
+  if (!fs.existsSync(path.join(root, ISSUING_CONTRACT_TEST))) {
+    throw new Error(
+      `packages/issuing exists but ${ISSUING_CONTRACT_TEST} is missing. ` +
+        'The root contract test skips the issuing fixtures, so restore ' +
+        'that test or remove the issuing fixture family.'
+    );
+  }
+  return [...tests, ISSUING_CONTRACT_TEST];
+}
+
 // CocoaPods still emits -framework hermes. RN 0.81 ships hermesvm.framework.
 // A hermes.framework whose binary points at that slice satisfies the flag
 // and keeps the install name @rpath/hermesvm.framework/hermesvm.
@@ -400,12 +423,14 @@ export function main(argv = process.argv) {
       [path.join(packageDir, 'scripts/check.mjs')],
       repoRoot
     );
-    run(
-      'Jest contract test',
-      'yarn',
-      ['jest', 'src/types/__tests__/bridgeContracts.test.tsx'],
-      repoRoot
-    );
+    let tests;
+    try {
+      tests = jestContractTests();
+    } catch (error) {
+      console.error(`✖ ${error.message}`);
+      process.exit(1);
+    }
+    run('Jest contract test', 'yarn', ['jest', ...tests], repoRoot);
   }
 
   const loaders = nativeLoaderPlan(families);

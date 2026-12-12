@@ -53,15 +53,27 @@
 #        installed (`spm_dependency` silently ignores subspec declarations;
 #        see `link_onramp_product`). That link stays on the umbrella.
 #      - points stripe_spm_link.sh at each pod target whose link line
-#        contains the dynamic StripePayments product, and at the payments
-#        pod when StripePaymentSheet, StripePaymentsUI, and StripeApplePay
+#        contains the dynamic StripePayments product, at the payments pod
+#        when StripePaymentSheet, StripePaymentsUI, and StripeApplePay
 #        compile StripePayments.o, StripeCore.o, and Stripe3DS2.o into that
-#        binary (see `use_single_stripe_payments_image!`). Those three
-#        objects are the dynamic product. Linking them into a second binary
-#        gives the process two STPAPIClient.shared singletons. React Native
-#        attaches StripePayments to stripe-react-native-core. The umbrella
-#        declares only StripeFinancialConnections and StripeIssuing, so its
-#        link line does not include the product.
+#        binary, and at the issuing pod when StripeIssuing does the same
+#        (see `use_single_stripe_payments_image!`). Those three objects are
+#        the dynamic product. Linking them into a second binary gives the
+#        process two STPAPIClient.shared singletons. React Native attaches
+#        StripePayments to stripe-react-native-core. StripeIssuing is static
+#        and also compiles StripePaymentsUI.o into the issuing binary. The
+#        payments pod owns StripePaymentsUI and reexports it. When that pod
+#        is installed, the issuing link carries PAYMENTS_POD_LINK_MARKER and
+#        the wrapper drops StripePaymentsUI.o, so the app does not link that
+#        object twice. Issuing is a dynamic framework, so the wrapper then
+#        passes PAYMENTS_UI_RESOLUTION_FLAG and this hook adds the payments
+#        framework search path plus a target dependency. ld resolves the
+#        symbols from the payments framework, which keeps the object. An
+#        install without the payments pod omits the marker and keeps the
+#        object, because StripeIssuing depends on StripePaymentsUI and
+#        issuing does not declare it. The umbrella declares only
+#        StripeFinancialConnections, so its link line does not include the
+#        product.
 #
 #    `run_podfile_post_integrate_hooks` (the user-project stage):
 #      - maintains a build phase on the app target that embeds SPM-built
@@ -143,6 +155,16 @@ module StripeSPM
   # check, and embed phase look for this pod, including an install that does
   # not include the umbrella. POD_NAME stays the umbrella for Onramp.
   CORE_POD_NAME = 'stripe-react-native-core'.freeze
+  PAYMENTS_POD_NAME = 'stripe-react-native-payments'.freeze
+  # On the issuing pod's link line only when the payments pod is installed.
+  # stripe_spm_link.sh strips it and drops StripePaymentsUI.o. Keep this
+  # string in sync with that script.
+  PAYMENTS_POD_LINK_MARKER = '-Wl,-stripe-react-native-payments-pod'.freeze
+  # stripe_spm_link.sh appends this after it removes StripePaymentsUI.o from
+  # a file list. The payments pod's module is StripeReactNativePayments; that
+  # framework owns the object. Keep this string in sync with the script.
+  # Issuing does not declare StripePaymentsUI.
+  PAYMENTS_UI_RESOLUTION_FLAG = '-Wl,-framework,StripeReactNativePayments'.freeze
 
   # The oldest CocoaPods release SPM mode works with. The one hard dependency
   # is the post_integrate hook the user-project stage runs from, which
@@ -161,14 +183,14 @@ module StripeSPM
   # install.
   MINIMUM_COCOAPODS_VERSION = '1.10'.freeze
 
-  # StripeFinancialConnections and StripeIssuing stay on the umbrella until
-  # their packages exist. Keep this list in sync with the CocoaPods fallback
-  # dependencies in stripe-react-native.podspec. StripePayments stays on
+  # StripeFinancialConnections stays on the umbrella until that package
+  # exists. StripeIssuing is declared by stripe-react-native-issuing. Keep
+  # this list in sync with the CocoaPods fallback dependencies in
+  # stripe-react-native.podspec. StripePayments stays on
   # stripe-react-native-core. StripePaymentsUI, StripePaymentSheet, and
   # StripeApplePay are declared by stripe-react-native-payments.
   CORE_PRODUCTS = %w[
     StripeFinancialConnections
-    StripeIssuing
   ].freeze
 
   # The extra product required by the opt-in Onramp subspec. Deliberately not
@@ -665,21 +687,37 @@ module StripeSPM
     # and Stripe3DS2.o from a link file list when the token is absent, so the
     # payments binary does not keep a second image. A file list with none of
     # those objects is forwarded unchanged, unless it already lists an object
-    # the wrapper reexports. StripeApplePay and StripePaymentSheet are
-    # automatic: the wrapper keeps -reexport_framework when Name.framework is
-    # on a -F path. Otherwise it reexports Name.o from that directory or from
-    # the products directory that contains it, and drops that path from the
-    # link file list so the linker sees it once. The umbrella declares
-    # StripeFinancialConnections and StripeIssuing only and is not pointed at
-    # the wrapper.
+    # the wrapper reexports. StripeApplePay, StripePaymentSheet, and
+    # StripePaymentsUI are automatic: the wrapper keeps -reexport_framework
+    # when Name.framework is on a -F path. Otherwise it reexports Name.o from
+    # that directory or from the products directory that contains it, and
+    # drops that path from the link file list so the linker sees it once.
+    # The umbrella declares StripeFinancialConnections only and is not
+    # pointed at the wrapper.
     #
     # StripePaymentSheet, StripePaymentsUI, and StripeApplePay are static and
     # depend on StripePayments, StripeCore, and Stripe3DS2. Linking them compiles
     # those same objects into the payments binary, so that target gets the
-    # wrapper too.
+    # wrapper too. StripeIssuing is static and depends on StripeCore,
+    # StripePayments, and StripePaymentsUI. Linking that one product compiles
+    # StripePayments.o, StripeCore.o, and Stripe3DS2.o into the issuing binary,
+    # which would define a second STPAPIClient.shared beside core's dynamic
+    # image, and it also compiles StripePaymentsUI.o. The wrapper drops the
+    # dynamic product's objects. The payments pod owns StripePaymentsUI and
+    # reexports it, so when that pod is present the issuing link also drops
+    # StripePaymentsUI.o. Issuing's product is a dynamic framework (SPM mode
+    # refuses static linkage; CocoaPods sets MACH_O_TYPE=staticlib only for
+    # static frameworks). ld's default is -undefined error, so the wrapper
+    # then links the payments framework that owns the object. When the
+    # payments pod is absent the issuing link keeps StripePaymentsUI.o. The
+    # issuing pod declares only StripeIssuing, so this does not attach
+    # StripePayments or StripePaymentsUI to that target.
     def use_single_stripe_payments_image!(installer)
       script = File.expand_path('stripe_spm_link.sh', __dir__)
-      watched = %w[StripePayments StripePaymentSheet StripePaymentsUI StripeApplePay]
+      watched = %w[StripePayments StripePaymentSheet StripePaymentsUI StripeApplePay StripeIssuing]
+      payments_native = installer.pods_project.targets.find do |target|
+        target.respond_to?(:name) && target.name == PAYMENTS_POD_NAME
+      end
       installer.pods_project.targets.each do |native|
         next unless native.respond_to?(:package_product_dependencies)
         next unless native.respond_to?(:build_configurations)
@@ -687,11 +725,43 @@ module StripeSPM
         product_names = native.package_product_dependencies.map(&:product_name)
         next if (product_names & watched).empty?
 
+        issuing = product_names.include?('StripeIssuing')
+        # The payments framework must exist before ld reads it. This is not a
+        # podspec dependency, so an issuing-only install does not pull the
+        # payments pod in.
+        if issuing && payments_native && native != payments_native && native.respond_to?(:add_dependency)
+          native.add_dependency(payments_native)
+        end
         native.build_configurations.each do |config|
           config.build_settings['LD'] = script
           config.build_settings['LDPLUSPLUS'] = script
+          next unless issuing && payments_native
+
+          mark_issuing_link_for_payments_pod!(config)
         end
       end
+    end
+
+    # Tells stripe_spm_link.sh that stripe-react-native-payments is installed.
+    # $(inherited) keeps the xcconfig's flags; the marker is not a linker option.
+    # The search path is the payments pod's configuration build directory,
+    # which contains StripeReactNativePayments.framework. The wrapper's
+    # resolution flag looks there and does not copy StripePaymentsUI.o.
+    def mark_issuing_link_for_payments_pod!(config)
+      append_inherited_build_setting(config, 'OTHER_LDFLAGS', PAYMENTS_POD_LINK_MARKER)
+      append_inherited_build_setting(
+        config,
+        'FRAMEWORK_SEARCH_PATHS',
+        "$(PODS_CONFIGURATION_BUILD_DIR)/#{PAYMENTS_POD_NAME}"
+      )
+    end
+
+    def append_inherited_build_setting(config, key, flag)
+      current = config.build_settings[key].to_s
+      return if current.include?(flag)
+
+      inherited = current.include?('$(inherited)') ? current : "$(inherited) #{current}".strip
+      config.build_settings[key] = "#{inherited} #{flag}".strip
     end
 
     # Enables a package trait on the Swift package reference, written the way

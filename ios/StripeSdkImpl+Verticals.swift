@@ -213,37 +213,6 @@ extension StripeSdkImpl {
         }
     }
 
-    @objc(canAddCardToWallet:resolver:rejecter:)
-    public func canAddCardToWallet(
-        params: NSDictionary,
-        resolver resolve: @escaping RCTPromiseResolveBlock,
-        rejecter reject: @escaping RCTPromiseRejectBlock
-    ) {
-        PushProvisioningUtils.canAddCardToWallet(
-            primaryAccountIdentifier: params["primaryAccountIdentifier"] as? String ?? "",
-            testEnv: params["testEnv"] as? Bool ?? false,
-            hasPairedAppleWatch: params["hasPairedAppleWatch"]  as? Bool ?? false)
-        { canAddCard, status in
-            resolve([
-                "canAddCard": canAddCard,
-                "details": ["status": status?.rawValue],
-            ])
-        }
-    }
-
-    @objc(isCardInWallet:resolver:rejecter:)
-    public func isCardInWallet(
-        params: NSDictionary,
-        resolver resolve: @escaping RCTPromiseResolveBlock,
-        rejecter reject: @escaping RCTPromiseRejectBlock
-    ) {
-        guard let last4 = params["cardLastFour"] as? String else {
-            resolve(Errors.createError(ErrorType.Failed, "You must provide `cardLastFour`"))
-            return
-        }
-        resolve(["isInWallet": PushProvisioningUtils.getPassLocation(last4: last4) != nil])
-    }
-
     @objc(collectBankAccountToken:params:client:resolver:rejecter:)
     public func collectBankAccountToken(
         clientSecret: String,

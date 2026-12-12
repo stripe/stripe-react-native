@@ -60,18 +60,6 @@ extension BridgeRunners {
                 )
             }
         },
-        "StripeSdk.canAddCardToWallet": { fixture in
-            let params = try require(fixture.dictionary("params"), "params")
-            let resolution = Resolution()
-            StripeSdkImpl().canAddCardToWallet(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
-            return BridgeObservation(roots: ["result": resolution.wait().result])
-        },
-        "StripeSdk.isCardInWallet": { fixture in
-            let params = try require(fixture.dictionary("params"), "params")
-            return moduleResult { sdk, resolution in
-                sdk.isCardInWallet(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
-            }
-        },
         "StripePayments.initLinkController": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
             // LinkController.create loads an elements session, so the module creates a recording

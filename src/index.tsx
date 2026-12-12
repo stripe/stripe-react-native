@@ -18,8 +18,6 @@ export { AuBECSDebitForm } from './components/AuBECSDebitForm';
 export type { Props as AuBECSDebitFormProps } from './components/AuBECSDebitForm';
 export { StripeContainer } from './components/StripeContainer';
 export type { Props as StripeContainerProps } from './components/StripeContainer';
-export { AddToWalletButton } from './components/AddToWalletButton';
-export type { Props as AddToWalletButtonProps } from './components/AddToWalletButton';
 export { AddressSheet } from './components/AddressSheet';
 export type { Props as AddressSheetProps } from './components/AddressSheet';
 export { PlatformPayButton } from './components/PlatformPayButton';

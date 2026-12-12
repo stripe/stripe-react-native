@@ -10,7 +10,6 @@ import { AndroidProps } from '@stripe/react-native-core';
 import { ButtonProps } from '@stripe/react-native-core';
 import { ConfigurationParams } from '@stripe/react-native-core';
 import { FooterProps } from '@stripe/react-native-core';
-import { ImageSourcePropType } from 'react-native';
 import { IOSNavigationBarProps } from '@stripe/react-native-core';
 import { IOSProps } from '@stripe/react-native-core';
 import { JSX } from 'react';
@@ -106,34 +105,6 @@ export interface AddressSheetProps extends AccessibilityProps {
     primaryButtonTitle?: string;
     sheetTitle?: string;
     visible: boolean;
-}
-
-// @public
-export function AddToWalletButton(input: AddToWalletButtonProps): React_2.JSX.Element;
-
-// @public
-export interface AddToWalletButtonProps extends AccessibilityProps {
-    androidAssetSource: ImageSourcePropType;
-    cardDetails: {
-        primaryAccountIdentifier: string | null;
-        name: string;
-        description: string;
-        lastFour?: string;
-        brand?: Token.CardBrand;
-    };
-    ephemeralKey: object;
-    iOSButtonStyle?: 'onDarkBackground' | 'onLightBackground';
-    isBounceProvisioned?: boolean;
-    onComplete(result: {
-        error: StripeError<CardActionError> | null;
-    }): void;
-    // (undocumented)
-    style?: StyleProp<ViewStyle>;
-    testEnv?: boolean;
-    // (undocumented)
-    testID?: string;
-    // (undocumented)
-    token?: GooglePayCardToken | null;
 }
 
 // @public (undocumented)
@@ -602,42 +573,6 @@ enum ButtonType {
     Support = 13,
     Tip = 15,
     TopUp = 10
-}
-
-// @public
-export const canAddCardToWallet: (params: CanAddCardToWalletParams) => Promise<CanAddCardToWalletResult>;
-
-// @public (undocumented)
-export type CanAddCardToWalletParams = {
-    primaryAccountIdentifier: string | null;
-    cardLastFour: string;
-    cardBrand: string;
-    testEnv?: boolean;
-    hasPairedAppleWatch?: boolean;
-    supportsTapToPay?: boolean;
-};
-
-// @public (undocumented)
-export type CanAddCardToWalletResult = {
-    canAddCard: boolean;
-    details?: {
-        token?: GooglePayCardToken;
-        status?: CanAddCardToWalletStatus;
-    };
-    error?: undefined;
-} | {
-    canAddCard?: undefined;
-    details?: undefined;
-    error: StripeError<GooglePayError>;
-};
-
-// @public (undocumented)
-export enum CanAddCardToWalletStatus {
-    CARD_ALREADY_EXISTS = "CARD_ALREADY_EXISTS",
-    CARD_EXISTS_ON_CURRENT_DEVICE = "CARD_EXISTS_ON_CURRENT_DEVICE",
-    CARD_EXISTS_ON_PAIRED_DEVICE = "CARD_EXISTS_ON_PAIRED_DEVICE",
-    MISSING_CONFIGURATION = "MISSING_CONFIGURATION",
-    UNSUPPORTED_DEVICE = "UNSUPPORTED_DEVICE"
 }
 
 // @public
@@ -1639,7 +1574,6 @@ export function ConnectPayouts(input: CommonComponentProps): React_2.JSX.Element
 export const Constants: {
     API_VERSIONS: {
         CORE: string;
-        ISSUING: string;
     };
     SYSTEM_INFO: {
         sdkVersion: string;
@@ -2374,34 +2308,6 @@ type GooglePayBillingAddressConfig = {
     isPhoneNumberRequired?: boolean;
 };
 
-// @public (undocumented)
-export type GooglePayCardToken = {
-    id: string;
-    fpanLastFour: string;
-    dpanLastFour: string;
-    network: number;
-    serviceProvider: number;
-    issuer: string;
-    status: GooglePayCardTokenStatus;
-    cardLastFour: string;
-};
-
-// @public (undocumented)
-export enum GooglePayCardTokenStatus {
-    // (undocumented)
-    TOKEN_STATE_ACTIVE = "TOKEN_STATE_ACTIVE",
-    // (undocumented)
-    TOKEN_STATE_FELICA_PENDING_PROVISIONING = "TOKEN_STATE_FELICA_PENDING_PROVISIONING",
-    // (undocumented)
-    TOKEN_STATE_NEEDS_IDENTITY_VERIFICATION = "TOKEN_STATE_NEEDS_IDENTITY_VERIFICATION",
-    // (undocumented)
-    TOKEN_STATE_PENDING = "TOKEN_STATE_PENDING",
-    // (undocumented)
-    TOKEN_STATE_SUSPENDED = "TOKEN_STATE_SUSPENDED",
-    // (undocumented)
-    TOKEN_STATE_UNTOKENIZED = "TOKEN_STATE_UNTOKENIZED"
-}
-
 // @public
 type GooglePayConfig = {
     testEnv?: boolean;
@@ -2676,22 +2582,6 @@ type InvalidWalletOwnershipChallengeError = OnrampApiError & {
 // @public
 type InvalidWalletOwnershipSignatureError = OnrampApiError & {
     onrampErrorType: 'InvalidWalletOwnershipSignatureError';
-};
-
-// @public @deprecated (undocumented)
-export const isCardInWallet: (params: {
-    cardLastFour: string;
-}) => Promise<IsCardInWalletResult>;
-
-// @public (undocumented)
-export type IsCardInWalletResult = {
-    isInWallet: boolean;
-    token?: GooglePayCardToken;
-    error?: undefined;
-} | {
-    isInWallet?: undefined;
-    token?: undefined;
-    error: StripeError<GooglePayError>;
 };
 
 // @public
@@ -4639,7 +4529,6 @@ export function usePlatformPay(): {
     }) => Promise<{
         error?: StripeError<PlatformPayError>;
     }>;
-    canAddCardToWallet: (params: CanAddCardToWalletParams) => Promise<CanAddCardToWalletResult>;
     openPlatformPaySetup: () => Promise<void>;
 };
 
@@ -4671,7 +4560,6 @@ export function useStripe(): {
     collectBankAccountForSetup: (clientSecret: string, params: PaymentMethod.CollectBankAccountParams) => Promise<CollectBankAccountForSetupResult>;
     verifyMicrodepositsForPayment: (clientSecret: string, params: VerifyMicrodepositsParams) => Promise<VerifyMicrodepositsForPaymentResult>;
     verifyMicrodepositsForSetup: (clientSecret: string, params: VerifyMicrodepositsParams) => Promise<VerifyMicrodepositsForSetupResult>;
-    canAddCardToWallet: (params: CanAddCardToWalletParams) => Promise<CanAddCardToWalletResult>;
     collectBankAccountToken: (clientSecret: string, params?: CollectBankAccountTokenParams) => Promise<FinancialConnections.TokenResult>;
     collectFinancialConnectionsAccounts: (clientSecret: string, params?: CollectFinancialConnectionsAccountsParams) => Promise<FinancialConnections.SessionResult>;
     resetPaymentSheetCustomer: () => Promise<null>;

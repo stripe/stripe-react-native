@@ -3,14 +3,12 @@ package com.reactnativestripesdk
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import com.facebook.react.bridge.BridgeReactContext
-import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
 import com.google.common.truth.Truth.assertThat
 import com.reactnativestripe.core.StripeClientHolder
-import com.reactnativestripesdk.utils.readableMapOf
 import com.stripe.android.Stripe
 import org.junit.After
 import org.junit.Before
@@ -26,8 +24,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Legacy unit coverage for Financial Connections, Connect, and issuing
- * methods that stayed on [StripeSdkModule] after payments moved.
+ * Legacy unit coverage for Financial Connections and Connect
+ * methods that stayed on [StripeSdkModule] after payments and issuing moved.
  */
 @RunWith(RobolectricTestRunner::class)
 class StripeSdkModuleKeptMethodsTest {
@@ -109,40 +107,6 @@ class StripeSdkModuleKeptMethodsTest {
     module.openAuthenticatedWebView("auth-2", "https://example.com/connect", promise)
     await(promise)
     shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(61))
-  }
-
-  @Test
-  fun issuingRejectsMissingCardFieldsAndReportsTapAndPayMissing() {
-    val missingLast4 = latchPromise()
-    module.canAddCardToWallet(JavaOnlyMap(), missingLast4)
-    assertThat((await(missingLast4) as ReadableMap).getMap("error")?.getString("message"))
-      .contains("cardLastFour")
-
-    val missingBrand = latchPromise()
-    module.canAddCardToWallet(JavaOnlyMap.of("cardLastFour", "4242"), missingBrand)
-    assertThat((await(missingBrand) as ReadableMap).getMap("error")?.getString("message"))
-      .contains("cardBrand")
-
-    val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-    context.onHostResume(activity.get())
-    val eligibility = latchPromise()
-    module.canAddCardToWallet(
-      readableMapOf(
-        "cardLastFour" to "4242",
-        "cardBrand" to "visa",
-        "supportsTapToPay" to false,
-      ),
-      eligibility,
-    )
-    assertThat(await(eligibility)).isInstanceOf(ReadableMap::class.java)
-
-    val missingWallet = latchPromise()
-    module.isCardInWallet(JavaOnlyMap(), missingWallet)
-    assertThat((await(missingWallet) as ReadableMap).getMap("error")).isNotNull()
-
-    val wallet = latchPromise()
-    module.isCardInWallet(JavaOnlyMap.of("cardLastFour", "4242"), wallet)
-    assertThat(await(wallet)).isInstanceOf(ReadableMap::class.java)
   }
 
   @Test

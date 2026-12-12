@@ -5,7 +5,7 @@ export type * from './NativeStripeSdkModule';
 const unsupported = unsupportedModule<Spec>('StripeSdk');
 
 const webConstants: ReturnType<Spec['getConstants']> = {
-  API_VERSIONS: { CORE: '', ISSUING: '' },
+  API_VERSIONS: { CORE: '' },
   SYSTEM_INFO: {
     sdkVersion: '',
     osVersion: '',

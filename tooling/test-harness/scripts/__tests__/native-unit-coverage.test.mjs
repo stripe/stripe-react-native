@@ -231,12 +231,13 @@ test('only *Test or *Tests Kotlin and Java files under src/test count as unit te
 
 test('the repo unit plan covers every SDK module that has unit tests', () => {
   const invocation = androidUnitInvocation(repoRoot);
-  // Core, payments, and the legacy root android module each have src/test.
-  // Extend this list when FC / issuing land unit trees.
+  // Core, issuing, payments, and the legacy root android module each have src/test.
+  // Extend this list when FC lands a unit tree.
   assert.deepEqual(
     invocation.modules.map((mod) => mod.project),
     [
       ':stripe_react-native-core',
+      ':stripe_react-native-issuing',
       ':stripe_react-native-payments',
       ':stripe_stripe-react-native',
     ]
@@ -332,6 +333,7 @@ test('android coverage scope includes core when legacy unit tests measure it', (
   );
   assert.deepEqual(modules, [
     'packages/core/android',
+    'packages/issuing/android',
     'packages/payments/android',
     'android',
   ]);

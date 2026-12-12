@@ -1,87 +1,27 @@
 import React, { useCallback, useState } from 'react';
 import {
-  AddToWalletButton,
-  Constants,
-  canAddCardToWallet,
   createPlatformPayPaymentMethod,
   createPlatformPayToken,
   confirmPlatformPayPayment,
-  GooglePayCardToken,
   isPlatformPaySupported,
   PlatformPay,
   PlatformPayButton,
 } from '@stripe/stripe-react-native';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
 import { createPaymentIntent } from '../api/backend';
-import { Alert, StyleSheet, View, Image } from 'react-native';
-// @ts-ignore
-import AddToGooglePayPNG from '../assets/Add-to-Google-Pay-Button-dark-no-shadow.png';
-
-const LIVE_CARD_ID = 'ic_1KnTM2F05jLespP6wNLZQ1mu';
-const addToGooglePaySource = Image.resolveAssetSource(AddToGooglePayPNG);
+import { Alert, StyleSheet, View } from 'react-native';
 
 export default function GooglePayScreen() {
   const [isGooglePaySupported, setIsGooglePaySupported] = useState(false);
-  const [ephemeralKey, setEphemeralKey] = useState({});
-  const [showAddToWalletButton, setShowAddToWalletButton] = useState(true);
-  const [cardDetails, setCardDetails] = useState<any>(null);
-  const [androidCardToken, setAndroidCardToken] =
-    useState<null | GooglePayCardToken>(null);
   const [clientSecret, setClientSecret] = useState<String | null>(null);
 
   const onInit = useCallback(() => {
-    fetchEphemeralKey();
-    checkIfCardInWallet();
     checkIfGooglePayIsSupported();
     fetchPaymentIntentClientSecret();
   }, []);
 
   const checkIfGooglePayIsSupported = async () => {
     setIsGooglePaySupported(await isPlatformPaySupported());
-  };
-
-  // The demo backend has no merchant with Stripe Issuing, so the two Issuing
-  // requests below fail and the Add to Wallet button stays hidden. To try push
-  // provisioning, point them at your own server (see the Issuing docs).
-  const checkIfCardInWallet = async () => {
-    const response = await fetch(`${API_URL}/issuing-card-details`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        id: LIVE_CARD_ID,
-      }),
-    });
-
-    const card = await response.json();
-    if (!card?.last4) {
-      // No card to offer: the backend answered with an error.
-      setShowAddToWalletButton(false);
-      return;
-    }
-    setCardDetails(card);
-
-    const { canAddCard, details, error } = await canAddCardToWallet({
-      primaryAccountIdentifier: card?.wallet?.primary_account_identifier,
-      cardLastFour: card.last4,
-      cardBrand: card.brand,
-    });
-
-    if (error) {
-      Alert.alert(error.code, error.message);
-    } else {
-      setShowAddToWalletButton(canAddCard ?? false);
-      if (details?.status) {
-        console.log(`Card status for native wallet: ${details.status}`);
-      }
-      if (
-        details?.token?.status === 'TOKEN_STATE_NEEDS_IDENTITY_VERIFICATION'
-      ) {
-        setAndroidCardToken(details.token);
-      }
-    }
   };
 
   const fetchPaymentIntentClientSecret = async () => {
@@ -184,21 +124,6 @@ export default function GooglePayScreen() {
     }
   };
 
-  const fetchEphemeralKey = async () => {
-    const response = await fetch(`${API_URL}/ephemeral-key`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        apiVersion: Constants.API_VERSIONS.ISSUING,
-        issuingCardId: LIVE_CARD_ID,
-      }),
-    });
-    const key = await response.json();
-    setEphemeralKey(key);
-  };
-
   return (
     <PaymentScreen onInit={onInit}>
       <View style={styles.row}>
@@ -230,34 +155,6 @@ export default function GooglePayScreen() {
           testID="buy-with-g-pay"
         />
       </View>
-      {showAddToWalletButton &&
-        isGooglePaySupported &&
-        addToGooglePaySource && (
-          <View style={styles.row}>
-            <AddToWalletButton
-              androidAssetSource={addToGooglePaySource}
-              style={styles.addToWalletButton}
-              cardDetails={{
-                name: cardDetails?.cardholder?.name,
-                primaryAccountIdentifier:
-                  cardDetails?.wallet?.primary_account_identifier,
-                lastFour: cardDetails?.last4,
-                description: 'Added by Stripe',
-              }}
-              token={androidCardToken}
-              ephemeralKey={ephemeralKey}
-              onComplete={({ error }) => {
-                Alert.alert(
-                  error ? error.code : 'Success',
-                  error
-                    ? error.message
-                    : 'Card was successfully added to the wallet.'
-                );
-              }}
-              testID="add-to-g-pay"
-            />
-          </View>
-        )}
     </PaymentScreen>
   );
 }
@@ -280,9 +177,5 @@ const styles = StyleSheet.create({
   buyButton: {
     width: 202,
     height: 48,
-  },
-  addToWalletButton: {
-    width: 190,
-    height: 60,
   },
 });

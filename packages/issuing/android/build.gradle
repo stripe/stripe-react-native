@@ -1,0 +1,108 @@
+buildscript {
+  def kotlinVersion = rootProject.ext.has("kotlinVersion")
+    ? rootProject.ext.get("kotlinVersion")
+    : "2.2.21"
+
+  repositories {
+    google()
+    mavenCentral()
+  }
+
+  dependencies {
+    classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion"
+  }
+}
+
+def libraryMinSdk = 24
+
+def isNewArchitectureEnabled =
+  project.findProperty("newArchEnabled")?.toString()?.toBoolean() ||
+    project.findProperty("react.newArchEnabled")?.toString()?.toBoolean()
+
+if (!isNewArchitectureEnabled) {
+  throw new GradleException("stripe-react-native-issuing requires the React Native new architecture. Set newArchEnabled=true in android/gradle.properties.")
+}
+
+def configuredMinSdk = rootProject.ext.has("minSdkVersion")
+  ? rootProject.ext.get("minSdkVersion").toString().toInteger()
+  : libraryMinSdk
+
+if (configuredMinSdk < libraryMinSdk) {
+  throw new GradleException("stripe-react-native-issuing requires Android minSdk ${libraryMinSdk} or higher (configured ${configuredMinSdk}). Raise minSdkVersion in your app.")
+}
+
+apply plugin: "com.android.library"
+apply plugin: "kotlin-android"
+apply plugin: "com.facebook.react"
+
+android {
+  namespace "com.reactnativestripe.issuing"
+
+  compileSdkVersion rootProject.ext.has("compileSdkVersion")
+    ? rootProject.ext.get("compileSdkVersion").toString().toInteger()
+    : 36
+
+  defaultConfig {
+    minSdkVersion configuredMinSdk
+    targetSdkVersion 36
+    consumerProguardFiles "proguard-rules.txt"
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_1_8
+    targetCompatibility JavaVersion.VERSION_1_8
+  }
+
+  sourceSets.main {
+    java.srcDirs = ["src/main/java"]
+  }
+
+  // IssuingRunners uses stripe-android-issuing-push-provisioning, which this
+  // module already depends on. The root library test source set does not.
+  sourceSets.test {
+    java.srcDirs += ["src/test/java", "src/bridgecontracts/java"]
+  }
+  sourceSets.test.java.srcDir "${projectDir}/../../bridge-contracts/android/java"
+
+  buildTypes {
+    debug {
+      enableUnitTestCoverage = true
+    }
+  }
+
+  testOptions {
+    unitTests.includeAndroidResources = true
+    unitTests.all { test ->
+      test.jacoco.includeNoLocationClasses = true
+      test.jacoco.excludes = ['jdk.internal.*']
+      def bridgeContractFixtures = file("${projectDir}/../../../packages/bridge-contracts/fixtures")
+      test.systemProperty "bridgeContracts.fixturesDir", bridgeContractFixtures.absolutePath
+      def bridgeFixtureFamilies = project.findProperty("bridgeContracts.families")
+      if (bridgeFixtureFamilies) {
+        test.systemProperty "bridgeContracts.families", bridgeFixtureFamilies.toString()
+      }
+    }
+  }
+}
+
+repositories {
+  mavenCentral()
+  google()
+}
+
+dependencies {
+  implementation "com.facebook.react:react-native:+"
+  implementation project(":stripe_react-native-core")
+  // play-services-tapandpay is a private Google SDK that apps must provide.
+  // implementation puts the Stripe artifact on the app classpath. The exclude
+  // keeps tapandpay off that classpath. Tests stand in for it with doubles.
+  implementation("com.stripe:stripe-android-issuing-push-provisioning:1.3.0") {
+    exclude group: "com.google.android.gms", module: "play-services-tapandpay"
+  }
+  testImplementation("com.stripe:stripe-android-issuing-push-provisioning:1.3.0") {
+    exclude group: "com.google.android.gms", module: "play-services-tapandpay"
+  }
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "org.robolectric:robolectric:4.10"
+  testImplementation "androidx.test:core:1.4.0"
+}

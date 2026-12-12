@@ -53,7 +53,7 @@ Pod::Spec.new do |s|
     # references the payment products the payments pod links. The root target
     # does not link those products, so point the compiler at the module maps
     # Swift Package Manager writes for them.
-    'OTHER_SWIFT_FLAGS' => '$(inherited) -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/Stripe3DS2.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripeApplePay.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripeCore.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripeFinancialConnections.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripeFinancialConnectionsLite.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripeIssuing.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripePaymentSheet.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripePayments.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripePaymentsUI.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripeUICore.modulemap',
+    'OTHER_SWIFT_FLAGS' => '$(inherited) -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/Stripe3DS2.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripeApplePay.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripeCore.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripeFinancialConnections.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripeFinancialConnectionsLite.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripePaymentSheet.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripePayments.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripePaymentsUI.modulemap -Xcc -fmodule-map-file=$(OBJROOT)/GeneratedModuleMaps$(EFFECTIVE_PLATFORM_NAME)/StripeUICore.modulemap',
   }
 
   s.default_subspecs = 'Core', 'NewArch'
@@ -83,7 +83,6 @@ Pod::Spec.new do |s|
       # Keep in sync with StripeSPM::CORE_PRODUCTS in stripe_spm.rb — these are
       # two spellings of the same dependency set.
       core.dependency 'StripeFinancialConnections', stripe_version
-      core.dependency 'StripeIssuing', stripe_version
     end
   end
 

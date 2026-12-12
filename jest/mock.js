@@ -104,16 +104,6 @@ const mockFunctions = {
     session: {},
     error: null,
   })),
-  canAddCardToWallet: jest.fn(async () => ({
-    canAddCard: true,
-    details: null,
-    error: null,
-  })),
-  isCardInWallet: jest.fn(async () => ({
-    isInWallet: false,
-    token: {},
-    error: null,
-  })),
 };
 
 const mockHooks = {
@@ -370,7 +360,6 @@ module.exports = {
   ApplePayButton: () => 'ApplePayButton',
   AuBECSDebitForm: () => 'AuBECSDebitForm',
   GooglePayButton: () => 'GooglePayButton',
-  AddToWalletButton: () => 'AddToWalletButton',
   PlatformPayButton: () => 'PlatformPayButton',
   PaymentMethodMessagingElement: () => 'PaymentMethodMessagingElementView',
   useStripe: jest.fn(() => mockFunctions),
@@ -382,7 +371,6 @@ jest.mock('../src/specs/NativeStripeSdkModule', () => ({
     getConstants: jest.fn(() => ({
       API_VERSIONS: {
         CORE: '2024-12-15',
-        ISSUING: '2024-12-15',
       },
       SYSTEM_INFO: {
         sdkVersion: '1.0.0',

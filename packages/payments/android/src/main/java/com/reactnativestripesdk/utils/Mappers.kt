@@ -39,24 +39,6 @@ fun createResult(
   return map
 }
 
-fun createCanAddCardResult(
-  canAddCard: Boolean,
-  status: String? = null,
-  token: WritableMap? = null,
-): WritableMap {
-  val result = Arguments.createMap()
-  val details = Arguments.createMap()
-  result.putBoolean("canAddCard", canAddCard)
-  if (status != null) {
-    details.putString("status", status)
-  }
-  if (token != null) {
-    details.putMap("token", token)
-  }
-  result.putMap("details", details)
-  return result
-}
-
 fun mapIntentStatus(status: StripeIntent.Status?): String =
   when (status) {
     StripeIntent.Status.Succeeded -> "Succeeded"

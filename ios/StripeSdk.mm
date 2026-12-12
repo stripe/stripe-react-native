@@ -49,13 +49,6 @@ RCT_EXTERN void RCTRegisterModule(Class);
 // Clang format is really bad at fromatting method with macros.
 /* clang-format off */
 
-RCT_EXPORT_METHOD(canAddCardToWallet:(nonnull NSDictionary *)params
-                             resolve:(nonnull RCTPromiseResolveBlock)resolve
-                              reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  [StripeSdkImpl.shared canAddCardToWallet:params resolver:resolve rejecter:reject];
-}
-
 RCT_EXPORT_METHOD(collectBankAccount:(BOOL)isPaymentIntent
                         clientSecret:(nonnull NSString *)clientSecret
                               params:(nonnull NSDictionary *)params
@@ -91,13 +84,6 @@ RCT_EXPORT_METHOD(collectFinancialConnectionsAccounts:(nonnull NSString *)client
                                                      client:client
                                                    resolver:resolve
                                                    rejecter:reject];
-}
-
-RCT_EXPORT_METHOD(isCardInWallet:(nonnull NSDictionary *)params
-                         resolve:(nonnull RCTPromiseResolveBlock)resolve
-                          reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  [StripeSdkImpl.shared isCardInWallet:params resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(setFinancialConnectionsForceNativeFlow:(BOOL)enabled

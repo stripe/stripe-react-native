@@ -38,10 +38,10 @@ Pod::Spec.new do |s|
     # Tests link this framework and name StripePaymentSheet types. Reexport
     # the products this pod links so those references resolve. These three
     # are automatic libraries: the example lane emits frameworks, and Expo
-    # SDK 58 emits object files for StripePaymentSheet and StripeApplePay.
-    # stripe_spm_link.sh keeps -reexport_framework when the framework is on
-    # a -F path. Otherwise it reexports the object from the products directory
-    # that contains that path.
+    # SDK 58 emits object files for StripePaymentSheet, StripePaymentsUI, and
+    # StripeApplePay. stripe_spm_link.sh keeps -reexport_framework when the
+    # framework is on a -F path. Otherwise it reexports the object from the
+    # products directory that contains that path.
     'OTHER_LDFLAGS' => '$(inherited) -Wl,-reexport_framework,StripePaymentSheet -Wl,-reexport_framework,StripePaymentsUI -Wl,-reexport_framework,StripeApplePay',
   }
 
