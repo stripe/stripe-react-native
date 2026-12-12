@@ -1,9 +1,5 @@
-// For Stripe's own apps only, the React Native counterpart of the iOS SDK's
-// `@_spi(DashboardOnly)`. Not exported from the package index, not supported,
-// and may change or be removed without notice. Import it directly:
-//   import { ... } from '@stripe/stripe-react-native/src/connect/dashboardOnly';
-// Each component keeps the shape it would have as public API, so making one
-// public only means exporting it from the index.
+// For Stripe's own apps only, like the iOS SDK's @_spi(DashboardOnly). Unsupported and may change
+// without notice. Import from '@stripe/stripe-react-native/src/connect/dashboardOnly'.
 
 import React, { useCallback, useMemo } from 'react';
 import { loadConnectAndInitialize } from './ConnectComponentsProvider';
@@ -34,10 +30,7 @@ export type LoadConnectAndInitializeWithOverridesParams = Omit<
   overrides: ConnectCredentialOverrides;
 };
 
-/**
- * Creates a Connect instance that authenticates with first-party credentials.
- * Pass it to `ConnectComponentsProvider` like any other instance.
- */
+/** Creates a Connect instance that authenticates with first-party credentials. */
 export function loadConnectAndInitializeWithOverrides({
   overrides,
   ...initParams
@@ -51,7 +44,6 @@ export function loadConnectAndInitializeWithOverrides({
   } as StripeConnectInitParams);
 }
 
-/** Props shared by components that can render inline. */
 export type InlineComponentProps = {
   /**
    * Renders the component inside your own screen, sized to its content, with its

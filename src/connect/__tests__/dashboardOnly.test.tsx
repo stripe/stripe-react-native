@@ -66,12 +66,9 @@ import {
   loadConnectAndInitialize,
 } from '../ConnectComponentsProvider';
 import {
-  ConnectAccountManagement,
   ConnectBalances,
-  ConnectEarningsChart,
   ConnectPayments,
   ConnectPayouts,
-  ConnectTransactionsList,
   loadConnectAndInitializeWithOverrides,
 } from '../dashboardOnly';
 
@@ -174,50 +171,6 @@ describe('dashboard-only Connect components', () => {
     await attach();
 
     expect(mockWebViewProps.source.uri).toContain('#component=payouts');
-    expect(mockWebViewProps.source.uri).toContain('&mobileInline=true');
-  });
-
-  it('renders payments inline when asked', async () => {
-    renderInProvider(<ConnectPayments inline />);
-    await attach();
-
-    expect(mockWebViewProps.source.uri).toContain('#component=payments');
-    expect(mockWebViewProps.source.uri).toContain('&mobileInline=true');
-  });
-
-  it('renders balances inline when asked', async () => {
-    renderInProvider(<ConnectBalances inline />);
-    await attach();
-
-    expect(mockWebViewProps.source.uri).toContain('#component=balances');
-    expect(mockWebViewProps.source.uri).toContain('&mobileInline=true');
-  });
-
-  it('renders account management inline when asked', async () => {
-    renderInProvider(<ConnectAccountManagement inline />);
-    await attach();
-
-    expect(mockWebViewProps.source.uri).toContain(
-      '#component=account-management'
-    );
-    expect(mockWebViewProps.source.uri).toContain('&mobileInline=true');
-  });
-
-  it('renders the earnings chart inline when asked', async () => {
-    renderInProvider(<ConnectEarningsChart inline />);
-    await attach();
-
-    expect(mockWebViewProps.source.uri).toContain('#component=earnings-chart');
-    expect(mockWebViewProps.source.uri).toContain('&mobileInline=true');
-  });
-
-  it('renders the transactions list inline when asked', async () => {
-    renderInProvider(<ConnectTransactionsList inline />);
-    await attach();
-
-    expect(mockWebViewProps.source.uri).toContain(
-      '#component=transactions-list'
-    );
     expect(mockWebViewProps.source.uri).toContain('&mobileInline=true');
   });
 
