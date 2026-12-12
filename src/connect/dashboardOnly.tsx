@@ -1,5 +1,4 @@
-// For Stripe's own apps only, like the iOS SDK's @_spi(DashboardOnly). Unsupported and may change
-// without notice. Import from '@stripe/stripe-react-native/src/connect/dashboardOnly'.
+// Not available for use. These APIs are unsupported and may change or be removed without notice.
 
 import React, { useCallback, useMemo } from 'react';
 import { loadConnectAndInitialize } from './ConnectComponentsProvider';
