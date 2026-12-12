@@ -700,7 +700,7 @@ function typecheckInputs(fixtures, required, paramNames, fail) {
   const lines = [
     "import type { Spec as StripePaymentsSdk } from './specs/NativeStripeSdkModule';",
     "import type { Spec as StripeCoreSdk } from '../packages/core/src/specs/NativeStripeCoreSdkModule';",
-    "import type { Spec as OnrampSdk } from './specs/NativeOnrampSdkModule';",
+    "import type { Spec as OnrampSdk } from '../packages/onramp/src/specs/NativeOnrampSdkModule';",
     "import type { Spec as StripePayments } from '../packages/payments/src/specs/NativeStripePaymentsModule';",
     'type StripeSdk = StripePaymentsSdk & StripeCoreSdk;',
     // JSON cannot name enum members, so string enums become their values.

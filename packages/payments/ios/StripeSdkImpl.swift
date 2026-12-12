@@ -39,7 +39,6 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     @objc public weak var emitter: StripeSdkEmitter?
     @objc public weak var unextractedEmitter: StripeSdkEmitter?
-    @objc public weak var onrampEmitter: StripeOnrampSdkEmitter?
     weak var cardFieldView: CardFieldView?
     weak var cardFormView: CardFormView?
 

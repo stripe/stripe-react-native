@@ -397,6 +397,28 @@ class OnrampSdkModuleTest {
   }
 
   @Test
+  fun collectPaymentMethod_cancelsTheReplacedCallWhenCallsOverlap() {
+    withConfiguredSession { harness ->
+      harness.install(KEY, null)
+      val first = FakePromise()
+      val second = FakePromise()
+      val third = FakePromise()
+      for (promise in listOf(first, second, third)) {
+        harness.calls.clear()
+        harness.module.collectPaymentMethod("Card", JavaOnlyMap(), promise)
+        assertSessionCallPresent(presenterSessionCalls().first { it.name == "collectPaymentMethod" }, harness.calls)
+      }
+
+      for (replaced in listOf(first, second)) {
+        val error = (replaced.resolveCalls.asChannel().tryReceive().getOrNull()?.value as ReadableMap).getMap("error")
+        assertEquals("Canceled", error?.getString("code"))
+        assertEquals("A newer call to the same Onramp method replaced this one.", error?.getString("message"))
+      }
+      assertTrue(third.resolveCalls.asChannel().tryReceive().isFailure)
+    }
+  }
+
+  @Test
   fun sessionMethods_reportNotConfiguredAfterLogout() {
     withConfiguredSession { harness ->
       val logout = FakePromise()

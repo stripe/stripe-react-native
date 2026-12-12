@@ -38,11 +38,6 @@ def getExtOrIntegerDefault(name) {
 
 apply from: file("$projectDir/requireNewArchitecture.gradle")
 
-def isOnrampIncluded() {
-  return rootProject.ext.has("StripeSdk_includeOnramp") &&
-    rootProject.ext.StripeSdk_includeOnramp.toString().toLowerCase() == "true"
-}
-
 def reactNativeArchitectures() {
   def value = project.getProperties().get("reactNativeArchitectures")
   return value ? value.split(",") : [
@@ -92,7 +87,6 @@ android {
     versionName "1.0"
     vectorDrawables.useSupportLibrary = true
     consumerProguardFiles "proguard-rules.txt"
-    buildConfigField "boolean", "IS_ONRAMP_INCLUDED", isOnrampIncluded().toString()
     buildConfigField "String", "STRIPE_ANDROID_SDK_VERSION", "\"${getExtOrDefault("stripeVersion")}\""
 
     ndk {
@@ -118,14 +112,6 @@ android {
   buildFeatures {
     viewBinding true
     compose true
-  }
-
-  sourceSets.main {
-    java {
-      if (isOnrampIncluded()) {
-        srcDirs += ["src/onramp/java"]
-      }
-    }
   }
 
   sourceSets.test.java.srcDir "src/sharedTest/java"
@@ -237,10 +223,6 @@ dependencies {
   implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion"
   implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.3.1"
   implementation("com.stripe:financial-connections:$stripeVersion")
-
-  if (isOnrampIncluded()) {
-    implementation("com.stripe:crypto-onramp:$stripeVersion")
-  }
 
   implementation "com.google.android.material:material:1.3.0"
   implementation "androidx.appcompat:appcompat:1.4.1"

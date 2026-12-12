@@ -20,11 +20,6 @@ class StripeSdkPackage : BaseReactPackage() {
   ): NativeModule? =
     when (name) {
       StripeSdkModule.NAME -> StripeSdkModule(reactContext)
-      NativeOnrampSdkModuleSpec.NAME -> {
-        val onrampModuleClass = getOnrampModuleClass() ?: return null
-        val constructor = onrampModuleClass.getConstructor(ReactApplicationContext::class.java)
-        constructor.newInstance(reactContext) as NativeModule
-      }
       else -> null
     }
 
@@ -32,7 +27,6 @@ class StripeSdkPackage : BaseReactPackage() {
     val moduleList: Array<Class<out NativeModule?>> =
       listOfNotNull(
         StripeSdkModule::class.java,
-        getOnrampModuleClass(),
       ).toTypedArray()
     val reactModuleInfoMap: MutableMap<String, ReactModuleInfo> = HashMap()
     for (moduleClass in moduleList) {
@@ -56,13 +50,4 @@ class StripeSdkPackage : BaseReactPackage() {
       NavigationBarManager(),
       ConnectInlineHostManager(),
     )
-
-  private fun getOnrampModuleClass(): Class<out NativeModule?>? {
-    if (BuildConfig.IS_ONRAMP_INCLUDED) {
-      @Suppress("UNCHECKED_CAST")
-      return Class.forName("com.reactnativestripesdk.OnrampSdkModule") as Class<out NativeModule?>
-    } else {
-      return null
-    }
-  }
 }

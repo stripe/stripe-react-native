@@ -39,7 +39,7 @@ Pod::Spec.new do |s|
   # `stripe_version` pins both paths to the same stripe-ios release.
   # This declares CORE_PRODUCTS on the umbrella. The dynamic-linkage check,
   # package-reference check, and embed phase run once from the core pod.
-  # Onramp product linking stays here.
+  # Onramp product linking stays on stripe-react-native-onramp.
   stripe_spm_activate!(s, version: stripe_version) if stripe_spm_enabled?
 
   s.header_dir = 'stripe_react_native'
@@ -60,7 +60,7 @@ Pod::Spec.new do |s|
 
   s.subspec 'Core' do |core|
     core.source_files = 'ios/**/*.{h,m,mm,swift}'
-    core.exclude_files = [ 'ios/Tests/', 'ios/NewArch/', 'ios/StripeOnrampSdk.h', 'ios/StripeOnrampSdk.mm', 'ios/OnrampErrors.swift' ]
+    core.exclude_files = [ 'ios/Tests/', 'ios/NewArch/' ]
     # Headers listed here stay out of the public umbrella header, for two
     # reasons:
     # - StripeSdk.h and StripeSwiftInterop.h contain c++ code, and the umbrella
@@ -84,23 +84,6 @@ Pod::Spec.new do |s|
       # two spellings of the same dependency set.
       core.dependency 'StripeFinancialConnections', stripe_version
       core.dependency 'StripeIssuing', stripe_version
-    end
-  end
-
-  s.subspec 'Onramp' do |onramp|
-    onramp.source_files = [ 'ios/StripeOnrampSdk.h', 'ios/StripeOnrampSdk.mm', 'ios/OnrampErrors.swift' ]
-    # Private for the same reasons as Core's StripeSdk.h: the header imports
-    # the codegen umbrella (<rnstripe/rnstripe.h>, c++) and the React-importing
-    # event emitter compat header, so exporting it would put non-modular
-    # includes in the public umbrella header (see Core's private_header_files
-    # comment).
-    onramp.private_header_files = 'ios/StripeOnrampSdk.h'
-    onramp.dependency 'stripe-react-native/Core'
-    unless stripe_spm_enabled?
-      # CocoaPods fallback. In SPM mode the StripeCryptoOnramp product is
-      # linked at install time by stripe_spm.rb (link_onramp_product), because
-      # spm_dependency declarations on subspecs are silently ignored.
-      onramp.dependency 'StripeCryptoOnramp', stripe_version
     end
   end
 

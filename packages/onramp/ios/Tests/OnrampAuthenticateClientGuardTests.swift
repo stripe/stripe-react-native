@@ -1,8 +1,8 @@
 import React
-@testable import stripe_react_native
 @_spi(STP) import StripeCore
 import StripeReactNativeCore
-@testable import StripeReactNativePayments
+@_spi(CryptoOnrampAlpha) @testable import StripeReactNativeOnramp
+import StripeReactNativePayments
 import XCTest
 
 #if canImport(StripeCryptoOnramp)
@@ -30,7 +30,7 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
 
     func test_authenticateUserWithToken_afterConfigureWithNonProcessClient_resolvesClientMismatch() {
         let coordinator = TrackingOnrampCoordinator()
-        let sdk = StripeSdkImpl()
+        let sdk = OnrampSdkImpl()
         sdk.createOnrampCoordinator = { _, _, _ in coordinator }
         invokeConfigureOnramp(sdk, client: nonProcessClient)
 
@@ -70,6 +70,28 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
     }
 
     @MainActor
+    func test_logout_clearsTheCoordinatorSoALaterCallIsNotConfigured() async {
+        let coordinator = TrackingOnrampCoordinator()
+        let sdk = configuredSdk(
+            coordinator: coordinator,
+            storedClient: ["publishableKey": processKey]
+        )
+        let loggedOut = expectation(description: "logout")
+        sdk.logout(
+            resolver: { _ in loggedOut.fulfill() },
+            rejecter: { _, _, _ in }
+        )
+        await fulfillment(of: [loggedOut], timeout: 1)
+
+        XCTAssertTrue(coordinator.logOutCalled)
+        XCTAssertNil(sdk.cryptoOnrampCoordinator)
+        XCTAssertNil(sdk.storedOnrampClient)
+        let error = await resolveAuthenticateAsync(sdk).error
+        XCTAssertEqual(error?["code"] as? String, "Failed")
+        XCTAssertEqual(error?["message"] as? String, "Onramp is not configured.")
+    }
+
+    @MainActor
     func test_authenticateUserWithToken_withNoStoredOnrampClient_callsCoordinator() async {
         let coordinator = TrackingOnrampCoordinator()
         let sdk = configuredSdk(coordinator: coordinator, storedClient: nil)
@@ -83,7 +105,7 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
     @MainActor
     func test_overlappingConfigures_keepTheLaterClientsCoordinatorWhenTheEarlierCompletesLast() async {
         let processClient: NSDictionary = ["publishableKey": processKey]
-        let sdk = StripeSdkImpl()
+        let sdk = OnrampSdkImpl()
         let creations = PendingCoordinatorCreations(expectation: expectation(description: "both creations started"))
         sdk.createOnrampCoordinator = { apiClient, _, _ in
             try await withCheckedThrowingContinuation { creations.add(apiClient: apiClient, continuation: $0) }
@@ -179,7 +201,7 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
         XCTAssertEqual(error?["message"] as? String, "Onramp is not configured.")
     }
 
-    private func invokeConfigureOnramp(_ sdk: StripeSdkImpl, client: NSDictionary?) {
+    private func invokeConfigureOnramp(_ sdk: OnrampSdkImpl, client: NSDictionary?) {
         let configured = expectation(description: "configureOnramp")
         sdk.configureOnramp(
             config: ["merchantDisplayName": "Onramp auth guard"],
@@ -194,8 +216,8 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
     private func configuredSdk(
         coordinator: TrackingOnrampCoordinator,
         storedClient: NSDictionary?
-    ) -> StripeSdkImpl {
-        let sdk = StripeSdkImpl()
+    ) -> OnrampSdkImpl {
+        let sdk = OnrampSdkImpl()
         sdk.cryptoOnrampCoordinator = coordinator
         sdk.storedOnrampClient = storedClient
         return sdk
@@ -203,12 +225,12 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
 
     private func resolveOnramp(
         description: String,
-        call: (StripeSdkImpl, @escaping RCTPromiseResolveBlock, @escaping RCTPromiseRejectBlock) -> Void
+        call: (OnrampSdkImpl, @escaping RCTPromiseResolveBlock, @escaping RCTPromiseRejectBlock) -> Void
     ) -> NSDictionary? {
         var resolved: NSDictionary?
         let expectation = expectation(description: description)
         call(
-            StripeSdkImpl(),
+            OnrampSdkImpl(),
             { value in
                 resolved = value as? NSDictionary
                 expectation.fulfill()
@@ -219,7 +241,7 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
         return resolved?["error"] as? NSDictionary
     }
 
-    private func resolveAuthenticate(_ sdk: StripeSdkImpl) -> NSDictionary? {
+    private func resolveAuthenticate(_ sdk: OnrampSdkImpl) -> NSDictionary? {
         var resolved: NSDictionary?
         let expectation = expectation(description: "authenticateUserWithToken")
         sdk.authenticateUserWithToken(
@@ -238,7 +260,7 @@ final class OnrampAuthenticateClientGuardTests: XCTestCase {
         let error: NSDictionary?
     }
 
-    private func resolveAuthenticateAsync(_ sdk: StripeSdkImpl) async -> AuthenticateOutcome {
+    private func resolveAuthenticateAsync(_ sdk: OnrampSdkImpl) async -> AuthenticateOutcome {
         await withCheckedContinuation { continuation in
             sdk.authenticateUserWithToken(
                 "latcs_test_onramp_auth",
@@ -273,6 +295,7 @@ private final class PendingCoordinatorCreations {
 /// Records whether `authenticateUserWithToken` was invoked; other coordinator entry points are unused.
 private final class TrackingOnrampCoordinator: CryptoOnrampCoordinating {
     private(set) var authenticateUserWithTokenCalled = false
+    private(set) var logOutCalled = false
 
     func authenticateUserWithToken(_ linkAuthTokenClientSecret: String) async throws {
         authenticateUserWithTokenCalled = true
@@ -341,6 +364,6 @@ private final class TrackingOnrampCoordinator: CryptoOnrampCoordinating {
         fatalError("not used")
     }
 
-    func logOut() async throws { fatalError("not used") }
+    func logOut() async throws { logOutCalled = true }
 }
 #endif

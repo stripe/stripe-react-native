@@ -1,47 +1,34 @@
-@file:OptIn(CheckoutSessionPreview::class, ExperimentalCryptoOnramp::class, LinkControllerPreview::class)
+@file:OptIn(CheckoutSessionPreview::class, LinkControllerPreview::class)
 
 package com.reactnativestripesdk.bridgecontracts
 
 import android.os.Looper
 import androidx.activity.ComponentActivity
-import androidx.fragment.app.FragmentActivity
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.ReadableMap
-import com.reactnativestripe.core.ProcessClientGuard
 import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.EventEmitterCompat
 import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.LinkControllerManager
-import com.reactnativestripesdk.OnrampSdkModule
 import com.reactnativestripesdk.StripePaymentsModule
 import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.checkout.CheckoutConfigurationMapper
 import com.reactnativestripesdk.checkout.NativeCheckoutControllerInstance
 import com.reactnativestripesdk.checkout.checkoutSession
-import com.reactnativestripesdk.mapConfig
-import com.reactnativestripesdk.mapToComplianceIdentifiers
-import com.reactnativestripesdk.mapToKycInfo
 import com.reactnativestripesdk.setHolderFields
-import com.reactnativestripesdk.utils.mapToPaymentSheetAddress
 import com.reactnativestripesdk.utils.mapToPreCollectedConsent
 import com.reactnativestripesdk.withInstalledClient
 import com.stripe.android.checkout.CheckoutElementsController
 import com.stripe.android.checkout.CheckoutElementsPresenter
 import com.stripe.android.checkout.CheckoutSessionPreview
-import com.stripe.android.crypto.onramp.ExperimentalCryptoOnramp
-import com.stripe.android.crypto.onramp.OnrampCoordinator
-import com.stripe.android.crypto.onramp.model.OnrampRegisterLinkUserResult
 import com.stripe.android.link.LinkController
 import com.stripe.android.link.LinkControllerPreview
 import com.stripe.android.model.PaymentMethod
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.Mockito.RETURNS_SELF
@@ -100,44 +87,6 @@ internal object CheckoutAndVerticalRunners {
         BridgeRunners.unextractedResult { module, promise ->
           module.isCardInWallet(requireNotNull(fixture.map("params")), promise)
         }
-      },
-      "OnrampSdk.configureOnramp" to { fixture ->
-        val config = requireNotNull(fixture.map("config"))
-        configureOnramp(fixture, config).with("configuration" to mapConfig(config, BridgeRunners.PUBLISHABLE_KEY))
-      },
-      "OnrampSdk.registerLinkUser" to { fixture ->
-        val info = requireNotNull(fixture.map("info"))
-        onrampResult { module, promise -> module.registerLinkUser(info, promise) }
-          .with("info" to registeredLinkUser(info))
-      },
-      "OnrampSdk.attachKycInfo" to { fixture ->
-        val kycInfo = requireNotNull(fixture.map("kycInfo"))
-        onrampResult { module, promise -> module.attachKycInfo(kycInfo, promise) }
-          .with("kycInfo" to mapToKycInfo(kycInfo))
-      },
-      "OnrampSdk.submitIdentifiers" to { fixture ->
-        val identifiers = requireNotNull(fixture.array("identifiers"))
-        BridgeObservation(
-          roots =
-            onrampResult { module, promise -> module.submitIdentifiers(identifiers, promise) }.roots +
-              ("identifiers" to mapToComplianceIdentifiers(identifiers)),
-          aliases = mapOf("identifiers.0.type" to "identifiers.0.type.value"),
-        )
-      },
-      "OnrampSdk.presentKycInfoVerification" to { fixture ->
-        val address = fixture.map("updatedAddress")
-        onrampResult { module, promise -> module.presentKycInfoVerification(address, promise) }
-          .with("address" to mapToPaymentSheetAddress(address))
-      },
-      "OnrampSdk.collectPaymentMethod" to { fixture ->
-        val paymentMethod = requireNotNull(fixture.string("paymentMethod"))
-        val platformPayParams = requireNotNull(fixture.map("platformPayParams"))
-        onrampResult { module, promise -> module.collectPaymentMethod(paymentMethod, platformPayParams, promise) }
-          .with("selection" to collectedSelection(paymentMethod, platformPayParams))
-      },
-      "OnrampSdk.getCryptoTokenDisplayData" to { fixture ->
-        val token = requireNotNull(fixture.map("token"))
-        onrampResult { module, promise -> module.getCryptoTokenDisplayData(token, promise) }
       },
       "StripePayments.initLinkController" to ::initLinkController,
       "StripePayments.presentLinkController" to {
@@ -340,85 +289,6 @@ internal object CheckoutAndVerticalRunners {
     )
   }
 
-  /** A configured coordinator needs the network, so a module holding a recording one shows what the module hands it. */
-  private fun registeredLinkUser(info: ReadableMap): Any? {
-    val registered = CompletableDeferred<Any?>()
-    val coordinator =
-      mock(OnrampCoordinator::class.java) { invocation ->
-        if (invocation.method.name == "registerLinkUser") {
-          registered.complete(invocation.arguments.first())
-          OnrampRegisterLinkUserResult.Completed::class.java
-            .getDeclaredConstructor(String::class.java)
-            .apply { isAccessible = true }
-            .newInstance("cus_bridge_contracts")
-        } else {
-          RETURNS_DEFAULTS.answer(invocation)
-        }
-      }
-    val module = OnrampSdkModule(BridgeReactContext(RuntimeEnvironment.getApplication()))
-    setConfiguredCoordinator(module, coordinator)
-    return withInstalledClient(BridgeRunners.PUBLISHABLE_KEY) {
-      try {
-        module.registerLinkUser(info, FakePromise())
-        // The module calls the coordinator from Dispatchers.IO.
-        runBlocking { withTimeout(ONRAMP_TIMEOUT_MILLIS) { registered.await() } }
-      } finally {
-        module.invalidate()
-      }
-    }
-  }
-
-  /** The state a completed configure leaves for the installed client. */
-  private fun setConfiguredCoordinator(
-    module: OnrampSdkModule,
-    coordinator: OnrampCoordinator,
-  ) {
-    setPrivateField(module, "onrampCoordinator", coordinator)
-    setPrivateField(module, "isOnrampConfigured", true)
-    setPrivateField(
-      module,
-      "configuredOnrampClient",
-      ProcessClientGuard.CallClient(BridgeRunners.PUBLISHABLE_KEY, null),
-    )
-  }
-
-  /**
-   * A presenter needs a configured coordinator, so a module holding a recording one shows the
-   * selection the module hands it.
-   */
-  private fun collectedSelection(
-    paymentMethod: String,
-    platformPayParams: ReadableMap,
-  ): Map<String, Any?>? {
-    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-    val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
-    context.onHostResume(activity)
-    val presenter = mock(OnrampCoordinator.Presenter::class.java)
-    val module = OnrampSdkModule(context)
-    setConfiguredCoordinator(module, mock(OnrampCoordinator::class.java))
-    setPrivateField(module, "onrampPresenter", presenter)
-    setPrivateField(module, "presenterActivity", activity)
-    withInstalledClient(BridgeRunners.PUBLISHABLE_KEY) {
-      try {
-        module.collectPaymentMethod(paymentMethod, platformPayParams, FakePromise())
-        shadowOf(Looper.getMainLooper()).idle()
-      } finally {
-        module.invalidate()
-      }
-    }
-    val selection =
-      mockingDetails(presenter)
-        .invocations
-        .singleOrNull { it.method.name == "collectPaymentMethod" }
-        ?.arguments
-        ?.first()
-        ?: return null
-    val kind = selection.javaClass.simpleName.replaceFirstChar { it.lowercase() }
-    return mapOf("kind" to kind, kind to selection)
-  }
-
-  private const val ONRAMP_TIMEOUT_MILLIS = 5_000L
-
   private fun financialConnections(
     fixture: BridgeFixture,
     call: (StripeSdkModule, FakePromise) -> Unit,
@@ -432,54 +302,6 @@ internal object CheckoutAndVerticalRunners {
       call(module, promise)
     }
   }
-
-  /** OnrampSdkModule resolves some calls from background dispatchers, so this polls for a bounded time. */
-  private fun onrampResult(call: (OnrampSdkModule, FakePromise) -> Unit): BridgeObservation {
-    val module = OnrampSdkModule(BridgeReactContext(RuntimeEnvironment.getApplication()))
-    val promise = FakePromise()
-    try {
-      call(module, promise)
-      var result: Any? = "<unresolved>"
-      repeat(ONRAMP_POLLS) {
-        shadowOf(Looper.getMainLooper()).idle()
-        result = BridgeRunners.settledValue(promise)
-        if (result != "<unresolved>") return BridgeObservation(roots = mapOf("result" to result))
-        Thread.sleep(ONRAMP_POLL_MILLIS)
-      }
-      return BridgeObservation(roots = mapOf("result" to result))
-    } finally {
-      module.invalidate()
-    }
-  }
-
-  /**
-   * The client-mismatch and connected-account fixtures install the runners' process client, the
-   * latter with an account, and initialise Onramp with it first, as core's install does.
-   */
-  private fun configureOnramp(
-    fixture: BridgeFixture,
-    config: ReadableMap,
-  ): BridgeObservation {
-    val account =
-      when {
-        fixture.name.endsWith("connected-account.json") -> "acct_bridge_contracts"
-        fixture.name.endsWith("client-mismatch.json") -> null
-        else ->
-          return onrampResult { module, promise -> module.configureOnramp(config, fixture.map("client"), promise) }
-      }
-    return withInstalledClient(BridgeRunners.PUBLISHABLE_KEY, account) {
-      onrampResult { module, promise ->
-        module.initialise(
-          JavaOnlyMap.of("publishableKey", BridgeRunners.PUBLISHABLE_KEY, "stripeAccountId", account),
-          FakePromise(),
-        )
-        module.configureOnramp(config, fixture.map("client"), promise)
-      }
-    }
-  }
-
-  private const val ONRAMP_POLLS = 100
-  private const val ONRAMP_POLL_MILLIS = 50L
 
   /**
    * Configures through the manager. Configuring loads an elements session over the network, so

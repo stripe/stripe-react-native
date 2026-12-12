@@ -158,7 +158,7 @@ options = {
 
 use_test_app! options do |_target|
   pod 'stripe-react-native', path: '../node_modules/@stripe/stripe-react-native'
-  pod 'stripe-react-native/Onramp', path: '../node_modules/@stripe/stripe-react-native'
+  pod 'stripe-react-native-onramp', path: '../../packages/onramp'
   # stripe-react-native/Core depends on this pod by name. The example does not
   # install @stripe/react-native-core, so CocoaPods will not autolink it;
   # point the name at the workspace package. Apps that depend on
@@ -191,6 +191,7 @@ post_integrate do |_installer|
   [
     ['StripeReactNativeTests', '../../../../ios/Tests', "#{ws_dir.parent}/ios/Tests"],
     ['StripeReactNativePaymentsTests', '../../../../packages/payments/ios/Tests', "#{ws_dir.parent}/packages/payments/ios/Tests"],
+    ['StripeReactNativeOnrampTests', '../../../../packages/onramp/ios/Tests', "#{ws_dir.parent}/packages/onramp/ios/Tests"],
   ].each do |group_name, group_path, absolute_dir|
     tests_group = project.main_group.find_subpath(group_name, true)
     tests_group.path = group_path

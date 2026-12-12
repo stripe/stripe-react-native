@@ -11,6 +11,15 @@
   "files": [
     "src",
     "types",
+    "android",
+    "ios",
+    "!android/build",
+    "!android/src/test*",
+    "!android/src/test*/**",
+    "!ios/build",
+    "!ios/Tests",
+    "!ios/**/Tests",
+    "stripe-react-native-onramp.podspec",
     "README.md",
     "LICENSE"
   ],
@@ -37,5 +46,13 @@
   "peerDependencies": {
     "react": "*",
     "react-native": ">=0.82.0"
+  },
+  "codegenConfig": {
+    "name": "rnstripeonramp",
+    "type": "modules",
+    "jsSrcsDir": "src/specs",
+    "android": {
+      "javaPackageName": "com.reactnativestripesdk"
+    }
   }
 }

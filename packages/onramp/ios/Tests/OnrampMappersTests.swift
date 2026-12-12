@@ -1,6 +1,6 @@
-@testable import stripe_react_native
 @_spi(CryptoOnrampAlpha) import StripePaymentSheet
-@testable import StripeReactNativePayments
+@testable import StripeReactNativeOnramp
+import PassKit
 import UIKit
 import XCTest
 
@@ -9,7 +9,7 @@ import XCTest
 class OnrampMappersTests: XCTestCase {
 
     func test_mapToOnrampConfiguration_mapsCustomerIdAndCountryHint() {
-        let configuration = Mappers.mapToOnrampConfiguration([
+        let configuration = OnrampMappers.mapToOnrampConfiguration([
             "cryptoCustomerId": "ccus_123",
             "countryHint": "DE",
         ])
@@ -19,7 +19,7 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapToOnrampConfiguration_omittedPropertiesAreNil() {
-        let configuration = Mappers.mapToOnrampConfiguration([:])
+        let configuration = OnrampMappers.mapToOnrampConfiguration([:])
 
         XCTAssertNil(configuration.cryptoCustomerId)
         XCTAssertNil(configuration.countryHint)
@@ -27,7 +27,7 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapToOnrampConfiguration_nullPropertiesAreNil() {
-        let configuration = Mappers.mapToOnrampConfiguration([
+        let configuration = OnrampMappers.mapToOnrampConfiguration([
             "cryptoCustomerId": NSNull(),
             "countryHint": NSNull(),
             "linkCardBrandAcceptance": NSNull(),
@@ -39,7 +39,7 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapToOnrampConfiguration_acceptsAllLinkCardBrands() {
-        let configuration = Mappers.mapToOnrampConfiguration([
+        let configuration = OnrampMappers.mapToOnrampConfiguration([
             "linkCardBrandAcceptance": ["filter": "all"],
         ])
 
@@ -47,7 +47,7 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapToOnrampConfiguration_allowsLinkCardBrands() {
-        let configuration = Mappers.mapToOnrampConfiguration([
+        let configuration = OnrampMappers.mapToOnrampConfiguration([
             "linkCardBrandAcceptance": [
                 "filter": "allowed",
                 "brands": ["visa", "mastercard", "amex", "discover"],
@@ -58,7 +58,7 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapToOnrampConfiguration_disallowsLinkCardBrands() {
-        let configuration = Mappers.mapToOnrampConfiguration([
+        let configuration = OnrampMappers.mapToOnrampConfiguration([
             "linkCardBrandAcceptance": [
                 "filter": "disallowed",
                 "brands": ["amex", "discover"],
@@ -74,7 +74,7 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapToOnrampConfiguration_otherFiltersDoNotAffectLink() {
-        let configuration = Mappers.mapToOnrampConfiguration([
+        let configuration = OnrampMappers.mapToOnrampConfiguration([
             "googlePayCardBrandAcceptance": [
                 "filter": "allowed",
                 "brands": ["visa"],
@@ -107,7 +107,7 @@ class OnrampMappersTests: XCTestCase {
             ],
         ]
 
-        let appearance = Mappers.mapToLinkAppearance(params)
+        let appearance = OnrampMappers.mapToLinkAppearance(params)
 
         XCTAssertEqual(appearance.style, .alwaysDark)
         XCTAssertTrue(appearance.reduceLinkBranding)
@@ -153,7 +153,7 @@ class OnrampMappersTests: XCTestCase {
             ],
         ]
 
-        let appearance = Mappers.mapToLinkAppearance(params)
+        let appearance = OnrampMappers.mapToLinkAppearance(params)
 
         XCTAssertNil(appearance.colors)
         XCTAssertEqual(appearance.primaryButton.cornerRadius, CGFloat(12))
@@ -169,7 +169,7 @@ class OnrampMappersTests: XCTestCase {
             ],
         ]
 
-        let appearance = Mappers.mapToLinkAppearance(params)
+        let appearance = OnrampMappers.mapToLinkAppearance(params)
 
         XCTAssertNil(appearance.colors)
         XCTAssertNil(appearance.primaryButton.cornerRadius)
@@ -183,7 +183,7 @@ class OnrampMappersTests: XCTestCase {
             "primaryButton": [:],
         ]
 
-        let appearance = Mappers.mapToLinkAppearance(params)
+        let appearance = OnrampMappers.mapToLinkAppearance(params)
 
         XCTAssertNil(appearance.colors)
         XCTAssertNil(appearance.primaryButton.cornerRadius)
@@ -193,7 +193,7 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapToLinkAppearance_styleAlwaysLight() {
-        let appearance = Mappers.mapToLinkAppearance(["style": "ALWAYS_LIGHT"])
+        let appearance = OnrampMappers.mapToLinkAppearance(["style": "ALWAYS_LIGHT"])
 
         XCTAssertEqual(appearance.style, .alwaysLight)
         XCTAssertNil(appearance.colors)
@@ -203,13 +203,13 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapToLinkAppearance_unknownStyleDefaultsToAutomatic() {
-        let appearance = Mappers.mapToLinkAppearance(["style": "SOMETHING_UNKNOWN"])
+        let appearance = OnrampMappers.mapToLinkAppearance(["style": "SOMETHING_UNKNOWN"])
 
         XCTAssertEqual(appearance.style, .automatic)
     }
 
     func test_mapToLinkAppearance_emptyParamsReturnsDefaults() {
-        let appearance = Mappers.mapToLinkAppearance([:])
+        let appearance = OnrampMappers.mapToLinkAppearance([:])
 
         XCTAssertNil(appearance.colors)
         XCTAssertNil(appearance.primaryButton.cornerRadius)
@@ -227,7 +227,7 @@ class OnrampMappersTests: XCTestCase {
             ],
         ]
 
-        let appearance = Mappers.mapToLinkAppearance(params)
+        let appearance = OnrampMappers.mapToLinkAppearance(params)
 
         XCTAssertNotNil(appearance.colors)
         // The static light color should resolve the same in both trait collections.
@@ -262,7 +262,7 @@ class OnrampMappersTests: XCTestCase {
             ],
         ]
 
-        let appearance = Mappers.mapToLinkAppearance(params)
+        let appearance = OnrampMappers.mapToLinkAppearance(params)
 
         XCTAssertNotNil(appearance.colors)
         assertColor(
@@ -288,7 +288,7 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapToKycAddress_trimsWhitespaceAndDropsEmptyValues() {
-        let address = Mappers.mapToKycAddress([
+        let address = OnrampMappers.mapToKycAddress([
             "city": " New York ",
             "country": " US ",
             "line1": " 123 Main St ",
@@ -306,7 +306,7 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapToKycInfo_fullMapNormalizesNestedFields() throws {
-        let result = try Mappers.mapToKycInfo([
+        let result = try OnrampMappers.mapToKycInfo([
             "firstName": " Jane ",
             "lastName": " Doe ",
             "idNumber": " 123456789 ",
@@ -353,11 +353,11 @@ class OnrampMappersTests: XCTestCase {
 
     func test_mapToKycInfo_invalidAddressThrowsInvalidField() {
         XCTAssertThrowsError(
-            try Mappers.mapToKycInfo([
+            try OnrampMappers.mapToKycInfo([
                 "address": "not-a-map",
             ])
         ) { error in
-            guard case let Mappers.KycInfoError.invalidField(field) = error else {
+            guard case let OnrampMappers.KycInfoError.invalidField(field) = error else {
                 return XCTFail("Expected invalidField error, got \(error)")
             }
 
@@ -367,7 +367,7 @@ class OnrampMappersTests: XCTestCase {
 
     func test_mapToKycInfo_invalidDateOfBirthThrowsInvalidField() {
         XCTAssertThrowsError(
-            try Mappers.mapToKycInfo([
+            try OnrampMappers.mapToKycInfo([
                 "dateOfBirth": [
                     "day": "15",
                     "month": 6,
@@ -375,7 +375,7 @@ class OnrampMappersTests: XCTestCase {
                 ],
             ])
         ) { error in
-            guard case let Mappers.KycInfoError.invalidField(field) = error else {
+            guard case let OnrampMappers.KycInfoError.invalidField(field) = error else {
                 return XCTFail("Expected invalidField error, got \(error)")
             }
 
@@ -385,14 +385,14 @@ class OnrampMappersTests: XCTestCase {
 
     func test_mapToKycInfo_missingDateOfBirthSubfieldsThrows() {
         XCTAssertThrowsError(
-            try Mappers.mapToKycInfo([
+            try OnrampMappers.mapToKycInfo([
                 "dateOfBirth": [
                     "month": 6,
                     "year": 1990,
                 ],
             ])
         ) { error in
-            guard case let Mappers.KycInfoError.invalidField(field) = error else {
+            guard case let OnrampMappers.KycInfoError.invalidField(field) = error else {
                 return XCTFail("Expected invalidField error, got \(error)")
             }
 
@@ -402,11 +402,11 @@ class OnrampMappersTests: XCTestCase {
 
     func test_mapToKycInfo_invalidNationalitiesThrowsInvalidField() {
         XCTAssertThrowsError(
-            try Mappers.mapToKycInfo([
+            try OnrampMappers.mapToKycInfo([
                 "nationalities": ["FR", 123],
             ])
         ) { error in
-            guard case let Mappers.KycInfoError.invalidField(field) = error else {
+            guard case let OnrampMappers.KycInfoError.invalidField(field) = error else {
                 return XCTFail("Expected invalidField error, got \(error)")
             }
 
@@ -415,7 +415,7 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapToKycInfo_emptyParamsUsesDefaults() throws {
-        let result = try Mappers.mapToKycInfo([:])
+        let result = try OnrampMappers.mapToKycInfo([:])
 
         XCTAssertNil(result.firstName)
         XCTAssertNil(result.lastName)
@@ -437,13 +437,13 @@ class OnrampMappersTests: XCTestCase {
         ]
 
         for (value, expectedType) in cases {
-            let kycInfo = try Mappers.mapToKycInfo([
+            let kycInfo = try OnrampMappers.mapToKycInfo([
                 "idNumber": "123456789",
                 "idType": value,
             ])
 
             XCTAssertEqual(kycInfo.idType, expectedType)
-            let result = Mappers.mapFromKycInfo(kycInfo)
+            let result = OnrampMappers.mapFromKycInfo(kycInfo)
             XCTAssertEqual(result["idNumber"] as? String, "123456789")
             XCTAssertEqual(result["idType"] as? String, value)
         }
@@ -451,14 +451,14 @@ class OnrampMappersTests: XCTestCase {
 
     func test_mapToKycInfo_nullOrUnknownIdTypeUsesDefault() throws {
         for value: Any in [NSNull(), "unknown"] {
-            let result = try Mappers.mapToKycInfo(["idType": value])
+            let result = try OnrampMappers.mapToKycInfo(["idType": value])
 
             XCTAssertEqual(result.idType, .socialSecurityNumber)
         }
     }
 
     func test_mapFromKycInfo_fullInfoMapsNestedValues() {
-        let result = Mappers.mapFromKycInfo(
+        let result = OnrampMappers.mapFromKycInfo(
             KycInfo(
                 firstName: "Jane",
                 lastName: "Doe",
@@ -507,7 +507,7 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapFromKycInfo_omitsNilFields() {
-        let result = Mappers.mapFromKycInfo(
+        let result = OnrampMappers.mapFromKycInfo(
             KycInfo(
                 firstName: "Jane",
                 lastName: nil,
@@ -535,7 +535,7 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapFromKycInfo_preservesRawPhoneWithoutNormalizedPhone() {
-        let result = Mappers.mapFromKycInfo(KycInfo(
+        let result = OnrampMappers.mapFromKycInfo(KycInfo(
             firstName: nil,
             lastName: nil,
             idNumber: nil,
@@ -551,7 +551,7 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapFromKycInfo_partialAddressOmitsNilFields() {
-        let result = Mappers.mapFromKycInfo(
+        let result = OnrampMappers.mapFromKycInfo(
             KycInfo(
                 firstName: nil,
                 lastName: nil,
@@ -582,7 +582,7 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapFromKycAddress_partialAddressOmitsNilFields() {
-        let result = Mappers.mapFromKycAddress(
+        let result = OnrampMappers.mapFromKycAddress(
             Address(
                 city: "New York",
                 country: nil,
@@ -602,7 +602,7 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapFromDateOfBirth_returnsAllThreeFields() {
-        let result = Mappers.mapFromDateOfBirth(
+        let result = OnrampMappers.mapFromDateOfBirth(
             KycInfo.DateOfBirth(day: 15, month: 6, year: 1990)
         )
 
@@ -610,7 +610,7 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapToComplianceIdentifier_trimsWhitespace() throws {
-        let result = try Mappers.mapToComplianceIdentifier([
+        let result = try OnrampMappers.mapToComplianceIdentifier([
             "type": " ee_ik ",
             "value": " ABC123 ",
         ])
@@ -621,11 +621,11 @@ class OnrampMappersTests: XCTestCase {
 
     func test_mapToComplianceIdentifier_missingTypeThrowsInvalidField() {
         XCTAssertThrowsError(
-            try Mappers.mapToComplianceIdentifier([
+            try OnrampMappers.mapToComplianceIdentifier([
                 "value": "ABC123",
             ])
         ) { error in
-            guard case let Mappers.ComplianceIdentifierError.invalidField(field) = error else {
+            guard case let OnrampMappers.ComplianceIdentifierError.invalidField(field) = error else {
                 return XCTFail("Expected invalidField error, got \(error)")
             }
 
@@ -635,12 +635,12 @@ class OnrampMappersTests: XCTestCase {
 
     func test_mapToComplianceIdentifier_emptyValueThrowsInvalidField() {
         XCTAssertThrowsError(
-            try Mappers.mapToComplianceIdentifier([
+            try OnrampMappers.mapToComplianceIdentifier([
                 "type": "ee_ik",
                 "value": "   ",
             ])
         ) { error in
-            guard case let Mappers.ComplianceIdentifierError.invalidField(field) = error else {
+            guard case let OnrampMappers.ComplianceIdentifierError.invalidField(field) = error else {
                 return XCTFail("Expected invalidField error, got \(error)")
             }
 
@@ -649,7 +649,7 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapFromComplianceIdentifierRequirements_mapsIdentifiersAndAlternatives() {
-        let result = Mappers.mapFromComplianceIdentifierRequirements(
+        let result = OnrampMappers.mapFromComplianceIdentifierRequirements(
             ComplianceIdentifierRequirements(
                 identifiers: [
                     ComplianceIdentifierRequirement(type: .eeIK, regulation: .euMiCA),
@@ -706,7 +706,7 @@ class OnrampMappersTests: XCTestCase {
         )
         let submitResult = try JSONDecoder().decode(SubmitIdentifiersResult.self, from: data)
 
-        let result = Mappers.mapFromSubmitIdentifiersResult(submitResult)
+        let result = OnrampMappers.mapFromSubmitIdentifiersResult(submitResult)
 
         XCTAssertEqual(result["completed"] as? Bool, false)
         XCTAssertEqual(result["carfTinRequired"] as? Bool, true)
@@ -737,7 +737,7 @@ class OnrampMappersTests: XCTestCase {
         )
         let challenge = try JSONDecoder().decode(WalletOwnershipChallenge.self, from: data)
 
-        let result = Mappers.mapFromWalletOwnershipChallenge(challenge)
+        let result = OnrampMappers.mapFromWalletOwnershipChallenge(challenge)
 
         XCTAssertEqual(result["challengeId"] as? String, "cwoc_123")
         XCTAssertEqual(result["walletAddress"] as? String, "0x1234")
@@ -759,7 +759,7 @@ class OnrampMappersTests: XCTestCase {
         )
         let wallet = try JSONDecoder().decode(CryptoConsumerWallet.self, from: data)
 
-        let result = Mappers.mapFromCryptoConsumerWallet(wallet)
+        let result = OnrampMappers.mapFromCryptoConsumerWallet(wallet)
 
         XCTAssertEqual(result["id"] as? String, "ccw_123")
         XCTAssertEqual(result["walletAddress"] as? String, "0xabcd")
@@ -789,37 +789,87 @@ class OnrampMappersTests: XCTestCase {
     }
 
     func test_mapFromFulfillKYCRequirementsResult_preservesOutcomes() throws {
-        let submitted = Mappers.mapFromFulfillKYCRequirementsResult(.submitted)
+        let submitted = OnrampMappers.mapFromFulfillKYCRequirementsResult(.submitted)
         XCTAssertEqual(submitted["status"] as? String, "Submitted")
         XCTAssertNil(submitted["error"])
 
-        let pendingVerification = Mappers.mapFromFulfillKYCRequirementsResult(.pendingVerification)
+        let pendingVerification = OnrampMappers.mapFromFulfillKYCRequirementsResult(.pendingVerification)
         XCTAssertEqual(pendingVerification["status"] as? String, "PendingVerification")
         XCTAssertNil(pendingVerification["error"])
 
-        let notRequired = Mappers.mapFromFulfillKYCRequirementsResult(.notRequired)
+        let notRequired = OnrampMappers.mapFromFulfillKYCRequirementsResult(.notRequired)
         XCTAssertEqual(notRequired["status"] as? String, "NotRequired")
         XCTAssertNil(notRequired["error"])
 
-        let canceled = Mappers.mapFromFulfillKYCRequirementsResult(.canceled)
+        let canceled = OnrampMappers.mapFromFulfillKYCRequirementsResult(.canceled)
         let error = try XCTUnwrap(canceled["error"] as? NSDictionary)
         XCTAssertEqual(error["code"] as? String, "Canceled")
         XCTAssertNil(canceled["status"])
     }
 
     func test_mapFromPartnerTermsResult_preservesOutcomes() throws {
-        let accepted = Mappers.mapFromPartnerTermsResult(.accepted)
+        let accepted = OnrampMappers.mapFromPartnerTermsResult(.accepted)
         XCTAssertEqual(accepted["status"] as? String, "Accepted")
         XCTAssertNil(accepted["error"])
 
-        let notRequired = Mappers.mapFromPartnerTermsResult(.notRequired)
+        let notRequired = OnrampMappers.mapFromPartnerTermsResult(.notRequired)
         XCTAssertEqual(notRequired["status"] as? String, "NotRequired")
         XCTAssertNil(notRequired["error"])
 
-        let canceled = Mappers.mapFromPartnerTermsResult(.canceled)
+        let canceled = OnrampMappers.mapFromPartnerTermsResult(.canceled)
         let error = try XCTUnwrap(canceled["error"] as? NSDictionary)
         XCTAssertEqual(error["code"] as? String, "Canceled")
         XCTAssertNil(canceled["status"])
+    }
+
+    func test_mapToPKContactField_mapsKnownFieldsAndDefaultsUnknown() {
+        XCTAssertEqual(OnrampMappers.mapToPKContactField(field: "emailAddress"), .emailAddress)
+        XCTAssertEqual(OnrampMappers.mapToPKContactField(field: "name"), .name)
+        XCTAssertEqual(OnrampMappers.mapToPKContactField(field: "phoneNumber"), .phoneNumber)
+        XCTAssertEqual(OnrampMappers.mapToPKContactField(field: "phoneticName"), .phoneticName)
+        XCTAssertEqual(OnrampMappers.mapToPKContactField(field: "postalAddress"), .postalAddress)
+        XCTAssertEqual(OnrampMappers.mapToPKContactField(field: "unknown"), .name)
+    }
+
+    func test_paymentMethodDisplayDataToMap_usesAnEmptyIconWhenPngDataIsNil() {
+        let result = OnrampMappers.paymentMethodDisplayDataToMap(
+            PaymentMethodDisplayData(
+                paymentMethodType: .card,
+                icon: UIImage(),
+                label: "Link",
+                sublabel: nil
+            )
+        )
+
+        XCTAssertEqual(result["icon"], "")
+        XCTAssertEqual(result["type"], "Card")
+    }
+
+    func test_uiColorHexString_coversShortLongAndInvalidDigits() {
+        assertHexColor("abc", red: 170, green: 187, blue: 204, alpha: 255)
+        assertHexColor("80aabbcc", red: 170, green: 187, blue: 204, alpha: 128)
+        assertHexColor("zz", red: 0, green: 0, blue: 0, alpha: 255)
+    }
+
+    private func assertHexColor(
+        _ hex: String,
+        red expectedRed: CGFloat,
+        green expectedGreen: CGFloat,
+        blue expectedBlue: CGFloat,
+        alpha expectedAlpha: CGFloat,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        let color = UIColor(hexString: hex)
+        XCTAssertTrue(color.getRed(&red, green: &green, blue: &blue, alpha: &alpha), file: file, line: line)
+        XCTAssertEqual(red, expectedRed / 255, accuracy: 0.001, file: file, line: line)
+        XCTAssertEqual(green, expectedGreen / 255, accuracy: 0.001, file: file, line: line)
+        XCTAssertEqual(blue, expectedBlue / 255, accuracy: 0.001, file: file, line: line)
+        XCTAssertEqual(alpha, expectedAlpha / 255, accuracy: 0.001, file: file, line: line)
     }
 
     private func assertPaymentMethodDisplayDataMap(
@@ -830,7 +880,7 @@ class OnrampMappersTests: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        let result = Mappers.paymentMethodDisplayDataToMap(
+        let result = OnrampMappers.paymentMethodDisplayDataToMap(
             PaymentMethodDisplayData(
                 paymentMethodType: type,
                 icon: makeTestIcon(),

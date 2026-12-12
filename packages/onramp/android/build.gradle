@@ -1,0 +1,117 @@
+buildscript {
+  def kotlinVersion = rootProject.ext.has("kotlinVersion")
+    ? rootProject.ext.get("kotlinVersion")
+    : "2.2.21"
+
+  repositories {
+    google()
+    mavenCentral()
+  }
+
+  dependencies {
+    classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion"
+    classpath "org.jetbrains.kotlin:compose-compiler-gradle-plugin:$kotlinVersion"
+  }
+}
+
+def libraryMinSdk = 24
+
+def isNewArchitectureEnabled =
+  project.findProperty("newArchEnabled")?.toString()?.toBoolean() ||
+    project.findProperty("react.newArchEnabled")?.toString()?.toBoolean()
+
+if (!isNewArchitectureEnabled) {
+  throw new GradleException("stripe-react-native-onramp requires the React Native new architecture. Set newArchEnabled=true in android/gradle.properties.")
+}
+
+def configuredMinSdk = rootProject.ext.has("minSdkVersion")
+  ? rootProject.ext.get("minSdkVersion").toString().toInteger()
+  : libraryMinSdk
+
+if (configuredMinSdk < libraryMinSdk) {
+  throw new GradleException("stripe-react-native-onramp requires Android minSdk ${libraryMinSdk} or higher (configured ${configuredMinSdk}). Raise minSdkVersion in your app.")
+}
+
+def stripeVersion = rootProject.findProperty("StripeSdk_stripeVersion") ?: "24.1.0"
+
+apply plugin: "com.android.library"
+apply plugin: "kotlin-android"
+apply plugin: "org.jetbrains.kotlin.plugin.compose"
+apply plugin: "com.facebook.react"
+
+android {
+  namespace "com.reactnativestripe.onramp"
+
+  compileSdkVersion rootProject.ext.has("compileSdkVersion")
+    ? rootProject.ext.get("compileSdkVersion").toString().toInteger()
+    : 36
+
+  buildFeatures {
+    compose true
+  }
+
+  defaultConfig {
+    minSdkVersion configuredMinSdk
+    targetSdkVersion 36
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_1_8
+    targetCompatibility JavaVersion.VERSION_1_8
+  }
+
+  buildTypes {
+    debug {
+      enableUnitTestCoverage = true
+    }
+  }
+
+  testOptions {
+    unitTests.includeAndroidResources = true
+    unitTests.all { Test test ->
+      test.jacoco.includeNoLocationClasses = true
+      test.jacoco.excludes = ['jdk.internal.*']
+      def bridgeContractFixtures = file("${projectDir}/../../../packages/bridge-contracts/fixtures")
+      test.systemProperty "bridgeContracts.fixturesDir", bridgeContractFixtures.absolutePath
+    }
+  }
+
+  sourceSets.test {
+    java {
+      srcDir "${projectDir}/../../../android/src/sharedTest/java"
+      // Checkout fixtures are payments tests. Onramp only needs the shared promise and client helpers.
+      exclude "com/reactnativestripesdk/checkout/**"
+    }
+  }
+}
+
+repositories {
+  mavenCentral()
+  google()
+}
+
+def coreProject = rootProject.subprojects.find { it.path == ':stripe_react-native-core' }
+def paymentsProject = rootProject.subprojects.find { it.path == ':stripe_react-native-payments' }
+
+dependencies {
+  implementation "com.facebook.react:react-native:+"
+  if (coreProject != null) {
+    implementation coreProject
+  }
+  // mapToCardBrandAcceptance lives in the payments module.
+  if (paymentsProject != null) {
+    implementation paymentsProject
+  }
+  implementation "com.stripe:crypto-onramp:${stripeVersion}"
+  implementation "com.stripe:stripe-android:${stripeVersion}"
+  implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.3.1"
+  implementation "androidx.appcompat:appcompat:1.4.1"
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.6.0"
+  implementation "androidx.compose.ui:ui:1.7.8"
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "app.cash.turbine:turbine:1.2.1"
+  testImplementation "org.mockito:mockito-inline:3.+"
+  testImplementation "org.robolectric:robolectric:4.10"
+  testImplementation "androidx.test:core:1.4.0"
+  testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.6.0"
+}

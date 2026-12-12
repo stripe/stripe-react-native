@@ -22,16 +22,6 @@ import com.facebook.react.bridge.WritableNativeMap
 import com.facebook.react.module.annotations.ReactModule
 import com.reactnativestripe.core.ProcessClientGuard
 import com.reactnativestripe.core.StripeClientHolder
-import com.reactnativestripesdk.utils.ErrorType
-import com.reactnativestripesdk.utils.createCanceledError
-import com.reactnativestripesdk.utils.createClientMismatchError
-import com.reactnativestripesdk.utils.createEmptyResult
-import com.reactnativestripesdk.utils.createError
-import com.reactnativestripesdk.utils.createMissingActivityError
-import com.reactnativestripesdk.utils.createMissingInitError
-import com.reactnativestripesdk.utils.createResult
-import com.reactnativestripesdk.utils.getValOr
-import com.reactnativestripesdk.utils.mapToPaymentSheetAddress
 import com.stripe.android.crypto.onramp.ExperimentalCryptoOnramp
 import com.stripe.android.crypto.onramp.OnrampCoordinator
 import com.stripe.android.crypto.onramp.exception.SDKVersion
@@ -77,6 +67,7 @@ private const val CHANGED_CLIENT_RESTORED =
   "Onramp configure changed PaymentConfiguration, so the SDK set it back to the installed client."
 private const val CONFIGURED_CLIENT_REPLACED =
   "Another client was installed after configureOnramp. Call configureOnramp again for the installed client."
+private const val REPLACED_BY_NEWER_CALL = "A newer call to the same Onramp method replaced this one."
 
 @SuppressLint("RestrictedApi")
 @OptIn(ExperimentalCryptoOnramp::class, LinkControllerPreview::class)
@@ -84,7 +75,7 @@ private const val CONFIGURED_CLIENT_REPLACED =
 class OnrampSdkModule(
   reactContext: ReactApplicationContext,
 ) : NativeOnrampSdkModuleSpec(reactContext), LifecycleEventListener {
-  private val eventEmitterCompat = EventEmitterCompat(reactContext)
+  private val eventEmitterCompat = OnrampEventEmitter(reactContext)
   private var reactNativeSdkVersion: String? = null
   private lateinit var publishableKey: String
   private var stripeAccountId: String? = null
@@ -291,17 +282,33 @@ class OnrampSdkModule(
   private fun createOnrampCallbacks(): OnrampCallbacks =
     OnrampCallbacks()
       .verifyIdentityCallback { result ->
-        handleOnrampIdentityVerificationResult(result, identityVerificationPromise!!)
+        identityVerificationPromise?.let {
+          identityVerificationPromise = null
+          handleOnrampIdentityVerificationResult(result, it)
+        }
       }.collectPaymentCallback { result ->
-        handleOnrampCollectPaymentResult(result, collectPaymentPromise!!)
+        collectPaymentPromise?.let {
+          collectPaymentPromise = null
+          handleOnrampCollectPaymentResult(result, it)
+        }
       }.authorizeCallback { result ->
-        handleOnrampAuthorizationResult(result, authorizePromise!!)
+        authorizePromise?.let {
+          authorizePromise = null
+          handleOnrampAuthorizationResult(result, it)
+        }
       }.checkoutCallback { result ->
-        handleOnrampCheckoutResult(result, checkoutPromise!!)
+        checkoutPromise?.let {
+          checkoutPromise = null
+          handleOnrampCheckoutResult(result, it)
+        }
       }.verifyKycCallback { result ->
-        handleOnrampKycVerificationResult(result, verifyKycPromise!!)
+        verifyKycPromise?.let {
+          verifyKycPromise = null
+          handleOnrampKycVerificationResult(result, it)
+        }
       }.userAttestationCallback { result ->
         userAttestationPromise?.let {
+          userAttestationPromise = null
           handleUserAttestationResult(result, it)
         }
       }.kycCallback { result ->
@@ -376,6 +383,12 @@ class OnrampSdkModule(
       promise?.resolve(createOnrampFailedError(error))
       null
     }
+  }
+
+  // Each presenter flow reports through one callback, so a newer call takes the pending slot and
+  // the call it replaces resolves as canceled instead of never settling.
+  private fun cancelReplaced(previous: Promise?) {
+    previous?.resolve(createCanceledError(REPLACED_BY_NEWER_CALL))
   }
 
   private fun withOnrampPresenter(
@@ -652,6 +665,7 @@ class OnrampSdkModule(
   override fun presentUserAttestation(promise: Promise) {
     if (rejectConfiguredOnrampClientMismatch(promise)) return
     withOnrampPresenter(promise) { presenter ->
+      cancelReplaced(userAttestationPromise)
       userAttestationPromise = promise
       presenter.presentUserAttestation()
     }
@@ -661,6 +675,7 @@ class OnrampSdkModule(
   override fun fulfillKycRequirements(promise: Promise) {
     if (rejectConfiguredOnrampClientMismatch(promise)) return
     withOnrampPresenter(promise) { presenter ->
+      cancelReplaced(fulfillKycRequirementsPromise)
       fulfillKycRequirementsPromise = promise
       presenter.fulfillKycRequirements()
     }
@@ -670,6 +685,7 @@ class OnrampSdkModule(
   override fun presentTermsAndConditionsIfNeeded(promise: Promise) {
     if (rejectConfiguredOnrampClientMismatch(promise)) return
     withOnrampPresenter(promise) { presenter ->
+      cancelReplaced(termsAndConditionsPromise)
       termsAndConditionsPromise = promise
       presenter.presentTermsAndConditionsIfNeeded()
     }
@@ -679,6 +695,7 @@ class OnrampSdkModule(
   override fun presentTermsOfServiceIfNeeded(promise: Promise) {
     if (rejectConfiguredOnrampClientMismatch(promise)) return
     withOnrampPresenter(promise) { presenter ->
+      cancelReplaced(termsOfServicePromise)
       termsOfServicePromise = promise
       presenter.presentTermsOfServiceIfNeeded()
     }
@@ -711,6 +728,7 @@ class OnrampSdkModule(
   override fun verifyIdentity(promise: Promise) {
     if (rejectConfiguredOnrampClientMismatch(promise)) return
     withOnrampPresenter(promise) { presenter ->
+      cancelReplaced(identityVerificationPromise)
       identityVerificationPromise = promise
 
       presenter.verifyIdentity()
@@ -726,6 +744,7 @@ class OnrampSdkModule(
     withOnrampPresenter(promise) { presenter ->
       val address = mapToPaymentSheetAddress(updatedAddress)
 
+      cancelReplaced(verifyKycPromise)
       verifyKycPromise = promise
       presenter.verifyKycInfo(address)
     }
@@ -747,6 +766,7 @@ class OnrampSdkModule(
           return@withOnrampPresenter
         }
 
+      cancelReplaced(collectPaymentPromise)
       collectPaymentPromise = promise
 
       presenter.collectPaymentMethod(method)
@@ -777,6 +797,7 @@ class OnrampSdkModule(
   ) {
     if (rejectConfiguredOnrampClientMismatch(promise)) return
     withOnrampPresenter(promise) { presenter ->
+      cancelReplaced(checkoutPromise)
       checkoutPromise = promise
 
       presenter.performCheckout(onrampSessionId)
@@ -802,6 +823,7 @@ class OnrampSdkModule(
   ) {
     if (rejectConfiguredOnrampClientMismatch(promise)) return
     withOnrampPresenter(promise) { presenter ->
+      cancelReplaced(authorizePromise)
       authorizePromise = promise
 
       presenter.authorize(linkAuthIntentId)

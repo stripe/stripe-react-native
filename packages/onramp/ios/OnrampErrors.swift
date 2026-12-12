@@ -5,9 +5,9 @@
 //  Created by Michael Liberatore on 5/28/26.
 //
 
-#if canImport(StripeCryptoOnramp)
 import Foundation
 @_spi(CryptoOnrampAlpha) import StripeCryptoOnramp
+import StripeReactNativeCore
 import StripeReactNativePayments
 
 enum OnrampErrors {
@@ -49,7 +49,7 @@ enum OnrampErrors {
             )
         }
 
-        return Errors.createError(code, error)
+        return messageError(code, (error as NSError).localizedDescription)
     }
 
     private static func createOnrampAPIErrorMap(
@@ -139,8 +139,24 @@ enum OnrampErrors {
         return ["error": fields.mapValues(nullIfNil)]
     }
 
+    static func messageError(_ code: String, _ message: String?) -> NSDictionary {
+        return createOnrampErrorMap(code: code, message: message)
+    }
+
+    static let missingInitError = messageError(
+        "Failed",
+        "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
+    )
+
+    static func clientMismatch(_ mismatch: ProcessClientGuard.ClientMismatch) -> NSDictionary {
+        return createOnrampErrorMap(
+            code: "Failed",
+            message: mismatch.message,
+            stripeErrorCode: mismatch.notInitialized ? nil : "client_mismatch"
+        )
+    }
+
     private static func nullIfNil(_ value: Any?) -> Any {
         return value ?? NSNull()
     }
 }
-#endif

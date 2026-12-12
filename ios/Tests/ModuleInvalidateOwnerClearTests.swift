@@ -3,17 +3,15 @@ import Foundation
 import StripeCore
 import StripePayments
 import StripeReactNativeCore
-@testable import StripeReactNativePayments
 import XCTest
 
-/// `StripeCoreSdk` and `StripeOnrampSdk` own the process client through
-/// `initialise:owner:` and drop it from `invalidate`.
+/// `StripeCoreSdk` owns the process client through `initialise:owner:` and
+/// drops it from `invalidate`.
 final class ModuleInvalidateOwnerClearTests: XCTestCase {
     private var savedProcess: StripeClientHolder.Process?
     private var savedScheme: String?
     private var savedMerchant: String?
     private var savedDefaultPublishableKey: String?
-    private var savedEmitter: StripeOnrampSdkEmitter?
 
     override func setUp() {
         super.setUp()
@@ -21,7 +19,6 @@ final class ModuleInvalidateOwnerClearTests: XCTestCase {
         savedScheme = StripeClientHolder.urlScheme
         savedMerchant = StripeClientHolder.merchantIdentifier
         savedDefaultPublishableKey = StripeAPI.defaultPublishableKey
-        savedEmitter = StripeSdkImpl.shared.onrampEmitter
     }
 
     override func tearDown() {
@@ -29,7 +26,6 @@ final class ModuleInvalidateOwnerClearTests: XCTestCase {
         StripeClientHolder.setUrlScheme(savedScheme)
         StripeClientHolder.setMerchantIdentifier(savedMerchant)
         StripeAPI.defaultPublishableKey = savedDefaultPublishableKey
-        StripeSdkImpl.shared.onrampEmitter = savedEmitter
         super.tearDown()
     }
 
@@ -40,34 +36,6 @@ final class ModuleInvalidateOwnerClearTests: XCTestCase {
         invalidate(sdk)
 
         assertCleared()
-    }
-
-    func test_stripeOnrampSdkInvalidateClearsItsInstallAndLeavesASecondOwner() throws {
-        let onramp = try makeModule("StripeOnrampSdk")
-        install(onramp, key: "pk_onramp", account: "acct_onramp", scheme: "onramp", merchant: "merchant.onramp")
-
-        invalidate(onramp)
-
-        assertCleared()
-
-        let reloaded = try makeModule("StripeOnrampSdk")
-        let second = NSObject()
-        install(reloaded, key: "pk_reloaded", account: "acct_reloaded", scheme: "reloaded", merchant: "merchant.reloaded")
-        install(second, key: "pk_second", account: "acct_second", scheme: "second", merchant: "merchant.second")
-
-        invalidate(reloaded)
-
-        withExtendedLifetime(second) {
-            XCTAssertEqual(
-                StripeClientHolder.process,
-                .init(publishableKey: "pk_second", stripeAccountId: "acct_second")
-            )
-            XCTAssertEqual(StripeClientHolder.urlScheme, "second")
-            XCTAssertEqual(StripeClientHolder.merchantIdentifier, "merchant.second")
-            XCTAssertEqual(STPAPIClient.shared.publishableKey, "pk_second")
-            XCTAssertEqual(STPAPIClient.shared.stripeAccount, "acct_second")
-            XCTAssertEqual(StripeAPI.defaultPublishableKey, "pk_second")
-        }
     }
 
     private func assertCleared() {
