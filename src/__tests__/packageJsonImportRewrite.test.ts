@@ -1,14 +1,18 @@
 import { transformSync } from '@babel/core';
-import fs from 'fs';
 import path from 'path';
 
 const repoRoot = path.resolve(__dirname, '../..');
-const sourcePath = path.join(repoRoot, 'src/connect/EmbeddedComponent.tsx');
 
-function packageJsonSpecifiers(envName: string): string[] {
-  const output = transformSync(fs.readFileSync(sourcePath, 'utf8'), {
-    filename: sourcePath,
-    configFile: path.join(repoRoot, 'babel.config.js'),
+function packageJsonSpecifiers(
+  file: string,
+  source: string,
+  configFile: string,
+  envName: string
+): string[] {
+  const filename = path.join(repoRoot, file);
+  const output = transformSync(source, {
+    filename,
+    configFile: path.join(repoRoot, configFile),
     babelrc: false,
     envName,
   });
@@ -18,10 +22,33 @@ function packageJsonSpecifiers(envName: string): string[] {
 }
 
 describe('package.json import rewrite', () => {
+  // No root source imports the manifest after the package split, so transform a
+  // module at the depth the root sources used.
   it.each(['test', 'production'])(
     'emits the lib-relative manifest path in the %s env',
     (envName) => {
-      expect(packageJsonSpecifiers(envName)).toEqual(['../../../package.json']);
+      expect(
+        packageJsonSpecifiers(
+          'src/feature/Component.tsx',
+          "import pjson from '../../package.json';\nexport default pjson;\n",
+          'babel.config.js',
+          envName
+        )
+      ).toEqual(['../../../package.json']);
+    }
+  );
+
+  it.each(['test', 'production'])(
+    'rewrites the Connect package manifest import in the %s env',
+    (envName) => {
+      expect(
+        packageJsonSpecifiers(
+          'packages/connect/src/connectPage.ts',
+          "import x from '../package.json';\nexport default x;\n",
+          'packages/connect/babel.config.js',
+          envName
+        )
+      ).toEqual(['../../package.json']);
     }
   );
 });

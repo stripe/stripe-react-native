@@ -41,6 +41,17 @@ if (settings.findProject(paymentsProjectPath) == null) {
     project(paymentsProjectPath).projectDir = new File(settingsDir, '../../packages/payments/android')
 }
 
+// Connect auth, the inline host, and stripe-connect:// live in the connect
+// package. Autolinking does not add that project: it still only includes the
+// legacy package, the same way it skips @stripe/react-native-payments.
+// Codegen needs the example dependency. This include puts the Android
+// project on the build.
+def connectProjectPath = ':stripe_react-native-connect'
+if (settings.findProject(connectProjectPath) == null) {
+    include connectProjectPath
+    project(connectProjectPath).projectDir = new File(settingsDir, '../../packages/connect/android')
+}
+
 // Kotlin 2.2 incremental compilation cannot see a module's own internal
 // declarations when the project path goes through a symlink
 // (https://youtrack.jetbrains.com/issue/KT-80039). KGP records the previous

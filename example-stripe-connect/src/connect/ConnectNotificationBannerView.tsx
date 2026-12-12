@@ -8,7 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { ConnectNotificationBanner } from '../../../src/connect/NotificationBanner';
+import { ConnectNotificationBanner } from '../../../packages/connect/src/preview/NotificationBanner';
 import ConnectScreen from '../screens/ConnectScreen';
 import { useSettings } from '../contexts/SettingsContext';
 import { APPEARANCE_PRESETS } from '../constants/appearancePresets';

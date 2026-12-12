@@ -1,5 +1,7 @@
-import { ConnectAccountOnboarding } from '@stripe/stripe-react-native';
-import type { CollectionOptions } from '@stripe/stripe-react-native/lib/typescript/src/connect/connectTypes';
+import {
+  AccountOnboarding,
+  type CollectionOptions,
+} from '@stripe/react-native-connect';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/colors';
@@ -64,21 +66,20 @@ export default function ConnectAccountOnboardingView() {
           <Text style={styles.buttonText}>Show Onboarding</Text>
         </TouchableOpacity>
 
-        {visible ? (
-          <ConnectAccountOnboarding
-            title="Account Onboarding"
-            fullTermsOfServiceUrl={onboardingSettings.fullTermsOfServiceUrl}
-            recipientTermsOfServiceUrl={
-              onboardingSettings.recipientTermsOfServiceUrl
-            }
-            privacyPolicyUrl={onboardingSettings.privacyPolicyUrl}
-            collectionOptions={collectionOptions}
-            onLoadError={(err) => {
-              Alert.alert('Error', err.error.message);
-            }}
-            onExit={handleOnboardingExit}
-          />
-        ) : null}
+        <AccountOnboarding
+          title="Account Onboarding"
+          open={visible}
+          fullTermsOfServiceUrl={onboardingSettings.fullTermsOfServiceUrl}
+          recipientTermsOfServiceUrl={
+            onboardingSettings.recipientTermsOfServiceUrl
+          }
+          privacyPolicyUrl={onboardingSettings.privacyPolicyUrl}
+          collectionOptions={collectionOptions}
+          onLoadError={(err) => {
+            Alert.alert('Error', err.error.message);
+          }}
+          onExit={handleOnboardingExit}
+        />
       </View>
     </ConnectScreen>
   );

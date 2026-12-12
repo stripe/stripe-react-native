@@ -4,10 +4,10 @@
       "dir": ".",
       "exclude": ["src/types/**", "src/plugin/**"],
       "floor": {
-        "statements": 69.75,
-        "branches": 65.68,
-        "functions": 66.59,
-        "lines": 71.26
+        "statements": 64.14,
+        "branches": 57.64,
+        "functions": 61.98,
+        "lines": 65.98
       }
     },
     "@stripe/react-native-core": {
@@ -34,7 +34,12 @@
     },
     "@stripe/react-native-connect": {
       "dir": "packages/connect",
-      "floor": null
+      "floor": {
+        "statements": 100,
+        "branches": 100,
+        "functions": 100,
+        "lines": 100
+      }
     },
     "@stripe/react-native-issuing": {
       "dir": "packages/issuing",
@@ -50,7 +55,28 @@
   },
   "scopeChanges": {},
   "floorResets": {
-    "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutGooglePayProbe.kt": "Jacoco measures 74.5% lines on the packages built on this branch (Issuing and Onramp)"
+    "@stripe/stripe-react-native": "Connect implementation moved from src/ to packages/connect and is measured at 100 there; the fully covered src/connect forwarders were then deleted, measured 64.14 statements, 57.64 branches, 61.98 functions, 65.98 lines without them",
+    "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineChromeClient.kt": "Connect Android sources moved from android/src into the connect package and this path is no longer measured",
+    "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineHostManager.kt": "Connect Android sources moved from android/src into the connect package and this path is no longer measured",
+    "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineHostView.kt": "Connect Android sources moved from android/src into the connect package and this path is no longer measured",
+    "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineMessageFilter.kt": "Connect Android sources moved from android/src into the connect package and this path is no longer measured",
+    "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetDialog.kt": "Connect Android sources moved from android/src into the connect package and this path is no longer measured",
+    "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetRules.kt": "Connect Android sources moved from android/src into the connect package and this path is no longer measured",
+    "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetWebView.kt": "Connect Android sources moved from android/src into the connect package and this path is no longer measured",
+    "android/src/main/java/com/reactnativestripesdk/NavigationBarManager.kt": "Connect Android sources moved from android/src into the connect package and this path is no longer measured",
+    "android/src/main/java/com/reactnativestripesdk/NavigationBarView.kt": "Connect Android sources moved from android/src into the connect package and this path is no longer measured",
+    "android/src/main/java/com/reactnativestripesdk/StripeConnectDeepLinkInterceptorActivity.kt": "Connect Android sources moved from android/src into the connect package and this path is no longer measured",
+    "ios/ConnectAccountOnboarding/ConnectAccountOnboardingView.swift": "Connect iOS sources moved from ios/ into the connect package and this path is no longer measured",
+    "ios/ConnectAccountOnboarding/ConnectAccountOnboardingViewController.swift": "Connect iOS sources moved from ios/ into the connect package and this path is no longer measured",
+    "ios/ConnectAccountOnboarding/ConnectAccountOnboardingViewManager.m": "Connect iOS sources moved from ios/ into the connect package and this path is no longer measured",
+    "ios/ConnectAccountOnboarding/ConnectAccountOnboardingViewManager.swift": "Connect iOS sources moved from ios/ into the connect package and this path is no longer measured",
+    "ios/ConnectInline/ConnectInlineSheetCoordinator.swift": "Connect iOS sources moved from ios/ into the connect package and this path is no longer measured",
+    "ios/ConnectInline/ConnectInlineSheetRules.swift": "Connect iOS sources moved from ios/ into the connect package and this path is no longer measured",
+    "ios/ConnectInline/ConnectInlineSheetViewController.swift": "Connect iOS sources moved from ios/ into the connect package and this path is no longer measured",
+    "ios/ConnectInline/ConnectInlineWebViewProxies.swift": "Connect iOS sources moved from ios/ into the connect package and this path is no longer measured",
+    "ios/NavigationBarView.swift": "Connect iOS sources moved from ios/ into the connect package and this path is no longer measured",
+    "ios/NewArch/ConnectInlineHostComponentView.mm": "Connect iOS sources moved from ios/ into the connect package and this path is no longer measured",
+    "ios/NewArch/NavigationBarComponentView.mm": "Connect iOS sources moved from ios/ into the connect package and this path is no longer measured"
   },
   "native": {
     "ios": {
@@ -122,22 +148,6 @@
         "lines": 82.32,
         "functions": 75
       },
-      "ios/ConnectAccountOnboarding/ConnectAccountOnboardingView.swift": {
-        "lines": 0,
-        "functions": 0
-      },
-      "ios/ConnectAccountOnboarding/ConnectAccountOnboardingViewController.swift": {
-        "lines": 0,
-        "functions": 0
-      },
-      "ios/ConnectAccountOnboarding/ConnectAccountOnboardingViewManager.m": {
-        "lines": 0,
-        "functions": 0
-      },
-      "ios/ConnectAccountOnboarding/ConnectAccountOnboardingViewManager.swift": {
-        "lines": 0,
-        "functions": 0
-      },
       "ios/CustomerSheet/CustomerSessionRequestRegistry.swift": {
         "lines": 100,
         "functions": 100
@@ -169,10 +179,6 @@
       "ios/Mappers.swift": {
         "lines": 75.08,
         "functions": 56.52
-      },
-      "ios/NavigationBarView.swift": {
-        "lines": 0,
-        "functions": 0
       },
       "ios/NewArch/AddToWalletButtonComponentView.mm": {
         "lines": 5.55,
@@ -217,10 +223,6 @@
       "ios/NewArch/GooglePayButtonComponentView.mm": {
         "lines": 0,
         "functions": 0
-      },
-      "ios/NewArch/NavigationBarComponentView.mm": {
-        "lines": 6.12,
-        "functions": 12.5
       },
       "ios/NewArch/PaymentMethodMessagingElementViewComponentView.mm": {
         "lines": 33.92,
@@ -330,9 +332,73 @@
         "lines": 16.47,
         "functions": 25
       },
+      "packages/connect/ios/ConnectAccountOnboarding/ConnectAccountOnboardingView.swift": {
+        "lines": 0,
+        "functions": 0
+      },
+      "packages/connect/ios/ConnectAccountOnboarding/ConnectAccountOnboardingViewController.swift": {
+        "lines": 0,
+        "functions": 0
+      },
+      "packages/connect/ios/ConnectAccountOnboarding/ConnectAccountOnboardingViewManager.m": {
+        "lines": 0,
+        "functions": 0
+      },
+      "packages/connect/ios/ConnectAccountOnboarding/ConnectAccountOnboardingViewManager.swift": {
+        "lines": 0,
+        "functions": 0
+      },
+      "packages/connect/ios/ConnectAuthenticatedWebView.swift": {
+        "lines": 29.25,
+        "functions": 43.75
+      },
+      "packages/connect/ios/ConnectInline/ConnectInlineSheetCoordinator.swift": {
+        "lines": 91.37,
+        "functions": 87.5
+      },
+      "packages/connect/ios/ConnectInline/ConnectInlineSheetRules.swift": {
+        "lines": 86.17,
+        "functions": 90.9
+      },
+      "packages/connect/ios/ConnectInline/ConnectInlineSheetViewController.swift": {
+        "lines": 75.11,
+        "functions": 72.22
+      },
+      "packages/connect/ios/ConnectInline/ConnectInlineWebViewProxies.swift": {
+        "lines": 72.88,
+        "functions": 81.25
+      },
+      "packages/connect/ios/ConnectPresenter.swift": {
+        "lines": 100,
+        "functions": 100
+      },
+      "packages/connect/ios/NavigationBarView.swift": {
+        "lines": 0,
+        "functions": 0
+      },
+      "packages/connect/ios/NewArch/ConnectInlineHostComponentView.mm": {
+        "lines": 3.37,
+        "functions": 6.66
+      },
+      "packages/connect/ios/NewArch/NavigationBarComponentView.mm": {
+        "lines": 6.12,
+        "functions": 12.5
+      },
+      "packages/connect/ios/StripeConnectModule.mm": {
+        "lines": 87.5,
+        "functions": 85.71
+      },
+      "packages/connect/ios/UIColorExtension.swift": {
+        "lines": 0,
+        "functions": 0
+      },
       "packages/core/ios/ProcessClientGuard.swift": {
         "lines": 99,
         "functions": 95.65
+      },
+      "packages/core/ios/StripeClientHolder.swift": {
+        "lines": 95.09,
+        "functions": 88.88
       },
       "packages/core/ios/StripeCoreSdk.mm": {
         "lines": 88.46,
@@ -345,30 +411,6 @@
       "packages/core/ios/ThreeDSecureMapper.swift": {
         "lines": 97.92,
         "functions": 66.66
-      },
-      "packages/core/ios/StripeClientHolder.swift": {
-        "lines": 95.09,
-        "functions": 88.88
-      },
-      "ios/ConnectInline/ConnectInlineSheetCoordinator.swift": {
-        "lines": 91.37,
-        "functions": 87.5
-      },
-      "ios/ConnectInline/ConnectInlineSheetRules.swift": {
-        "lines": 86.17,
-        "functions": 90.9
-      },
-      "ios/ConnectInline/ConnectInlineSheetViewController.swift": {
-        "lines": 75.11,
-        "functions": 72.22
-      },
-      "ios/ConnectInline/ConnectInlineWebViewProxies.swift": {
-        "lines": 72.88,
-        "functions": 81.25
-      },
-      "ios/NewArch/ConnectInlineHostComponentView.mm": {
-        "lines": 3.37,
-        "functions": 6.66
       },
       "packages/payments/ios/AddressSheet/AddressSheetUtils.swift": {
         "lines": 99,
@@ -518,13 +560,13 @@
         "lines": 33.56,
         "functions": 26.47
       },
-      "packages/payments/ios/PaymentMethodMessagingElementHandler.m": {
-        "lines": 0,
-        "functions": 0
-      },
       "packages/payments/ios/PaymentMethodMessagingElementConfig.swift": {
         "lines": 95.17,
         "functions": 87.5
+      },
+      "packages/payments/ios/PaymentMethodMessagingElementHandler.m": {
+        "lines": 0,
+        "functions": 0
       },
       "packages/payments/ios/PaymentMethodMessagingElementView.swift": {
         "lines": 70.89,
@@ -542,13 +584,13 @@
         "lines": 85.71,
         "functions": 71.42
       },
-      "packages/payments/ios/StripeSdkEmitter.swift": {
-        "lines": 0,
-        "functions": 0
-      },
       "packages/payments/ios/StripePaymentsModule.mm": {
         "lines": 3.96,
         "functions": 4.25
+      },
+      "packages/payments/ios/StripeSdkEmitter.swift": {
+        "lines": 0,
+        "functions": 0
       },
       "packages/payments/ios/StripeSdkImpl+Checkout.swift": {
         "lines": 72.02,
@@ -620,34 +662,6 @@
         "lines": 24.07,
         "functions": 42.85
       },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineChromeClient.kt": {
-        "lines": 0,
-        "functions": 0
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineHostManager.kt": {
-        "lines": 0,
-        "functions": 0
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineHostView.kt": {
-        "lines": 0,
-        "functions": 0
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineMessageFilter.kt": {
-        "lines": 0,
-        "functions": 0
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetDialog.kt": {
-        "lines": 0,
-        "functions": 0
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetRules.kt": {
-        "lines": 77.41,
-        "functions": 52.63
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetWebView.kt": {
-        "lines": 0,
-        "functions": 0
-      },
       "android/src/main/java/com/reactnativestripesdk/CustomPaymentMethodActivity.kt": {
         "lines": 0,
         "functions": 0
@@ -700,14 +714,6 @@
         "lines": 70.12,
         "functions": 68.18
       },
-      "android/src/main/java/com/reactnativestripesdk/NavigationBarManager.kt": {
-        "lines": 0,
-        "functions": 0
-      },
-      "android/src/main/java/com/reactnativestripesdk/NavigationBarView.kt": {
-        "lines": 0,
-        "functions": 0
-      },
       "android/src/main/java/com/reactnativestripesdk/PaymentElementConfig.kt": {
         "lines": 100,
         "functions": 100
@@ -743,10 +749,6 @@
       "android/src/main/java/com/reactnativestripesdk/StripeAbstractComposeView.kt": {
         "lines": 91.07,
         "functions": 100
-      },
-      "android/src/main/java/com/reactnativestripesdk/StripeConnectDeepLinkInterceptorActivity.kt": {
-        "lines": 0,
-        "functions": 0
       },
       "android/src/main/java/com/reactnativestripesdk/StripeContainerManager.kt": {
         "lines": 0,
@@ -828,34 +830,6 @@
         "lines": 90.68,
         "functions": 82.92
       },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineChromeClient.kt": {
-        "lines": 0,
-        "functions": 0
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineHostManager.kt": {
-        "lines": 0,
-        "functions": 0
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineHostView.kt": {
-        "lines": 0,
-        "functions": 0
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineMessageFilter.kt": {
-        "lines": 0,
-        "functions": 0
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetDialog.kt": {
-        "lines": 0,
-        "functions": 0
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetRules.kt": {
-        "lines": 77.41,
-        "functions": 52.63
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetWebView.kt": {
-        "lines": 0,
-        "functions": 0
-      },
       "android/src/main/java/com/reactnativestripesdk/customersheet/CustomerSheetManager.kt": {
         "lines": 58.84,
         "functions": 50
@@ -904,6 +878,10 @@
         "lines": 84,
         "functions": 80
       },
+      "android/src/main/java/com/reactnativestripesdk/utils/FinancialConnectionsMappers.kt": {
+        "lines": 96.66,
+        "functions": 100
+      },
       "android/src/main/java/com/reactnativestripesdk/utils/KeepJsAwakeTask.kt": {
         "lines": 90.47,
         "functions": 100
@@ -924,6 +902,46 @@
         "lines": 100,
         "functions": 100
       },
+      "packages/connect/android/src/main/java/com/reactnativestripe/connect/StripeConnectDeepLinkInterceptorActivity.kt": {
+        "lines": 70.58,
+        "functions": 100
+      },
+      "packages/connect/native/android/src/main/java/com/reactnativestripesdk/NavigationBarManager.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "packages/connect/native/android/src/main/java/com/reactnativestripesdk/NavigationBarView.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "packages/connect/native/android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineChromeClient.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "packages/connect/native/android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineHostManager.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "packages/connect/native/android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineHostView.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "packages/connect/native/android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineMessageFilter.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "packages/connect/native/android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetDialog.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "packages/connect/native/android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetRules.kt": {
+        "lines": 77.41,
+        "functions": 52.63
+      },
+      "packages/connect/native/android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetWebView.kt": {
+        "lines": 0,
+        "functions": 0
+      },
       "packages/core/android/src/main/java/com/reactnativestripe/core/ProcessClientGuard.kt": {
         "lines": 100,
         "functions": 100
@@ -942,6 +960,10 @@
       },
       "packages/core/android/src/main/java/com/reactnativestripe/core/ThreeDSecureMapper.kt": {
         "lines": 80.35,
+        "functions": 100
+      },
+      "packages/payments/android/src/main/java/com/reactnativestripe/payments/StripePaymentsPackage.kt": {
+        "lines": 100,
         "functions": 100
       },
       "packages/payments/android/src/main/java/com/reactnativestripesdk/AuBECSDebitFormView.kt": {
@@ -968,6 +990,10 @@
         "lines": 13.33,
         "functions": 16.66
       },
+      "packages/payments/android/src/main/java/com/reactnativestripesdk/CardFocusChangeEvent.kt": {
+        "lines": 100,
+        "functions": 100
+      },
       "packages/payments/android/src/main/java/com/reactnativestripesdk/CardFormCompleteEvent.kt": {
         "lines": 85.71,
         "functions": 66.66
@@ -980,6 +1006,10 @@
         "lines": 23.25,
         "functions": 29.41
       },
+      "packages/payments/android/src/main/java/com/reactnativestripesdk/CustomPaymentMethodActivity.kt": {
+        "lines": 8.33,
+        "functions": 10
+      },
       "packages/payments/android/src/main/java/com/reactnativestripesdk/EmbeddedPaymentElementView.kt": {
         "lines": 9.74,
         "functions": 30.61
@@ -991,6 +1021,18 @@
       "packages/payments/android/src/main/java/com/reactnativestripesdk/EventEmitterCompat.kt": {
         "lines": 35.38,
         "functions": 25
+      },
+      "packages/payments/android/src/main/java/com/reactnativestripesdk/FormCompleteEvent.kt": {
+        "lines": 100,
+        "functions": 100
+      },
+      "packages/payments/android/src/main/java/com/reactnativestripesdk/GooglePayButtonManager.kt": {
+        "lines": 21.42,
+        "functions": 25
+      },
+      "packages/payments/android/src/main/java/com/reactnativestripesdk/GooglePayButtonView.kt": {
+        "lines": 21.42,
+        "functions": 38.46
       },
       "packages/payments/android/src/main/java/com/reactnativestripesdk/GooglePayLauncherManager.kt": {
         "lines": 60.37,
@@ -1052,6 +1094,22 @@
         "lines": 91.07,
         "functions": 100
       },
+      "packages/payments/android/src/main/java/com/reactnativestripesdk/StripeContainerManager.kt": {
+        "lines": 42.85,
+        "functions": 40
+      },
+      "packages/payments/android/src/main/java/com/reactnativestripesdk/StripeContainerView.kt": {
+        "lines": 54.54,
+        "functions": 66.66
+      },
+      "packages/payments/android/src/main/java/com/reactnativestripesdk/StripeFileProvider.kt": {
+        "lines": 0,
+        "functions": 0
+      },
+      "packages/payments/android/src/main/java/com/reactnativestripesdk/StripePaymentsModule.kt": {
+        "lines": 76,
+        "functions": 77.12
+      },
       "packages/payments/android/src/main/java/com/reactnativestripesdk/addresssheet/AddressLauncherManager.kt": {
         "lines": 78.37,
         "functions": 75
@@ -1072,13 +1130,37 @@
         "lines": 82.82,
         "functions": 95.34
       },
+      "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutCurrencySelectorElementView.kt": {
+        "lines": 82.45,
+        "functions": 77.77
+      },
+      "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutCurrencySelectorElementViewManager.kt": {
+        "lines": 20,
+        "functions": 25
+      },
       "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutErrorMapper.kt": {
         "lines": 100,
         "functions": 100
       },
+      "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutExpressCheckoutElementView.kt": {
+        "lines": 58.73,
+        "functions": 55
+      },
+      "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutExpressCheckoutElementViewManager.kt": {
+        "lines": 20,
+        "functions": 25
+      },
       "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutGooglePayProbe.kt": {
         "lines": 74.5,
         "functions": 81.81
+      },
+      "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutPaymentElementView.kt": {
+        "lines": 20,
+        "functions": 25
+      },
+      "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutPaymentElementViewManager.kt": {
+        "lines": 20,
+        "functions": 25
       },
       "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutSessionSerializer.kt": {
         "lines": 80,
@@ -1136,72 +1218,16 @@
         "lines": 100,
         "functions": 100
       },
-      "packages/payments/android/src/main/java/com/reactnativestripesdk/GooglePayButtonView.kt": {
-        "lines": 21.42,
-        "functions": 38.46
+      "packages/connect/android/src/main/java/com/reactnativestripe/connect/StripeConnectAuth.kt": {
+        "lines": 89.43,
+        "functions": 95.45
       },
-      "packages/payments/android/src/main/java/com/reactnativestripesdk/StripeFileProvider.kt": {
+      "packages/connect/android/src/main/java/com/reactnativestripe/connect/StripeConnectFileProvider.kt": {
         "lines": 0,
         "functions": 0
       },
-      "packages/payments/android/src/main/java/com/reactnativestripesdk/CardFocusChangeEvent.kt": {
+      "packages/connect/android/src/main/java/com/reactnativestripe/connect/StripeConnectPackage.kt": {
         "lines": 100,
-        "functions": 100
-      },
-      "packages/payments/android/src/main/java/com/reactnativestripesdk/CustomPaymentMethodActivity.kt": {
-        "lines": 8.33,
-        "functions": 10
-      },
-      "packages/payments/android/src/main/java/com/reactnativestripesdk/FormCompleteEvent.kt": {
-        "lines": 100,
-        "functions": 100
-      },
-      "packages/payments/android/src/main/java/com/reactnativestripesdk/StripePaymentsModule.kt": {
-        "lines": 76,
-        "functions": 77.12
-      },
-      "packages/payments/android/src/main/java/com/reactnativestripesdk/GooglePayButtonManager.kt": {
-        "lines": 21.42,
-        "functions": 25
-      },
-      "packages/payments/android/src/main/java/com/reactnativestripesdk/StripeContainerManager.kt": {
-        "lines": 42.85,
-        "functions": 40
-      },
-      "packages/payments/android/src/main/java/com/reactnativestripesdk/StripeContainerView.kt": {
-        "lines": 54.54,
-        "functions": 66.66
-      },
-      "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutExpressCheckoutElementView.kt": {
-        "lines": 58.73,
-        "functions": 55
-      },
-      "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutExpressCheckoutElementViewManager.kt": {
-        "lines": 20,
-        "functions": 25
-      },
-      "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutCurrencySelectorElementViewManager.kt": {
-        "lines": 20,
-        "functions": 25
-      },
-      "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutPaymentElementView.kt": {
-        "lines": 20,
-        "functions": 25
-      },
-      "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutPaymentElementViewManager.kt": {
-        "lines": 20,
-        "functions": 25
-      },
-      "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutCurrencySelectorElementView.kt": {
-        "lines": 82.45,
-        "functions": 77.77
-      },
-      "packages/payments/android/src/main/java/com/reactnativestripe/payments/StripePaymentsPackage.kt": {
-        "lines": 100,
-        "functions": 100
-      },
-      "android/src/main/java/com/reactnativestripesdk/utils/FinancialConnectionsMappers.kt": {
-        "lines": 96.66,
         "functions": 100
       }
     }

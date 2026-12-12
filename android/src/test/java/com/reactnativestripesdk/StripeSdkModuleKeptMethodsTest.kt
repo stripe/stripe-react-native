@@ -5,7 +5,6 @@ import androidx.activity.ComponentActivity
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.Promise
-import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
 import com.google.common.truth.Truth.assertThat
@@ -26,8 +25,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Legacy unit coverage for Financial Connections, Connect, and issuing
- * methods that stayed on [StripeSdkModule] after payments moved.
+ * Legacy unit coverage for Financial Connections and issuing methods that
+ * stayed on [StripeSdkModule] after payments and Connect moved.
  */
 @RunWith(RobolectricTestRunner::class)
 class StripeSdkModuleKeptMethodsTest {
@@ -76,42 +75,6 @@ class StripeSdkModuleKeptMethodsTest {
   }
 
   @Test
-  fun connectDeepLinksRoundTripThroughThePendingQueue() {
-    StripeSdkModule.storeStripeConnectDeepLink("stripe-connect://example")
-    val store = latchPromise()
-    module.storeStripeConnectDeepLink("stripe-connect://instance", store)
-    assertThat(await(store)).isNull()
-
-    val poll = latchPromise()
-    module.pollAndClearPendingStripeConnectUrls(poll)
-    val result = await(poll) as ReadableArray
-    assertThat(result.size()).isAtLeast(1)
-
-    val handled = latchPromise()
-    module.authWebViewDeepLinkHandled("auth-1", handled)
-    assertThat(await(handled)).isNull()
-  }
-
-  @Test
-  fun openAuthenticatedWebViewResolvesAnErrorWithoutAnActivity() {
-    val promise = latchPromise()
-    module.openAuthenticatedWebView("auth-1", "https://example.com/connect", promise)
-    val result = await(promise) as ReadableMap
-    assertThat(result.getMap("error")).isNotNull()
-  }
-
-  @Test
-  fun openAuthenticatedWebViewLaunchesWhenAnActivityIsResumed() {
-    val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-    context.onHostResume(activity.get())
-    assertThat(context.currentActivity).isInstanceOf(ComponentActivity::class.java)
-    val promise = latchPromise()
-    module.openAuthenticatedWebView("auth-2", "https://example.com/connect", promise)
-    await(promise)
-    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(61))
-  }
-
-  @Test
   fun issuingRejectsMissingCardFieldsAndReportsTapAndPayMissing() {
     val missingLast4 = latchPromise()
     module.canAddCardToWallet(JavaOnlyMap(), missingLast4)
@@ -143,41 +106,6 @@ class StripeSdkModuleKeptMethodsTest {
     val wallet = latchPromise()
     module.isCardInWallet(JavaOnlyMap.of("cardLastFour", "4242"), wallet)
     assertThat(await(wallet)).isInstanceOf(ReadableMap::class.java)
-  }
-
-  @Test
-  fun downloadAndShareFileReportsANetworkFailure() {
-    val promise = latchPromise()
-    module.downloadAndShareFile("http://127.0.0.1:9/missing.csv", "export.csv", promise)
-    val result = await(promise) as ReadableMap
-    assertThat(result.getBoolean("success")).isFalse()
-  }
-
-  @Test
-  fun downloadAndShareFileSavesALocalFileWhenTheHostResponds() {
-    val server = java.net.ServerSocket(0)
-    val port = server.localPort
-    val responder =
-      Thread {
-        server.accept().use { socket ->
-          val body = "a,b\n"
-          val response =
-            "HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body"
-          socket.getOutputStream().write(response.toByteArray())
-        }
-      }
-    responder.start()
-    val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-    context.onHostResume(activity.get())
-    try {
-      val promise = latchPromise()
-      module.downloadAndShareFile("http://127.0.0.1:$port/export.csv", "export.csv", promise)
-      val result = await(promise) as ReadableMap
-      assertThat(result.hasKey("success")).isTrue()
-    } finally {
-      server.close()
-      responder.join(1000)
-    }
   }
 
   private fun latchPromise(): LatchPromise = LatchPromise()

@@ -1,5 +1,5 @@
 import { useNavigation } from '@react-navigation/native';
-import { ConnectAccountOnboarding } from '@stripe/stripe-react-native';
+import { AccountOnboarding } from '@stripe/react-native-connect';
 import { useCallback, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { colors } from '../colors';
@@ -11,7 +11,7 @@ export default function ConnectAccountOnboardingScreen() {
   const [visible, setVisible] = useState(false);
 
   const handleOnboardingExit = useCallback(() => {
-    console.log('ConnectAccountOnboarding onExit');
+    console.log('AccountOnboarding onExit');
     setVisible(false);
     navigation.navigate('ConnectAccountOnboardingScreen');
   }, [navigation]);
@@ -25,15 +25,14 @@ export default function ConnectAccountOnboardingScreen() {
           onPress={() => setVisible(true)}
         />
 
-        {visible ? (
-          <ConnectAccountOnboarding
-            title="Connect Account Onboarding"
-            onExit={handleOnboardingExit}
-            onLoadError={(err) => {
-              Alert.alert('Error', err.error.message);
-            }}
-          />
-        ) : null}
+        <AccountOnboarding
+          title="Connect Account Onboarding"
+          open={visible}
+          onExit={handleOnboardingExit}
+          onLoadError={(err) => {
+            Alert.alert('Error', err.error.message);
+          }}
+        />
       </View>
     </ConnectScreen>
   );

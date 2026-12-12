@@ -19,6 +19,7 @@
     "@react-native-picker/picker": "^2.11.4",
     "@react-navigation/native": "^7.1.22",
     "@react-navigation/native-stack": "^7.8.1",
+    "@stripe/react-native-connect": "link:../packages/connect",
     "@stripe/react-native-core": "link:../packages/core",
     "@stripe/react-native-payments": "link:../packages/payments",
     "@stripe/stripe-react-native": "link:../",

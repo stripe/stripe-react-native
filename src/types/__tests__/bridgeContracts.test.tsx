@@ -1132,13 +1132,6 @@ it('passes every spec argument at each native call site in src', () => {
   const calls = sourceNativeCalls();
   expect(calls.length).toBeGreaterThan(60);
   expect(
-    calls.some(
-      (call) =>
-        call.site.startsWith('src/connect/EmbeddedComponent.tsx') &&
-        call.name === 'collectBankAccountToken'
-    )
-  ).toBe(true);
-  expect(
     calls
       .filter((call) => call.args !== specArities[call.moduleName][call.name])
       .map(

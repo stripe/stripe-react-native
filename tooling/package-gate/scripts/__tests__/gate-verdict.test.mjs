@@ -325,6 +325,14 @@ test('loadConfig lists core as ready with probes/core.tsx', () => {
   assert.equal(core.expo.probe, 'probes/core.tsx');
 });
 
+test('loadConfig lists connect as ready with probes/connect.tsx', () => {
+  const connect = loadConfig().packages.find((pkg) => pkg.alias === 'connect');
+  assert.ok(connect);
+  assert.equal(connect.name, '@stripe/react-native-connect');
+  assert.equal(connect.status, 'ready');
+  assert.equal(connect.expo.probe, 'probes/connect.tsx');
+});
+
 test('the gate process exits 0 for a shell expo run', () => {
   const result = spawnSync(
     process.execPath,

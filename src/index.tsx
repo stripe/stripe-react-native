@@ -48,15 +48,3 @@ export * from './types/ConfirmationToken';
 export * from './types/components/PaymentMethodMessagingElementComponent';
 export type { Props as PaymentMethodMessagingElementProps } from './components/PaymentMethodMessagingElement';
 export { PaymentMethodMessagingElement } from './components/PaymentMethodMessagingElement';
-
-//connect components
-export {
-  ConnectComponentsProvider,
-  loadConnectAndInitialize,
-} from './connect/ConnectComponentsProvider';
-export type {
-  StripeConnectInstance,
-  StripeConnectInitParams,
-  StripeConnectUpdateParams,
-} from './connect/connectTypes';
-export * from './connect/Components';

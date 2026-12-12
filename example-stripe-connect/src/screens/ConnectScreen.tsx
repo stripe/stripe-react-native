@@ -1,11 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import {
-  ConnectComponentsProvider,
-  loadConnectAndInitialize,
-  StripeConnectInstance,
-} from '@stripe/stripe-react-native';
+import { StripeConnectProvider } from '@stripe/react-native-connect';
+import { useStripeClient } from '@stripe/react-native-core';
 import { useSettings } from '../contexts/SettingsContext';
 import { createAPIClient } from '../api/StripeConnectAPI';
 import { APPEARANCE_PRESETS } from '../constants/appearancePresets';
@@ -25,63 +22,23 @@ const ConnectScreen: React.FC<Props> = ({ children }) => {
     requireStripeSignIn,
   } = useSettings();
 
+  const client = useStripeClient();
   const customFont = getCustomFont();
 
-  const [stripeConnectInstance, setStripeConnectInstance] =
-    useState<StripeConnectInstance>();
+  const getClientSecret = useCallback(async () => {
+    const apiClient = createAPIClient(backendUrl);
+    const response = await apiClient.accountSession(
+      selectedMerchant?.merchant_id,
+      undefined,
+      requireStripeSignIn
+    );
+    return response.client_secret;
+  }, [backendUrl, selectedMerchant?.merchant_id, requireStripeSignIn]);
 
-  useEffect(() => {
-    if (!publishableKey) {
-      return;
-    }
-
-    // Create fetchClientSecret function that uses our API
-    const fetchClientSecret = async () => {
-      const apiClient = createAPIClient(backendUrl);
-      const response = await apiClient.accountSession(
-        selectedMerchant?.merchant_id,
-        undefined,
-        requireStripeSignIn
-      );
-      return response.client_secret;
-    };
-
-    // Get appearance variables based on selected preset
-    const appearanceVariables = APPEARANCE_PRESETS[appearancePreset] || {};
-
-    // Initialize Stripe Connect
-    const instance = loadConnectAndInitialize({
-      publishableKey,
-      fetchClientSecret,
-      appearance: {
-        variables: appearanceVariables,
-      },
-      fonts: customFont ? [customFont] : undefined,
-    });
-
-    setStripeConnectInstance(instance);
-  }, [
-    publishableKey,
-    selectedMerchant?.merchant_id,
-    backendUrl,
-    requireStripeSignIn,
-    appearancePreset,
-    customFont,
-  ]);
-
-  // Update appearance when preset changes
-  useEffect(() => {
-    if (stripeConnectInstance) {
-      const appearanceVariables = APPEARANCE_PRESETS[appearancePreset] || {};
-      stripeConnectInstance.update({
-        appearance: {
-          variables: appearanceVariables,
-        },
-      });
-    }
-  }, [stripeConnectInstance, appearancePreset]);
-
-  if (!stripeConnectInstance) {
+  // app/_layout.tsx swaps the StripeClientProvider client to this key one
+  // render after it arrives. Wait for it so Connect.js never loads with the
+  // placeholder key.
+  if (!publishableKey || client?.publishableKey !== publishableKey) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" />
@@ -89,23 +46,37 @@ const ConnectScreen: React.FC<Props> = ({ children }) => {
     );
   }
 
+  const appearanceVariables = APPEARANCE_PRESETS[appearancePreset] || {};
+
+  // A new merchant, backend, or sign-in setting needs a new account session,
+  // so the key remounts the components.
   return (
-    <ConnectComponentsProvider connectInstance={stripeConnectInstance}>
+    <StripeConnectProvider
+      key={[
+        publishableKey,
+        backendUrl,
+        selectedMerchant?.merchant_id,
+        requireStripeSignIn,
+        customFont?.family,
+      ].join('|')}
+      getClientSecret={getClientSecret}
+      appearance={{ variables: appearanceVariables }}
+      fonts={customFont ? [customFont] : undefined}
+    >
       <SafeAreaView
         style={[
           styles.container,
           // Fills the bottom inset to match the component's appearance
           {
             backgroundColor:
-              APPEARANCE_PRESETS[appearancePreset]?.colorBackground ??
-              Colors.background.primary,
+              appearanceVariables.colorBackground ?? Colors.background.primary,
           },
         ]}
         edges={['bottom']}
       >
         {children}
       </SafeAreaView>
-    </ConnectComponentsProvider>
+    </StripeConnectProvider>
   );
 };
 

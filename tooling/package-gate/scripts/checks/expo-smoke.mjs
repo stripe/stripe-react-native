@@ -119,8 +119,16 @@ export function packagesToInstall(pkg, allPackages, root = repoRoot) {
   const visit = (current) => {
     if (ordered.includes(current)) return;
     const manifest = readJson(path.join(root, current.dir, 'package.json'));
+    const optionalPeers = new Set(
+      Object.entries(manifest.peerDependenciesMeta ?? {})
+        .filter(([, meta]) => meta?.optional === true)
+        .map(([name]) => name)
+    );
     for (const field of ['dependencies', 'peerDependencies']) {
       for (const name of Object.keys(manifest[field] ?? {})) {
+        if (field === 'peerDependencies' && optionalPeers.has(name)) {
+          continue;
+        }
         const dep = byName.get(name);
         if (!dep) continue;
         if (dep.status !== 'ready') {

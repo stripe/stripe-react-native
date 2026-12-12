@@ -1,14 +1,10 @@
-import { ConnectPayments } from '@stripe/stripe-react-native';
-import { ComponentProps } from 'react';
+import type {
+  PaymentMethod,
+  PaymentsListDefaultFilters,
+} from '@stripe/react-native-connect';
 import { APPEARANCE_PRESETS } from '../constants/appearancePresets';
 
-export type PaymentsListDefaultFilters = NonNullable<
-  ComponentProps<typeof ConnectPayments>['defaultFilters']
->;
-
-export type PaymentMethod = NonNullable<
-  PaymentsListDefaultFilters['paymentMethod']
->;
+export type { PaymentMethod, PaymentsListDefaultFilters };
 
 export type AppearancePreset = keyof typeof APPEARANCE_PRESETS;
 

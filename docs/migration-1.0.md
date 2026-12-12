@@ -204,8 +204,8 @@ The rule is the same on both platforms. Each API on each platform is `call-clien
 | `StripeSdk.dismissPlatformPay, StripeSdk.updatePlatformPaySheet, StripeSdk.openApplePaySetup, StripeSdk.configureOrderTracking` | android | no-client | this PR | Takes no client. Does nothing. | — |
 | `StripeSdk.handleURLCallback, StripeSdk.setFinancialConnectionsForceNativeFlow` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
 | `StripeSdk.handleURLCallback, StripeSdk.setFinancialConnectionsForceNativeFlow` | android | no-client | this PR | Takes no client. Does nothing. | — |
-| `StripeSdk.openAuthenticatedWebView, StripeSdk.downloadAndShareFile, StripeSdk.storeStripeConnectDeepLink, StripeSdk.pollAndClearPendingStripeConnectUrls, StripeSdk.authWebViewDeepLinkHandled, component:ConnectAccountOnboardingView` | ios | no-client | this PR | Takes no client. No publishable key is read. The Connect components take their own publishable key. `collectBankAccountToken` from a Connect component passes `{ publishableKey }` from the Connect init params and no `stripeAccountId`. On iOS the call passes the nearest provider's `urlScheme` when a provider is present, and the installed client's `urlScheme` when it is not. | — |
-| `StripeSdk.openAuthenticatedWebView, StripeSdk.downloadAndShareFile, StripeSdk.storeStripeConnectDeepLink, StripeSdk.pollAndClearPendingStripeConnectUrls, StripeSdk.authWebViewDeepLinkHandled, component:ConnectAccountOnboardingView` | android | no-client | this PR | Takes no client. No publishable key is read. The Connect components take their own publishable key. `collectBankAccountToken` from a Connect component passes `{ publishableKey }` from the Connect init params and no `stripeAccountId`. On iOS the call passes the nearest provider's `urlScheme` when a provider is present, and the installed client's `urlScheme` when it is not. | — |
+| `StripeConnect.openAuthenticatedWebView, StripeConnect.downloadAndShareFile, StripeConnect.storeStripeConnectDeepLink, StripeConnect.pollAndClearPendingStripeConnectUrls, StripeConnect.authWebViewDeepLinkHandled, component:ConnectAccountOnboardingView` | ios | no-client | this PR | Takes no client. No publishable key is read. The Connect components take their own publishable key. `collectBankAccountToken` from a Connect component calls `@stripe/react-native-financial-connections` with `connect.getClient()`. That client is the `client` prop of `StripeConnectProvider`, or the nearest `StripeClientProvider` client when the prop is omitted. `StripeConnectProvider` throws when it has neither. Connect.js receives an error with code `FinancialConnectionsUnavailable` when that package does not export `collectBankAccountToken`. Connect does not read or pass a `urlScheme`. | — |
+| `StripeConnect.openAuthenticatedWebView, StripeConnect.downloadAndShareFile, StripeConnect.storeStripeConnectDeepLink, StripeConnect.pollAndClearPendingStripeConnectUrls, StripeConnect.authWebViewDeepLinkHandled, component:ConnectAccountOnboardingView` | android | no-client | this PR | Takes no client. No publishable key is read. The Connect components take their own publishable key. `collectBankAccountToken` from a Connect component calls `@stripe/react-native-financial-connections` with `connect.getClient()`. That client is the `client` prop of `StripeConnectProvider`, or the nearest `StripeClientProvider` client when the prop is omitted. `StripeConnectProvider` throws when it has neither. Connect.js receives an error with code `FinancialConnectionsUnavailable` when that package does not export `collectBankAccountToken`. Connect does not read or pass a `urlScheme`. | — |
 | `component:ApplePayButton, component:NavigationBar, component:StripeContainer` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
 | `component:GooglePayButton` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
 | `component:ApplePayButton, component:NavigationBar, component:StripeContainer` | android | no-client | this PR | Takes no client. No publishable key is read. | — |
@@ -678,4 +678,44 @@ if (messaging.status === 'error') {
 ```
 
 `@stripe/stripe-react-native` still exposes `<PaymentMethodMessagingElement configuration appearance onStateChange />` until an app switches imports.
+
+## @stripe/react-native-connect
+
+Connect embedded components belong to `@stripe/react-native-connect`. This package depends on `@stripe/react-native-core` only. It does not depend on `@stripe/react-native-payments`. Account onboarding, payments, payouts, and payment details render in a WebView through Connect.js. `react-native-webview` 13.13.1 or later is a required peer dependency. There is no separate Connect native SDK product. The account-onboarding modal, inline host, navigation bar, authenticated web view, and `stripe-connect://` return path moved into this package. The package Expo plugin makes no changes to the app config. iOS receives the `stripe-connect://` return through `ASWebAuthenticationSession`, so the app does not register that URL scheme. The Android library manifest declares the activity that intercepts that scheme, so it is not delivered to the app router.
+
+`AccountOnboarding` still accepts `kycRecipientAccountId`, `authChallenge`, and `onAuthChallengeRequired`. Connect component analytics still report to `https://r.stripe.com/0`. CSV exports open the system share sheet. The iOS WebView `reload()` workaround for the new-architecture source bug is still applied, and a loading indicator is shown until Connect.js starts. `ConnectNotificationBanner` is not part of this package. It was not a public export of `@stripe/stripe-react-native`.
+
+Old: `loadConnectAndInitialize`, `ConnectComponentsProvider`, and `StripeConnectInstance.update()` from `@stripe/stripe-react-native`. `ConnectAccountOnboarding`, `ConnectPayments`, `ConnectPayouts`, and `ConnectPaymentDetails` from `@stripe/stripe-react-native`. The publishable key, `fetchClientSecret`, appearance, locale, and fonts are arguments to `loadConnectAndInitialize`. `ConnectAccountOnboarding` is shown by mounting it and hidden by unmounting it.
+
+New: `StripeConnectProvider`, `AccountOnboarding`, `Payments`, `Payouts`, `PaymentDetails`, and `NavigationBar` from `@stripe/react-native-connect`. `getClientSecret` replaces `fetchClientSecret` and returns a fresh Account Session client secret when Connect.js asks for one. The publishable key comes from the `StripeClient` (`client` prop or `StripeClientProvider`). Appearance, locale, and fonts are props of `StripeConnectProvider`. Appearance and locale propagate to mounted components. `AccountOnboarding` takes a controlled `open` prop. `style` does not apply to that full-screen modal.
+
+There is no `createConnectInstance`.
+
+Every export is in preview and may be removed.
+
+```tsx
+import { createStripeClient, StripeClientProvider } from '@stripe/react-native-core';
+import {
+  Payments,
+  StripeConnectProvider,
+} from '@stripe/react-native-connect';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+function App() {
+  return (
+    <StripeClientProvider client={client}>
+      <StripeConnectProvider
+        getClientSecret={async () => {
+          const response = await fetch('/account_session', { method: 'POST' });
+          const { client_secret } = await response.json();
+          return client_secret;
+        }}
+      >
+        <Payments style={{ flex: 1 }} />
+      </StripeConnectProvider>
+    </StripeClientProvider>
+  );
+}
+```
 

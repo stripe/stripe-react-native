@@ -121,7 +121,6 @@
     "react": "catalog:",
     "react-native": "catalog:",
     "react-native-builder-bob": "catalog:",
-    "react-native-webview": "catalog:",
     "react-test-renderer": "catalog:",
     "ts-node": "catalog:",
     "typedoc": "catalog:",
@@ -130,14 +129,10 @@
   "peerDependencies": {
     "expo": ">=58.0.0",
     "react": "*",
-    "react-native": ">=0.87.0",
-    "react-native-webview": "*"
+    "react-native": ">=0.87.0"
   },
   "peerDependenciesMeta": {
     "expo": {
-      "optional": true
-    },
-    "react-native-webview": {
       "optional": true
     }
   },
@@ -275,9 +270,7 @@
     },
     "ios": {
       "componentProvider": {
-        "AddToWalletButton": "AddToWalletButtonComponentView",
-        "NavigationBar": "NavigationBarComponentView",
-        "StripeConnectInlineHost": "ConnectInlineHostComponentView"
+        "AddToWalletButton": "AddToWalletButtonComponentView"
       }
     },
     "name": "rnstripe",

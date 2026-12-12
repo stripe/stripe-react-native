@@ -37,6 +37,17 @@ test('packagesToInstall rejects a dependency that is still a shell', () => {
       () => packagesToInstall(app, [app, core], root),
       /@stripe\/app depends on @stripe\/react-native-core, which is still a shell/
     );
+    fs.writeFileSync(
+      path.join(root, 'app', 'package.json'),
+      JSON.stringify({
+        name: '@stripe/app',
+        peerDependencies: { '@stripe/react-native-core': '0.0.0' },
+        peerDependenciesMeta: {
+          '@stripe/react-native-core': { optional: true },
+        },
+      })
+    );
+    assert.deepEqual(packagesToInstall(app, [app, core], root), [app]);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

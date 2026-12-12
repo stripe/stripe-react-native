@@ -59,8 +59,6 @@ describe('payments native module', () => {
       .ios.componentProvider;
     expect(rootComponents).toEqual({
       AddToWalletButton: 'AddToWalletButtonComponentView',
-      NavigationBar: 'NavigationBarComponentView',
-      StripeConnectInlineHost: 'ConnectInlineHostComponentView',
     });
     expect(
       fs.existsSync(
@@ -319,10 +317,16 @@ describe('payments native module', () => {
       'collectBankAccount',
       'canAddCardToWallet',
       'isCardInWallet',
-      'openAuthenticatedWebView',
-      'downloadAndShareFile',
     ]) {
       expect(legacyModule).toContain(`RCT_EXPORT_METHOD(${method}`);
+      expect(moduleSource).not.toContain(`RCT_EXPORT_METHOD(${method}`);
+    }
+    const connectModule = readRepo(
+      'packages/connect/ios/StripeConnectModule.mm'
+    );
+    for (const method of ['openAuthenticatedWebView', 'downloadAndShareFile']) {
+      expect(connectModule).toContain(`RCT_EXPORT_METHOD(${method}`);
+      expect(legacyModule).not.toContain(`RCT_EXPORT_METHOD(${method}`);
       expect(moduleSource).not.toContain(`RCT_EXPORT_METHOD(${method}`);
     }
     expect(readRepo('packages/payments/src/paymentSheet.ts')).toContain(
@@ -394,9 +398,14 @@ describe('payments native module', () => {
       expect(paymentsPackageSource).toContain(`${view}(`);
       expect(legacyPackage).not.toContain(`${view}(`);
     }
-    expect(legacyPackage).toContain('NavigationBarManager()');
     expect(legacyPackage).toContain('AddToWalletButtonManager()');
-    expect(legacyPackage).toContain('ConnectInlineHostManager()');
+    expect(legacyPackage).not.toContain('NavigationBarManager');
+    expect(legacyPackage).not.toContain('ConnectInlineHostManager');
+    const connectPackage = readRepo(
+      'packages/connect/android/src/main/java/com/reactnativestripe/connect/StripeConnectPackage.kt'
+    );
+    expect(connectPackage).toContain('NavigationBarManager()');
+    expect(connectPackage).toContain('ConnectInlineHostManager()');
     expect(paymentsPackageSource).not.toContain('NavigationBarManager');
     for (const method of [
       'confirmPayment',
@@ -427,10 +436,16 @@ describe('payments native module', () => {
       'collectBankAccount',
       'canAddCardToWallet',
       'isCardInWallet',
-      'openAuthenticatedWebView',
-      'downloadAndShareFile',
     ]) {
       expect(legacyModuleKt).toContain(`fun ${method}(`);
+      expect(moduleSourceKt).not.toContain(`fun ${method}(`);
+    }
+    const connectAuth = readRepo(
+      'packages/connect/android/src/main/java/com/reactnativestripe/connect/StripeConnectAuth.kt'
+    );
+    for (const method of ['openAuthenticatedWebView', 'downloadAndShareFile']) {
+      expect(connectAuth).toContain(`fun ${method}(`);
+      expect(legacyModuleKt).not.toContain(`fun ${method}(`);
       expect(moduleSourceKt).not.toContain(`fun ${method}(`);
     }
     expect(gradle).not.toContain('StripeLegacyPaymentsModule');

@@ -1,4 +1,4 @@
-import { ConnectPayouts } from '@stripe/stripe-react-native';
+import { Payouts } from '@stripe/react-native-connect';
 import React from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import ConnectScreen from '../screens/ConnectScreen';
@@ -7,7 +7,7 @@ export default function ConnectPayoutsView() {
   return (
     <ConnectScreen>
       <View style={styles.container}>
-        <ConnectPayouts
+        <Payouts
           style={styles.component}
           onLoadError={(err) => {
             Alert.alert('Error', err.error.message);

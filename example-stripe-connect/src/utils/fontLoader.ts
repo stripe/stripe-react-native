@@ -3,7 +3,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 
 /**
  * CustomFontSource type for Stripe Connect
- * Matches the type defined in @stripe/stripe-react-native connectTypes
+ * Matches CustomFontSource from @stripe/react-native-connect
  */
 export interface CustomFontSource {
   /**
