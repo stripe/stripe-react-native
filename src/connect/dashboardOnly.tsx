@@ -27,17 +27,23 @@ export type LoadConnectAndInitializeWithOverridesParams = Omit<
   'publishableKey' | 'fetchClientSecret'
 > & {
   overrides: ConnectCredentialOverrides;
+  /**
+   * The connected account's publishable key. Needed for anything that loads
+   * Stripe.js, such as linking a bank account with Financial Connections.
+   */
+  publishableKey?: string;
 };
 
 /** Creates a Connect instance that authenticates with first-party credentials. */
 export function loadConnectAndInitializeWithOverrides({
   overrides,
+  publishableKey = '',
   ...initParams
 }: LoadConnectAndInitializeWithOverridesParams): StripeConnectInstance {
   return loadConnectAndInitialize({
     ...initParams,
+    publishableKey,
     // Unused when overrides are set: Connect.js authenticates with the API key.
-    publishableKey: '',
     fetchClientSecret: () => Promise.resolve(''),
     overrides,
   } as StripeConnectInitParams);
