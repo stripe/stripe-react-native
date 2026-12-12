@@ -14,7 +14,6 @@ module.exports = async () => {
   );
   return {
     preset: '@react-native/jest-preset',
-    setupFilesAfterEnv: ['<rootDir>/jest/setup.js'],
     modulePathIgnorePatterns: [
       '<rootDir>/example/node_modules',
       '<rootDir>/lib/',
@@ -22,7 +21,7 @@ module.exports = async () => {
     ],
     testPathIgnorePatterns: [
       '/node_modules/',
-      '<rootDir>/packages/(?!core/|payments/|financial-connections/|connect/|issuing/)',
+      '<rootDir>/packages/(?!core/|onramp/|payments/|financial-connections/|connect/|issuing/)',
       '<rootDir>/tooling/',
       '<rootDir>/examples/',
     ],

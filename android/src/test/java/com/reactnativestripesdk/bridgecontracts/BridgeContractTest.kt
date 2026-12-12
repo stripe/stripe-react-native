@@ -24,6 +24,8 @@ class BridgeContractTest(
   fun fixtureMatchesTheAndroidMapper() {
     val fixture = BridgeFixture.load(name)
     if ("android" !in fixture.platforms) return
+    // Crypto-onramp types and the onramp mappers are internal to that package.
+    if (fixture.method.startsWith("OnrampSdk.")) return
     val runner = BridgeRunners.forMethod[fixture.method] ?: return fail("No Android runner for ${fixture.method}")
     val advancedFraudSignalsEnabled = Stripe.advancedFraudSignalsEnabled
     Stripe.advancedFraudSignalsEnabled = false

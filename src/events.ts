@@ -15,7 +15,6 @@ import {
 } from 'react-native';
 import NativeStripeSdkModule from './specs/NativeStripeSdkModule';
 import { NativeStripePaymentsModule as NativePayments } from '@stripe/react-native-payments';
-import NativeOnrampSdkModule from './specs/NativeOnrampSdkModule';
 import { PaymentMethod } from './types';
 import { UnsafeObject } from './specs/utils';
 import { FinancialConnectionsEvent } from './types/FinancialConnections';
@@ -137,31 +136,4 @@ export function addListener<EventT extends keyof Events>(
       ? unextractedEventEmitter
       : paymentsEventEmitter;
   return emitter.addListener(event, handler as (...args: any[]) => void);
-}
-
-const compatOnrampEventEmitter: CompatEventEmitter | null =
-  NativeOnrampSdkModule == null
-    ? null
-    : ((Platform.OS === 'ios'
-        ? new NativeEventEmitter(NativeOnrampSdkModule as any)
-        : DeviceEventEmitter) as CompatEventEmitter);
-
-type OnrampEventMap = {
-  onCheckoutClientSecretRequested: void;
-};
-
-type OnrampEvents = keyof OnrampEventMap;
-
-export function addOnrampListener<EventT extends OnrampEvents>(
-  event: EventT,
-  handler: (params: OnrampEventMap[EventT]) => void
-): EventSubscription {
-  if (compatOnrampEventEmitter == null) {
-    // Return a no-op subscription when module is not available
-    return { remove: () => {} } as EventSubscription;
-  }
-  return compatOnrampEventEmitter.addListener(
-    event,
-    handler as (...args: any[]) => void
-  );
 }

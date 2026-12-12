@@ -187,6 +187,23 @@ test('workspace and catalog ranges in runtime dependencies fail', () => {
   ]);
 });
 
+test('unpublished packages still reject workspace ranges', () => {
+  const dependencies = { '@stripe/react-native-core': 'workspace:*' };
+  const message =
+    'dependencies.@stripe/react-native-core is "workspace:*"; npm publishes that range unresolved, so consumers cannot install it';
+  for (const extra of [{ version: '0.0.0' }, { private: true }]) {
+    const result = checkPackedContents({
+      manifest: { ...manifest, ...extra, dependencies },
+      files,
+      pkg: readyPkg(),
+      exists: () => true,
+      topLevel: [],
+      rootLicense: 'MIT',
+    });
+    assert.deepEqual(result.errors, [message]);
+  }
+});
+
 test('a package with no main or exports fails', () => {
   const { errors } = check({
     manifest: { name: 'x', types: 'lib/typescript/src/index.d.ts' },

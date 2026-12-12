@@ -22,6 +22,7 @@ export const FUNCTION_MARKER = '$function';
 
 const CORE_SPECS_DIR = path.join(repoRoot, 'packages/core/src/specs');
 const PAYMENTS_SPECS_DIR = path.join(repoRoot, 'packages/payments/src/specs');
+const ONRAMP_SPECS_DIR = path.join(repoRoot, 'packages/onramp/src/specs');
 
 const MODULE_SPECS = {
   'NativeStripeSdkModule.ts': 'StripeSdk',
@@ -36,8 +37,9 @@ const MODULE_SPECS = {
  * results typed UnsafeObject, and component specs with UnsafeMixed props or
  * event payloads, declared inline, as a type alias, or as an interface.
  * The default read also includes the core StripeSdk spec, which owns
- * initialise and createRadarSession after the core split, and the payments
- * spec. Methods declared there are StripePayments.
+ * initialise and createRadarSession after the core split, the payments
+ * spec, and the onramp spec. Methods declared in the payments spec are
+ * StripePayments. Methods declared in the onramp spec are OnrampSdk.
  */
 export function readUntypedBoundaries(root = specsDir) {
   const collected = collectBoundaries(root);
@@ -48,6 +50,9 @@ export function readUntypedBoundaries(root = specsDir) {
     const payments = collectBoundaries(PAYMENTS_SPECS_DIR);
     collected.entries.push(...payments.entries);
     Object.assign(collected.paramNames, payments.paramNames);
+    const onramp = collectBoundaries(ONRAMP_SPECS_DIR);
+    collected.entries.push(...onramp.entries);
+    Object.assign(collected.paramNames, onramp.paramNames);
   }
   return collected;
 }

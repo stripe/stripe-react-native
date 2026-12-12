@@ -38,7 +38,7 @@ def stripe_ios_unit_coverage!(installer, repo_root)
   end
   coverage_overlay = File.join(coverage_dir, 'overlay.yaml')
   File.write(coverage_overlay, overlay_lines.join("\n") + "\n")
-  %w[stripe-react-native stripe-react-native-core stripe-react-native-payments].each do |name|
+  %w[stripe-react-native stripe-react-native-core stripe-react-native-onramp stripe-react-native-payments].each do |name|
     target = installer.pods_project.targets.find { |item| item.name == name }
     next unless target
 

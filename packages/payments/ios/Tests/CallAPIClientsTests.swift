@@ -398,17 +398,6 @@ final class CallAPIClientsTests: XCTestCase {
         XCTAssertEqual(Set(sent.map(\.host)), ["call-acct_callapi_linkcreate.test"])
     }
 
-    #if canImport(StripeCryptoOnramp)
-    func test_configureOnramp_createsTheCoordinatorOnTheCallClient() {
-        let call = callArgs("acct_callapi_onramp")
-        let sent = requests { sdk, resolve in
-            sdk.configureOnramp(config: ["merchantDisplayName": "Call client"], client: call, resolver: resolve, rejecter: { _, _, _ in })
-        }
-        XCTAssertFalse(sent.isEmpty)
-        XCTAssertEqual(Set(sent.map(\.host)), ["call-acct_callapi_onramp.test"])
-    }
-    #endif
-
     func test_completedPaymentSheetLeavesTheReplacementSession() {
         let sdk = StripeSdkImpl()
         var configuration = PaymentSheet.Configuration()

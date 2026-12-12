@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigation } from '@react-navigation/native';
-import { useOnramp, useStripe } from '@stripe/stripe-react-native';
+import { useStripe } from '@stripe/stripe-react-native';
 import {
   createStripeClient,
   installStripeClient,
   StripeClientProvider,
 } from '@stripe/react-native-core';
-import { requireOnrampModule } from '@stripe/stripe-react-native/src/hooks/useOnramp';
+import type { CreateOnrampOptions } from '@stripe/react-native-onramp';
 import {
   Linking,
   StyleSheet,
@@ -19,10 +19,10 @@ import {
 import { colors } from '../colors';
 import Button from '../components/Button';
 import { Collapse } from '../components/Collapse';
-import { Onramp } from '@stripe/stripe-react-native';
 import { SAMSUNG_PAY_SERVICE_ID } from '../Config';
 import { getConfig } from '../api/onrampBackend';
 import type { OnrampConfig } from '../api/onrampBackend';
+import { configureOnrampSession } from './Onramp/onrampSession';
 
 const onrampClient = createStripeClient({
   publishableKey:
@@ -33,7 +33,6 @@ const onrampClient = createStripeClient({
 export default function HomeScreen() {
   const navigation = useNavigation();
   const { handleURLCallback } = useStripe();
-  const { configure } = useOnramp();
   const [onrampConfig, setOnrampConfig] = useState<OnrampConfig | null>(null);
 
   const handleDeepLink = useCallback(
@@ -67,7 +66,7 @@ export default function HomeScreen() {
   }, [handleDeepLink]);
 
   const handleConfigureOnramp = useCallback(async () => {
-    const config: Onramp.Configuration = {
+    const config: CreateOnrampOptions = {
       merchantDisplayName: 'Onramp RN Example',
       appearance: {
         lightColors: {
@@ -119,38 +118,25 @@ export default function HomeScreen() {
         return;
       }
 
-      await installStripeClient(
-        createStripeClient({
-          publishableKey: result.data.publishable_key,
-          iosMerchantIdentifier: 'merchant.com.stripe.react.native',
-        })
-      );
-
-      const { error } = await configure(config);
-      if (error) {
-        Alert.alert('Onramp Configuration Error', error.message);
-        return;
-      }
+      const client = createStripeClient({
+        publishableKey: result.data.publishable_key,
+        iosMerchantIdentifier: 'merchant.com.stripe.react.native',
+      });
+      await installStripeClient(client);
+      await configureOnrampSession(client, config);
 
       setOnrampConfig(result.data);
       Alert.alert('Success', 'Onramp configured successfully.');
     } catch (error) {
-      Alert.alert('Onramp Configuration Error', String(error));
+      Alert.alert(
+        'Onramp Configuration Error',
+        error instanceof Error ? error.message : String(error)
+      );
     }
-  }, [configure]);
+  }, []);
 
   const handleNavigateToOnramp = useCallback(
     (route: 'CryptoOnrampFlow' | 'RegisterCryptoUserScreen') => {
-      try {
-        requireOnrampModule();
-      } catch (error: any) {
-        Alert.alert(
-          'Onramp Module Unavailable',
-          error?.message ?? 'Onramp module is not available.'
-        );
-        return;
-      }
-
       if (route === 'CryptoOnrampFlow') {
         if (!onrampConfig) {
           return;

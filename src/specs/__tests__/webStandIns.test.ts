@@ -113,11 +113,6 @@ describe('Native*.web.ts entries', () => {
           NativeStripeSdk.handleURLCallback('https://example.com')
         ).toThrow(StripeWebUnsupportedError);
       });
-    } else if (webFile === 'NativeOnrampSdkModule.web.ts') {
-      it('NativeOnrampSdkModule.web exports null', () => {
-        const mod = require('../NativeOnrampSdkModule.web').default;
-        expect(mod).toBeNull();
-      });
     } else {
       it(`${webFile} default export is a component stub`, () => {
         const mod = require(`../${baseName}.web`);

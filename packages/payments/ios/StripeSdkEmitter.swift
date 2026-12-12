@@ -34,7 +34,3 @@ import Foundation
     func emitCheckoutControllerDidSelectPaymentOption(_ value: [String: Any])
     func emitCheckoutExpressCheckoutDidComplete(_ value: [String: Any])
 }
-
-@objc public protocol StripeOnrampSdkEmitter {
-    func emitOnCheckoutClientSecretRequested(_ value: [String: Any])
-}

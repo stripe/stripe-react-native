@@ -16,14 +16,6 @@ jest.mock('@stripe/react-native-payments', () => ({
   },
 }));
 
-jest.mock('../specs/NativeOnrampSdkModule', () => ({
-  __esModule: true,
-  default: {
-    addListener: jest.fn(),
-    removeListeners: jest.fn(),
-  },
-}));
-
 const originalPlatform = Platform.OS;
 
 afterEach(() => {

@@ -11,8 +11,9 @@ import { Picker } from '@react-native-picker/picker';
 import { Collapse } from '../../../components/Collapse';
 import Button from '../../../components/Button';
 import { FormField } from '../FormField';
-import { useOnramp, Onramp } from '@stripe/stripe-react-native';
-import { getDefaultAddressForNetwork } from '../utils';
+import * as Onramp from '@stripe/react-native-onramp';
+import { errorMessage, getDefaultAddressForNetwork } from '../utils';
+import { onrampSession } from '../onrampSession';
 import { colors } from '../../../colors';
 import type { CustomerWallet } from '../../../api/onrampBackend';
 
@@ -31,7 +32,6 @@ export function RegisterWalletAddressSection({
   onRefreshWallets,
   onWalletRegistered,
 }: RegisterWalletAddressSectionProps) {
-  const { registerWalletAddress } = useOnramp();
   const [network, setNetwork] = useState<Onramp.CryptoNetwork>(
     Onramp.CryptoNetwork.ethereum
   );
@@ -52,21 +52,20 @@ export function RegisterWalletAddressSection({
 
   const handleRegisterWallet = useCallback(async () => {
     setResponse(null);
-    const result = await registerWalletAddress(walletAddress, network);
-
-    if (result?.error) {
-      setResponse(
-        `Error: ${result.error.message || 'Failed to register wallet.'}`
-      );
-      Alert.alert(
-        'Error',
-        result.error.message || 'Failed to register wallet.'
-      );
-    } else {
-      setResponse('Wallet registered');
-      onWalletRegistered?.(walletAddress, network);
+    try {
+      await Onramp.registerWalletAddress(await onrampSession(), {
+        walletAddress,
+        network,
+      });
+    } catch (error) {
+      const message = errorMessage(error) || 'Failed to register wallet.';
+      setResponse(`Error: ${message}`);
+      Alert.alert('Error', message);
+      return;
     }
-  }, [walletAddress, network, registerWalletAddress, onWalletRegistered]);
+    setResponse('Wallet registered');
+    onWalletRegistered?.(walletAddress, network);
+  }, [walletAddress, network, onWalletRegistered]);
 
   return (
     <Collapse title="Wallet Registration" initialExpanded={true}>

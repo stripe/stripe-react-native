@@ -237,6 +237,7 @@ test('the repo unit plan covers every SDK module that has unit tests', () => {
     invocation.modules.map((mod) => mod.project),
     [
       ':stripe_react-native-core',
+      ':stripe_react-native-onramp',
       ':stripe_react-native-payments',
       ':stripe_stripe-react-native',
     ]
@@ -332,6 +333,7 @@ test('android coverage scope includes core when legacy unit tests measure it', (
   );
   assert.deepEqual(modules, [
     'packages/core/android',
+    'packages/onramp/android',
     'packages/payments/android',
     'android',
   ]);

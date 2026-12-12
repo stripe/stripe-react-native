@@ -42,12 +42,8 @@ class PaymentsModuleRegistrationTest {
     assertThat(unextracted.name).isNotEqualTo(payments.name)
     assertThat(payments.canOverrideExistingModule).isFalse()
     assertThat(unextracted.canOverrideExistingModule).isTrue()
-    val onrampClass =
-      runCatching { Class.forName("com.reactnativestripesdk.OnrampSdkModule") }.getOrNull()
-    if (onrampClass != null) {
-      val onramp = unextractedInfos.values.single { it.className == onrampClass.name }
-      assertThat(onramp.canOverrideExistingModule).isFalse()
-    }
+    assertThat(unextractedInfos.values.map { it.className })
+      .doesNotContain("com.reactnativestripesdk.OnrampSdkModule")
     val paymentsMethods = StripePaymentsModule::class.java.declaredMethods.map { it.name }
     assertThat(paymentsMethods)
       .containsAtLeast(

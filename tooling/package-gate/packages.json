@@ -81,8 +81,12 @@
     "@stripe/react-native-onramp": {
       "alias": "onramp",
       "dir": "packages/onramp",
-      "status": "shell",
-      "families": ["onramp"]
+      "status": "ready",
+      "families": ["onramp"],
+      "expo": {
+        "probe": "probes/onramp.tsx",
+        "plugin": "@stripe/react-native-onramp"
+      }
     }
   },
   "notGated": {

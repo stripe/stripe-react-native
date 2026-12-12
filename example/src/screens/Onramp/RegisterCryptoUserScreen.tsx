@@ -10,11 +10,16 @@ import {
 } from 'react-native';
 import { colors } from '../../colors';
 import Button from '../../components/Button';
-import { useOnramp, useStripe, PlatformPay } from '@stripe/stripe-react-native';
+import { useStripe, PlatformPay } from '@stripe/stripe-react-native';
+import {
+  collectPaymentMethod,
+  registerLinkUser,
+  updatePhoneNumber,
+} from '@stripe/react-native-onramp';
+import { onrampSession } from './onrampSession';
+import { errorMessage } from './utils';
 
 export default function RegisterCryptoOnrampScreen() {
-  const { registerLinkUser, updatePhoneNumber, collectPaymentMethod } =
-    useOnramp();
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [country, setCountry] = useState('US');
@@ -33,6 +38,7 @@ export default function RegisterCryptoOnrampScreen() {
         return;
       }
       const result = await collectPaymentMethod(
+        await onrampSession(),
         'PlatformPay',
         Platform.OS === 'ios'
           ? {
@@ -60,10 +66,6 @@ export default function RegisterCryptoOnrampScreen() {
               googlePay: { currencyCode: 'USD', amount: 100, label: 'Example' },
             }
       );
-      if (result.error) {
-        setResponse(result.error.message);
-        return;
-      }
       const info = result.kycInfo;
       if (!info) {
         setResponse(
@@ -86,7 +88,7 @@ export default function RegisterCryptoOnrampScreen() {
         'Review the collected details and complete any missing fields before registering.'
       );
     } catch (error) {
-      setResponse(String(error));
+      setResponse(errorMessage(error));
     } finally {
       setCollectingContact(false);
     }
@@ -101,16 +103,19 @@ export default function RegisterCryptoOnrampScreen() {
       country,
       fullName: fullName || undefined,
     };
-    const registerResult = await registerLinkUser(userInfo);
-    if (registerResult?.error) {
-      setResponse(
-        `Error: ${registerResult.error.message || 'An error occurred while registering link user.'}`
+    try {
+      const customerId = await registerLinkUser(
+        await onrampSession(),
+        userInfo
       );
-    } else {
-      setResponse(`Registration Successful: ${registerResult.customerId}`);
+      setResponse(`Registration Successful: ${customerId}`);
       setDidRegister(true);
+    } catch (error) {
+      setResponse(
+        `Error: ${errorMessage(error) || 'An error occurred while registering link user.'}`
+      );
     }
-  }, [email, phone, country, fullName, registerLinkUser]);
+  }, [email, phone, country, fullName]);
 
   const updatePhone = useCallback(async () => {
     setResponse(null);
@@ -119,15 +124,15 @@ export default function RegisterCryptoOnrampScreen() {
       return;
     }
 
-    const updateResult = await updatePhoneNumber(newPhone);
-    if (updateResult?.error) {
-      setResponse(
-        `Error: ${updateResult.error.message || 'An error occurred while updating phone number.'}`
-      );
-    } else {
+    try {
+      await updatePhoneNumber(await onrampSession(), newPhone);
       setResponse('Phone number updated successfully');
+    } catch (error) {
+      setResponse(
+        `Error: ${errorMessage(error) || 'An error occurred while updating phone number.'}`
+      );
     }
-  }, [newPhone, updatePhoneNumber]);
+  }, [newPhone]);
 
   return (
     <ScrollView

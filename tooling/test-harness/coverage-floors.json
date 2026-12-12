@@ -42,7 +42,12 @@
     },
     "@stripe/react-native-onramp": {
       "dir": "packages/onramp",
-      "floor": null
+      "floor": {
+        "statements": 100,
+        "branches": 100,
+        "functions": 100,
+        "lines": 100
+      }
     }
   },
   "unmeasured": {
@@ -50,7 +55,8 @@
   },
   "scopeChanges": {},
   "floorResets": {
-    "packages/payments/android/src/main/java/com/reactnativestripesdk/checkout/CheckoutGooglePayProbe.kt": "Jacoco measures 74.5% lines on the packages built on this branch (Issuing and Onramp)"
+    "ios/OnrampErrors.swift": "The root file was removed. packages/onramp/ios/OnrampErrors.swift keeps its measured floor.",
+    "ios/StripeOnrampSdk.mm": "The root file was removed. packages/onramp/ios/StripeOnrampSdk.mm keeps its measured floor."
   },
   "native": {
     "ios": {
@@ -234,9 +240,21 @@
         "lines": 0,
         "functions": 0
       },
-      "ios/OnrampErrors.swift": {
+      "packages/onramp/ios/OnrampErrors.swift": {
         "lines": 98.14,
         "functions": 85.71
+      },
+      "packages/onramp/ios/OnrampMappers.swift": {
+        "lines": 98.14,
+        "functions": 98
+      },
+      "packages/onramp/ios/OnrampSdkImpl.swift": {
+        "lines": 27.04,
+        "functions": 38.29
+      },
+      "packages/onramp/ios/OnrampApplePay.swift": {
+        "lines": 71.46,
+        "functions": 64.7
       },
       "ios/PMMEDirectEventQueue.swift": {
         "lines": 92,
@@ -282,7 +300,7 @@
         "lines": 0,
         "functions": 0
       },
-      "ios/StripeOnrampSdk.mm": {
+      "packages/onramp/ios/StripeOnrampSdk.mm": {
         "lines": 10.75,
         "functions": 6.66
       },
@@ -828,34 +846,6 @@
         "lines": 90.68,
         "functions": 82.92
       },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineChromeClient.kt": {
-        "lines": 0,
-        "functions": 0
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineHostManager.kt": {
-        "lines": 0,
-        "functions": 0
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineHostView.kt": {
-        "lines": 0,
-        "functions": 0
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineMessageFilter.kt": {
-        "lines": 0,
-        "functions": 0
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetDialog.kt": {
-        "lines": 0,
-        "functions": 0
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetRules.kt": {
-        "lines": 77.41,
-        "functions": 52.63
-      },
-      "android/src/main/java/com/reactnativestripesdk/connect/ConnectInlineSheetWebView.kt": {
-        "lines": 0,
-        "functions": 0
-      },
       "android/src/main/java/com/reactnativestripesdk/customersheet/CustomerSheetManager.kt": {
         "lines": 58.84,
         "functions": 50
@@ -1203,6 +1193,30 @@
       "android/src/main/java/com/reactnativestripesdk/utils/FinancialConnectionsMappers.kt": {
         "lines": 96.66,
         "functions": 100
+      },
+      "packages/onramp/android/src/main/java/com/reactnativestripe/onramp/StripeOnrampPackage.kt": {
+        "lines": 100,
+        "functions": 100
+      },
+      "packages/onramp/android/src/main/java/com/reactnativestripesdk/OnrampErrors.kt": {
+        "lines": 96.42,
+        "functions": 92.85
+      },
+      "packages/onramp/android/src/main/java/com/reactnativestripesdk/OnrampEventEmitter.kt": {
+        "lines": 16.66,
+        "functions": 50
+      },
+      "packages/onramp/android/src/main/java/com/reactnativestripesdk/OnrampMappers.kt": {
+        "lines": 81.95,
+        "functions": 77.41
+      },
+      "packages/onramp/android/src/main/java/com/reactnativestripesdk/OnrampSdkModule.kt": {
+        "lines": 63.11,
+        "functions": 69.44
+      },
+      "packages/onramp/android/src/main/java/com/reactnativestripesdk/OnrampSupport.kt": {
+        "lines": 91.35,
+        "functions": 81.25
       }
     }
   }

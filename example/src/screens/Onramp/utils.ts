@@ -1,4 +1,5 @@
-import { Onramp } from '@stripe/stripe-react-native';
+import { CanceledError } from '@stripe/react-native-core';
+import * as Onramp from '@stripe/react-native-onramp';
 import { Alert } from 'react-native';
 
 export function getDefaultAddressForNetwork(
@@ -139,3 +140,7 @@ const showAlert = (title: string, message: string) => {
 export const showError = (message: string) => showAlert('Error', message);
 export const showSuccess = (message: string) => showAlert('Success', message);
 export const showCanceled = (message: string) => showAlert('Canceled', message);
+
+export const errorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+export const isCanceled = (error: unknown) => error instanceof CanceledError;

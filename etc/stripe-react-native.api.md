@@ -209,16 +209,6 @@ type AlmaParams = {
     };
 };
 
-// @public
-type AppAttestationError = OnrampApiError & {
-    onrampErrorType: 'AppAttestationError';
-};
-
-// @public
-type AppAttestationUnavailableError = OnrampSdkError & {
-    onrampErrorType: 'AppAttestationUnavailableError';
-};
-
 // Warning: (ae-forgotten-export) The symbol "RecursivePartial" needs to be exported by the entry point index.d.ts
 //
 // @public
@@ -413,21 +403,6 @@ interface AuBecsDebitResult {
     // (undocumented)
     last4?: string;
 }
-
-// @public
-type AuthorizeResult = {
-    status: 'Consented';
-    customerId: string;
-    error?: undefined;
-} | {
-    status: 'Denied';
-    customerId?: undefined;
-    error?: undefined;
-} | {
-    status?: undefined;
-    customerId?: undefined;
-    error: CryptoOnrampError;
-};
 
 // @public
 type AutomaticReloadPaymentRequest = {
@@ -1412,61 +1387,7 @@ export enum CollectionMode {
 }
 
 // @public
-type CollectPaymentMethodResult = {
-    displayData: PaymentMethodDisplayData;
-    kycInfo?: KycInfo;
-    error?: undefined;
-} | {
-    displayData?: undefined;
-    kycInfo?: undefined;
-    error: CryptoOnrampError;
-};
-
-// @public
-type ComplianceIdentifier = {
-    type: ComplianceIdentifierType;
-    value: string;
-};
-
-// @public
-type ComplianceIdentifierAlternativeGroup = {
-    originalMissingIdentifiers: ComplianceIdentifierType[];
-    alternativeMissingIdentifiers: ComplianceIdentifierType[];
-};
-
-// @public
-type ComplianceIdentifierRequirement = {
-    type: ComplianceIdentifierType;
-    regulation: ComplianceRegulation;
-};
-
-// @public
-type ComplianceIdentifierRequirements = {
-    identifiers: ComplianceIdentifierRequirement[];
-    alternatives: ComplianceIdentifierAlternativeGroup[];
-    carfTinRequired: boolean;
-};
-
-// @public
-type ComplianceIdentifierType = string;
-
-// @public
-type ComplianceRegulation = 'eu_carf' | 'eu_mica';
-
-// @public
 type Configuration = {
-    merchantDisplayName: string;
-    appearance: LinkAppearance;
-    cryptoCustomerId?: string;
-    countryHint?: string;
-    linkCardBrandAcceptance?: CardBrandAcceptance;
-    googlePayCardBrandAcceptance?: CardBrandAcceptance;
-    googlePay?: GooglePayConfig;
-    samsungPay?: SamsungPayConfig;
-};
-
-// @public
-type Configuration_2 = {
     email?: string;
     merchantDisplayName: string;
     supportedPaymentMethodTypes?: LinkPaymentMethodType[];
@@ -1688,15 +1609,6 @@ type CreateCardTokenParams = {
 // @public
 export function createCheckoutElements(options: CheckoutElements.CreateOptions): Promise<CheckoutElements>;
 
-// @public
-type CreateCryptoPaymentTokenResult = {
-    cryptoPaymentToken: string;
-    error?: undefined;
-} | {
-    cryptoPaymentToken?: undefined;
-    error: CryptoOnrampError;
-};
-
 // @public (undocumented)
 export type CreateGooglePayPaymentMethodResult = {
     paymentMethod: PaymentMethod.Result;
@@ -1787,69 +1699,6 @@ export type CreateTokenResult = {
 } | {
     token?: undefined;
     error: StripeError<CreateTokenError>;
-};
-
-// @public
-type CryptoConsumerWallet = {
-    id: string;
-    walletAddress: string;
-    network: CryptoNetwork;
-    verifiedOwnership: boolean;
-};
-
-// @public
-enum CryptoNetwork {
-    // (undocumented)
-    aptos = "aptos",
-    // (undocumented)
-    arbitrum = "arbitrum",
-    // (undocumented)
-    avalanche = "avalanche",
-    // (undocumented)
-    base = "base",
-    // (undocumented)
-    bitcoin = "bitcoin",
-    // (undocumented)
-    celo = "celo",
-    // (undocumented)
-    ethereum = "ethereum",
-    // (undocumented)
-    optimism = "optimism",
-    // (undocumented)
-    polygon = "polygon",
-    // (undocumented)
-    solana = "solana",
-    // (undocumented)
-    stellar = "stellar",
-    // (undocumented)
-    sui = "sui",
-    // (undocumented)
-    tempo = "tempo",
-    // (undocumented)
-    worldchain = "worldchain",
-    // (undocumented)
-    xrpl = "xrpl"
-}
-
-// @public
-type CryptoOnrampError = (StripeError<OnrampErrorStatus> & {
-    onrampErrorType?: never;
-    developerMessage?: never;
-    userMessage?: never;
-}) | AppAttestationError | InvalidWalletOwnershipSignatureError | WalletOwnershipChallengeExpiredError | InvalidWalletOwnershipChallengeError | WalletNotFoundError | UnsupportedNetworkError | UncategorizedApiError | AppAttestationUnavailableError;
-
-// @public
-type CryptoPaymentToken = {
-    card: {
-        brand: string;
-        funding: string;
-        last4: string;
-    };
-} | {
-    us_bank_account: {
-        bank_name?: string | null | undefined;
-        last4: string;
-    };
 };
 
 // @public (undocumented)
@@ -1963,13 +1812,6 @@ export enum CustomPaymentMethodResultStatus {
     Completed = "completed",
     Failed = "failed"
 }
-
-// @public
-type DateOfBirth = {
-    day: number;
-    month: number;
-    year: number;
-};
 
 // @public (undocumented)
 type DefaultValues = {
@@ -2310,29 +2152,11 @@ interface FpxResult {
     bank?: string;
 }
 
-// @public
-type FulfillKycRequirementsResult = {
-    status: 'Submitted' | 'PendingVerification' | 'NotRequired';
-    error?: undefined;
-} | {
-    status?: undefined;
-    error: CryptoOnrampError;
-};
-
 // @public (undocumented)
 type FutureUsage = 'OffSession' | 'OnSession' | 'None';
 
 // @public (undocumented)
 type FutureUsage_2 = 'Unknown' | 'None' | 'OnSession' | 'OffSession' | 'OneTime';
-
-// @public
-type GetWalletOwnershipChallengeResult = {
-    challenge: WalletOwnershipChallenge;
-    error?: undefined;
-} | {
-    challenge?: undefined;
-    error: CryptoOnrampError;
-};
 
 // @public (undocumented)
 export type GlobalColorConfig = {
@@ -2367,13 +2191,6 @@ type GooglePayBaseParams = {
     amount?: number;
 };
 
-// @public
-type GooglePayBillingAddressConfig = {
-    isRequired?: boolean;
-    format?: 'Min' | 'Full';
-    isPhoneNumberRequired?: boolean;
-};
-
 // @public (undocumented)
 export type GooglePayCardToken = {
     id: string;
@@ -2401,17 +2218,6 @@ export enum GooglePayCardTokenStatus {
     // (undocumented)
     TOKEN_STATE_UNTOKENIZED = "TOKEN_STATE_UNTOKENIZED"
 }
-
-// @public
-type GooglePayConfig = {
-    testEnv?: boolean;
-    merchantCountryCode: string;
-    merchantName: string;
-    isEmailRequired?: boolean;
-    allowCreditCards?: boolean;
-    existingPaymentMethodRequired?: boolean;
-    billingAddressConfig?: GooglePayBillingAddressConfig;
-};
 
 // @public (undocumented)
 export enum GooglePayError {
@@ -2498,15 +2304,6 @@ export type HandleNextActionResult = {
 // @public
 export const handleURLCallback: (url: string) => Promise<boolean>;
 
-// @public
-type HasLinkAccountResult = {
-    hasLinkAccount: boolean;
-    error?: undefined;
-} | {
-    hasLinkAccount?: undefined;
-    error: CryptoOnrampError;
-};
-
 // @public (undocumented)
 interface IdealParams {
     // (undocumented)
@@ -2538,9 +2335,6 @@ interface IdealResult {
     // (undocumented)
     bankIdentifierCode?: string;
 }
-
-// @public
-type IdType = 'social_security_number' | 'ca_sin' | 'co_nit' | 'ph_tin';
 
 // @public
 type ImmediateCartSummaryItem = {
@@ -2668,16 +2462,6 @@ enum InvalidShippingField {
     SubLocality = "subLocality"
 }
 
-// @public
-type InvalidWalletOwnershipChallengeError = OnrampApiError & {
-    onrampErrorType: 'InvalidWalletOwnershipChallengeError';
-};
-
-// @public
-type InvalidWalletOwnershipSignatureError = OnrampApiError & {
-    onrampErrorType: 'InvalidWalletOwnershipSignatureError';
-};
-
 // @public @deprecated (undocumented)
 export const isCardInWallet: (params: {
     cardLastFour: string;
@@ -2725,22 +2509,6 @@ type KlarnaParams_2 = {
     };
 };
 
-// @public
-type KycInfo = {
-    email?: string;
-    phone?: string;
-    rawPhone?: string;
-    firstName?: string;
-    lastName?: string;
-    idNumber?: string;
-    idType?: IdType;
-    dateOfBirth?: DateOfBirth;
-    address?: Address;
-    birthCountry?: string;
-    birthCity?: string;
-    nationalities?: string[];
-};
-
 // @public (undocumented)
 type LastPaymentError = StripeError<string> & {
     paymentMethod: Result_3;
@@ -2769,7 +2537,7 @@ declare namespace LinkController {
         LinkStyle,
         LinkPrimaryButton,
         LinkPaymentMethodType,
-        Configuration_2 as Configuration,
+        Configuration,
         PaymentMethodPreview_2 as PaymentMethodPreview,
         InitResult,
         ConfirmSetupIntentResult_3 as ConfirmSetupIntentResult,
@@ -2815,14 +2583,6 @@ type LinkPrimaryButton = {
 
 // @public
 type LinkStyle = 'AUTOMATIC' | 'ALWAYS_LIGHT' | 'ALWAYS_DARK';
-
-// @public
-type LinkUserInfo = {
-    email: string;
-    phone: string;
-    country: string;
-    fullName?: string;
-};
 
 // Warning: (ae-forgotten-export) The symbol "LoadConnectAndInitialize" needs to be exported by the entry point index.d.ts
 //
@@ -3005,124 +2765,6 @@ type OnFormCompleteEvent = NativeSyntheticEvent<{
     card: Details_2;
 }>;
 
-declare namespace Onramp {
-    export {
-        LinkAppearance,
-        LinkColors,
-        LinkStyle,
-        LinkPrimaryButton,
-        OnrampErrorStatus,
-        Configuration,
-        GooglePayConfig,
-        GooglePayBillingAddressConfig,
-        SamsungPayConfig,
-        OnrampGooglePayParams,
-        OnrampSamsungPayParams,
-        OnrampPlatformPayParams,
-        LinkUserInfo,
-        CryptoNetwork,
-        WalletOwnershipChallenge,
-        CryptoConsumerWallet,
-        DateOfBirth,
-        IdType,
-        KycInfo,
-        ComplianceIdentifierType,
-        ComplianceRegulation,
-        ComplianceIdentifier,
-        ComplianceIdentifierRequirement,
-        ComplianceIdentifierAlternativeGroup,
-        ComplianceIdentifierRequirements,
-        OnrampApiErrorType,
-        OnrampErrorType,
-        OnrampSdkError,
-        OnrampApiError,
-        AppAttestationError,
-        InvalidWalletOwnershipSignatureError,
-        WalletOwnershipChallengeExpiredError,
-        InvalidWalletOwnershipChallengeError,
-        WalletNotFoundError,
-        UnsupportedNetworkError,
-        UncategorizedApiError,
-        AppAttestationUnavailableError,
-        CryptoOnrampError,
-        FulfillKycRequirementsResult,
-        PartnerTermsResult,
-        RetrieveMissingIdentifiersResult,
-        SubmitIdentifiersResult,
-        UserAttestationResult,
-        VerifyKycResult,
-        VoidResult,
-        AuthorizeResult,
-        HasLinkAccountResult,
-        RegisterLinkUserResult,
-        GetWalletOwnershipChallengeResult,
-        SubmitWalletOwnershipSignatureResult,
-        PaymentMethodDisplayData,
-        CollectPaymentMethodResult,
-        CreateCryptoPaymentTokenResult,
-        CryptoPaymentToken,
-        PaymentDisplayDataResult
-    }
-}
-export { Onramp }
-
-// @public
-type OnrampApiError = OnrampSdkError & {
-    onrampErrorType: OnrampApiErrorType;
-    reason?: string;
-    requestId?: string;
-    apiErrorCode?: string;
-    apiErrorType?: string;
-    apiErrorMessage?: string;
-    apiUserMessage?: string;
-};
-
-// @public
-type OnrampApiErrorType = 'AppAttestationError' | 'InvalidWalletOwnershipSignatureError' | 'WalletOwnershipChallengeExpiredError' | 'InvalidWalletOwnershipChallengeError' | 'WalletNotFoundError' | 'UnsupportedNetworkError' | 'UncategorizedApiError';
-
-// @public
-enum OnrampErrorStatus {
-    // (undocumented)
-    Canceled = "Canceled",
-    // (undocumented)
-    Failed = "Failed",
-    // (undocumented)
-    Unknown = "Unknown"
-}
-
-// @public
-type OnrampErrorType = OnrampApiErrorType | 'AppAttestationUnavailableError';
-
-// @public
-type OnrampGooglePayParams = {
-    currencyCode: string;
-    amount: number;
-    label?: string;
-    transactionId?: string;
-};
-
-// @public
-type OnrampPlatformPayParams = {
-    googlePay?: OnrampGooglePayParams;
-    samsungPay?: OnrampSamsungPayParams;
-    applePay?: ApplePayBaseParams & ApplePayPaymentMethodParams;
-};
-
-// @public
-type OnrampSamsungPayParams = {
-    currencyCode: string;
-    amount: number;
-    orderNumber: string;
-};
-
-// @public
-type OnrampSdkError = StripeError<OnrampErrorStatus> & {
-    onrampErrorType: OnrampErrorType;
-    developerMessage: string;
-    userMessage: string;
-    docUrl?: string;
-};
-
 // @public (undocumented)
 export type OnStateChangeEvent = NativeSyntheticEvent<{
     result: PaymentMethodMessagingElementState;
@@ -3182,15 +2824,6 @@ interface P24Params_2 {
     paymentMethodType: 'P24';
 }
 
-// @public
-type PartnerTermsResult = {
-    status: 'Accepted' | 'NotRequired';
-    error?: undefined;
-} | {
-    status?: undefined;
-    error: CryptoOnrampError;
-};
-
 // @public (undocumented)
 type PayByBankParams = {
     paymentMethodType: 'PayByBank';
@@ -3199,15 +2832,6 @@ type PayByBankParams = {
         mandateData?: MandateData;
         metadata?: MetaData;
     };
-};
-
-// @public
-type PaymentDisplayDataResult = {
-    displayData: PaymentMethodDisplayData;
-    error?: undefined;
-} | {
-    displayData?: undefined;
-    error: CryptoOnrampError;
 };
 
 declare namespace PaymentIntent {
@@ -3291,14 +2915,6 @@ declare namespace PaymentMethod {
     }
 }
 export { PaymentMethod }
-
-// @public
-type PaymentMethodDisplayData = {
-    icon: string;
-    label: string;
-    sublabel?: string;
-    type: 'Card' | 'BankAccount' | 'ApplePay' | 'GooglePay' | 'SamsungPay';
-};
 
 // @public (undocumented)
 export enum PaymentMethodLayout {
@@ -3777,15 +3393,6 @@ type RecurringPaymentRequest = {
 };
 
 // @public
-type RegisterLinkUserResult = {
-    customerId: string;
-    error?: undefined;
-} | {
-    customerId?: undefined;
-    error: CryptoOnrampError;
-};
-
-// @public
 export const resetPaymentSheetCustomer: () => Promise<null>;
 
 // @public
@@ -3914,16 +3521,6 @@ interface Result_5 {
     used: boolean;
 }
 
-// @public
-type RetrieveMissingIdentifiersResult = (ComplianceIdentifierRequirements & {
-    error?: undefined;
-}) | {
-    identifiers?: undefined;
-    alternatives?: undefined;
-    carfTinRequired?: undefined;
-    error: CryptoOnrampError;
-};
-
 // @public (undocumented)
 export const retrievePaymentIntent: (clientSecret: string) => Promise<RetrievePaymentIntentResult>;
 
@@ -3985,15 +3582,6 @@ export enum RowStyle {
     FlatWithRadio = "flatWithRadio",
     FloatingButton = "floatingButton"
 }
-
-// @public
-type SamsungPayConfig = {
-    collectContactInformation?: boolean;
-    serviceId: string;
-    merchantId?: string;
-    merchantName?: string;
-    allowedCardBrands?: CardBrand[];
-};
 
 // @public (undocumented)
 interface SepaDebitResult {
@@ -4331,32 +3919,6 @@ interface Styles_3 {
 type Subcategory = 'checking' | 'creditCard' | 'lineOfCredit' | 'mortgage' | 'other' | 'savings';
 
 // @public
-type SubmitIdentifiersResult = {
-    completed: boolean;
-    identifiers: ComplianceIdentifierRequirement[];
-    alternatives: ComplianceIdentifierAlternativeGroup[];
-    carfTinRequired: boolean;
-    invalidIdentifiers: ComplianceIdentifierType[];
-    error?: undefined;
-} | {
-    completed?: undefined;
-    identifiers?: undefined;
-    alternatives?: undefined;
-    carfTinRequired?: undefined;
-    invalidIdentifiers?: undefined;
-    error: CryptoOnrampError;
-};
-
-// @public
-type SubmitWalletOwnershipSignatureResult = {
-    consumerWallet: CryptoConsumerWallet;
-    error?: undefined;
-} | {
-    consumerWallet?: undefined;
-    error: CryptoOnrampError;
-};
-
-// @public
 export enum TermsDisplay {
     AUTOMATIC = "automatic",
     NEVER = "never"
@@ -4449,16 +4011,6 @@ type Type = 'AfterpayClearpay' | 'Card' | 'Alipay' | 'GrabPay' | 'Ideal' | 'Fpx'
 
 // @public (undocumented)
 type Type_2 = 'Account' | 'BankAccount' | 'Card' | 'CvcUpdate' | 'Person' | 'Pii';
-
-// @public
-type UncategorizedApiError = OnrampApiError & {
-    onrampErrorType: 'UncategorizedApiError';
-};
-
-// @public
-type UnsupportedNetworkError = OnrampApiError & {
-    onrampErrorType: 'UnsupportedNetworkError';
-};
 
 // @public
 export const updatePlatformPaySheet: (params: {
@@ -4559,58 +4111,6 @@ export function useLinkController(): {
 };
 
 // @public
-export function useOnramp(): {
-    configure: (config: Onramp.Configuration) => Promise<{
-        error?: Onramp.CryptoOnrampError;
-    }>;
-    isSamsungPaySupported: () => Promise<boolean>;
-    hasLinkAccount: (email: string) => Promise<Onramp.HasLinkAccountResult>;
-    registerLinkUser: (info: Onramp.LinkUserInfo) => Promise<Onramp.RegisterLinkUserResult>;
-    registerWalletAddress: (walletAddress: string, network: Onramp.CryptoNetwork) => Promise<{
-        error?: Onramp.CryptoOnrampError;
-    }>;
-    deleteWalletAddress: (walletId: string) => Promise<{
-        error?: Onramp.CryptoOnrampError;
-    }>;
-    getWalletOwnershipChallenge: (walletAddress: string, network: Onramp.CryptoNetwork) => Promise<Onramp.GetWalletOwnershipChallengeResult>;
-    submitWalletOwnershipSignature: (challengeId: string, signature: string) => Promise<Onramp.SubmitWalletOwnershipSignatureResult>;
-    attachKycInfo: (kycInfo: Onramp.KycInfo) => Promise<{
-        error?: Onramp.CryptoOnrampError;
-    }>;
-    retrieveMissingIdentifiers: () => Promise<Onramp.RetrieveMissingIdentifiersResult>;
-    submitIdentifiers: (identifiers: Onramp.ComplianceIdentifier[]) => Promise<Onramp.SubmitIdentifiersResult>;
-    presentUserAttestation: () => Promise<Onramp.UserAttestationResult>;
-    fulfillKycRequirements: () => Promise<Onramp.FulfillKycRequirementsResult>;
-    presentTermsAndConditionsIfNeeded: () => Promise<Onramp.PartnerTermsResult>;
-    presentTermsOfServiceIfNeeded: () => Promise<Onramp.PartnerTermsResult>;
-    presentKycInfoVerification: (updatedAddress: Address | null) => Promise<Onramp.VerifyKycResult>;
-    updatePhoneNumber: (phone: string) => Promise<{
-        error?: Onramp.CryptoOnrampError;
-    }>;
-    authenticateUserWithToken: (linkAuthTokenClientSecret: string) => Promise<{
-        error?: Onramp.CryptoOnrampError;
-    }>;
-    verifyIdentity: () => Promise<{
-        error?: Onramp.CryptoOnrampError;
-    }>;
-    collectPaymentMethod: {
-        (paymentMethod: "Card" | "BankAccount" | "CardAndBankAccount", platformPayParams?: undefined): Promise<Onramp.CollectPaymentMethodResult>;
-        (paymentMethod: "PlatformPay", platformPayParams: Onramp.OnrampPlatformPayParams): Promise<Onramp.CollectPaymentMethodResult>;
-        (paymentMethod: "SamsungPay", platformPayParams: Onramp.OnrampPlatformPayParams): Promise<Onramp.CollectPaymentMethodResult>;
-    };
-    createCryptoPaymentToken: () => Promise<Onramp.CreateCryptoPaymentTokenResult>;
-    performCheckout: (onrampSessionId: string, provideCheckoutClientSecret: () => Promise<string | null>) => Promise<{
-        error?: Onramp.CryptoOnrampError;
-    }>;
-    authorize: (linkAuthIntentId: string) => Promise<Onramp.AuthorizeResult>;
-    getCryptoTokenDisplayData: (token: CryptoPaymentToken) => Promise<Onramp.PaymentDisplayDataResult>;
-    logOut: () => Promise<{
-        error?: Onramp.CryptoOnrampError;
-    }>;
-    isAuthError: (error?: Onramp.CryptoOnrampError) => boolean;
-};
-
-// @public
 export function usePaymentSheet(): {
     loading: boolean;
     initPaymentSheet: (params: PaymentSheet.SetupParams) => Promise<InitPaymentSheetResult>;
@@ -4641,15 +4141,6 @@ export function usePlatformPay(): {
     }>;
     canAddCardToWallet: (params: CanAddCardToWalletParams) => Promise<CanAddCardToWalletResult>;
     openPlatformPaySetup: () => Promise<void>;
-};
-
-// @public
-type UserAttestationResult = {
-    status: 'Confirmed';
-    error?: undefined;
-} | {
-    status?: undefined;
-    error: CryptoOnrampError;
 };
 
 // @public
@@ -4708,18 +4199,6 @@ enum ValidationState {
     Valid = "Valid"
 }
 
-// @public
-type VerifyKycResult = {
-    status: 'Confirmed';
-    error?: undefined;
-} | {
-    status: 'UpdateAddress';
-    error?: undefined;
-} | {
-    status?: undefined;
-    error: CryptoOnrampError;
-};
-
 // @public (undocumented)
 export enum VerifyMicrodepositsError {
     // (undocumented)
@@ -4761,30 +4240,6 @@ export type VerifyMicrodepositsParams = {
 } | {
     amounts?: undefined;
     descriptorCode: string;
-};
-
-// @public
-type VoidResult = {
-    error?: CryptoOnrampError;
-};
-
-// @public
-type WalletNotFoundError = OnrampApiError & {
-    onrampErrorType: 'WalletNotFoundError';
-};
-
-// @public
-type WalletOwnershipChallenge = {
-    challengeId: string;
-    walletAddress: string;
-    network: CryptoNetwork;
-    message: string;
-    expiresAt: string;
-};
-
-// @public
-type WalletOwnershipChallengeExpiredError = OnrampApiError & {
-    onrampErrorType: 'WalletOwnershipChallengeExpiredError';
 };
 
 // @public (undocumented)

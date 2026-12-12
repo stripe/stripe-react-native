@@ -42,6 +42,29 @@ final class FinancialConnectionsMapperTests: XCTestCase {
         XCTAssertEqual(result as NSDictionary, expected as NSDictionary)
     }
 
+    func test_financialConnectionsEventToMap_preservesManualEntryAndInstitutionName() {
+        let event = FinancialConnectionsEvent(
+            name: .success,
+            financialConnectionsSessionId: "fcsess_test",
+            metadata: FinancialConnectionsEvent.Metadata(
+                institutionName: "Test Bank",
+                manualEntry: true
+            )
+        )
+
+        let result = Mappers.financialConnectionsEventToMap(event)
+
+        let expected: [String: Any] = [
+            "name": "success",
+            "financialConnectionsSessionId": "fcsess_test",
+            "metadata": [
+                "manualEntry": true,
+                "institutionName": "Test Bank",
+            ],
+        ]
+        XCTAssertEqual(result as NSDictionary, expected as NSDictionary)
+    }
+
     func test_mapToPreCollectedConsent_mapsValues() throws {
         let result = try FinancialConnections.mapToPreCollectedConsent([
             "preCollectedConsent": [

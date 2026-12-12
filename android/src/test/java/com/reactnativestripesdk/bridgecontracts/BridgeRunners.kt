@@ -12,7 +12,6 @@ import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.EmbeddedPaymentElementView
 import com.reactnativestripesdk.EmbeddedPaymentElementViewManager
 import com.reactnativestripesdk.FakePromise
-import com.reactnativestripesdk.OnrampSdkModule
 import com.reactnativestripesdk.PaymentMethodCreateParamsException
 import com.reactnativestripesdk.PaymentMethodCreateParamsFactory
 import com.reactnativestripesdk.PaymentSheetManager
@@ -83,7 +82,6 @@ internal object BridgeRunners {
       "StripeSdk.configure" to ::configure,
       "StripeSdk.getConstants" to { getConstants() },
       "StripeSdk.createRadarSession" to ::createRadarSession,
-      "OnrampSdk.initialise" to ::onrampInitialise,
       "StripePayments.createPaymentMethod" to ::createPaymentMethod,
       "StripePayments.confirmPayment" to ::confirmPayment,
       "StripePayments.confirmSetupIntent" to ::confirmSetupIntent,
@@ -753,18 +751,6 @@ internal object BridgeRunners {
     val publishableKey: String?,
     val stripeAccountId: String?,
   )
-
-  private fun onrampInitialise(fixture: BridgeFixture): BridgeObservation {
-    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-    val module = OnrampSdkModule(context)
-    val promise = FakePromise()
-    try {
-      module.initialise(requireNotNull(fixture.map("params")), promise)
-      return BridgeObservation(roots = mapOf("result" to promise.resolvedValue(), "onramp" to module))
-    } finally {
-      module.invalidate()
-    }
-  }
 }
 
 private fun FakePromise.RejectCall.observed(): Map<String, String?> =

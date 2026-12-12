@@ -148,10 +148,25 @@ function toRelativeReportPath(root, filePath) {
   return rel.split(path.sep).join('/');
 }
 
-function indexXccovFiles(root, files) {
+function reportRelativePath(root, filePath, scope) {
+  const rel = toRelativeReportPath(root, filePath);
+  if (rel) return rel;
+  // A unit xcresult records absolute paths from the tree that built it.
+  // Coverage checks run from a package branch, so the same repo-relative file is
+  // outside that root. Match the source path, and keep the longest one
+  // when a shorter source path is a suffix of a longer one.
+  const normalized = filePath.split(path.sep).join('/');
+  const matches = scope.filter((item) => normalized.endsWith(`/${item}`));
+  if (matches.length === 0) return null;
+  const longest = Math.max(...matches.map((item) => item.length));
+  const best = matches.filter((item) => item.length === longest);
+  return best.length === 1 ? best[0] : null;
+}
+
+function indexXccovFiles(root, files, scope) {
   const byPath = new Map();
   for (const file of files) {
-    const rel = toRelativeReportPath(root, file.path);
+    const rel = reportRelativePath(root, file.path, scope);
     if (!rel) continue;
     const current = byPath.get(rel);
     const executable = Number(file.executableLines ?? 0);
@@ -356,7 +371,7 @@ export function checkNativeCoverage({
   const floorMapIsEmpty = Object.keys(record).length === 0;
   const measured = new Map();
   if (layer === 'ios') {
-    const byPath = indexXccovFiles(root, loaded.files);
+    const byPath = indexXccovFiles(root, loaded.files, scope);
     for (const file of scope) {
       const entry = byPath.get(file);
       if (!entry) {

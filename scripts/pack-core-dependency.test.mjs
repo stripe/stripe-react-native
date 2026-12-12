@@ -36,7 +36,7 @@ function stubNpmPack(calls) {
   };
 }
 
-test('rewrites both workspace dependencies to packed file tarballs', () => {
+test('rewrites workspace dependencies to packed file tarballs', () => {
   const { root, pkgPath, backupPath, manifest } = fixture({
     [CORE]: '0.0.0',
     [PAYMENTS]: '0.0.0',

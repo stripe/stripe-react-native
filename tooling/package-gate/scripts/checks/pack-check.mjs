@@ -245,6 +245,9 @@ export function checkPackedContents({
   for (const field of RUNTIME_DEPENDENCY_FIELDS) {
     for (const [name, range] of Object.entries(manifest[field] ?? {})) {
       if (WORKSPACE_PROTOCOL.test(range)) {
+        // Pin a version consumers can install, including while the package is
+        // still 0.0.0 or private. workspace:, catalog:, link:, portal:, and
+        // file: stay unresolved when npm publishes the manifest.
         errors.push(
           `${field}.${name} is "${range}"; npm publishes that range unresolved, so consumers cannot install it`
         );

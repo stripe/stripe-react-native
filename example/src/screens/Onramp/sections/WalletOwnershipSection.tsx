@@ -1,13 +1,13 @@
 import React from 'react';
 import { StyleSheet, Text } from 'react-native';
-import { Onramp } from '@stripe/stripe-react-native';
+import type { WalletOwnershipChallenge } from '@stripe/react-native-onramp';
 import { Collapse } from '../../../components/Collapse';
 import Button from '../../../components/Button';
 import { colors } from '../../../colors';
 import { FormField } from '../FormField';
 
 interface WalletOwnershipSectionProps {
-  challenge: Onramp.WalletOwnershipChallenge | null;
+  challenge: WalletOwnershipChallenge | null;
   verifiedOwnership: boolean | null;
   canGetChallenge: boolean;
   isGettingChallenge: boolean;

@@ -21,7 +21,7 @@
 #    MINIMUM_COCOAPODS_VERSION) or falls back to the classic
 #    `s.dependency 'Stripe*'` pod lines. stripe-react-native.podspec calls
 #    `stripe_spm_activate!` for the products that stay on the umbrella.
-#    Onramp product linking stays on that pod.
+#    Onramp product linking stays on stripe-react-native-onramp.
 #
 # 2. React Native >= 0.75 provides the actual CocoaPods/SPM bridge:
 #    `spm_dependency` (react-native/scripts/cocoapods/spm.rb) records the
@@ -29,8 +29,8 @@
 #    `react_native_post_install` later writes it into Pods.xcodeproj as real
 #    Xcode objects — an XCRemoteSwiftPackageReference on the project plus
 #    XCSwiftPackageProductDependency entries on the stripe-react-native-core
-#    pod target. Onramp's product entry stays on the stripe-react-native pod
-#    target.
+#    pod target. Onramp's product entry stays on the stripe-react-native-onramp
+#    pod target.
 #
 # 3. This file covers what React Native's bridge doesn't, via hooks installed
 #    on `Pod::Installer` (see the bottom of the file). CocoaPods invokes the
@@ -49,9 +49,9 @@
 #        (see `verify_dynamic_linkage!`). A core-only install runs this check.
 #        The umbrella pod does not run it again.
 #      - links the StripeCryptoOnramp package product and enables the
-#        `Identity` package trait it needs when the Onramp subspec is
-#        installed (`spm_dependency` silently ignores subspec declarations;
-#        see `link_onramp_product`). That link stays on the umbrella.
+#        `Identity` package trait it needs when the onramp package pod is
+#        installed (see `link_onramp_product`). That link stays on
+#        stripe-react-native-onramp. ONRAMP_SUBSPEC names that pod.
 #      - points stripe_spm_link.sh at each pod target whose link line
 #        contains the dynamic StripePayments product, and at the payments
 #        pod when StripePaymentSheet, StripePaymentsUI, and StripeApplePay
@@ -171,16 +171,18 @@ module StripeSPM
     StripeIssuing
   ].freeze
 
-  # The extra product required by the opt-in Onramp subspec. Deliberately not
+  # The extra product required by the onramp package pod. Deliberately not
   # part of CORE_PRODUCTS: linking it unconditionally would pull crypto-onramp
   # code (and its StripeIdentity dependency subtree) into every app.
   ONRAMP_PRODUCT = 'StripeCryptoOnramp'.freeze
-  ONRAMP_SUBSPEC = "#{POD_NAME}/Onramp".freeze
+  ONRAMP_POD_NAME = 'stripe-react-native-onramp'.freeze
+  # The pod link_onramp_product looks for: the onramp package pod.
+  ONRAMP_SUBSPEC = ONRAMP_POD_NAME
 
   # The stripe-ios package trait StripeCryptoOnramp needs. Since stripe-ios
   # 27.0.0, StripeCryptoOnramp depends on StripeIdentity, which fails to
   # compile unless the package reference enables this trait. Like the product
-  # itself, it is only enabled for apps that install the Onramp subspec, so
+  # itself, it is only enabled for apps that install the onramp package pod, so
   # other apps don't resolve the Identity dependencies.
   ONRAMP_TRAIT = 'Identity'.freeze
 
@@ -415,17 +417,17 @@ module StripeSPM
       return unless active?
 
       # Once, against core. The umbrella does not repeat these checks.
-      # Onramp linking stays on the umbrella and uses the package reference
-      # found for core. The umbrella Core subspec depends on core, so a
-      # missing core pod is not a second lookup.
+      # Onramp linking stays on the onramp package pod and uses the package
+      # reference found for core. A missing core pod is not a second lookup.
       return if core_target.nil?
 
       verify_dynamic_linkage!(core_target)
       package = find_package_reference!(installer)
       use_single_stripe_payments_image!(installer)
-      return if umbrella_target.nil?
+      onramp_target = pod_target_named(installer, ONRAMP_POD_NAME)
+      return if onramp_target.nil?
 
-      link_onramp_product(installer, umbrella_target, package)
+      link_onramp_product(installer, onramp_target, package)
     end
 
     # User-project stage. Called by the post_integrate hook at the bottom of
@@ -623,18 +625,13 @@ module StripeSPM
       MESSAGE
     end
 
-    # Adds the StripeCryptoOnramp product dependency to the pod's native
-    # target when (and only when) the app installs the Onramp subspec.
+    # Adds the StripeCryptoOnramp product dependency to the onramp package
+    # pod when that pod is installed, and enables the Identity trait.
     #
-    # This can't live in the podspec because React Native's SPM manager keys
-    # `spm_dependency` registrations by spec name and later looks up Pods
-    # project targets by that same name. Subspecs don't get their own targets
-    # (they merge into the root pod target), so a registration made against
-    # "stripe-react-native/Onramp" never matches a target and is silently
-    # dropped. Declaring the product at the root instead would link Onramp
-    # into every app. The Onramp-only fallback pod dependency in the podspec
-    # has the same conditionality via subspec selection; this reproduces it
-    # for SPM by inspecting which subspecs the installer actually resolved.
+    # The product is also declared on stripe-react-native-onramp.podspec.
+    # This hook still runs because the trait is not part of spm_dependency,
+    # and because a registration that does not match the pod target name is
+    # dropped. ONRAMP_SUBSPEC is the package pod name, not an umbrella subspec.
     #
     # This mirrors what react-native/scripts/cocoapods/spm.rb does when it
     # links products (find-or-create the reference, then attach), so the
