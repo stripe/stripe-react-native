@@ -1328,9 +1328,8 @@ export function isAllowedStripeHost(url: string): boolean {
 
 // Detects Stripe CSV export URLs via an anchored regex on exact export
 // hosts; a path merely containing "stripe-data-exports" proves nothing.
-// S3 bucket names are listed exactly because anyone can claim an unused one.
 const CSV_EXPORT_HOST_PATTERN =
-  /^https:\/\/(?:stripe-data-exports\.com|(?:[a-z0-9-]+\.)+stripe-data-exports\.com|stripe-data-exports(?:-west2|-ap-south-1)?\.s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com)(?::\d+)?(?:[/?#]|$)/i;
+  /^https:\/\/(?:stripe-data-exports\.com|(?:[a-z0-9-]+\.)+stripe-data-exports\.com|stripe-data-exports\.s3\.amazonaws\.com)(?::\d+)?(?:[/?#]|$)/i;
 
 function isCsvExportUrl(url: string): boolean {
   return CSV_EXPORT_HOST_PATTERN.test(url);
