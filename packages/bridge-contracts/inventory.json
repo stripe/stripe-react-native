@@ -8,8 +8,8 @@
   "StripePayments.confirmPayment": { "family": "payments-confirm" },
   "StripePayments.confirmSetupIntent": { "family": "payments-confirm" },
   "StripePayments.createToken": { "family": "payments-confirm" },
-  "StripeSdk.verifyMicrodeposits": { "family": "payments-confirm" },
-  "StripeSdk.collectBankAccount": { "family": "payments-confirm" },
+  "StripeFinancialConnections.verifyMicrodeposits": { "family": "payments-confirm" },
+  "StripeFinancialConnections.collectBankAccount": { "family": "payments-confirm" },
   "StripePayments.handleNextAction": { "family": "payments-confirm" },
   "StripePayments.handleNextActionForSetup": { "family": "payments-confirm" },
   "StripePayments.retrievePaymentIntent": { "family": "payments-confirm" },
@@ -66,8 +66,8 @@
   "StripePayments.updateCheckoutShippingAddress": { "family": "checkout" },
   "StripePayments.confirmCheckout#result": { "family": "checkout" },
 
-  "StripeSdk.collectBankAccountToken": { "family": "financial-connections" },
-  "StripeSdk.collectFinancialConnectionsAccounts": {
+  "StripeFinancialConnections.collectBankAccountToken": { "family": "financial-connections" },
+  "StripeFinancialConnections.collectFinancialConnectionsAccounts": {
     "family": "financial-connections"
   },
 

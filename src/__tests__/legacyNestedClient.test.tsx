@@ -163,16 +163,6 @@ jest.mock('../specs/NativeStripeSdkModule', () => ({
     initPaymentSheet: jest.fn(async () => ({})),
     presentPaymentSheet: jest.fn(async () => ({})),
     confirmPaymentSheetPayment: jest.fn(async () => ({})),
-    verifyMicrodeposits: jest.fn(async () => ({
-      paymentIntent: { id: 'pi_native' },
-    })),
-    collectBankAccount: jest.fn(async () => ({
-      paymentIntent: { id: 'pi_native' },
-    })),
-    collectBankAccountToken: jest.fn(async () => ({ token: {} })),
-    collectFinancialConnectionsAccounts: jest.fn(async () => ({
-      session: {},
-    })),
     canAddCardToWallet: jest.fn(async () => ({ canAddCard: false })),
     confirmPlatformPay: jest.fn(async () => ({
       paymentIntent: { id: 'pi_native' },
@@ -228,13 +218,6 @@ const mockInitPaymentSheet = NativePayments.initPaymentSheet as jest.Mock;
 const mockPresentPaymentSheet = NativePayments.presentPaymentSheet as jest.Mock;
 const mockConfirmPaymentSheetPayment =
   NativePayments.confirmPaymentSheetPayment as jest.Mock;
-const mockVerifyMicrodeposits =
-  NativeStripeSdk.verifyMicrodeposits as jest.Mock;
-const mockCollectBankAccount = NativeStripeSdk.collectBankAccount as jest.Mock;
-const mockCollectBankAccountToken =
-  NativeStripeSdk.collectBankAccountToken as jest.Mock;
-const mockCollectFinancialConnectionsAccounts =
-  NativeStripeSdk.collectFinancialConnectionsAccounts as jest.Mock;
 const mockCanAddCardToWallet = NativeStripeSdk.canAddCardToWallet as jest.Mock;
 const mockConfirmPlatformPay = NativePayments.confirmPlatformPay as jest.Mock;
 const mockCreatePlatformPayPaymentMethod =
@@ -319,10 +302,6 @@ function clearNativeMocks() {
   mockInitPaymentSheet.mockClear();
   mockPresentPaymentSheet.mockClear();
   mockConfirmPaymentSheetPayment.mockClear();
-  mockVerifyMicrodeposits.mockClear();
-  mockCollectBankAccount.mockClear();
-  mockCollectBankAccountToken.mockClear();
-  mockCollectFinancialConnectionsAccounts.mockClear();
   mockCanAddCardToWallet.mockClear();
   mockConfirmPlatformPay.mockClear();
   mockCreatePlatformPayPaymentMethod.mockClear();
@@ -393,11 +372,6 @@ const platformPayParams = {
     merchantCountryCode: 'US',
     currencyCode: 'USD',
   },
-} as any;
-
-const bankAccountCollectParams = {
-  paymentMethodType: 'USBankAccount',
-  paymentMethodData: { billingDetails: { name: 'Test' } },
 } as any;
 
 type GuardedNestedCase = {
@@ -490,57 +464,6 @@ const guardedNestedMismatchCases: GuardedNestedCase[] = [
     hook: 'stripe',
     run: (api) => (api as StripeApi).confirmPaymentSheetPayment(),
     nativeMock: mockConfirmPaymentSheetPayment,
-  },
-  {
-    id: 'useStripe.collectBankAccountForPayment',
-    hook: 'stripe',
-    run: (api) =>
-      (api as StripeApi).collectBankAccountForPayment(
-        'pi_secret',
-        bankAccountCollectParams
-      ),
-    nativeMock: mockCollectBankAccount,
-  },
-  {
-    id: 'useStripe.collectBankAccountForSetup',
-    hook: 'stripe',
-    run: (api) =>
-      (api as StripeApi).collectBankAccountForSetup(
-        'seti_secret',
-        bankAccountCollectParams
-      ),
-    nativeMock: mockCollectBankAccount,
-  },
-  {
-    id: 'useStripe.verifyMicrodepositsForPayment',
-    hook: 'stripe',
-    run: (api) =>
-      (api as StripeApi).verifyMicrodepositsForPayment('pi_secret', {
-        amounts: [32, 45],
-      }),
-    nativeMock: mockVerifyMicrodeposits,
-  },
-  {
-    id: 'useStripe.verifyMicrodepositsForSetup',
-    hook: 'stripe',
-    run: (api) =>
-      (api as StripeApi).verifyMicrodepositsForSetup('seti_secret', {
-        amounts: [32, 45],
-      }),
-    nativeMock: mockVerifyMicrodeposits,
-  },
-  {
-    id: 'useStripe.collectBankAccountToken',
-    hook: 'stripe',
-    run: (api) => (api as StripeApi).collectBankAccountToken('pi_secret', {}),
-    nativeMock: mockCollectBankAccountToken,
-  },
-  {
-    id: 'useStripe.collectFinancialConnectionsAccounts',
-    hook: 'stripe',
-    run: (api) =>
-      (api as StripeApi).collectFinancialConnectionsAccounts('pi_secret', {}),
-    nativeMock: mockCollectFinancialConnectionsAccounts,
   },
   {
     id: 'useStripe.confirmPlatformPaySetupIntent',

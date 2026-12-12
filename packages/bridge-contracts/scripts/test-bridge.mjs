@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { packageDir, repoRoot } from './lib.mjs';
+import { fixturesDir, packageDir, repoRoot } from './lib.mjs';
 
 const STEPS = ['js', 'ios', 'android'];
 
@@ -281,10 +281,36 @@ function sourceDerivedDataPath(root = repoRoot) {
   );
 }
 
+const FINANCIAL_CONNECTIONS_METHOD = 'StripeFinancialConnections.';
+
+function hasFinancialConnectionsFixture(family) {
+  const dir = path.join(fixturesDir, family);
+  if (!fs.existsSync(dir)) return false;
+  return fs
+    .readdirSync(dir)
+    .filter((name) => name.endsWith('.json'))
+    .some((name) => {
+      const fixture = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      return fixture.method?.startsWith(FINANCIAL_CONNECTIONS_METHOD) === true;
+    });
+}
+
+/**
+ * `null` or an empty list loads every fixture family. The financial-connections
+ * methods moved off the umbrella, so that package's loader runs whenever a
+ * selected family holds a StripeFinancialConnections fixture.
+ */
+export function runsFinancialConnections(families) {
+  return !families?.length || families.some(hasFinancialConnectionsFixture);
+}
+
 /**
  * Native loader invocations. `families` narrows which fixture directories
  * the XCTest and Robolectric loaders read. `null` loads every fixture.
  * `exists` tells whether a repo-relative path exists.
+ *
+ * Financial-connections fixtures are executed by the package tests, so the
+ * package task joins the same Gradle invocation with its own `--tests` filter.
  */
 export function nativeLoaderPlan(
   families,
@@ -304,10 +330,13 @@ export function nativeLoaderPlan(
     '-scheme',
     'ReactTestApp',
     '-only-testing:ReactTestAppTests/BridgeContractTests',
-    '-derivedDataPath',
-    sourceDerivedDataPath(),
-    bridgeOtherCflags(),
   ];
+  if (runsFinancialConnections(families)) {
+    iosArgs.push(
+      '-only-testing:ReactTestAppTests/FinancialConnectionsBridgeContractTests'
+    );
+  }
+  iosArgs.push('-derivedDataPath', sourceDerivedDataPath(), bridgeOtherCflags());
   const androidArgs = [
     // The library sources reach Gradle through example/node_modules, a
     // symlink that file watching and Kotlin incremental builds miss.
@@ -325,6 +354,15 @@ export function nativeLoaderPlan(
       task,
       '--tests',
       'com.reactnativestripesdk.bridgecontracts.*'
+    );
+  }
+  if (runsFinancialConnections(families)) {
+    androidArgs.push(
+      ':stripe_react-native-financial-connections:testDebugUnitTest',
+      '--tests',
+      'com.reactnativestripe.financialconnections.FinancialConnectionsBridgeContractTest',
+      // The package test reads this directory via bridgeContracts.fixturesDir.
+      `-PbridgeContracts.fixturesDir=${fixturesDir}`
     );
   }
   if (familyList) {
@@ -403,7 +441,11 @@ export function main(argv = process.argv) {
     run(
       'Jest contract test',
       'yarn',
-      ['jest', 'src/types/__tests__/bridgeContracts.test.tsx'],
+      [
+        'jest',
+        'src/types/__tests__/bridgeContracts.test.tsx',
+        'packages/financial-connections/__tests__/bridgeContracts.test.ts',
+      ],
       repoRoot
     );
   }
@@ -434,11 +476,12 @@ export function main(argv = process.argv) {
   }
 
   if (selected.includes('android')) {
+    const androidDir = path.join(repoRoot, 'example/android');
     run(
       'Robolectric fixture loader',
       './gradlew',
       loaders.android.args,
-      path.join(repoRoot, 'example/android')
+      androidDir
     );
   }
 

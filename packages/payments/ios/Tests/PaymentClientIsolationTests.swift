@@ -1484,19 +1484,6 @@ final class PaymentClientIsolationTests: XCTestCase {
         }
     }
 
-    func test_verifyMicrodeposits_resolvesMissingInitWhenNothingIsInstalled() {
-        assertMissingInit {
-            $0.verifyMicrodeposits(
-                isPaymentIntent: true,
-                clientSecret: "pi_missing_secret_abc",
-                params: ["descriptorCode": "SM11AA"],
-                client: ["publishableKey": otherKey],
-                resolver: $1,
-                rejecter: { _, _, _ in }
-            )
-        }
-    }
-
     func test_confirmClient_resolvesMissingInitWhenNothingIsInstalled() {
         let savedProcess = StripeClientHolder.process
         StripeClientHolder.installProcess(nil)

@@ -13,12 +13,10 @@ import {
   NativeEventEmitter,
   Platform,
 } from 'react-native';
-import NativeStripeSdkModule from './specs/NativeStripeSdkModule';
 import { NativeStripePaymentsModule as NativePayments } from '@stripe/react-native-payments';
 import NativeOnrampSdkModule from './specs/NativeOnrampSdkModule';
 import { PaymentMethod } from './types';
 import { UnsafeObject } from './specs/utils';
-import { FinancialConnectionsEvent } from './types/FinancialConnections';
 import { Result as ConfirmationTokenResult } from './types/ConfirmationToken';
 import type { CheckoutElements } from './types/CheckoutElements';
 import type { CheckoutControllerUpdate } from './checkout/CheckoutControllerEventEmitter';
@@ -48,11 +46,6 @@ const paymentsEventEmitter: CompatEventEmitter =
     ? new NativeEventEmitter(paymentsNativeModule)
     : DeviceEventEmitter;
 
-const unextractedEventEmitter: CompatEventEmitter =
-  Platform.OS === 'ios'
-    ? new NativeEventEmitter(NativeStripeSdkModule as any)
-    : DeviceEventEmitter;
-
 // This is a temporary compat layer for event emitters on new arch.
 // Versions before RN 0.80 crash sometimes when setting the event emitter callback.
 // Move this back to the NativeStripeSdkModule spec once we drop support for RN < 0.80.
@@ -74,9 +67,6 @@ type Events = {
   onConfirmationTokenHandlerCallback: CodegenTypes.EventEmitter<{
     confirmationToken: UnsafeObject<ConfirmationTokenResult>;
   }>;
-  onFinancialConnectionsEvent: CodegenTypes.EventEmitter<
-    UnsafeObject<FinancialConnectionsEvent>
-  >;
   onOrderTrackingCallback: CodegenTypes.EventEmitter<void>;
   onCustomerAdapterFetchPaymentMethodsCallback: CodegenTypes.EventEmitter<void>;
   onCustomerAdapterAttachPaymentMethodCallback: CodegenTypes.EventEmitter<{
@@ -132,11 +122,10 @@ export function addListener<EventT extends keyof Events>(
   event: EventT,
   handler: Parameters<Events[EventT]>[0]
 ): EventSubscription {
-  const emitter =
-    event === 'onFinancialConnectionsEvent'
-      ? unextractedEventEmitter
-      : paymentsEventEmitter;
-  return emitter.addListener(event, handler as (...args: any[]) => void);
+  return paymentsEventEmitter.addListener(
+    event,
+    handler as (...args: any[]) => void
+  );
 }
 
 const compatOnrampEventEmitter: CompatEventEmitter | null =

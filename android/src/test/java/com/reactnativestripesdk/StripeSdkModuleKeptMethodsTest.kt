@@ -26,8 +26,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Legacy unit coverage for Financial Connections, Connect, and issuing
- * methods that stayed on [StripeSdkModule] after payments moved.
+ * Legacy unit coverage for Connect, issuing, and token methods that stayed on
+ * [StripeSdkModule] after payments and Financial Connections moved.
  */
 @RunWith(RobolectricTestRunner::class)
 class StripeSdkModuleKeptMethodsTest {
@@ -62,10 +62,8 @@ class StripeSdkModuleKeptMethodsTest {
   }
 
   @Test
-  fun financialConnectionsForceNativeFlowAndListenersResolve() {
-    val promise = latchPromise()
-    module.setFinancialConnectionsForceNativeFlow(true, promise)
-    module.addListener("onFinancialConnectionsEvent")
+  fun listenersConstantsAndPaymentSheetSurfaceRejection() {
+    module.addListener("onTestEvent")
     module.removeListeners(1.0)
     val constants =
       StripeSdkModule::class.java

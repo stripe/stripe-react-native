@@ -15,7 +15,6 @@ import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.LinkControllerManager
 import com.reactnativestripesdk.OnrampSdkModule
 import com.reactnativestripesdk.StripePaymentsModule
-import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.checkout.CheckoutConfigurationMapper
 import com.reactnativestripesdk.checkout.NativeCheckoutControllerInstance
 import com.reactnativestripesdk.checkout.checkoutSession
@@ -24,7 +23,6 @@ import com.reactnativestripesdk.mapToComplianceIdentifiers
 import com.reactnativestripesdk.mapToKycInfo
 import com.reactnativestripesdk.setHolderFields
 import com.reactnativestripesdk.utils.mapToPaymentSheetAddress
-import com.reactnativestripesdk.utils.mapToPreCollectedConsent
 import com.reactnativestripesdk.withInstalledClient
 import com.stripe.android.checkout.CheckoutElementsController
 import com.stripe.android.checkout.CheckoutElementsPresenter
@@ -70,26 +68,6 @@ internal object CheckoutAndVerticalRunners {
         BridgeRunners
           .moduleResult { module, promise -> module.confirmCheckout(controllerId, promise) }
           .with("completed" to completedCheckout(controllerId))
-      },
-      "StripeSdk.collectBankAccountToken" to { fixture ->
-        financialConnections(fixture) { module, promise ->
-          module.collectBankAccountToken(
-            requireNotNull(fixture.string("clientSecret")),
-            requireNotNull(fixture.map("params")),
-            fixture.map("client"),
-            promise,
-          )
-        }
-      },
-      "StripeSdk.collectFinancialConnectionsAccounts" to { fixture ->
-        financialConnections(fixture) { module, promise ->
-          module.collectFinancialConnectionsAccounts(
-            requireNotNull(fixture.string("clientSecret")),
-            requireNotNull(fixture.map("params")),
-            fixture.map("client"),
-            promise,
-          )
-        }
       },
       "StripeSdk.canAddCardToWallet" to { fixture ->
         BridgeRunners.unextractedResult { module, promise ->
@@ -418,20 +396,6 @@ internal object CheckoutAndVerticalRunners {
   }
 
   private const val ONRAMP_TIMEOUT_MILLIS = 5_000L
-
-  private fun financialConnections(
-    fixture: BridgeFixture,
-    call: (StripeSdkModule, FakePromise) -> Unit,
-  ): BridgeObservation {
-    val params = requireNotNull(fixture.map("params"))
-    val consent = mapToPreCollectedConsent(params)
-    if (consent.isSuccess) {
-      return BridgeObservation(roots = mapOf("preCollectedConsent" to consent.getOrNull()))
-    }
-    return BridgeRunners.unextractedResult { module, promise ->
-      call(module, promise)
-    }
-  }
 
   /** OnrampSdkModule resolves some calls from background dispatchers, so this polls for a bounded time. */
   private fun onrampResult(call: (OnrampSdkModule, FakePromise) -> Unit): BridgeObservation {

@@ -3725,6 +3725,11 @@ __metadata:
 "@stripe/react-native-financial-connections@workspace:packages/financial-connections":
   version: 0.0.0-use.local
   resolution: "@stripe/react-native-financial-connections@workspace:packages/financial-connections"
+  dependencies:
+    "@stripe/react-native-core": "npm:0.0.0"
+  peerDependencies:
+    react: "*"
+    react-native: ">=0.82.0"
   languageName: unknown
   linkType: soft
 
@@ -3812,11 +3817,14 @@ __metadata:
     typedoc: "catalog:"
     typescript: "catalog:"
   peerDependencies:
+    "@stripe/react-native-financial-connections": "*"
     expo: ">=58.0.0"
     react: "*"
     react-native: ">=0.87.0"
     react-native-webview: "*"
   peerDependenciesMeta:
+    "@stripe/react-native-financial-connections":
+      optional: true
     expo:
       optional: true
     react-native-webview:

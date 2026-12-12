@@ -164,7 +164,7 @@ final class CallAPIClientsTests: XCTestCase {
         XCTAssertEqual(sent.map(\.host), ["shared.test"])
     }
 
-    func test_retrieveAndVerify_useTheCallClient() {
+    func test_retrieve_usesTheCallClient() {
         let call = callArgs("acct_callapi_retrieve")
         let host = "call-acct_callapi_retrieve.test"
 
@@ -178,30 +178,6 @@ final class CallAPIClientsTests: XCTestCase {
             sdk.retrieveSetupIntent(clientSecret: "seti_callapi_secret_abc", client: call, resolver: resolve, rejecter: { _, _, _ in })
         }
         XCTAssertEqual(setupIntent.map(\.host), [host])
-
-        let amounts = requests { sdk, resolve in
-            sdk.verifyMicrodeposits(
-                isPaymentIntent: true,
-                clientSecret: "pi_callapi_secret_abc",
-                params: ["amounts": [32, 45]],
-                client: call,
-                resolver: resolve,
-                rejecter: { _, _, _ in }
-            )
-        }
-        XCTAssertEqual(amounts.map(\.host), [host])
-
-        let descriptor = requests { sdk, resolve in
-            sdk.verifyMicrodeposits(
-                isPaymentIntent: false,
-                clientSecret: "seti_callapi_secret_abc",
-                params: ["descriptorCode": "SM11AA"],
-                client: call,
-                resolver: resolve,
-                rejecter: { _, _, _ in }
-            )
-        }
-        XCTAssertEqual(descriptor.map(\.host), [host])
     }
 
     func test_createPlatformPayPaymentMethod_createsThePaymentMethodOnTheCallClient() throws {

@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.collectBankAccountToken",
+  "method": "StripeFinancialConnections.collectBankAccountToken",
   "description": "Financial Connections options with pre-collected consent. Both platforms map the consent the same way before presenting the sheet, which needs the network.",
   "input": {
     "clientSecret": "fcsess_client_secret_bridge_contracts",
@@ -10,7 +10,8 @@
         "consent": "I agree to share my account details.",
         "collectedAt": 1700000000
       }
-    }
+    },
+    "client": null
   },
   "expect": {
     "shared": {
@@ -26,6 +27,7 @@
   },
   "unasserted": {
     "clientSecret": "Passed to the sheet, which needs the network.",
-    "params.connectedAccountId": "Applied to the API client (iOS) or the sheet (Android) only for the presented sheet."
+    "params.connectedAccountId": "Applied to the API client (iOS) or the sheet (Android) only for the presented sheet.",
+    "client": "The spec requires client. Null is the omitted call client, and these assertions do not read it."
   }
 }

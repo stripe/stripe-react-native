@@ -1,7 +1,6 @@
 import Foundation
 @testable import stripe_react_native
 @_spi(ReactNativeSDK) import StripeCore
-import StripeFinancialConnections
 @_spi(STP) import StripePayments
 @_spi(LinkControllerPreview) @_spi(CryptoOnrampAlpha) import StripePaymentSheet
 import StripeReactNativeCore
@@ -37,28 +36,6 @@ extension BridgeRunners {
                 "result": resolution.wait().result,
                 "completed": completedCheckout(controllerId: controllerId),
             ])
-        },
-        "StripeSdk.collectBankAccountToken": { fixture in
-            try financialConnections(fixture) { sdk, clientSecret, params, resolution in
-                sdk.collectBankAccountToken(
-                    clientSecret: clientSecret,
-                    params: params,
-                    client: fixture.dictionary("client"),
-                    resolver: resolution.resolve,
-                    rejecter: resolution.reject
-                )
-            }
-        },
-        "StripeSdk.collectFinancialConnectionsAccounts": { fixture in
-            try financialConnections(fixture) { sdk, clientSecret, params, resolution in
-                sdk.collectFinancialConnectionsAccounts(
-                    clientSecret: clientSecret,
-                    params: params,
-                    client: fixture.dictionary("client"),
-                    resolver: resolution.resolve,
-                    rejecter: resolution.reject
-                )
-            }
         },
         "StripeSdk.canAddCardToWallet": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
@@ -222,27 +199,6 @@ extension BridgeRunners {
             let result = confirmed.wait().result
             sdk.destroyCheckout(controllerId: controllerId, resolver: { _ in }, rejecter: { _, _, _ in })
             return result
-        }
-    }
-
-    /// Maps the options, and calls the method only when the consent is invalid, which it reports before presenting.
-    private static func financialConnections(
-        _ fixture: BridgeFixture,
-        call: (StripeSdkImpl, String, NSDictionary, Resolution) -> Void
-    ) throws -> BridgeObservation {
-        let clientSecret = try require(fixture.string("clientSecret"), "clientSecret")
-        let params = try require(fixture.dictionary("params"), "params")
-        do {
-            return BridgeObservation(roots: [
-                "preCollectedConsent": try FinancialConnections.mapToPreCollectedConsent(params),
-                "configuration": FinancialConnectionsSheet.Configuration(from: params),
-            ])
-        } catch {
-            return withPublishableKey {
-                let resolution = Resolution()
-                call(StripeSdkImpl(), clientSecret, params, resolution)
-                return BridgeObservation(roots: ["result": resolution.result])
-            }
         }
     }
 

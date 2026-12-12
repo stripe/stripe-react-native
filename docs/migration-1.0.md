@@ -157,8 +157,8 @@ The rule is the same on both platforms. Each API on each platform is `call-clien
 | `StripeSdk.createTokenForCVCUpdate` | android | call-client | this PR | Runs on the call's client. | — |
 | `StripeSdk.retrievePaymentIntent / retrieveSetupIntent` | ios | call-client | this PR | Runs on the call's client. | — |
 | `StripeSdk.retrievePaymentIntent / retrieveSetupIntent` | android | call-client | this PR | Runs on the call's client. | — |
-| `StripeSdk.verifyMicrodeposits` | ios | call-client | this PR | Runs on the call's client. | — |
-| `StripeSdk.verifyMicrodeposits` | android | call-client | this PR | Runs on the call's client. | — |
+| `StripeFinancialConnections.verifyMicrodeposits` | ios | call-client | this PR | Runs on the call's client (`packages/financial-connections/ios/StripeFinancialConnectionsClient.swift` `verifyMicrodeposits`). | — |
+| `StripeFinancialConnections.verifyMicrodeposits` | android | call-client | this PR | Runs on the call's client (`packages/financial-connections/android/src/main/java/com/reactnativestripe/financialconnections/StripeFinancialConnectionsModule.kt` `callStripe`). | — |
 | `StripeSdk.confirmPayment` | ios | hard-fail | this PR | Fails with `client_mismatch` when the call's client differs from the process client. | Removed when stripe-ios exposes `STPPaymentHandler(apiClient:)` under `_spi(ReactNativeSDK)`. |
 | `StripeSdk.confirmPayment` | android | call-client | this PR | Runs on the call's client. | — |
 | `StripeSdk.confirmSetupIntent` | ios | hard-fail | this PR | Fails with `client_mismatch` when the call's client differs from the process client. | Removed when stripe-ios exposes `STPPaymentHandler(apiClient:)` under `_spi(ReactNativeSDK)`. |
@@ -167,10 +167,10 @@ The rule is the same on both platforms. Each API on each platform is `call-clien
 | `StripeSdk.handleNextAction` | android | call-client | this PR | Runs on the call's client. | — |
 | `StripeSdk.handleNextActionForSetup` | ios | hard-fail | this PR | Fails with `client_mismatch` when the call's client differs from the process client. | Removed when stripe-ios exposes `STPPaymentHandler(apiClient:)` under `_spi(ReactNativeSDK)`. |
 | `StripeSdk.handleNextActionForSetup` | android | call-client | this PR | Runs on the call's client. | — |
-| `StripeSdk.collectBankAccount` | ios | hard-fail | this PR | Fails with `client_mismatch` when the call's client differs from the process client. | Removed when the pinned stripe-ios collects a bank account on the collector's own client ([stripe-ios#7758](https://github.com/stripe/stripe-ios/pull/7758)). |
-| `StripeSdk.collectBankAccount` | android | call-client | this PR | Runs on the call's client. | — |
-| `StripeSdk.collectBankAccountToken / collectFinancialConnectionsAccounts` | ios | call-client | this PR | Runs on the call's client. | — |
-| `StripeSdk.collectBankAccountToken / collectFinancialConnectionsAccounts` | android | call-client | this PR | Runs on the call's client. | — |
+| `StripeFinancialConnections.collectBankAccount` | ios | hard-fail | this PR | Fails with `client_mismatch` when the call's client differs from the process client (`packages/financial-connections/ios/StripeFinancialConnectionsClient.swift` `collectBankAccount`). | Removed when the pinned stripe-ios collects a bank account on the collector's own client ([stripe-ios#7758](https://github.com/stripe/stripe-ios/pull/7758)). |
+| `StripeFinancialConnections.collectBankAccount` | android | call-client | this PR | Runs on the call's client. | — |
+| `StripeFinancialConnections.collectBankAccountToken / collectFinancialConnectionsAccounts` | ios | call-client | this PR | Runs on the call's client (`packages/financial-connections/ios/StripeFinancialConnectionsClient.swift` `presentSheet`). | — |
+| `StripeFinancialConnections.collectBankAccountToken / collectFinancialConnectionsAccounts` | android | call-client | this PR | Runs on the call's client. | — |
 | `StripeSdk.initPaymentSheet (Payment Sheet and FlowController)` | ios | call-client | this PR | Runs on the call's client. Card number lookup uses the process client and creates no object. 3D Secure uses the default styling. | — |
 | `StripeSdk.initPaymentSheet (Payment Sheet and FlowController)` | android | call-client | this PR | Runs on the call's client. | — |
 | `StripeSdk.createEmbeddedPaymentElement + component:EmbeddedPaymentElementView` | ios | call-client | this PR | Runs on the call's client. One embedded instance: a second create replaces it and its client. Card number lookup uses the process client and creates no object. 3D Secure uses the default styling. | — |
@@ -202,8 +202,8 @@ The rule is the same on both platforms. Each API on each platform is `call-clien
 | `StripeSdk.isPlatformPaySupported` | android | no-client | this PR | Takes no client. The Google Pay readiness check uses `GooglePayPaymentMethodLauncher` and sends no Stripe request. | — |
 | `StripeSdk.dismissPlatformPay, StripeSdk.updatePlatformPaySheet, StripeSdk.openApplePaySetup, StripeSdk.configureOrderTracking` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
 | `StripeSdk.dismissPlatformPay, StripeSdk.updatePlatformPaySheet, StripeSdk.openApplePaySetup, StripeSdk.configureOrderTracking` | android | no-client | this PR | Takes no client. Does nothing. | — |
-| `StripeSdk.handleURLCallback, StripeSdk.setFinancialConnectionsForceNativeFlow` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
-| `StripeSdk.handleURLCallback, StripeSdk.setFinancialConnectionsForceNativeFlow` | android | no-client | this PR | Takes no client. Does nothing. | — |
+| `StripeSdk.handleURLCallback, StripeFinancialConnections.setFinancialConnectionsForceNativeFlow` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
+| `StripeSdk.handleURLCallback, StripeFinancialConnections.setFinancialConnectionsForceNativeFlow` | android | no-client | this PR | Takes no client. Does nothing. | — |
 | `StripeSdk.openAuthenticatedWebView, StripeSdk.downloadAndShareFile, StripeSdk.storeStripeConnectDeepLink, StripeSdk.pollAndClearPendingStripeConnectUrls, StripeSdk.authWebViewDeepLinkHandled, component:ConnectAccountOnboardingView` | ios | no-client | this PR | Takes no client. No publishable key is read. The Connect components take their own publishable key. `collectBankAccountToken` from a Connect component passes `{ publishableKey }` from the Connect init params and no `stripeAccountId`. On iOS the call passes the nearest provider's `urlScheme` when a provider is present, and the installed client's `urlScheme` when it is not. | — |
 | `StripeSdk.openAuthenticatedWebView, StripeSdk.downloadAndShareFile, StripeSdk.storeStripeConnectDeepLink, StripeSdk.pollAndClearPendingStripeConnectUrls, StripeSdk.authWebViewDeepLinkHandled, component:ConnectAccountOnboardingView` | android | no-client | this PR | Takes no client. No publishable key is read. The Connect components take their own publishable key. `collectBankAccountToken` from a Connect component passes `{ publishableKey }` from the Connect init params and no `stripeAccountId`. On iOS the call passes the nearest provider's `urlScheme` when a provider is present, and the installed client's `urlScheme` when it is not. | — |
 | `component:ApplePayButton, component:NavigationBar, component:StripeContainer` | ios | no-client | this PR | Takes no client. No publishable key is read. | — |
@@ -678,4 +678,33 @@ if (messaging.status === 'error') {
 ```
 
 `@stripe/stripe-react-native` still exposes `<PaymentMethodMessagingElement configuration appearance onStateChange />` until an app switches imports.
+
+## @stripe/react-native-financial-connections
+
+Bank linking and ACH collection belong to `@stripe/react-native-financial-connections`. This package depends on `@stripe/react-native-core` only. It does not depend on `@stripe/react-native-payments`, and it does not confirm or retrieve PaymentIntents or SetupIntents.
+
+Payment Sheet collects a US bank account with the native Financial Connections flow only when the full Financial Connections SDK is linked. `@stripe/stripe-react-native` no longer links that SDK. An app that installs only `@stripe/stripe-react-native` gets the Lite flow for that Payment Sheet bank account. Installing `@stripe/react-native-financial-connections` is what keeps the native bank-linking flow.
+
+Old: `collectFinancialConnectionsAccounts`, `collectBankAccountToken`, `collectBankAccountForPayment`, `collectBankAccountForSetup`, `verifyMicrodepositsForPayment`, `verifyMicrodepositsForSetup`, and `setFinancialConnectionsForceNativeFlow` from `@stripe/stripe-react-native`. A canceled or failed sheet resolves `{ error }`. `useFinancialConnectionsSheet()` returns `{ loading, collectFinancialConnectionsAccounts, collectBankAccountToken }`.
+
+New: the same headless calls from `@stripe/react-native-financial-connections`, each taking a `StripeClient` first. They throw `StripeError`. They do not return `{ error }`. `collectFinancialConnectionsAccounts` resolves `{ session }`. `collectBankAccountToken` resolves `{ session, token }`; `token` is `null` when the iOS SDK completes the session without a bank account token. `collectBankAccountForPayment` and `verifyMicrodepositsForPayment` resolve the PaymentIntent. `collectBankAccountForSetup` and `verifyMicrodepositsForSetup` resolve the SetupIntent.
+
+The package exports `FinancialConnectionsEventName`, `FinancialConnectionsEventErrorCode`, `AccountStatus`, `Category`, `Subcategory`, `Permission`, `PaymentMethodType`, `BalanceType`, and `BalanceRefreshStatus` at the top level instead of under the `FinancialConnections` namespace. The account unions also list `unparsable`, which native sends for a value this SDK does not recognize. `PaymentMethodType` lists `usBankAccount` instead of `us_bank_account`, because native always sent `usBankAccount`. `BalanceRefreshStatus` lists `null`, which Android sends when a refresh has no status. Balance amounts are typed `Record<string, number>` instead of `Map`.
+
+`useFinancialConnectionsSheet` is not part of this package. Use `useFinancialConnectionsAccountsSheet`, `useFinancialConnectionsTokenSheet`, `useCollectBankAccountForPayment`, or `useCollectBankAccountForSetup`. Each hook reports `status` of `idle`, `loading`, `ready`, `presenting`, or `error`. `getConfiguration` runs when `enabled` is not `false`. `present()` resolves the session, token, or intent and throws `StripeError` on cancel or failure. A completed `present()` consumes the configuration: `status` becomes `idle` and `present()` throws until you call `reload()` to load a new configuration. After a cancel or failure, `status` returns to `ready` and the same configuration can be presented again. This differs from `usePaymentSheet`, which returns to `ready` after `present()`.
+
+`setFinancialConnectionsForceNativeFlow` is an iOS-only example/test helper. It resolves without doing anything on Android.
+
+Every export is in preview and may be removed.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import { collectFinancialConnectionsAccounts } from '@stripe/react-native-financial-connections';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const { session } = await collectFinancialConnectionsAccounts(client, clientSecret);
+```
+
+`@stripe/stripe-react-native` does not export these functions. Connect onboarding calls `collectBankAccountToken` through a lazy `require` of this package. If the package is not installed, that request returns `code: 'FinancialConnectionsUnavailable'` and the rest of Connect still runs.
 

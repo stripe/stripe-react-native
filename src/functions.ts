@@ -28,21 +28,13 @@ import type {
   RetrieveSetupIntentResult,
   StripeError,
   Token,
-  VerifyMicrodepositsParams,
-  VerifyMicrodepositsForPaymentResult,
-  VerifyMicrodepositsForSetupResult,
-  CollectBankAccountForPaymentResult,
-  CollectBankAccountForSetupResult,
   IsCardInWalletResult,
   CanAddCardToWalletParams,
   CanAddCardToWalletResult,
-  FinancialConnections,
   PlatformPay,
   CreateRadarSessionResult,
 } from './types';
 import { Platform, EventSubscription } from 'react-native';
-import type { CollectFinancialConnectionsAccountsParams } from './types/FinancialConnections';
-import type { CollectBankAccountTokenParams } from './types/PaymentMethod';
 import { addListener } from './events';
 import { unsupportedModule } from './specs/webUnsupported';
 
@@ -317,66 +309,9 @@ export const handleURLCallback = async (url: string): Promise<boolean> => {
   return stripeHandled;
 };
 
-export const verifyMicrodepositsForPayment = async (
-  clientSecret: string,
-  params: VerifyMicrodepositsParams
-): Promise<VerifyMicrodepositsForPaymentResult> => {
-  try {
-    const { paymentIntent, error } =
-      (await nativeUnextracted().verifyMicrodeposits(
-        true,
-        clientSecret,
-        params,
-        null
-      )) as VerifyMicrodepositsForPaymentResult;
-
-    if (error) {
-      return {
-        error,
-      };
-    }
-    return {
-      paymentIntent: paymentIntent!,
-    };
-  } catch (error: any) {
-    return {
-      error: createError(error),
-    };
-  }
-};
-
-export const verifyMicrodepositsForSetup = async (
-  clientSecret: string,
-  params: VerifyMicrodepositsParams
-): Promise<VerifyMicrodepositsForSetupResult> => {
-  try {
-    const { setupIntent, error } =
-      (await nativeUnextracted().verifyMicrodeposits(
-        false,
-        clientSecret,
-        params,
-        null
-      )) as VerifyMicrodepositsForSetupResult;
-
-    if (error) {
-      return {
-        error,
-      };
-    }
-    return {
-      setupIntent: setupIntent!,
-    };
-  } catch (error: any) {
-    return {
-      error: createError(error),
-    };
-  }
-};
-
 let confirmHandlerCallback: EventSubscription | null = null;
 let confirmationTokenHandlerCallback: EventSubscription | null = null;
 let orderTrackingCallbackListener: EventSubscription | null = null;
-let financialConnectionsEventListener: EventSubscription | null = null;
 let paymentSheetCustomPaymentMethodConfirmCallback: EventSubscription | null =
   null;
 
@@ -540,179 +475,6 @@ export const resetPaymentSheetCustomer = async (): Promise<null> => {
  */
 export const clearCheckoutLocalCustomerData = async (): Promise<void> => {
   await NativePayments.clearCheckoutLocalCustomerData();
-};
-
-export const collectBankAccountForPayment = async (
-  clientSecret: string,
-  params: PaymentMethod.CollectBankAccountParams
-): Promise<CollectBankAccountForPaymentResult> => {
-  financialConnectionsEventListener?.remove();
-
-  if (params.onEvent) {
-    financialConnectionsEventListener = addListener(
-      'onFinancialConnectionsEvent',
-      params.onEvent
-    );
-  }
-
-  try {
-    const { paymentIntent, error } =
-      (await nativeUnextracted().collectBankAccount(
-        true,
-        clientSecret,
-        params,
-        null
-      )) as CollectBankAccountForPaymentResult;
-
-    financialConnectionsEventListener?.remove();
-
-    if (error) {
-      return {
-        error,
-      };
-    }
-    return {
-      paymentIntent: paymentIntent!,
-    };
-  } catch (error: any) {
-    financialConnectionsEventListener?.remove();
-    return {
-      error: createError(error),
-    };
-  }
-};
-
-export const collectBankAccountForSetup = async (
-  clientSecret: string,
-  params: PaymentMethod.CollectBankAccountParams
-): Promise<CollectBankAccountForSetupResult> => {
-  financialConnectionsEventListener?.remove();
-
-  if (params.onEvent) {
-    financialConnectionsEventListener = addListener(
-      'onFinancialConnectionsEvent',
-      params.onEvent
-    );
-  }
-
-  try {
-    const { setupIntent, error } =
-      (await nativeUnextracted().collectBankAccount(
-        false,
-        clientSecret,
-        params,
-        null
-      )) as CollectBankAccountForSetupResult;
-
-    financialConnectionsEventListener?.remove();
-
-    if (error) {
-      return {
-        error,
-      };
-    }
-    return {
-      setupIntent: setupIntent!,
-    };
-  } catch (error: any) {
-    financialConnectionsEventListener?.remove();
-    return {
-      error: createError(error),
-    };
-  }
-};
-
-/**
- * Use collectBankAccountToken in the [Add a Financial Connections Account to a US Custom Connect](https://stripe.com/docs/financial-connections/connect-payouts) account flow.
- * When called, it will load the Authentication Flow, an on-page modal UI which allows your user to securely link their external financial account for payouts.
- * @param {string} clientSecret The client_secret of the [Financial Connections Session](https://stripe.com/docs/api/financial_connections/session).
- * @param {CollectBankAccountTokenParams} params Optional parameters.
- * @returns A promise that resolves to an object containing either `session` and `token` fields, or an error field.
- */
-export const collectBankAccountToken = async (
-  clientSecret: string,
-  params: CollectBankAccountTokenParams = {}
-): Promise<FinancialConnections.TokenResult> => {
-  financialConnectionsEventListener?.remove();
-
-  if (params.onEvent) {
-    financialConnectionsEventListener = addListener(
-      'onFinancialConnectionsEvent',
-      params.onEvent
-    );
-  }
-
-  try {
-    const { session, token, error } =
-      await nativeUnextracted().collectBankAccountToken(
-        clientSecret,
-        params,
-        null
-      );
-
-    financialConnectionsEventListener?.remove();
-
-    if (error) {
-      return {
-        error,
-      };
-    }
-    return {
-      session: session!,
-      token: token!,
-    };
-  } catch (error: any) {
-    financialConnectionsEventListener?.remove();
-    return {
-      error: createError(error),
-    };
-  }
-};
-
-/**
- * Use collectFinancialConnectionsAccounts in the [Collect an account to build data-powered products](https://stripe.com/docs/financial-connections/other-data-powered-products) flow.
- * When called, it will load the Authentication Flow, an on-page modal UI which allows your user to securely link their external financial account.
- * @param {string} clientSecret The client_secret of the [Financial Connections Session](https://stripe.com/docs/api/financial_connections/session).
- * @param {CollectFinancialConnectionsAccountsParams} params Optional parameters.
- * @returns A promise that resolves to an object containing either a `session` field, or an error field.
- */
-export const collectFinancialConnectionsAccounts = async (
-  clientSecret: string,
-  params: CollectFinancialConnectionsAccountsParams = {}
-): Promise<FinancialConnections.SessionResult> => {
-  financialConnectionsEventListener?.remove();
-
-  if (params.onEvent) {
-    financialConnectionsEventListener = addListener(
-      'onFinancialConnectionsEvent',
-      params.onEvent
-    );
-  }
-
-  try {
-    const { session, error } =
-      await nativeUnextracted().collectFinancialConnectionsAccounts(
-        clientSecret,
-        params,
-        null
-      );
-
-    financialConnectionsEventListener?.remove();
-
-    if (error) {
-      return {
-        error,
-      };
-    }
-    return {
-      session: session!,
-    };
-  } catch (error: any) {
-    financialConnectionsEventListener?.remove();
-    return {
-      error: createError(error),
-    };
-  }
 };
 
 /**
@@ -1024,17 +786,6 @@ export const createRadarSession =
     }
     return await coreStripeSdk.createRadarSession(null);
   };
-
-export const setFinancialConnectionsForceNativeFlow = async (
-  enabled: boolean
-): Promise<void> => {
-  if (Platform.OS !== 'ios') return;
-  try {
-    await nativeUnextracted().setFinancialConnectionsForceNativeFlow(enabled);
-  } catch {
-    // no-op
-  }
-};
 
 /**
  * Initializes the LinkController with the provided configuration.

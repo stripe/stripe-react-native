@@ -37,22 +37,6 @@ enum BridgeRunners {
                 }
             }
         },
-        "StripeSdk.verifyMicrodeposits": { fixture in
-            let params = try require(fixture.dictionary("params"), "params")
-            let clientSecret = try require(fixture.string("clientSecret"), "clientSecret")
-            return try withInstalledStripeClient(fixture) {
-                moduleResult { sdk, resolution in
-                    sdk.verifyMicrodeposits(
-                        isPaymentIntent: fixture.bool("isPaymentIntent"),
-                        clientSecret: clientSecret as NSString,
-                        params: params,
-                        client: fixture.dictionary("client"),
-                        resolver: resolution.resolve,
-                        rejecter: resolution.reject
-                    )
-                }
-            }
-        },
         "StripePayments.handleNextAction": { fixture in
             let clientSecret = try require(fixture.string("paymentIntentClientSecret"), "paymentIntentClientSecret")
             return failingAPIResult { sdk, resolution in
@@ -103,23 +87,6 @@ enum BridgeRunners {
             failingAPIResult { sdk, resolution in
                 sdk.createTokenForCVCUpdate(
                     cvc: fixture.string("cvc"),
-                    client: fixture.dictionary("client"),
-                    resolver: resolution.resolve,
-                    rejecter: resolution.reject
-                )
-            }
-        },
-        "StripeSdk.collectBankAccount": { fixture in
-            let params = try require(fixture.dictionary("params"), "params")
-            let clientSecret = try require(fixture.string("clientSecret"), "clientSecret")
-            let savedProcess = StripeClientHolder.process
-            StripeClientHolder.installProcess(.init(publishableKey: "pk_test_bridge_process", stripeAccountId: "acct_bridge_process"))
-            defer { StripeClientHolder.installProcess(savedProcess) }
-            return moduleResult { sdk, resolution in
-                sdk.collectBankAccount(
-                    isPaymentIntent: fixture.bool("isPaymentIntent"),
-                    clientSecret: clientSecret as NSString,
-                    params: params,
                     client: fixture.dictionary("client"),
                     resolver: resolution.resolve,
                     rejecter: resolution.reject

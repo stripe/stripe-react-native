@@ -10,8 +10,6 @@ import type {
   RetrievePaymentIntentError,
   RetrieveSetupIntentError,
   StripeError,
-  VerifyMicrodepositsError,
-  CollectBankAccountError,
   RadarError,
 } from './Errors';
 import * as ApplePay from './ApplePay';
@@ -24,7 +22,6 @@ import * as AuBECSDebitFormComponent from './components/AuBECSDebitFormComponent
 import * as CardFieldInput from './components/CardFieldInput';
 import * as CardFormView from './components/CardFormView';
 import * as Token from './Token';
-import * as FinancialConnections from './FinancialConnections';
 import * as PlatformPay from './PlatformPay';
 import * as Onramp from './Onramp';
 import * as ConfirmationToken from './ConfirmationToken';
@@ -41,7 +38,6 @@ export {
   CardFieldInput,
   CardFormView,
   Token,
-  FinancialConnections,
   PlatformPay,
   Onramp,
   ConfirmationToken,
@@ -247,54 +243,4 @@ export type OpenApplePaySetupResult =
     }
   | {
       error: StripeError<ApplePayError>;
-    };
-
-export type VerifyMicrodepositsParams =
-  | {
-      amounts: number[];
-      descriptorCode?: undefined;
-    }
-  | {
-      amounts?: undefined;
-      descriptorCode: string;
-    };
-
-export type VerifyMicrodepositsForPaymentResult =
-  | {
-      paymentIntent: PaymentIntent.Result;
-      error?: undefined;
-    }
-  | {
-      paymentIntent?: undefined;
-      error: StripeError<VerifyMicrodepositsError>;
-    };
-
-export type VerifyMicrodepositsForSetupResult =
-  | {
-      setupIntent: SetupIntent.Result;
-      error?: undefined;
-    }
-  | {
-      setupIntent?: undefined;
-      error: StripeError<VerifyMicrodepositsError>;
-    };
-
-export type CollectBankAccountForPaymentResult =
-  | {
-      paymentIntent: PaymentIntent.Result;
-      error?: undefined;
-    }
-  | {
-      paymentIntent?: undefined;
-      error: StripeError<CollectBankAccountError>;
-    };
-
-export type CollectBankAccountForSetupResult =
-  | {
-      setupIntent: SetupIntent.Result;
-      error?: undefined;
-    }
-  | {
-      setupIntent?: undefined;
-      error: StripeError<CollectBankAccountError>;
     };

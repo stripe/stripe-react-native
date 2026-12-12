@@ -60,8 +60,9 @@
 #        objects are the dynamic product. Linking them into a second binary
 #        gives the process two STPAPIClient.shared singletons. React Native
 #        attaches StripePayments to stripe-react-native-core. The umbrella
-#        declares only StripeFinancialConnections and StripeIssuing, so its
-#        link line does not include the product.
+#        declares only StripeIssuing, so its link line does not include the
+#        product. StripeFinancialConnections belongs to
+#        stripe-react-native-financial-connections.
 #
 #    `run_podfile_post_integrate_hooks` (the user-project stage):
 #      - maintains a build phase on the app target that embeds SPM-built
@@ -161,13 +162,14 @@ module StripeSPM
   # install.
   MINIMUM_COCOAPODS_VERSION = '1.10'.freeze
 
-  # StripeFinancialConnections and StripeIssuing stay on the umbrella until
-  # their packages exist. Keep this list in sync with the CocoaPods fallback
-  # dependencies in stripe-react-native.podspec. StripePayments stays on
+  # StripeIssuing stays on the umbrella until that package exists. Keep this
+  # list in sync with the CocoaPods fallback dependencies in
+  # stripe-react-native.podspec. StripePayments stays on
   # stripe-react-native-core. StripePaymentsUI, StripePaymentSheet, and
   # StripeApplePay are declared by stripe-react-native-payments.
+  # StripeFinancialConnections is declared by
+  # stripe-react-native-financial-connections.
   CORE_PRODUCTS = %w[
-    StripeFinancialConnections
     StripeIssuing
   ].freeze
 
@@ -670,8 +672,8 @@ module StripeSPM
     # on a -F path. Otherwise it reexports Name.o from that directory or from
     # the products directory that contains it, and drops that path from the
     # link file list so the linker sees it once. The umbrella declares
-    # StripeFinancialConnections and StripeIssuing only and is not pointed at
-    # the wrapper.
+    # StripeIssuing only and is not pointed at the wrapper.
+    # StripeFinancialConnections is linked by its own pod.
     #
     # StripePaymentSheet, StripePaymentsUI, and StripeApplePay are static and
     # depend on StripePayments, StripeCore, and Stripe3DS2. Linking them compiles

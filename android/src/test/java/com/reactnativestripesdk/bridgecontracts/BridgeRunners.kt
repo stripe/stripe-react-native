@@ -92,28 +92,6 @@ internal object BridgeRunners {
           module.createToken(requireNotNull(fixture.map("params")), fixture.map("client"), promise)
         }
       },
-      "StripeSdk.verifyMicrodeposits" to { fixture ->
-        unextractedResult { module, promise ->
-          module.verifyMicrodeposits(
-            fixture.boolean("isPaymentIntent"),
-            requireNotNull(fixture.string("clientSecret")),
-            requireNotNull(fixture.map("params")),
-            fixture.map("client"),
-            promise,
-          )
-        }
-      },
-      "StripeSdk.collectBankAccount" to { fixture ->
-        unextractedResult { module, promise ->
-          module.collectBankAccount(
-            fixture.boolean("isPaymentIntent"),
-            requireNotNull(fixture.string("clientSecret")),
-            requireNotNull(fixture.map("params")),
-            fixture.map("client"),
-            promise,
-          )
-        }
-      },
     )
 
   private val paymentSheetAndEmbeddedRunners: Map<String, (BridgeFixture) -> BridgeObservation> =

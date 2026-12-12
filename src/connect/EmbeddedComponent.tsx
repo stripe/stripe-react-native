@@ -23,23 +23,23 @@ import type {
   ShouldStartLoadRequest,
   WebViewOpenWindowEvent,
 } from 'react-native-webview/lib/WebViewTypes';
-import type { EventSubscription } from 'react-native';
 import {
+  createStripeClient,
   installedClientUrlScheme,
   pendingClientUrlScheme,
   resolveClientArgs,
   useStripeClient,
 } from '@stripe/react-native-core';
 import pjson from '../../package.json';
-import { addListener } from '../events';
 import { useConnectComponents } from './ConnectComponentsProvider';
 import type {
   LoadError,
   LoaderStart,
   StripeConnectInitParams,
 } from './connectTypes';
-import type { FinancialConnections, StripeError } from '../types';
-import { FinancialConnectionsSheetError } from '../types/FinancialConnections';
+import type { StripeError } from '../types';
+import type { BankAccount } from '../types/Token';
+import type { Session } from '@stripe/react-native-financial-connections';
 import { ComponentAnalyticsClient } from './analytics/ComponentAnalyticsClient';
 import {
   buildInjectedObjectScript,
@@ -225,7 +225,7 @@ type StripeConnectInitParamsInternal = StripeConnectInitParams & {
 
 type EmbeddedFinancialConnectionsResult =
   | {
-      session: FinancialConnections.Session;
+      session: Session;
       token: ReturnType<typeof toStripeJsBankAccountToken> | null;
       error?: undefined;
     }
@@ -803,26 +803,11 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
           return;
         }
 
-        // Setup event listener for debugging
-        let eventListener: EventSubscription | null = null;
-        if (__DEV__) {
-          eventListener = addListener(
-            'onFinancialConnectionsEvent',
-            (fcEvent: FinancialConnections.FinancialConnectionsEvent) => {
-              console.debug(
-                `[FinancialConnections ${component}]: ${fcEvent.name}`,
-                fcEvent.metadata
-              );
-            }
-          );
-        }
-
         // Store cleanup function
         let hasCleanedUp = false;
         const cleanup = () => {
           if (hasCleanedUp) return;
           hasCleanedUp = true;
-          eventListener?.remove();
           pendingFinancialConnectionsPromise.current = null;
         };
 
@@ -840,69 +825,95 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
               ? (pendingClientUrlScheme() ?? installedClientUrlScheme())
               : undefined;
 
-        const resultPromise: Promise<FinancialConnections.TokenResult> =
-          NativeStripeSdkModule.collectBankAccountToken(
-            clientSecret,
-            { connectedAccountId: connectedAccountId ?? undefined },
+        let collectBankAccountToken: (typeof import('@stripe/react-native-financial-connections'))['collectBankAccountToken'];
+        try {
+          collectBankAccountToken =
+            require('@stripe/react-native-financial-connections').collectBankAccountToken;
+        } catch {
+          handleFinancialConnectionsResult(
+            id,
             {
-              publishableKey,
-              ...(urlScheme ? { urlScheme } : {}),
-            }
+              error: {
+                code: 'FinancialConnectionsUnavailable',
+                message:
+                  'Install @stripe/react-native-financial-connections to link a bank account.',
+              },
+            },
+            documentId
           );
+          cleanup();
+          return;
+        }
+
+        if (typeof publishableKey !== 'string' || publishableKey.length === 0) {
+          handleFinancialConnectionsResult(
+            id,
+            {
+              error: {
+                code: 'UnexpectedError',
+                message:
+                  'Financial Connections needs the Connect publishable key.',
+              },
+            },
+            documentId
+          );
+          cleanup();
+          return;
+        }
+
+        const bankClient = createStripeClient({
+          publishableKey,
+          ...(urlScheme ? { iosUrlScheme: urlScheme } : {}),
+        });
+
+        const resultPromise = collectBankAccountToken(
+          bankClient,
+          clientSecret,
+          {
+            ...(typeof connectedAccountId === 'string'
+              ? { connectedAccountId }
+              : {}),
+            onEvent: __DEV__
+              ? (fcEvent) => {
+                  console.debug(
+                    `[FinancialConnections ${component}]: ${fcEvent.name}`,
+                    fcEvent.metadata
+                  );
+                }
+              : undefined,
+          }
+        );
 
         resultPromise
           .then((result) => {
-            if (result.error) {
-              if (
-                result.error.code === FinancialConnectionsSheetError.Canceled
-              ) {
-                handleFinancialConnectionsResult(id, {}, documentId);
-                return;
-              }
-
-              handleFinancialConnectionsResult(
-                id,
-                {
-                  error: result.error,
-                },
-                documentId
-              );
-              return;
-            }
-
-            if (!result.session) {
-              handleFinancialConnectionsResult(
-                id,
-                {
-                  error: {
-                    code: 'UnexpectedError',
-                    message:
-                      'Financial Connections completed without a session',
-                  },
-                },
-                documentId
-              );
-              return;
-            }
-
             handleFinancialConnectionsResult(
               id,
               {
-                session: result.session,
+                session: result.session as Session,
                 token: result.token
-                  ? toStripeJsBankAccountToken(result.token)
+                  ? toStripeJsBankAccountToken(result.token as BankAccountToken)
                   : null,
               },
               documentId
             );
           })
           .catch((unexpectedError) => {
+            const code =
+              unexpectedError != null &&
+              typeof unexpectedError === 'object' &&
+              'code' in unexpectedError
+                ? String((unexpectedError as { code?: unknown }).code)
+                : undefined;
+            if (code === 'Canceled') {
+              handleFinancialConnectionsResult(id, {}, documentId);
+              return;
+            }
             handleUnexpectedError(unexpectedError);
             handleFinancialConnectionsResult(
               id,
               {
                 error: {
-                  code: 'UnexpectedError',
+                  code: code ?? 'UnexpectedError',
                   message:
                     unexpectedError instanceof Error
                       ? unexpectedError.message
@@ -1276,12 +1287,19 @@ function withDefaultFontFamily(appearance: any) {
   };
 }
 
+type BankAccountToken = {
+  bankAccount: BankAccount | null;
+  livemode: boolean;
+  id: string | null;
+  used: boolean;
+  type: 'BankAccount';
+  created: number | null;
+};
+
 // connect-js expects the Stripe.js API-shaped (snake_case) token, matching what the
 // native iOS/Android Connect SDKs send. RN's FinancialConnections token is camelCase.
 /** @internal Exported for testing only. */
-export function toStripeJsBankAccountToken(
-  token: FinancialConnections.BankAccountToken
-) {
+export function toStripeJsBankAccountToken(token: BankAccountToken) {
   const ba = token.bankAccount;
   return {
     id: token.id,

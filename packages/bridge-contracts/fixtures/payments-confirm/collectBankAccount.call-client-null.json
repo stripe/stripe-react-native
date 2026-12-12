@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.collectBankAccount",
+  "method": "StripeFinancialConnections.collectBankAccount",
   "description": "US bank account collection needs billingDetails.name; checked before the Financial Connections sheet is launched. The call also passes a null client; native accepts it and the result is unchanged.",
   "input": {
     "isPaymentIntent": true,

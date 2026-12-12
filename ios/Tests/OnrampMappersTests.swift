@@ -88,6 +88,19 @@ class OnrampMappersTests: XCTestCase {
         XCTAssertEqual(configuration.linkCardBrandAcceptance, .all)
     }
 
+    func test_mapToOnrampConfiguration_mapsAppearance() {
+        let configuration = Mappers.mapToOnrampConfiguration([
+            "appearance": [
+                "style": "ALWAYS_LIGHT",
+            ],
+        ])
+
+        XCTAssertEqual(configuration.appearance.style, .alwaysLight)
+        XCTAssertNil(configuration.appearance.colors)
+        XCTAssertNil(configuration.appearance.primaryButton.cornerRadius)
+        XCTAssertTrue(configuration.appearance.reduceLinkBranding)
+    }
+
     func test_mapToLinkAppearance_fullConfigurationMapsDynamicColorsAndPrimaryButton() {
         let params: [String: Any?] = [
             "style": "ALWAYS_DARK",
@@ -765,6 +778,22 @@ class OnrampMappersTests: XCTestCase {
         XCTAssertEqual(result["walletAddress"] as? String, "0xabcd")
         XCTAssertEqual(result["network"] as? String, "ethereum")
         XCTAssertEqual(result["verifiedOwnership"] as? Bool, true)
+    }
+
+    func test_paymentMethodDisplayDataToMap_usesAnEmptyIconWhenPngDataIsMissing() {
+        let result = Mappers.paymentMethodDisplayDataToMap(
+            PaymentMethodDisplayData(
+                paymentMethodType: .card,
+                icon: UIImage(),
+                label: "Link",
+                sublabel: nil
+            )
+        )
+
+        XCTAssertEqual(result["icon"], "data:image/png;base64,")
+        XCTAssertEqual(result["label"], "Link")
+        XCTAssertEqual(result["type"], "Card")
+        XCTAssertNil(result["sublabel"])
     }
 
     func test_paymentMethodDisplayDataToMap_mapsAllSupportedTypes() {

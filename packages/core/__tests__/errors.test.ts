@@ -403,4 +403,28 @@ describe('StripeErrorPayload', () => {
       type: 'card_error',
     });
   });
+
+  it('keeps a financial connections stripe error code, decline code, and type', () => {
+    const error = stripeErrorFromNative({
+      error: {
+        code: 'Failed',
+        message: 'The amounts provided do not match.',
+        localizedMessage: 'The amounts provided do not match.',
+        declineCode: 'amount_mismatch',
+        stripeErrorCode:
+          'payment_intent_microdeposit_verification_amounts_mismatch',
+        type: 'invalid_request_error',
+      },
+    });
+    expect(fields(error)).toEqual({
+      name: 'FailedError',
+      code: 'Failed',
+      message: 'The amounts provided do not match.',
+      localizedMessage: 'The amounts provided do not match.',
+      declineCode: 'amount_mismatch',
+      stripeErrorCode:
+        'payment_intent_microdeposit_verification_amounts_mismatch',
+      type: 'invalid_request_error',
+    });
+  });
 });

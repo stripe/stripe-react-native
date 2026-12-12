@@ -64,14 +64,6 @@ const mockFunctions = {
     error: null,
   })),
   handleURLCallback: jest.fn(async () => true),
-  verifyMicrodepositsForPayment: jest.fn(async () => ({
-    paymentIntent: {},
-    error: null,
-  })),
-  verifyMicrodepositsForSetup: jest.fn(async () => ({
-    setupIntent: {},
-    error: null,
-  })),
   initPaymentSheet: jest.fn(async () => ({
     paymentOption: {},
     error: null,
@@ -85,23 +77,6 @@ const mockFunctions = {
   })),
   resetPaymentSheetCustomer: jest.fn(async () => null),
   openApplePaySetup: jest.fn(async () => ({
-    error: null,
-  })),
-  collectBankAccountForPayment: jest.fn(async () => ({
-    paymentIntent: {},
-    error: null,
-  })),
-  collectBankAccountForSetup: jest.fn(async () => ({
-    setupIntent: {},
-    error: null,
-  })),
-  collectBankAccountToken: jest.fn(async () => ({
-    session: {},
-    token: {},
-    error: null,
-  })),
-  collectFinancialConnectionsAccounts: jest.fn(async () => ({
-    session: {},
     error: null,
   })),
   canAddCardToWallet: jest.fn(async () => ({
@@ -162,15 +137,6 @@ const mockHooks = {
     })),
     confirmPaymentSheetPayment: jest.fn(async () => ({
       ...mockFunctions.confirmPaymentSheetPayment(),
-    })),
-  })),
-  useFinancialConnectionsSheet: jest.fn(() => ({
-    loading: false,
-    collectBankAccountToken: jest.fn(async () => ({
-      ...mockFunctions.collectBankAccountToken(),
-    })),
-    collectFinancialConnectionsAccounts: jest.fn(async () => ({
-      ...mockFunctions.collectFinancialConnectionsAccounts(),
     })),
   })),
   useEmbeddedPaymentElement: jest.fn((intentConfig, configuration) => ({

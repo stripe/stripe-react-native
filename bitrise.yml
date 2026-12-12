@@ -211,6 +211,12 @@ workflows:
             - project_location: $BITRISE_SOURCE_DIR/example/android
             - module: stripe_react-native-payments
             - variant: debug
+      - android-unit-test:
+          title: Unit test financial-connections package
+          inputs:
+            - project_location: $BITRISE_SOURCE_DIR/example/android
+            - module: stripe_react-native-financial-connections
+            - variant: debug
       - save-gradle-cache@1:
           is_always_run: true
       - deploy-to-bitrise-io@2:

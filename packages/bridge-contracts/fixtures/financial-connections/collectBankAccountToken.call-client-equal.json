@@ -1,5 +1,5 @@
 {
-  "method": "StripeSdk.collectBankAccountToken",
+  "method": "StripeFinancialConnections.collectBankAccountToken",
   "description": "Financial Connections options with pre-collected consent. Both platforms map the consent the same way before presenting the sheet, which needs the network. The call also passes a client with the runners' process key (pk_test_bridge_contracts); native accepts it and the result is unchanged.",
   "input": {
     "clientSecret": "fcsess_client_secret_bridge_contracts",

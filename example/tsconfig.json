@@ -10,6 +10,7 @@
         "./node_modules/react-native/Libraries/*.d.ts"
       ],
       "@stripe/stripe-react-native": ["../src/index.tsx"],
+      "@stripe/react-native-financial-connections": ["../packages/financial-connections/src/index.ts"],
       "@stripe/react-native-payments": ["../packages/payments/src/index.ts"]
     }
   }
