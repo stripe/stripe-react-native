@@ -110,7 +110,7 @@ const PRODUCTION_STRIPE_HOSTS = [
   'verify.stripe.com',
 ];
 const DEVELOPMENT_STRIPE_HOSTS = DEVELOPMENT_MODE
-  ? ['10.0.2.2:3001', 'localhost:3001']
+  ? ['10.0.2.2:3001', 'localhost:3001', '127.0.0.1:3001']
   : [];
 const ALLOWED_STRIPE_HOSTS = [
   ...PRODUCTION_STRIPE_HOSTS,
