@@ -149,7 +149,7 @@ for file in $allTestFiles
 do
   testName=$(basename "${file%.*}")
 
-  # TEMPORARY: disabled for er-hill-net
+  # Temporarily disabled.
   if [[ "$testName" == *"financial-connections"* ]]; then
     echo "Skipping ${file} (temporarily disabled due to incident er-hill-net)"
     continue
