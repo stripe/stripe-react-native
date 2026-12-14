@@ -1,5 +1,8 @@
 name: Generate docs
 
+# Builds the docs as a check only. The published site at
+# https://stripe.dev/stripe-react-native is deployed by Vercel from master.
+
 on:
   push:
     branches: [master]
@@ -38,11 +41,3 @@ jobs:
 
       - name: Build docs
         run: yarn docs
-
-      - name: Deploy
-        uses: peaceiris/actions-gh-pages@373f7f263a76c20808c831209c920827a82a2847 # v3
-        with:
-          github_token: ${{ secrets.DOCS_GITHUB_SECRET }}
-          publish_dir: ./docs
-          commit_message: 'docs: update'
-          force_orphan: true
