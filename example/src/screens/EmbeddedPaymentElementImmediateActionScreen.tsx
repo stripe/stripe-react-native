@@ -3,7 +3,7 @@ import { View, Text } from 'react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import CustomerSessionSwitch from '../components/CustomerSessionSwitch';
-import { API_URL } from '../Config';
+import * as backend from '../api/backend';
 import type {
   IntentConfiguration,
   EmbeddedPaymentElementConfiguration,
@@ -36,12 +36,7 @@ export default function EmbeddedPaymentElementImmediateActionScreen() {
 
   // Fetch secrets and customer ID
   const fetchPaymentSheetParams = async (keyType: string) => {
-    const response = await fetch(`${API_URL}/payment-sheet`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ customer_key_type: keyType }),
-    });
-    const json = await response.json();
+    const json = await backend.fetchPaymentSheetParams(keyType);
     if (keyType === 'customer_session') {
       return {
         customer: json.customer,
@@ -173,24 +168,16 @@ export default function EmbeddedPaymentElementImmediateActionScreen() {
           _save,
           callback: (res: IntentCreationCallbackParams) => void
         ) => {
-          const resp = await fetch(
-            `${API_URL}/payment-intent-for-payment-sheet`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                paymentMethodId: paymentMethod.id,
-                customerId: customer,
-              }),
-            }
-          );
-          const { clientSecret, error } = await resp.json();
+          const { clientSecret, error } =
+            await backend.createPaymentIntentForPaymentSheet({
+              customerId: customer,
+            });
           if (error)
             callback({
               error: {
                 code: 'Failed',
-                message: error.raw.message,
-                localizedMessage: error.raw.message,
+                message: error,
+                localizedMessage: error,
               },
             });
           else callback({ clientSecret });

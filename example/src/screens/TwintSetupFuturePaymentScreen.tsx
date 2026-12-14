@@ -6,7 +6,7 @@ import React, { useState } from 'react';
 import { Alert, StyleSheet, TextInput } from 'react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
+import { createSetupIntent } from '../api/backend';
 import { colors } from '../colors';
 
 export default function TwintSetupFuturePaymentScreen() {
@@ -14,17 +14,10 @@ export default function TwintSetupFuturePaymentScreen() {
   const { confirmSetupIntent, loading } = useConfirmSetupIntent();
 
   const createSetupIntentOnBackend = async (customerEmail: string) => {
-    const response = await fetch(`${API_URL}/create-setup-intent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email: customerEmail,
-        payment_method_types: ['twint'],
-      }),
+    const { clientSecret } = await createSetupIntent({
+      email: customerEmail,
+      payment_method_types: ['twint'],
     });
-    const { clientSecret } = await response.json();
 
     return clientSecret;
   };

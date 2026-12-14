@@ -9,7 +9,7 @@ import {
 } from '@stripe/stripe-react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
+import { createSetupIntent } from '../api/backend';
 import { colors } from '../colors';
 
 export default function ACHSetupScreen() {
@@ -24,18 +24,10 @@ export default function ACHSetupScreen() {
   const [verificationText, setVerificationText] = useState('32,45');
 
   const fetchSetupIntentClientSecret = async () => {
-    const response = await fetch(`${API_URL}/create-setup-intent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email: email,
-        payment_method_types: ['us_bank_account'],
-      }),
+    const { clientSecret, error } = await createSetupIntent({
+      email: email,
+      payment_method_types: ['us_bank_account'],
     });
-
-    const { clientSecret, error } = await response.json();
     return { clientSecret, error };
   };
 

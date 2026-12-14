@@ -1,3 +1,8 @@
+# Not run in CI (local-only): the Checkout example screens still use the us_tax
+# test merchant on the old playground backend, and "Status: ready" never
+# appears. Failing on master since the playground key leak.
+# To re-enable when MOBILESDK-5250 is done, move this file back to e2e-tests/ and
+# change the helper paths from ../helpers/ back to helpers/.
 appId: ${APP_ID}
 ---
 - launchApp:

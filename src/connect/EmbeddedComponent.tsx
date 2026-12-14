@@ -481,6 +481,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     platformIdOverride: overrides?.platformId,
     apiKeyOverride: overrides?.apiKey,
     livemodeOverride: overrides?.livemode,
+    mobileInline: inline || undefined,
   };
 
   const hash = Object.entries(hashParams)

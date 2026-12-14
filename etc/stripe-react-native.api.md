@@ -1473,6 +1473,8 @@ type Configuration = {
     appearance: LinkAppearance;
     cryptoCustomerId?: string;
     countryHint?: string;
+    linkCardBrandAcceptance?: CardBrandAcceptance;
+    googlePayCardBrandAcceptance?: CardBrandAcceptance;
     googlePay?: GooglePayConfig;
     samsungPay?: SamsungPayConfig;
 };
@@ -1652,6 +1654,18 @@ export function ConnectAccountOnboarding(input: {
 //
 // @public
 export const ConnectComponentsProvider: (input: ConnectComponentsProviderProps) => JSX.Element;
+
+// @public
+export function ConnectNotificationBanner(input: {
+    collectionOptions?: CollectionOptions;
+    onNotificationsChange?: (input: {
+        total: number;
+        actionRequired: number;
+    }) => void;
+    onContentHeightChange?: (input: {
+        height: number;
+    }) => void;
+} & CommonComponentProps): React_2.JSX.Element;
 
 // @public
 export function ConnectPaymentDetails(input: {

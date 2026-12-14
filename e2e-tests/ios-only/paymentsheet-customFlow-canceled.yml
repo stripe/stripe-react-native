@@ -9,6 +9,8 @@ appId: ${APP_ID}
     timeout: 150000
 - tapOn:
     text: "Choose payment method"
+- runFlow:
+    file: ../helpers/dismiss-link-verification.yml
 - extendedWaitUntil:
     visible:
       id: "UIButton.Close"

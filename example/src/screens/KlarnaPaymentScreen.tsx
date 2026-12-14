@@ -6,7 +6,7 @@ import {
 } from '@stripe/stripe-react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
+import { createPaymentIntent, createSetupIntent } from '../api/backend';
 import { colors } from '../colors';
 
 export default function KlarnaPaymentScreen() {
@@ -15,19 +15,14 @@ export default function KlarnaPaymentScreen() {
   const { confirmSetupIntent, loading: setupLoading } = useConfirmSetupIntent();
 
   const fetchClientSecret = async (intentType: 'setup' | 'payment') => {
-    const response = await fetch(`${API_URL}/create-${intentType}-intent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email,
-        currency: 'usd',
-        items: ['id-1'],
-        payment_method_types: ['klarna'],
-      }),
+    const { clientSecret, error } = await (
+      intentType === 'setup' ? createSetupIntent : createPaymentIntent
+    )({
+      email,
+      currency: 'usd',
+      items: ['id-1'],
+      payment_method_types: ['klarna'],
     });
-    const { clientSecret, error } = await response.json();
 
     return { clientSecret, error };
   };

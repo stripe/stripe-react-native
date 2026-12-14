@@ -22,6 +22,7 @@
     "@stripe/stripe-react-native": "link:../",
     "react": "19.2.3",
     "react-native": "^0.87.1",
+    "react-native-keychain": "^11.0.0",
     "react-native-safe-area-context": "^5.10.1",
     "react-native-screens": "^4.30.0",
     "react-native-webview": "^14.0.1"

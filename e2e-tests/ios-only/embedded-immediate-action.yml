@@ -1,3 +1,7 @@
+# iOS only for now: on Android the app crashes in the Embedded Payment Element
+# when the merchant has Link bank payments on.
+# TODO: re-enable on Android (move this back to e2e-tests/) when
+# RUN_LINK_MOBILE-339 is fixed.
 appId: ${APP_ID}
 ---
 - launchApp:

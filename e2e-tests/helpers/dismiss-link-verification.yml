@@ -1,0 +1,16 @@
+appId: ${APP_ID}
+---
+# On iOS, Link can ask a returning Link customer to confirm it's them before
+# PaymentSheet shows. Close that dialog, when it appears, to pay another way.
+# Does nothing on Android or when there is no dialog.
+- runFlow:
+    when:
+      platform: iOS
+    optional: true
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "LinkVerificationCloseButton"
+          timeout: 5000
+      - tapOn:
+          id: "LinkVerificationCloseButton"

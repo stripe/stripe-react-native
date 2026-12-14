@@ -1,3 +1,5 @@
+# Not run in CI (local-only) until the demo backend supports GrabPay again.
+# To re-enable, move this file back to e2e-tests/android-only/.
 appId: ${APP_ID}
 ---
 - launchApp:

@@ -7,7 +7,7 @@ import React, { useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
+import { createSetupIntent } from '../api/backend';
 
 export default function AuBECSDebitSetupPaymentScreen() {
   const [formDetails, setFormDetails] =
@@ -15,17 +15,10 @@ export default function AuBECSDebitSetupPaymentScreen() {
   const { confirmSetupIntent, loading } = useConfirmSetupIntent();
 
   const createSetupIntentOnBackend = async (customerEmail: string) => {
-    const response = await fetch(`${API_URL}/create-setup-intent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email: customerEmail,
-        payment_method_types: ['au_becs_debit'],
-      }),
+    const { clientSecret } = await createSetupIntent({
+      email: customerEmail,
+      payment_method_types: ['au_becs_debit'],
     });
-    const { clientSecret } = await response.json();
 
     return clientSecret;
   };

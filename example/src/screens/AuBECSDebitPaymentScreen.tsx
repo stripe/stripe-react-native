@@ -8,7 +8,7 @@ import {
   PaymentIntent,
 } from '@stripe/stripe-react-native';
 import Button from '../components/Button';
-import { API_URL } from '../Config';
+import { createPaymentIntent } from '../api/backend';
 
 export default function AuBECSDebitPaymentScreen() {
   const [formDetails, setFormDetails] =
@@ -17,19 +17,12 @@ export default function AuBECSDebitPaymentScreen() {
   const [canPay, setCanPay] = useState(true);
 
   const fetchPaymentIntentClientSecret = async () => {
-    const response = await fetch(`${API_URL}/create-payment-intent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email: formDetails?.email,
-        currency: 'aud',
-        items: ['id-1'],
-        payment_method_types: ['au_becs_debit'],
-      }),
+    const { clientSecret } = await createPaymentIntent({
+      email: formDetails?.email,
+      currency: 'aud',
+      items: ['id-1'],
+      payment_method_types: ['au_becs_debit'],
     });
-    const { clientSecret } = await response.json();
 
     return clientSecret;
   };
