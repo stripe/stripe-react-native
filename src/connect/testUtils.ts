@@ -17,6 +17,7 @@ export const mockNativeConstants = {
     deviceType: 'iPhone14,5',
     appName: 'TestApp',
     appVersion: '1.0.0',
+    applicationId: 'com.example.app',
     isNewArchitecture: false,
     reactNativeVersion: '0.81.5',
   },

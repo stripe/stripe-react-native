@@ -222,6 +222,7 @@ class StripeSdkModule(
               ).toString()
           ),
           "appVersion" to (packageInfo?.versionName ?: ""),
+          "applicationId" to reactApplicationContext.packageName,
           "isNewArchitecture" to true,
           "reactNativeVersion" to
             with(ReactNativeVersion.VERSION) {
@@ -1852,6 +1853,9 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     isAuthWebViewActive = true
+    // Discard URLs left over from before this session started.
+    retrieveAndClearPendingUrls()
+    synchronized(pendingUrlsLock) { pendingStripeConnectUrls.clear() }
     val activity = getCurrentActivityOrResolveWithError(promise) ?: return
 
     UiThreadUtil.runOnUiThread {
@@ -1873,8 +1877,8 @@ class StripeSdkModule(
         // Custom Tabs will be properly cleaned up when the user navigates back or the session completes.
 
         // Note: Custom Tabs doesn't have built-in redirect handling like iOS ASWebAuthenticationSession.
-        // The redirect will be handled via deep linking when the auth server redirects to stripe-connect://
-        // The React Native Linking module will capture the deep link and pass it back to the JS layer.
+        // The redirect returns to this app via stripe-connect://<applicationId>, which
+        // StripeConnectDeepLinkInterceptorActivity stores for JS to poll.
         customTabsIntent.launchUrl(activity, uri)
 
         // Fallback: Reset after timeout if JavaScript doesn't call authWebViewDeepLinkHandled

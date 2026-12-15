@@ -1693,6 +1693,7 @@ export const Constants: {
         deviceType: string;
         appName: string;
         appVersion: string;
+        applicationId?: string;
         isNewArchitecture: boolean;
         reactNativeVersion: string;
     };

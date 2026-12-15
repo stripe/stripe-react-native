@@ -9,6 +9,7 @@
 **Fixes**
 
 * [Fixed] Android: Connect account onboarding now lists the bank accounts linked through Financial Connections. Previously the payout step reset with "We encountered an error while loading data." after the customer linked their accounts.
+* [Fixed] Android: Connect's deep-link handler now only handles `stripe-connect://` links addressed to your app's application ID, so it no longer appears in the "Open with" chooser for other apps' links. If your app registers the `stripe-connect` URL scheme itself, remove it.
 
 ## 0.87.0 - 2026-12-08
 

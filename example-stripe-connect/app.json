@@ -7,7 +7,7 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
-    "scheme": "stripe-connect",
+    "scheme": "stripe-connect-example",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",

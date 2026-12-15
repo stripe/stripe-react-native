@@ -51,7 +51,7 @@ allprojects {
     }
 }
 
-// Fix MainActivity launchMode and add deep link for stripe-connect
+// Patch the generated test app manifest: Samsung Pay package visibility and MainActivity launchMode
 subprojects { subproject ->
     subproject.afterEvaluate {
         subproject.tasks.matching { task ->
@@ -74,27 +74,15 @@ subprojects { subproject ->
                         )
                     }
 
-                    // Add launchMode="singleTask"
+                    // singleTask closes the Custom Tab opened in the app's task when the app is brought back,
+                    // and matches the React Native template default.
                     manifest = manifest.replace(
                         '<activity android:name="com.microsoft.reacttestapp.MainActivity" android:exported="true">',
                         '<activity android:name="com.microsoft.reacttestapp.MainActivity" android:exported="true" android:launchMode="singleTask">'
                     )
 
-                    // Add deep link intent filter for stripe-connect
-                    def intentFilterXml = '''<intent-filter>
-        <action android:name="android.intent.action.VIEW"></action>
-        <category android:name="android.intent.category.DEFAULT"></category>
-        <category android:name="android.intent.category.BROWSABLE"></category>
-        <data android:scheme="stripe-connect"></data>
-      </intent-filter>
-      '''
-                    manifest = manifest.replace(
-                        '</intent-filter>\n    </activity>',
-                        '</intent-filter>\n      ' + intentFilterXml + '</activity>'
-                    )
-
                     manifestFile.text = manifest
-                    println "✓ Updated MainActivity: launchMode=singleTask + stripe-connect deep link"
+                    println "✓ Updated generated manifest: Samsung Pay package visibility + MainActivity launchMode=singleTask"
                 }
             }
         }
