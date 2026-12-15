@@ -62,3 +62,4 @@ export type {
   StripeConnectUpdateParams,
 } from './connect/connectTypes';
 export * from './connect/Components';
+export { ConnectNotificationBanner } from './connect/NotificationBanner';

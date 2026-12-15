@@ -216,7 +216,8 @@
         "CheckoutExpressCheckoutElementView": "CheckoutExpressCheckoutElementViewComponentView",
         "NavigationBar": "NavigationBarComponentView",
         "StripeContainer": "StripeContainerComponentView",
-        "StripeConnectInlineHost": "ConnectInlineHostComponentView"
+        "StripeConnectInlineHost": "ConnectInlineHostComponentView",
+        "StripeConnectContentInsetView": "ConnectContentInsetComponentView"
       }
     },
     "name": "rnstripe",

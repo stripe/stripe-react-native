@@ -8,7 +8,6 @@ import React, {
   type RefAttributes,
 } from 'react';
 import {
-  ActivityIndicator,
   AppState,
   Linking,
   Platform,
@@ -28,6 +27,7 @@ import pjson from '../../package.json';
 import NativeStripeSdk from '../specs/NativeStripeSdkModule';
 import { addListener } from '../events';
 import { useConnectComponents } from './ConnectComponentsProvider';
+import { ConnectLoadingIndicator } from './ConnectLoadingIndicator';
 import type {
   LoadError,
   LoaderStart,
@@ -41,6 +41,7 @@ import {
   wrapperDocumentCondition,
 } from './injectedObjectScript';
 import { createBridgeToken, isRecord, unwrapBridgeMessage } from './bridgeAuth';
+import NativeConnectContentInsetView from '../specs/NativeConnectContentInsetView';
 import NativeConnectInlineHost, {
   Commands as ConnectInlineHostCommands,
   type AttachEvent,
@@ -110,7 +111,7 @@ const PRODUCTION_STRIPE_HOSTS = [
   'verify.stripe.com',
 ];
 const DEVELOPMENT_STRIPE_HOSTS = DEVELOPMENT_MODE
-  ? ['10.0.2.2:3001', 'localhost:3001']
+  ? ['10.0.2.2:3001', 'localhost:3001', '127.0.0.1:3001']
   : [];
 const ALLOWED_STRIPE_HOSTS = [
   ...PRODUCTION_STRIPE_HOSTS,
@@ -126,12 +127,18 @@ export interface CommonComponentProps {
   style?: StyleProp<ViewStyle>;
 }
 
+// Connect.js's loading state pads its spinner 48px below the top of its content.
+const LOADING_INDICATOR_BELOW_CONTENT = 48;
+// How long the spinner waits for the native view to report where the content starts. Android's dialog windows
+// get their insets a few hundred milliseconds after they open.
+const CONTENT_INSET_WAIT_MILLIS = 500;
+
 const styles = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
   loadingIndicatorContainer: {
     position: 'absolute',
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
     height: '100%',
     width: '100%',
   },
@@ -211,6 +218,9 @@ type EmbeddedComponentProps = CommonComponentProps & {
   // Inline components size themselves to their content and open their dialogs in native sheets.
   inline?: boolean;
   onContentHeightChange?: (height: number) => void;
+
+  // Overrides where the SDK's loading spinner goes, which otherwise lines up with Connect.js's.
+  loadingIndicatorTop?: number;
 };
 
 type StripeConnectInitParamsInternal = StripeConnectInitParams & {
@@ -419,7 +429,28 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     style,
     inline = false,
     onContentHeightChange,
+    loadingIndicatorTop,
   } = props;
+
+  const [hasLoaderStarted, setHasLoaderStarted] = useState(false);
+  const [hasPageFailedToLoad, setHasPageFailedToLoad] = useState(false);
+  const [contentInsetTop, setContentInsetTop] = useState<number>();
+  const [hasContentInsetWaitEnded, setHasContentInsetWaitEnded] =
+    useState(false);
+  useEffect(() => {
+    const timeout = setTimeout(
+      () => setHasContentInsetWaitEnded(true),
+      CONTENT_INSET_WAIT_MILLIS
+    );
+    return () => clearTimeout(timeout);
+  }, []);
+  const contentTop =
+    contentInsetTop ?? (hasContentInsetWaitEnded ? 0 : undefined);
+  const resolvedLoadingIndicatorTop =
+    loadingIndicatorTop ??
+    (contentTop === undefined
+      ? undefined
+      : contentTop + LOADING_INDICATOR_BELOW_CONTENT);
 
   // Initialize component analytics client
   const componentAnalytics = useMemo(
@@ -444,6 +475,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     platformIdOverride: overrides?.platformId,
     apiKeyOverride: overrides?.apiKey,
     livemodeOverride: overrides?.livemode,
+    mobileInline: inline || undefined,
   };
 
   const hash = Object.entries(hashParams)
@@ -816,10 +848,22 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
           cleanup,
         };
 
-        const resultPromise: Promise<FinancialConnections.TokenResult> =
-          NativeStripeSdk.collectBankAccountToken(clientSecret, {
-            connectedAccountId: connectedAccountId ?? undefined,
-          });
+        const params = { connectedAccountId: connectedAccountId ?? undefined };
+        // On Android, the token flow fails when the session has no bank
+        // account token, which is the case for sessions created by Connect.
+        // Use the session flow instead, as the native Android Connect SDK
+        // does. It still returns the session's token when there is one.
+        const resultPromise: Promise<
+          FinancialConnections.SessionResult & {
+            token?: FinancialConnections.BankAccountToken;
+          }
+        > =
+          Platform.OS === 'android'
+            ? NativeStripeSdk.collectFinancialConnectionsAccounts(
+                clientSecret,
+                params
+              )
+            : NativeStripeSdk.collectBankAccountToken(clientSecret, params);
 
         resultPromise
           .then((result) => {
@@ -894,8 +938,10 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
         const { setter, value } = message.data;
 
         if (setter === 'setOnLoaderStart') {
+          setHasLoaderStarted(true);
           onLoaderStart?.(value as LoaderStart);
         } else if (setter === 'setOnLoadError') {
+          setHasLoaderStarted(true);
           onLoadError?.(value as LoadError);
         } else {
           // remove the 'set' prefix and lowercase the first letter
@@ -1089,7 +1135,8 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
   );
 
   const backgroundColor = appearance?.variables?.colorBackground || '#FFFFFF';
-  const textColor = appearance?.variables?.colorText || '#000000';
+  const loadingIndicatorColor =
+    appearance?.variables?.colorSecondaryText || '#888888';
 
   const mergedStyle = useMemo(
     () => [{ backgroundColor }, style],
@@ -1145,6 +1192,37 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     [injectedObject, bridgeToken, connectURL]
   );
 
+  // Hidden until there is a position for it, which takes at most CONTENT_INSET_WAIT_MILLIS.
+  const loadingIndicator = (
+    <ConnectLoadingIndicator
+      color={loadingIndicatorColor}
+      hidden={
+        hasLoaderStarted ||
+        hasPageFailedToLoad ||
+        resolvedLoadingIndicatorTop === undefined
+      }
+      style={{ top: resolvedLoadingIndicatorTop }}
+    />
+  );
+  const onContentInsetChange = useCallback(
+    (event: { nativeEvent: { top: number } }) =>
+      setContentInsetTop(event.nativeEvent.top),
+    []
+  );
+
+  // The same container in both states, so the spinner isn't remounted when the web view arrives.
+  if (!inline && !WebViewComponent) {
+    return (
+      <NativeConnectContentInsetView
+        style={[styles.fill, { backgroundColor }]}
+        onContentInsetChange={onContentInsetChange}
+      >
+        {null}
+        {loadingIndicator}
+      </NativeConnectContentInsetView>
+    );
+  }
+
   if (!WebViewComponent || !isInlineHostRegistered) return null;
 
   const inlineWebViewProps: Partial<WebViewProps> = inline
@@ -1161,12 +1239,15 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       ref={ref}
       style={inline ? inlineWebViewStyle : mergedStyle}
       renderLoading={() => {
+        // The spinner above the web view keeps turning, so this only covers the page while it reloads.
         return (
-          <View style={[styles.loadingIndicatorContainer, { backgroundColor }]}>
-            <ActivityIndicator color={textColor} />
-          </View>
+          <View
+            style={[styles.loadingIndicatorContainer, { backgroundColor }]}
+          />
         );
       }}
+      // The web view shows its own error page, which the spinner shouldn't cover.
+      onError={() => setHasPageFailedToLoad(true)}
       webviewDebuggingEnabled={DEVELOPMENT_MODE}
       source={source}
       userAgent={userAgent}
@@ -1194,7 +1275,17 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     />
   );
 
-  if (!inline) return webView;
+  if (!inline) {
+    return (
+      <NativeConnectContentInsetView
+        style={[styles.fill, { backgroundColor }]}
+        onContentInsetChange={onContentInsetChange}
+      >
+        {webView}
+        {loadingIndicator}
+      </NativeConnectContentInsetView>
+    );
+  }
 
   return (
     <NativeConnectInlineHost

@@ -59,16 +59,11 @@ jest.mock('../../specs/NativeStripeSdkModule', () =>
 
 import React from 'react';
 import { render, waitFor, act } from '@testing-library/react-native';
-import {
-  ActivityIndicator,
-  AppState,
-  Linking,
-  Platform,
-  StyleSheet,
-} from 'react-native';
+import { AppState, Linking, Platform, StyleSheet } from 'react-native';
 import 'react-native-webview';
 import vm from 'vm';
 import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
+import { ConnectLoadingIndicator } from '../ConnectLoadingIndicator';
 import {
   EmbeddedComponent,
   isAllowedStripeHost,
@@ -201,26 +196,26 @@ describe('EmbeddedComponent', () => {
         appearance: {
           variables: {
             colorBackground: '#AABBCC',
-            colorText: '#112233',
+            colorSecondaryText: '#112233',
           },
         },
       });
 
       mockLoadWebView = true;
-      renderComponent();
+      const { UNSAFE_getByType } = renderComponent();
 
       await waitFor(() => {
         expect(mockWebViewProps?.renderLoading).toEqual(expect.any(Function));
       });
 
       const loadingView = mockWebViewProps.renderLoading();
-      const loadingIndicator = loadingView.props.children;
 
       expect(StyleSheet.flatten(loadingView.props.style)).toMatchObject({
         backgroundColor: '#AABBCC',
       });
-      expect(loadingIndicator.type).toBe(ActivityIndicator);
-      expect(loadingIndicator.props.color).toBe('#112233');
+      expect(UNSAFE_getByType(ConnectLoadingIndicator).props.color).toBe(
+        '#112233'
+      );
     });
 
     it('uses fallback colors for the loading indicator', async () => {
@@ -230,19 +225,80 @@ describe('EmbeddedComponent', () => {
       });
 
       mockLoadWebView = true;
-      renderComponent();
+      const { UNSAFE_getByType } = renderComponent();
 
       await waitFor(() => {
         expect(mockWebViewProps?.renderLoading).toEqual(expect.any(Function));
       });
 
       const loadingView = mockWebViewProps.renderLoading();
-      const loadingIndicator = loadingView.props.children;
 
       expect(StyleSheet.flatten(loadingView.props.style)).toMatchObject({
         backgroundColor: '#FFFFFF',
       });
-      expect(loadingIndicator.props.color).toBe('#000000');
+      expect(UNSAFE_getByType(ConnectLoadingIndicator).props.color).toBe(
+        '#888888'
+      );
+    });
+
+    it('shows the loading indicator until Connect.js starts its loader', async () => {
+      mockLoadWebView = true;
+      const { UNSAFE_getByType, UNSAFE_root } = renderComponent();
+      await waitFor(() => expect(webViewOnMessage).toBeDefined());
+      act(() => {
+        UNSAFE_root.findAll(
+          (node: any) => node.props.onContentInsetChange
+        )[0].props.onContentInsetChange({ nativeEvent: { top: 0 } });
+      });
+      expect(UNSAFE_getByType(ConnectLoadingIndicator).props.hidden).toBe(
+        false
+      );
+
+      await act(async () => {
+        sendBridgeMessage({
+          type: 'onSetterFunctionCalled',
+          data: { setter: 'setOnLoaderStart', value: {} },
+        });
+      });
+
+      await waitFor(() =>
+        expect(UNSAFE_getByType(ConnectLoadingIndicator).props.hidden).toBe(
+          true
+        )
+      );
+    });
+
+    it('places the loading indicator below the content inset', async () => {
+      mockLoadWebView = true;
+      const { UNSAFE_getByType, UNSAFE_root } = renderComponent();
+      await waitFor(() => expect(webViewOnMessage).toBeDefined());
+
+      act(() => {
+        UNSAFE_root.findAll(
+          (node: any) => node.props.onContentInsetChange
+        )[0].props.onContentInsetChange({
+          nativeEvent: { top: 62 },
+        });
+      });
+
+      const loadingIndicator = UNSAFE_getByType(ConnectLoadingIndicator);
+      expect(loadingIndicator.props.hidden).toBe(false);
+      expect(loadingIndicator.props.style).toEqual({ top: 110 });
+    });
+
+    it('shows the loading indicator without an inset when none arrives', async () => {
+      mockLoadWebView = true;
+      const { UNSAFE_getByType } = renderComponent();
+      await waitFor(() => expect(webViewOnMessage).toBeDefined());
+
+      await waitFor(() =>
+        expect(UNSAFE_getByType(ConnectLoadingIndicator).props.hidden).toBe(
+          false
+        )
+      );
+      expect(UNSAFE_getByType(ConnectLoadingIndicator).props.style).toEqual({
+        top: 48,
+      });
     });
 
     it('SDK version validation rejects invalid formats', () => {
@@ -1919,6 +1975,58 @@ describe('EmbeddedComponent', () => {
         financialConnectionsSession: { accounts: [] },
         token: expectedToken,
         error: null,
+      });
+    });
+
+    describe('on Android', () => {
+      const previousPlatform = Platform.OS;
+
+      beforeEach(() => {
+        Platform.OS = 'android' as any;
+      });
+
+      afterEach(() => {
+        Platform.OS = previousPlatform;
+      });
+
+      it('collects with the session flow and forwards its token', async () => {
+        const mockCollectBankAccountToken =
+          NativeStripeSdk.collectBankAccountToken as jest.Mock;
+        const mockCollectFinancialConnectionsAccounts =
+          NativeStripeSdk.collectFinancialConnectionsAccounts as jest.Mock;
+        mockCollectFinancialConnectionsAccounts.mockResolvedValue({
+          session: mockSession,
+          token: mockToken,
+        });
+
+        await openFinancialConnections();
+
+        expect(mockCollectFinancialConnectionsAccounts).toHaveBeenCalledWith(
+          'client_secret',
+          { connectedAccountId: 'connected_account' }
+        );
+        expect(mockCollectBankAccountToken).not.toHaveBeenCalled();
+        expect(getLastFinancialConnectionsResult()).toEqual({
+          id: 'request',
+          financialConnectionsSession: { accounts: [] },
+          token: expectedToken,
+          error: null,
+        });
+      });
+
+      it('forwards a session without a token', async () => {
+        (
+          NativeStripeSdk.collectFinancialConnectionsAccounts as jest.Mock
+        ).mockResolvedValue({ session: mockSession });
+
+        await openFinancialConnections();
+
+        expect(getLastFinancialConnectionsResult()).toEqual({
+          id: 'request',
+          financialConnectionsSession: { accounts: [] },
+          token: null,
+          error: null,
+        });
       });
     });
 

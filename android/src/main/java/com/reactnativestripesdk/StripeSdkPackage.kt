@@ -11,6 +11,7 @@ import com.reactnativestripesdk.addresssheet.AddressSheetViewManager
 import com.reactnativestripesdk.checkout.CheckoutCurrencySelectorElementViewManager
 import com.reactnativestripesdk.checkout.CheckoutExpressCheckoutElementViewManager
 import com.reactnativestripesdk.checkout.CheckoutPaymentElementViewManager
+import com.reactnativestripesdk.connect.ConnectContentInsetViewManager
 import com.reactnativestripesdk.connect.ConnectInlineHostManager
 import com.reactnativestripesdk.pushprovisioning.AddToWalletButtonManager
 
@@ -69,6 +70,7 @@ class StripeSdkPackage : BaseReactPackage() {
       CheckoutExpressCheckoutElementViewManager(),
       NavigationBarManager(),
       ConnectInlineHostManager(),
+      ConnectContentInsetViewManager(),
       PaymentMethodMessagingElementViewManager(),
     )
 

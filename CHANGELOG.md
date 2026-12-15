@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+**Features**
+
+* [Added] Connect: Added the `ConnectNotificationBanner` embedded component, which shows the connected account's open tasks, like onboarding requirements and risk interventions, inline in your own screen.
+
 **Fixes**
 
+* [Fixed] Android: Connect account onboarding now lists the bank accounts linked through Financial Connections. Previously the payout step reset with "We encountered an error while loading data." after the customer linked their accounts.
 * [Fixed] Android: Connect's deep-link handler now only handles `stripe-connect://` links addressed to the app's own application ID, so it no longer appears in the "Open with" chooser for other apps' links.
 * **Action required if your app registers the `stripe-connect` URL scheme itself** (for example `"scheme": "stripe-connect"` in your Expo config, or a `stripe-connect` intent filter on your own activity): remove it. The SDK handles these links. Otherwise Android may ask which of your app's activities should open the Connect return, and authentication won't complete if the other one is chosen.
 * [Changed] The JS and native parts of the SDK must come from the same version. Pairing older JS with this native code (for example through an OTA update or a JS rollback) breaks Connect authentication returns.
