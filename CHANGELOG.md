@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Unreleased
+## 0.88.0 - 2026-12-15
 
 **Features**
 
