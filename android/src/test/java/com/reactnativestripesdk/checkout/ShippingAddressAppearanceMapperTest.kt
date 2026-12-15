@@ -12,8 +12,8 @@ import androidx.core.graphics.toColorInt
 import androidx.test.core.app.ApplicationProvider
 import com.facebook.react.bridge.ReadableMap
 import com.reactnativestripesdk.utils.readableMapOf
+import com.stripe.android.checkout.CheckoutSessionPreview
 import com.stripe.android.elements.ShippingAddressElement
-import com.stripe.android.paymentelement.CheckoutSessionPreview
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

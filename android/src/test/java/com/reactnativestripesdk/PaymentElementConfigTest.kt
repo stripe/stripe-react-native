@@ -49,9 +49,9 @@ class PaymentElementConfigTest {
     val result = buildIntentConfiguration(params)
 
     assertNotNull(result)
-    val mode = result?.mode as? PaymentSheet.IntentConfiguration.Mode.Payment
-    assertEquals(1000L, mode?.amount)
-    assertEquals("usd", mode?.currency)
+    val mode = result?.paymentMode()
+    assertEquals(1000L, mode?.field<Long>("amount"))
+    assertEquals("usd", mode?.field<String>("currency"))
   }
 
   @Test
@@ -70,9 +70,9 @@ class PaymentElementConfigTest {
     val result = buildIntentConfiguration(params)
 
     assertNotNull(result)
-    assertEquals(2, result?.paymentMethodTypes?.size)
-    assertEquals("card", result?.paymentMethodTypes?.get(0))
-    assertEquals("klarna", result?.paymentMethodTypes?.get(1))
+    assertEquals(2, result?.field<List<String>?>("paymentMethodTypes")?.size)
+    assertEquals("card", result?.field<List<String>?>("paymentMethodTypes")?.get(0))
+    assertEquals("klarna", result?.field<List<String>?>("paymentMethodTypes")?.get(1))
   }
 
   @Test
@@ -90,7 +90,94 @@ class PaymentElementConfigTest {
     val result = buildIntentConfiguration(params)
 
     assertNotNull(result)
-    assertEquals(0, result?.paymentMethodTypes?.size)
+    assertEquals(0, result?.field<List<String>?>("paymentMethodTypes")?.size)
+  }
+
+  @Test
+  fun buildIntentConfiguration_WithAllowedPaymentMethodTypes_Success() {
+    val params =
+      readableMapOf(
+        "mode" to
+          readableMapOf(
+            "type" to "payment",
+            "amount" to 1000,
+            "currencyCode" to "usd",
+          ),
+        "allowedPaymentMethodTypes" to readableArrayOf("card", "klarna"),
+      )
+
+    val result = buildIntentConfiguration(params)
+
+    assertNotNull(result)
+    assertEquals(listOf("card", "klarna"), result?.field<List<String>?>("allowedPaymentMethodTypes"))
+    assertEquals(emptyList<String>(), result?.field<List<String>?>("excludedPaymentMethodTypes"))
+    assertEquals(0, result?.field<List<String>?>("paymentMethodTypes")?.size)
+  }
+
+  @Test
+  fun buildIntentConfiguration_WithExcludedPaymentMethodTypes_Success() {
+    val params =
+      readableMapOf(
+        "mode" to
+          readableMapOf(
+            "type" to "payment",
+            "amount" to 1000,
+            "currencyCode" to "usd",
+          ),
+        "excludedPaymentMethodTypes" to readableArrayOf("afterpay_clearpay", "klarna"),
+      )
+
+    val result = buildIntentConfiguration(params)
+
+    assertNotNull(result)
+    assertEquals(
+      listOf("afterpay_clearpay", "klarna"),
+      result?.field<List<String>?>("excludedPaymentMethodTypes"),
+    )
+    assertEquals(emptyList<String>(), result?.field<List<String>?>("allowedPaymentMethodTypes"))
+    assertEquals(0, result?.field<List<String>?>("paymentMethodTypes")?.size)
+  }
+
+  @Test
+  fun buildIntentConfiguration_WithAllowedAndExcludedPaymentMethodTypes_Success() {
+    val params =
+      readableMapOf(
+        "mode" to
+          readableMapOf(
+            "type" to "setup",
+            "setupFutureUsage" to "OffSession",
+          ),
+        "allowedPaymentMethodTypes" to readableArrayOf("card", "us_bank_account"),
+        "excludedPaymentMethodTypes" to readableArrayOf("link"),
+      )
+
+    val result = buildIntentConfiguration(params)
+
+    assertNotNull(result)
+    assertEquals(
+      listOf("card", "us_bank_account"),
+      result?.field<List<String>?>("allowedPaymentMethodTypes"),
+    )
+    assertEquals(listOf("link"), result?.field<List<String>?>("excludedPaymentMethodTypes"))
+  }
+
+  @Test
+  fun buildIntentConfiguration_WithoutAllowedOrExcludedPaymentMethodTypes_LeavesThemEmpty() {
+    val params =
+      readableMapOf(
+        "mode" to
+          readableMapOf(
+            "type" to "payment",
+            "amount" to 1000,
+            "currencyCode" to "usd",
+          ),
+      )
+
+    val result = buildIntentConfiguration(params)
+
+    assertNotNull(result)
+    assertEquals(emptyList<String>(), result?.field<List<String>?>("allowedPaymentMethodTypes"))
+    assertEquals(emptyList<String>(), result?.field<List<String>?>("excludedPaymentMethodTypes"))
   }
 
   @Test
@@ -109,7 +196,7 @@ class PaymentElementConfigTest {
     val result = buildIntentConfiguration(params)
 
     assertNotNull(result)
-    assertEquals("acct_connected_account_a", result?.onBehalfOf)
+    assertEquals("acct_connected_account_a", result?.field<String?>("onBehalfOf"))
   }
 
   @Test
@@ -127,7 +214,7 @@ class PaymentElementConfigTest {
     val result = buildIntentConfiguration(params)
 
     assertNotNull(result)
-    assertNull(result?.onBehalfOf)
+    assertNull(result?.field<String?>("onBehalfOf"))
   }
 
   // ============================================
@@ -148,10 +235,10 @@ class PaymentElementConfigTest {
 
     val result = buildIntentConfiguration(params)
 
-    val mode = result?.mode as? PaymentSheet.IntentConfiguration.Mode.Payment
+    val mode = result?.paymentMode()
     assertNotNull(mode)
-    assertEquals(5000L, mode?.amount)
-    assertEquals("eur", mode?.currency)
+    assertEquals(5000L, mode?.field<Long>("amount"))
+    assertEquals("eur", mode?.field<String>("currency"))
   }
 
   @Test(expected = PaymentSheetException::class)
@@ -197,7 +284,7 @@ class PaymentElementConfigTest {
 
     val result = buildIntentConfiguration(params)
 
-    assertNotNull(result?.mode as? PaymentSheet.IntentConfiguration.Mode.Payment)
+    assertNotNull(result?.paymentMode())
   }
 
   @Test
@@ -215,7 +302,7 @@ class PaymentElementConfigTest {
 
     val result = buildIntentConfiguration(params)
 
-    assertNotNull(result?.mode as? PaymentSheet.IntentConfiguration.Mode.Payment)
+    assertNotNull(result?.paymentMode())
   }
 
   @Test
@@ -240,7 +327,7 @@ class PaymentElementConfigTest {
 
     val result = buildIntentConfiguration(params)
 
-    assertNotNull(result?.mode as? PaymentSheet.IntentConfiguration.Mode.Payment)
+    assertNotNull(result?.paymentMode())
   }
 
   @Test(expected = PaymentSheetException::class)
@@ -284,7 +371,7 @@ class PaymentElementConfigTest {
 
     val result = buildIntentConfiguration(params)
 
-    assertNotNull(result?.mode as? PaymentSheet.IntentConfiguration.Mode.Setup)
+    assertNotNull(result?.setupMode())
   }
 
   @Test
@@ -300,7 +387,7 @@ class PaymentElementConfigTest {
       )
 
     val result = buildIntentConfiguration(params)
-    assertNotNull(result?.mode as? PaymentSheet.IntentConfiguration.Mode.Setup)
+    assertNotNull(result?.setupMode())
   }
 
   @Test(expected = PaymentSheetException::class)
@@ -328,7 +415,7 @@ class PaymentElementConfigTest {
 
     val result = buildIntentConfiguration(params)
 
-    assertNotNull(result?.mode as? PaymentSheet.IntentConfiguration.Mode.Payment)
+    assertNotNull(result?.paymentMode())
   }
 
   @Test
@@ -346,7 +433,7 @@ class PaymentElementConfigTest {
 
     val result = buildIntentConfiguration(params)
 
-    assertNotNull(result?.mode as? PaymentSheet.IntentConfiguration.Mode.Payment)
+    assertNotNull(result?.paymentMode())
   }
 
   @Test
@@ -364,7 +451,7 @@ class PaymentElementConfigTest {
 
     val result = buildIntentConfiguration(params)
 
-    assertNotNull(result?.mode as? PaymentSheet.IntentConfiguration.Mode.Payment)
+    assertNotNull(result?.paymentMode())
   }
 
   @Test
@@ -385,7 +472,7 @@ class PaymentElementConfigTest {
 
     val result = buildIntentConfiguration(params)
 
-    assertNotNull(result?.mode as? PaymentSheet.IntentConfiguration.Mode.Payment)
+    assertNotNull(result?.paymentMode())
   }
 
   @Test
@@ -410,7 +497,7 @@ class PaymentElementConfigTest {
 
     val result = buildIntentConfiguration(params)
 
-    assertNotNull(result?.mode as? PaymentSheet.IntentConfiguration.Mode.Payment)
+    assertNotNull(result?.paymentMode())
   }
 
   @Test(expected = PaymentSheetException::class)
@@ -1243,3 +1330,14 @@ class PaymentElementConfigTest {
     assertNull(result)
   }
 }
+
+// IntentConfiguration properties are private as of Stripe Android SDK 24.0.0.
+@Suppress("UNCHECKED_CAST")
+private fun <T> Any.field(name: String): T =
+  javaClass.getDeclaredField(name).apply { isAccessible = true }.get(this) as T
+
+private fun PaymentSheet.IntentConfiguration.paymentMode() =
+  field<PaymentSheet.IntentConfiguration.Mode?>("mode") as? PaymentSheet.IntentConfiguration.Mode.Payment
+
+private fun PaymentSheet.IntentConfiguration.setupMode() =
+  field<PaymentSheet.IntentConfiguration.Mode?>("mode") as? PaymentSheet.IntentConfiguration.Mode.Setup

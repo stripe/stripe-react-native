@@ -44,8 +44,9 @@
 #      - fails fast unless the pod builds as a dynamic framework, the only
 #        linkage React Native's SPM integration supports (see
 #        `verify_dynamic_linkage!`),
-#      - links the StripeCryptoOnramp package product when the Onramp subspec
-#        is installed (`spm_dependency` silently ignores subspec declarations;
+#      - links the StripeCryptoOnramp package product and enables the
+#        `Identity` package trait it needs when the Onramp subspec is
+#        installed (`spm_dependency` silently ignores subspec declarations;
 #        see `link_onramp_product`).
 #
 #    `run_podfile_post_integrate_hooks` (the user-project stage):
@@ -146,6 +147,13 @@ module StripeSPM
   # code (and its StripeIdentity dependency subtree) into every app.
   ONRAMP_PRODUCT = 'StripeCryptoOnramp'.freeze
   ONRAMP_SUBSPEC = "#{POD_NAME}/Onramp".freeze
+
+  # The stripe-ios package trait StripeCryptoOnramp needs. Since stripe-ios
+  # 27.0.0, StripeCryptoOnramp depends on StripeIdentity, which fails to
+  # compile unless the package reference enables this trait. Like the product
+  # itself, it is only enabled for apps that install the Onramp subspec, so
+  # other apps don't resolve the Identity dependencies.
+  ONRAMP_TRAIT = 'Identity'.freeze
 
   # Shown in Xcode's build-phases UI; also the key used to find/replace/remove
   # the phase on later installs (if the user moves off of SPM resolution).
@@ -496,6 +504,8 @@ module StripeSPM
     def link_onramp_product(installer, pod_target, package)
       return unless pod_target.specs.any? { |spec| spec.name == ONRAMP_SUBSPEC }
 
+      enable_package_trait(package, ONRAMP_TRAIT)
+
       native_target = installer.pods_project.targets.find { |target| target.name == pod_target.label }
       return if native_target.nil?
       # Idempotency: podspecs can be evaluated multiple times per install, and
@@ -507,6 +517,29 @@ module StripeSPM
       product.package = package
       product.product_name = ONRAMP_PRODUCT
       native_target.package_product_dependencies << product
+    end
+
+    # Enables a package trait on the Swift package reference, written the way
+    # Xcode 26.4+ stores it (`traits = ( Identity, );`). stripe-ios defines no
+    # default traits, so the list only needs the traits we enable.
+    def enable_package_trait(package, trait)
+      define_package_traits_attribute
+      traits = package.traits || []
+      package.traits = traits + [trait] unless traits.include?(trait)
+    end
+
+    # Xcodeproj (as of 1.28) doesn't model package traits, and only reads and
+    # writes the attributes a class declares, so declare `traits` on
+    # XCRemoteSwiftPackageReference. The class memoizes its attribute lists,
+    # which must be reset for the new attribute to be serialized.
+    def define_package_traits_attribute
+      klass = Xcodeproj::Project::Object::XCRemoteSwiftPackageReference
+      return if klass.method_defined?(:traits)
+
+      klass.send(:attribute, :traits, Array)
+      %i[@full_attributes @simple_attributes].each do |cache|
+        klass.remove_instance_variable(cache) if klass.instance_variable_defined?(cache)
+      end
     end
 
     # Installs (or refreshes) the embed phase on every app target that links

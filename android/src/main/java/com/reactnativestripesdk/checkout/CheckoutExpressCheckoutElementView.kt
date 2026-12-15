@@ -22,8 +22,8 @@ import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.events.Event
 import com.reactnativestripesdk.StripeAbstractComposeView
 import com.reactnativestripesdk.StripeSdkModule
+import com.stripe.android.checkout.CheckoutSessionPreview
 import com.stripe.android.elements.ExpressCheckoutElement
-import com.stripe.android.paymentelement.CheckoutSessionPreview
 
 /** Displays the Express Checkout Element owned by a registered Checkout controller. */
 @OptIn(CheckoutSessionPreview::class)

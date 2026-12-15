@@ -1,3 +1,7 @@
+# Not run in CI (local-only): the Checkout example screens still use the us_tax
+# test merchant on the old playground backend, and "Status: ready" never
+# appears. Failing on master since the playground key leak.
+# To re-enable when MOBILESDK-5255 is done, move this file back to e2e-tests/ios-only/.
 appId: ${APP_ID}
 ---
 # Apple Pay is offered by both the Payment Element and the Express Checkout Element.

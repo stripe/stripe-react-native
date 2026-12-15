@@ -27,6 +27,7 @@ import { createAPIClient } from '../api/StripeConnectAPI';
 interface SettingsContextType {
   selectedMerchant: MerchantInfo | null;
   backendUrl: string;
+  requireStripeSignIn: boolean;
   appearancePreset: AppearancePreset;
   onboardingSettings: OnboardingSettings;
   paymentsFilterSettings: PaymentsFilterSettings;
@@ -36,6 +37,7 @@ interface SettingsContextType {
   isLoadingMerchants: boolean;
   setSelectedMerchant: (merchant: MerchantInfo) => Promise<void>;
   setBackendUrl: (url: string) => Promise<void>;
+  setRequireStripeSignIn: (enabled: boolean) => Promise<void>;
   setAppearancePreset: (preset: AppearancePreset) => Promise<void>;
   setOnboardingSettings: (settings: OnboardingSettings) => Promise<void>;
   setPaymentsFilterSettings: (
@@ -63,6 +65,7 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({
   >(null);
   const [backendUrl, setBackendUrlState] =
     useState<string>(DEFAULT_BACKEND_URL);
+  const [requireStripeSignIn, setRequireStripeSignInState] = useState(false);
   const [appearancePreset, setAppearancePresetState] =
     useState<AppearancePreset>('Default');
   const [onboardingSettings, setOnboardingSettingsState] =
@@ -140,6 +143,7 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({
         storedOnboarding,
         storedPaymentsFilter,
         storedViewController,
+        storedRequireStripeSignIn,
       ] = await Promise.all([
         AsyncStorage.getItem(STORAGE_KEYS.SELECTED_MERCHANT_ID),
         AsyncStorage.getItem(STORAGE_KEYS.BACKEND_URL),
@@ -147,6 +151,7 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({
         AsyncStorage.getItem(STORAGE_KEYS.ONBOARDING_SETTINGS),
         AsyncStorage.getItem(STORAGE_KEYS.PAYMENTS_FILTER_SETTINGS),
         AsyncStorage.getItem(STORAGE_KEYS.VIEW_CONTROLLER_SETTINGS),
+        AsyncStorage.getItem(STORAGE_KEYS.REQUIRE_STRIPE_SIGN_IN),
       ]);
 
       if (storedMerchantId) {
@@ -154,6 +159,9 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({
       }
       if (storedBackendUrl) {
         setBackendUrlState(storedBackendUrl);
+      }
+      if (storedRequireStripeSignIn) {
+        setRequireStripeSignInState(JSON.parse(storedRequireStripeSignIn));
       }
       if (storedAppearance) {
         setAppearancePresetState(storedAppearance as AppearancePreset);
@@ -185,6 +193,14 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({
   const setBackendUrl = async (url: string) => {
     setBackendUrlState(url);
     await AsyncStorage.setItem(STORAGE_KEYS.BACKEND_URL, url);
+  };
+
+  const setRequireStripeSignIn = async (enabled: boolean) => {
+    setRequireStripeSignInState(enabled);
+    await AsyncStorage.setItem(
+      STORAGE_KEYS.REQUIRE_STRIPE_SIGN_IN,
+      JSON.stringify(enabled)
+    );
   };
 
   const setAppearancePreset = async (preset: AppearancePreset) => {
@@ -241,6 +257,7 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({
       value={{
         selectedMerchant,
         backendUrl,
+        requireStripeSignIn,
         appearancePreset,
         onboardingSettings,
         paymentsFilterSettings,
@@ -250,6 +267,7 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({
         isLoadingMerchants,
         setSelectedMerchant,
         setBackendUrl,
+        setRequireStripeSignIn,
         setAppearancePreset,
         setOnboardingSettings,
         setPaymentsFilterSettings,

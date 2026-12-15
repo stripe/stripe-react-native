@@ -15,8 +15,8 @@ import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.reactnativestripesdk.EventEmitterCompat
 import com.stripe.android.checkout.CheckoutElementsController
 import com.stripe.android.checkout.CheckoutElementsPresenter
+import com.stripe.android.checkout.CheckoutSessionPreview
 import com.stripe.android.elements.ExpressCheckoutElement
-import com.stripe.android.paymentelement.CheckoutSessionPreview
 import com.stripe.android.uicore.utils.mapAsStateFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -422,37 +422,32 @@ class NativeCheckoutControllerInstanceTest {
     }
 
   @Test
-  fun `express result serialization failure propagates without a payment result`() {
-    val uncaughtErrors = mutableListOf<Throwable>()
-    withFixture(
-      expressConfigured = true,
-      exceptionHandler = CoroutineExceptionHandler { _, error -> uncaughtErrors.add(error) },
-    ) { fixture ->
+  fun `express completed result serializes after the session is cleared`() {
+    withFixture(expressConfigured = true) { fixture ->
       fixture.start()
+      // Android SDK 24.0.0 clears the session once the result callback returns.
+      fixture.sessions.value = null
       fixture.instance.onConfirmationResult(NativeCheckoutFixtures.completedResult())
       advanceUntilIdle()
 
-      val error = uncaughtErrors.single()
-      assertTrue(error is IllegalStateException)
-      assertEquals("Checkout completed without a complete session.", error.message)
-      assertTrue(fixture.expressResults.isEmpty())
+      val result = fixture.expressResults.single().getMap("result")!!
+      assertEquals("completed", result.getString("status"))
+      assertEquals("paid", result.getString("paymentStatus"))
     }
   }
 
   @Test
-  fun `explicit result serialization failure propagates without an express result`() =
+  fun `explicit completed result serializes after the session is cleared`() =
     withFixture { fixture ->
       fixture.start()
-      val pending = async { runCatching { fixture.instance.confirm(fixture.activity.get()) } }
+      val pending = async { fixture.instance.confirm(fixture.activity.get()) }
       runCurrent()
+      fixture.sessions.value = null
       fixture.instance.onConfirmationResult(NativeCheckoutFixtures.completedResult())
 
-      val error = pending.await().exceptionOrNull()
-      assertTrue(error is IllegalStateException)
-      assertEquals(
-        "Checkout completed without a complete session.",
-        error?.message,
-      )
+      val result = pending.await()
+      assertEquals("completed", result.getString("status"))
+      assertEquals("paid", result.getString("paymentStatus"))
       assertTrue(fixture.expressResults.isEmpty())
     }
 

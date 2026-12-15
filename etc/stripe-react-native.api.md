@@ -1473,6 +1473,8 @@ type Configuration = {
     appearance: LinkAppearance;
     cryptoCustomerId?: string;
     countryHint?: string;
+    linkCardBrandAcceptance?: CardBrandAcceptance;
+    googlePayCardBrandAcceptance?: CardBrandAcceptance;
     googlePay?: GooglePayConfig;
     samsungPay?: SamsungPayConfig;
 };
@@ -1652,6 +1654,18 @@ export function ConnectAccountOnboarding(input: {
 //
 // @public
 export const ConnectComponentsProvider: (input: ConnectComponentsProviderProps) => JSX.Element;
+
+// @public
+export function ConnectNotificationBanner(input: {
+    collectionOptions?: CollectionOptions;
+    onNotificationsChange?: (input: {
+        total: number;
+        actionRequired: number;
+    }) => void;
+    onContentHeightChange?: (input: {
+        height: number;
+    }) => void;
+} & CommonComponentProps): React_2.JSX.Element;
 
 // @public
 export function ConnectPaymentDetails(input: {
@@ -2653,9 +2667,8 @@ export type IntentConfiguration = {
     confirmHandler?: (paymentMethod: Result_3, shouldSavePaymentMethod: boolean, intentCreationCallback: (result: IntentCreationCallbackParams) => void) => void;
     confirmationTokenConfirmHandler?: (confirmationToken: Result, intentCreationCallback: (result: IntentCreationCallbackParams) => void) => void;
     mode: Mode;
-    paymentMethodTypes?: Array<string>;
     onBehalfOf?: string;
-};
+} & PaymentMethodTypesConfiguration;
 
 // @public (undocumented)
 export type IntentCreationCallbackParams = {
@@ -3508,6 +3521,17 @@ type PaymentMethodResult = {
 type PaymentMethodType = 'us_bank_account' | 'link';
 
 // @public (undocumented)
+export type PaymentMethodTypesConfiguration = {
+    paymentMethodTypes?: Array<string>;
+    allowedPaymentMethodTypes?: never;
+    excludedPaymentMethodTypes?: never;
+} | {
+    paymentMethodTypes?: never;
+    allowedPaymentMethodTypes?: Array<string>;
+    excludedPaymentMethodTypes?: Array<string>;
+};
+
+// @public (undocumented)
 export type PaymentMode = {
     type: 'payment';
     amount: number;
@@ -3579,6 +3603,7 @@ declare namespace PaymentSheet {
         IntentCreationError,
         IntentCreationCallbackParams,
         IntentConfiguration,
+        PaymentMethodTypesConfiguration,
         Mode,
         CaptureMethod,
         PaymentMode,
@@ -4923,9 +4948,9 @@ interface WeChatPayParams_2 {
 // Warnings were encountered during analysis:
 //
 // src/components/CustomerSheet.tsx:383:27 - (ae-forgotten-export) The symbol "Component" needs to be exported by the entry point index.d.ts
-// src/connect/Components.tsx:90:3 - (ae-forgotten-export) The symbol "StepChange" needs to be exported by the entry point index.d.ts
-// src/connect/Components.tsx:94:3 - (ae-forgotten-export) The symbol "CollectionOptions" needs to be exported by the entry point index.d.ts
-// src/connect/Components.tsx:274:3 - (ae-forgotten-export) The symbol "PaymentsListDefaultFilters" needs to be exported by the entry point index.d.ts
+// src/connect/Components.tsx:88:3 - (ae-forgotten-export) The symbol "StepChange" needs to be exported by the entry point index.d.ts
+// src/connect/Components.tsx:92:3 - (ae-forgotten-export) The symbol "CollectionOptions" needs to be exported by the entry point index.d.ts
+// src/connect/Components.tsx:243:3 - (ae-forgotten-export) The symbol "PaymentsListDefaultFilters" needs to be exported by the entry point index.d.ts
 // src/connect/connectTypes.ts:208:3 - (ae-forgotten-export) The symbol "AppearanceOptions" needs to be exported by the entry point index.d.ts
 // src/connect/connectTypes.ts:218:3 - (ae-forgotten-export) The symbol "CssFontSource" needs to be exported by the entry point index.d.ts
 // src/connect/connectTypes.ts:218:3 - (ae-forgotten-export) The symbol "CustomFontSource" needs to be exported by the entry point index.d.ts

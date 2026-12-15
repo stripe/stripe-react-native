@@ -47,6 +47,8 @@ extension StripeSdkImpl {
     let intentConfig = buildIntentConfiguration(
       modeParams: modeParams,
       paymentMethodTypes: intentConfig["paymentMethodTypes"] as? [String],
+      allowedPaymentMethodTypes: intentConfig["allowedPaymentMethodTypes"] as? [String],
+      excludedPaymentMethodTypes: intentConfig["excludedPaymentMethodTypes"] as? [String],
       onBehalfOf: intentConfig["onBehalfOf"] as? String,
       captureMethod: StripeSdkImpl.mapCaptureMethod(captureMethodString),
       useConfirmationTokenCallback: hasConfirmationTokenHandler
@@ -171,6 +173,8 @@ extension StripeSdkImpl {
     let intentConfiguration = buildIntentConfiguration(
       modeParams: modeParams,
       paymentMethodTypes: intentConfig["paymentMethodTypes"] as? [String],
+      allowedPaymentMethodTypes: intentConfig["allowedPaymentMethodTypes"] as? [String],
+      excludedPaymentMethodTypes: intentConfig["excludedPaymentMethodTypes"] as? [String],
       onBehalfOf: intentConfig["onBehalfOf"] as? String,
       captureMethod: StripeSdkImpl.mapCaptureMethod(captureMethodString),
       useConfirmationTokenCallback: hasConfirmationTokenHandler

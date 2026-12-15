@@ -149,6 +149,12 @@ for file in $allTestFiles
 do
   testName=$(basename "${file%.*}")
 
+  # Temporarily disabled.
+  if [[ "$testName" == *"financial-connections"* ]]; then
+    echo "Skipping ${file} (temporarily disabled due to incident er-hill-net)"
+    continue
+  fi
+
   # Shard filter: only run files where (idx % SHARD_COUNT) == SHARD_INDEX
   if [ -n "$SHARD_COUNT" ]; then
     mod=$(( idx % SHARD_COUNT ))

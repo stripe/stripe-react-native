@@ -8,12 +8,12 @@ import React, {
   type RefAttributes,
 } from 'react';
 import {
-  ActivityIndicator,
   AppState,
   Linking,
   Platform,
   StyleProp,
   StyleSheet,
+  UIManager,
   View,
   ViewStyle,
 } from 'react-native';
@@ -27,6 +27,7 @@ import pjson from '../../package.json';
 import NativeStripeSdk from '../specs/NativeStripeSdkModule';
 import { addListener } from '../events';
 import { useConnectComponents } from './ConnectComponentsProvider';
+import { ConnectLoadingIndicator } from './ConnectLoadingIndicator';
 import type {
   LoadError,
   LoaderStart,
@@ -40,6 +41,17 @@ import {
   wrapperDocumentCondition,
 } from './injectedObjectScript';
 import { createBridgeToken, isRecord, unwrapBridgeMessage } from './bridgeAuth';
+import NativeConnectContentInsetView from '../specs/NativeConnectContentInsetView';
+import NativeConnectInlineHost, {
+  Commands as ConnectInlineHostCommands,
+  type AttachEvent,
+  type OpenUrlEvent,
+} from '../specs/NativeConnectInlineHost';
+import {
+  parseComponentHeightChanged,
+  parseSheetChanged,
+  scriptsRevision,
+} from './inline';
 
 // react-native-webview 14 declares WebView<P = undefined>, which collapses
 // Component props to never when used as typeof WebView. Type the dynamic
@@ -60,6 +72,8 @@ const BASE_URL = DEVELOPMENT_MODE ? DEVELOPMENT_URL : PRODUCTION_URL;
 
 // RN's global URL is a regex polyfill, so match URLs as strings.
 const WRAPPER_PATH = '/v1.0/react_native_webview.html';
+
+const INLINE_HOST_NAME = 'StripeConnectInlineHost';
 
 const EXTERNAL_LINK_SCHEMES = ['mailto:', 'tel:'];
 
@@ -97,7 +111,7 @@ const PRODUCTION_STRIPE_HOSTS = [
   'verify.stripe.com',
 ];
 const DEVELOPMENT_STRIPE_HOSTS = DEVELOPMENT_MODE
-  ? ['10.0.2.2:3001', 'localhost:3001']
+  ? ['10.0.2.2:3001', 'localhost:3001', '127.0.0.1:3001']
   : [];
 const ALLOWED_STRIPE_HOSTS = [
   ...PRODUCTION_STRIPE_HOSTS,
@@ -113,14 +127,33 @@ export interface CommonComponentProps {
   style?: StyleProp<ViewStyle>;
 }
 
+// Connect.js's loading state pads its spinner 48px below the top of its content.
+const LOADING_INDICATOR_BELOW_CONTENT = 48;
+// How long the spinner waits for the native view to report where the content starts. Android's dialog windows
+// get their insets a few hundred milliseconds after they open.
+const CONTENT_INSET_WAIT_MILLIS = 500;
+
 const styles = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
   loadingIndicatorContainer: {
     position: 'absolute',
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
     height: '100%',
     width: '100%',
+  },
+  inlineContainer: {
+    flexGrow: 0,
+    flexShrink: 0,
+    overflow: 'hidden',
+  },
+  inlineWebView: {
+    // Shows the app's screen around what Connect.js draws, like its rounded corners.
+    backgroundColor: 'transparent',
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
   },
 });
 
@@ -181,6 +214,13 @@ type EmbeddedComponentProps = CommonComponentProps & {
   componentProps?: Record<string, unknown>;
 
   callbacks?: Record<string, ((data: any) => void) | undefined>;
+
+  // Inline components size themselves to their content and open their dialogs in native sheets.
+  inline?: boolean;
+  onContentHeightChange?: (height: number) => void;
+
+  // Overrides where the SDK's loading spinner goes, which otherwise lines up with Connect.js's.
+  loadingIndicatorTop?: number;
 };
 
 type StripeConnectInitParamsInternal = StripeConnectInitParams & {
@@ -393,7 +433,30 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     onPageDidLoad,
     callbacks,
     style,
+    inline = false,
+    onContentHeightChange,
+    loadingIndicatorTop,
   } = props;
+
+  const [hasLoaderStarted, setHasLoaderStarted] = useState(false);
+  const [hasPageFailedToLoad, setHasPageFailedToLoad] = useState(false);
+  const [contentInsetTop, setContentInsetTop] = useState<number>();
+  const [hasContentInsetWaitEnded, setHasContentInsetWaitEnded] =
+    useState(false);
+  useEffect(() => {
+    const timeout = setTimeout(
+      () => setHasContentInsetWaitEnded(true),
+      CONTENT_INSET_WAIT_MILLIS
+    );
+    return () => clearTimeout(timeout);
+  }, []);
+  const contentTop =
+    contentInsetTop ?? (hasContentInsetWaitEnded ? 0 : undefined);
+  const resolvedLoadingIndicatorTop =
+    loadingIndicatorTop ??
+    (contentTop === undefined
+      ? undefined
+      : contentTop + LOADING_INDICATOR_BELOW_CONTENT);
 
   // Initialize component analytics client
   const componentAnalytics = useMemo(
@@ -418,6 +481,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     platformIdOverride: overrides?.platformId,
     apiKeyOverride: overrides?.apiKey,
     livemodeOverride: overrides?.livemode,
+    mobileInline: inline || undefined,
   };
 
   const hash = Object.entries(hashParams)
@@ -429,7 +493,24 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     .join('&');
 
   const connectURL = `${BASE_URL}${WRAPPER_PATH}#${hash}`;
-  const source = useMemo(() => ({ uri: connectURL }), [connectURL]);
+
+  const [isInlineHostRegistered] = useState(
+    () => !inline || UIManager.hasViewManagerConfig(INLINE_HOST_NAME)
+  );
+  const [inlineHostState, setInlineHostState] = useState<
+    'pending' | 'attached' | 'failed'
+  >('pending');
+  const [contentHeight, setContentHeight] = useState(0);
+  const lastContentHeight = useRef<number | undefined>(undefined);
+  const hostRef =
+    useRef<React.ElementRef<typeof NativeConnectInlineHost>>(null);
+  // Inline components load only once the native host has attached, so it sees their first window.
+  const loadsComponentPage = !inline || inlineHostState === 'attached';
+
+  const source = useMemo(
+    () => (loadsComponentPage ? { uri: connectURL } : { html: '' }),
+    [connectURL, loadsComponentPage]
+  );
 
   const ref = useRef<WebViewHandle>(null);
   const [bridgeToken] = useState(createBridgeToken);
@@ -507,6 +588,24 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
   );
 
   const WebViewComponent = dynamicWebview?.WebView;
+
+  const reportInlineUnavailable = useCallback(() => {
+    setInlineHostState('failed');
+    onLoadError?.({
+      elementTagName: `stripe-connect-${component}`,
+      error: {
+        type: 'render_error',
+        message:
+          'Native sheets are unavailable, so this component cannot load inline.',
+      },
+    });
+  }, [component, onLoadError]);
+
+  useEffect(() => {
+    if (!isInlineHostRegistered && inlineHostState === 'pending') {
+      reportInlineUnavailable();
+    }
+  }, [isInlineHostRegistered, inlineHostState, reportInlineUnavailable]);
 
   // Workaround for react-native-webview new architecture bug on iOS
   // https://github.com/react-native-webview/react-native-webview/pull/3880
@@ -655,6 +754,24 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       } else if (message.type === 'componentLoaded') {
         // Connect JS fully initialized
         componentAnalytics.logComponentLoaded();
+      } else if (inline && message.type === 'componentHeightChanged') {
+        const height = parseComponentHeightChanged(message.data);
+        if (height === undefined || height === lastContentHeight.current) {
+          return;
+        }
+        lastContentHeight.current = height;
+        onContentHeightChange?.(height);
+        setContentHeight(height);
+      } else if (inline && message.type === 'sheetChanged') {
+        const sheet = parseSheetChanged(message.data);
+        if (sheet && hostRef.current) {
+          ConnectInlineHostCommands.sheetChanged(
+            hostRef.current,
+            sheet.sheetId,
+            sheet.height,
+            sheet.dismissible
+          );
+        }
       } else if (message.type === 'accountSessionClaimed') {
         // message.data is of type {elementTagName: string, merchantId: string}
       } else if (message.type === 'openFinancialConnections') {
@@ -827,8 +944,10 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
         const { setter, value } = message.data;
 
         if (setter === 'setOnLoaderStart') {
+          setHasLoaderStarted(true);
           onLoaderStart?.(value as LoaderStart);
         } else if (setter === 'setOnLoadError') {
+          setHasLoaderStarted(true);
           onLoadError?.(value as LoadError);
         } else {
           // remove the 'set' prefix and lowercase the first letter
@@ -925,6 +1044,8 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       componentAnalytics,
       fetchClientSecret,
       handleUnexpectedError,
+      inline,
+      onContentHeightChange,
       onLoadError,
       onLoaderStart,
       onPageDidLoad,
@@ -986,6 +1107,32 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     [connectURL, routeOutside]
   );
 
+  const onInlineHostAttach = useCallback(
+    (event: { nativeEvent: AttachEvent }) => {
+      if (inlineHostState !== 'pending') return;
+      if (event.nativeEvent.attached) {
+        setInlineHostState('attached');
+      } else {
+        reportInlineUnavailable();
+      }
+    },
+    [inlineHostState, reportInlineUnavailable]
+  );
+
+  const onInlineHostOpenUrl = useCallback(
+    (event: { nativeEvent: OpenUrlEvent }) => {
+      routeOutside(event.nativeEvent.url);
+    },
+    [routeOutside]
+  );
+
+  // The Android hook can't see navigations, so the component's own page loads tell it to drop the previous page's sheets.
+  const onInlineLoadStart = useCallback(() => {
+    if (hostRef.current) {
+      ConnectInlineHostCommands.resetSheets(hostRef.current);
+    }
+  }, []);
+
   const onOpenWindow = useCallback(
     (event: WebViewOpenWindowEvent) => {
       routeOutside(event.nativeEvent.targetUrl);
@@ -994,11 +1141,26 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
   );
 
   const backgroundColor = appearance?.variables?.colorBackground || '#FFFFFF';
-  const textColor = appearance?.variables?.colorText || '#000000';
+  const loadingIndicatorColor =
+    appearance?.variables?.colorSecondaryText || '#888888';
 
   const mergedStyle = useMemo(
     () => [{ backgroundColor }, style],
     [backgroundColor, style]
+  );
+
+  const inlineContainerStyle = useMemo(
+    () => [style, styles.inlineContainer, { height: contentHeight }],
+    [style, contentHeight]
+  );
+
+  const inlineWebViewStyle = useMemo(
+    () => [
+      styles.inlineWebView,
+      // A web view with no height doesn't lay out, so it could never report its first height.
+      { height: Math.max(1, contentHeight) },
+    ],
+    [contentHeight]
   );
 
   const injectedObject = useMemo(
@@ -1025,19 +1187,62 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     [injectedObject, bridgeToken, connectURL]
   );
 
-  if (!WebViewComponent) return null;
+  // Hidden until there is a position for it, which takes at most CONTENT_INSET_WAIT_MILLIS.
+  const loadingIndicator = (
+    <ConnectLoadingIndicator
+      color={loadingIndicatorColor}
+      hidden={
+        hasLoaderStarted ||
+        hasPageFailedToLoad ||
+        resolvedLoadingIndicatorTop === undefined
+      }
+      style={{ top: resolvedLoadingIndicatorTop }}
+    />
+  );
+  const onContentInsetChange = useCallback(
+    (event: { nativeEvent: { top: number } }) =>
+      setContentInsetTop(event.nativeEvent.top),
+    []
+  );
 
-  return (
+  // The same container in both states, so the spinner isn't remounted when the web view arrives.
+  if (!inline && !WebViewComponent) {
+    return (
+      <NativeConnectContentInsetView
+        style={[styles.fill, { backgroundColor }]}
+        onContentInsetChange={onContentInsetChange}
+      >
+        {null}
+        {loadingIndicator}
+      </NativeConnectContentInsetView>
+    );
+  }
+
+  if (!WebViewComponent || !isInlineHostRegistered) return null;
+
+  const inlineWebViewProps: Partial<WebViewProps> = inline
+    ? {
+        // Sail opens a dialog's window after the tap that opened it has been handled.
+        javaScriptCanOpenWindowsAutomatically: true,
+        scrollEnabled: false,
+        onLoadStart: Platform.OS === 'android' ? onInlineLoadStart : undefined,
+      }
+    : {};
+
+  const webView = (
     <WebViewComponent
       ref={ref}
-      style={mergedStyle}
+      style={inline ? inlineWebViewStyle : mergedStyle}
       renderLoading={() => {
+        // The spinner above the web view keeps turning, so this only covers the page while it reloads.
         return (
-          <View style={[styles.loadingIndicatorContainer, { backgroundColor }]}>
-            <ActivityIndicator color={textColor} />
-          </View>
+          <View
+            style={[styles.loadingIndicatorContainer, { backgroundColor }]}
+          />
         );
       }}
+      // The web view shows its own error page, which the spinner shouldn't cover.
+      onError={() => setHasPageFailedToLoad(true)}
       webviewDebuggingEnabled={DEVELOPMENT_MODE}
       source={source}
       userAgent={userAgent}
@@ -1061,7 +1266,34 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       mediaCapturePermissionGrantType="grantIfSameHostElsePrompt"
       allowsInlineMediaPlayback={true}
       mediaPlaybackRequiresUserAction={false}
+      {...inlineWebViewProps}
     />
+  );
+
+  if (!inline) {
+    return (
+      <NativeConnectContentInsetView
+        style={[styles.fill, { backgroundColor }]}
+        onContentInsetChange={onContentInsetChange}
+      >
+        {webView}
+        {loadingIndicator}
+      </NativeConnectContentInsetView>
+    );
+  }
+
+  return (
+    <NativeConnectInlineHost
+      ref={hostRef}
+      style={inlineContainerStyle}
+      connectJsOrigin={BASE_URL}
+      scriptsRevision={scriptsRevision(injectedObjectScript)}
+      sheetBackgroundColor={backgroundColor}
+      onAttach={onInlineHostAttach}
+      onOpenUrl={onInlineHostOpenUrl}
+    >
+      {webView}
+    </NativeConnectInlineHost>
   );
 }
 

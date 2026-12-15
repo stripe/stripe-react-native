@@ -2,7 +2,14 @@ import type {
   CustomerAdapter,
   CustomerPaymentOption,
 } from '@stripe/stripe-react-native';
-import { API_URL } from '../Config';
+import {
+  attachPaymentMethod,
+  detachPaymentMethod,
+  listPaymentMethods,
+} from '../api/backend';
+
+// Mocks a database. In your app, save each customer's selection on your server.
+const savedPaymentOptions = new Map<string, CustomerPaymentOption | null>();
 
 export class ExampleCustomerAdapter implements CustomerAdapter {
   customerId: string;
@@ -13,77 +20,26 @@ export class ExampleCustomerAdapter implements CustomerAdapter {
 
   async fetchPaymentMethods(): Promise<object[]> {
     console.log('--> CustomerAdapter: fetchPaymentMethods');
-    const response = await fetch(`${API_URL}/fetch-payment-methods`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        customerId: this.customerId,
-      }),
-    });
-    const result = await response.json();
-    return result.paymentMethods;
+    return await listPaymentMethods(this.customerId);
   }
 
   async attachPaymentMethod(paymentMethodId: string) {
     console.log('--> CustomerAdapter: attachPaymentMethod');
-    const response = await fetch(`${API_URL}/attach-payment-method`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        customerId: this.customerId,
-        paymentMethodId,
-      }),
-    });
-    const result = await response.json();
-    return result.paymentMethod;
+    return await attachPaymentMethod(paymentMethodId, this.customerId);
   }
 
   async detachPaymentMethod(paymentMethodId: string) {
     console.log('--> CustomerAdapter: detachPaymentMethod');
-    const response = await fetch(`${API_URL}/detach-payment-method`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        paymentMethodId,
-      }),
-    });
-    const result = await response.json();
-    return result.paymentMethod;
+    return await detachPaymentMethod(paymentMethodId);
   }
 
   async setSelectedPaymentOption(paymentOption: CustomerPaymentOption | null) {
     console.log('--> CustomerAdapter: setSelectedPaymentOption');
-    await fetch(`${API_URL}/set-payment-option`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        customerId: this.customerId,
-        paymentOption,
-      }),
-    });
-    return;
+    savedPaymentOptions.set(this.customerId, paymentOption);
   }
 
   async fetchSelectedPaymentOption() {
     console.log('--> CustomerAdapter: fetchSelectedPaymentOption');
-    const response = await fetch(`${API_URL}/get-payment-option`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        customerId: this.customerId,
-      }),
-    });
-    const result = await response.json();
-    return result.savedPaymentOption;
+    return savedPaymentOptions.get(this.customerId) ?? null;
   }
 }

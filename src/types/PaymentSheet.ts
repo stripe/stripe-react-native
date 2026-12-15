@@ -630,8 +630,6 @@ export type IntentConfiguration = {
 
   /* Information about the payment (PaymentIntent) or setup (SetupIntent).*/
   mode: Mode;
-  /* A list of payment method types to display to the customer. If undefined or empty, we dynamically determine the payment methods using your Stripe Dashboard settings. */
-  paymentMethodTypes?: Array<string>;
   /** The connected account whose payment method configurations will apply to the PaymentSheet session.
    * Affects the allowed payment methods and whether card brand choice is enabled.
    * If saved, the payment method will be saved to your platform account. See our
@@ -639,7 +637,43 @@ export type IntentConfiguration = {
    * for more information.
    */
   onBehalfOf?: string;
-};
+} & PaymentMethodTypesConfiguration;
+
+export type PaymentMethodTypesConfiguration =
+  | {
+      /*
+       * A list of payment method types to display to the customer. If not set, we
+       * dynamically determine the payment methods using your [Stripe
+       * Dashboard](https://dashboard.stripe.com/settings/payment_methods) settings.
+       *
+       * Set this to the same list you pass as `payment_method_types` when
+       * creating the PaymentIntent or SetupIntent on your server. If you don't set
+       * that parameter on your server, leave this option undefined.
+       */
+      paymentMethodTypes?: Array<string>;
+      allowedPaymentMethodTypes?: never;
+      excludedPaymentMethodTypes?: never;
+    }
+  | {
+      paymentMethodTypes?: never;
+      /**
+       * A list of allowed payment method types to display. Incompatible types
+       * are filtered out.
+       *
+       * Set this to the same list you pass as `allowed_payment_method_types`
+       * when creating the PaymentIntent or SetupIntent on your server. If you
+       * don't set that parameter on your server, leave this option undefined.
+       */
+      allowedPaymentMethodTypes?: Array<string>;
+      /**
+       * A list of payment method types to exclude from dynamic payment methods.
+       *
+       * Set this to the same list you pass as `excluded_payment_method_types` when
+       * creating the PaymentIntent or SetupIntent on your server. If you don't
+       * set that parameter on your server, leave this option unset.
+       */
+      excludedPaymentMethodTypes?: Array<string>;
+    };
 
 export type Mode = PaymentMode | SetupMode;
 

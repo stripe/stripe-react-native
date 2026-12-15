@@ -12,9 +12,9 @@ import com.reactnativestripesdk.utils.isDarkTheme
 import com.reactnativestripesdk.utils.mapError
 import com.stripe.android.checkout.CheckoutElementsController
 import com.stripe.android.checkout.CheckoutElementsController.Session
+import com.stripe.android.checkout.CheckoutSessionPreview
 import com.stripe.android.core.exception.StripeException
 import com.stripe.android.core.reactnative.ReactNativeSdkInternal
-import com.stripe.android.paymentelement.CheckoutSessionPreview
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -70,17 +70,10 @@ internal object CheckoutSessionSerializer {
     }
   }
 
-  fun serialize(
-    result: CheckoutElementsController.Result,
-    sessionStatus: Session.Status?,
-    context: Context,
-  ): WritableMap = when (result) {
+  fun serialize(result: CheckoutElementsController.Result): WritableMap = when (result) {
     is CheckoutElementsController.Result.Completed -> Arguments.createMap().apply {
-      val completeStatus = checkNotNull(sessionStatus as? Session.Status.Complete) {
-        "Checkout completed without a complete session."
-      }
       putString("status", "completed")
-      putString("paymentStatus", serializePaymentStatus(completeStatus.paymentStatus))
+      putString("paymentStatus", serializePaymentStatus(result.paymentStatus))
     }
     is CheckoutElementsController.Result.Canceled -> Arguments.createMap().apply { putString("status", "canceled") }
     is CheckoutElementsController.Result.Failed -> {
@@ -89,7 +82,7 @@ internal object CheckoutSessionSerializer {
         code = checkoutErrorCode(result.error),
         message = result.error.message,
         // Checkout reports its customer-facing message separately from the diagnostic error.
-        localizedMessage = checkoutLocalizedMessage(result.displayMessage, context),
+        localizedMessage = result.displayMessage,
         declineCode = stripeError?.declineCode,
         type = stripeError?.type,
         stripeErrorCode = stripeError?.code,

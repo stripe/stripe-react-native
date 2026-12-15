@@ -4,7 +4,7 @@ import { Alert, StyleSheet, TextInput } from 'react-native';
 import { useConfirmSetupIntent } from '@stripe/stripe-react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
+import { createSetupIntent } from '../api/backend';
 import { colors } from '../colors';
 
 export default function SepaSetupFuturePaymentScreen() {
@@ -13,17 +13,10 @@ export default function SepaSetupFuturePaymentScreen() {
   const { confirmSetupIntent, loading } = useConfirmSetupIntent();
 
   const createSetupIntentOnBackend = async (customerEmail: string) => {
-    const response = await fetch(`${API_URL}/create-setup-intent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email: customerEmail,
-        payment_method_types: ['sepa_debit'],
-      }),
+    const { clientSecret } = await createSetupIntent({
+      email: customerEmail,
+      payment_method_types: ['sepa_debit'],
     });
-    const { clientSecret } = await response.json();
 
     return clientSecret;
   };

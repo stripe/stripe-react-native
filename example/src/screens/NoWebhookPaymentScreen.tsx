@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, StyleSheet } from 'react-native';
 import { CardField, useStripe } from '@stripe/stripe-react-native';
-import { API_URL } from '../Config';
+import { confirmOnServer, createPaymentIntent } from '../api/backend';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { BillingDetails, PaymentIntent } from '@stripe/stripe-react-native';
@@ -10,37 +10,14 @@ export default function NoWebhookPaymentScreen() {
   const [loading, setLoading] = useState(false);
   const { createPaymentMethod, handleNextAction } = useStripe();
 
-  const callNoWebhookPayEndpoint = async (
-    data:
-      | {
-          useStripeSdk: boolean;
-          paymentMethodId: string;
-          currency: string;
-          items: string[];
-        }
-      | { paymentIntentId: string }
-  ) => {
-    const response = await fetch(`${API_URL}/pay-without-webhooks`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(data),
-    });
-    return await response.json();
-  };
-
-  const confirmIntent = async (paymentIntentId: string) => {
+  const confirmIntent = async (clientSecret: string) => {
     // Call API to confirm intent
-    const { clientSecret, error, requiresAction } =
-      await callNoWebhookPayEndpoint({
-        paymentIntentId,
-      });
+    const { status, error } = await confirmOnServer({ clientSecret });
 
     if (error) {
       // Error during confirming Intent
       Alert.alert('Error', error);
-    } else if (clientSecret && !requiresAction) {
+    } else if (status === 'succeeded') {
       Alert.alert('Success', 'The payment was confirmed successfully!');
     }
   };
@@ -76,23 +53,25 @@ export default function NoWebhookPaymentScreen() {
       return;
     }
 
-    // 3. call API to create PaymentIntent
-    const paymentIntentResult = await callNoWebhookPayEndpoint({
-      useStripeSdk: true,
-      paymentMethodId: paymentMethod.id,
+    // 3. call API to create a PaymentIntent and confirm it on the server
+    const { clientSecret, error: createError } = await createPaymentIntent({
       currency: 'usd', // mocked data
       items: ['id-1'],
+      manualConfirmation: true,
     });
+    const { status, error: confirmError } = createError
+      ? { status: undefined, error: createError }
+      : await confirmOnServer({
+          clientSecret,
+          paymentMethodId: paymentMethod.id,
+          useStripeSdk: true,
+        });
+    const requiresAction = status === 'requires_action';
 
-    const {
-      clientSecret,
-      error: paymentIntentError,
-      requiresAction,
-    } = paymentIntentResult;
-
-    if (paymentIntentError) {
+    if (confirmError) {
       // Error during creating or confirming Intent
-      Alert.alert('Error', paymentIntentError);
+      Alert.alert('Error', confirmError);
+      setLoading(false);
       return;
     }
 
@@ -118,7 +97,7 @@ export default function NoWebhookPaymentScreen() {
           paymentIntent.status === PaymentIntent.Status.RequiresConfirmation
         ) {
           // 5. Call API to confirm intent
-          await confirmIntent(paymentIntent.id);
+          await confirmIntent(clientSecret);
         } else {
           // Payment succedeed
           Alert.alert('Success', 'The payment was confirmed successfully!');

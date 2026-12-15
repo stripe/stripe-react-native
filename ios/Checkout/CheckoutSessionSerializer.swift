@@ -36,9 +36,13 @@ enum CheckoutSessionSerializer {
             return ["status": "canceled"]
         case .failed(let error):
             // The error's localizedMessage is native Checkout's customer-facing description.
-            // TODO: Native Checkout doesn't yet fall back to a generic message when the server's
-            // error message is null. Remove this note once the native SDK provides that fallback.
             var result = Errors.createError(checkoutErrorCode(for: error), error) as! [String: Any]
+            if let debugDescription = checkoutDebugDescription(for: error),
+               var details = result["error"] as? [String: Any] {
+                // Native Checkout errors explain what went wrong only in their debug description.
+                details["message"] = debugDescription
+                result["error"] = details
+            }
             result["status"] = "failed"
             return result
         }

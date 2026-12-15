@@ -65,6 +65,13 @@ enum CheckoutTestFixtures {
                     "total": 2250,
                 ],
             ], ],
+            "total_summary": [
+                "subtotal": 2100,
+                "total": 2250,
+                "tax_exclusive": 150,
+                "tax_inclusive": 0,
+                "total_tax_amounts": [],
+            ],
             "merchant_info": ["country": "US"],
             "elements_session_id": "es_test",
             "ordered_payment_method_types_and_wallets": paymentMethods,

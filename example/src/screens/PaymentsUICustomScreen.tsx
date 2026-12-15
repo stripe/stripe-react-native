@@ -9,7 +9,7 @@ import { colors } from '../colors';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import SelectedPaymentOption from '../components/SelectedPaymentOption';
-import { API_URL } from '../Config';
+import * as backend from '../api/backend';
 import CustomerSessionSwitch from '../components/CustomerSessionSwitch';
 import { getClientSecretParams } from '../helpers';
 
@@ -28,26 +28,17 @@ export default function PaymentsUICustomScreen() {
   );
 
   const fetchPaymentSheetParams = async (customer_key_type: string) => {
-    const response = await fetch(`${API_URL}/payment-sheet`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        customer_key_type,
-      }),
-    });
+    const params = await backend.fetchPaymentSheetParams(customer_key_type);
 
     if (customer_key_type === 'customer_session') {
-      const { paymentIntent, customerSessionClientSecret, customer } =
-        await response.json();
+      const { paymentIntent, customerSessionClientSecret, customer } = params;
       return {
         paymentIntent,
         customerSessionClientSecret,
         customer,
       };
     } else {
-      const { paymentIntent, ephemeralKey, customer } = await response.json();
+      const { paymentIntent, ephemeralKey, customer } = params;
       return {
         paymentIntent,
         ephemeralKey,

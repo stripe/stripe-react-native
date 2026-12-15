@@ -1,3 +1,8 @@
+# Not run in CI (local-only): the Checkout example screens still use the us_tax
+# test merchant on the old playground backend, and "Status: ready" never
+# appears. Failing on master since the playground key leak.
+# To re-enable when MOBILESDK-5248 is done, move this file back to e2e-tests/ and
+# change the helper paths from ../helpers/ back to helpers/.
 appId: ${APP_ID}
 ---
 - launchApp:
@@ -22,7 +27,7 @@ appId: ${APP_ID}
 - assertVisible: 'Classic T-Shirt'
 - assertVisible: 'Zip-Up Hoodie'
 - runFlow:
-    file: helpers/checkout-disable-apple-pay.yml
+    file: ../helpers/checkout-disable-apple-pay.yml
 - waitForAnimationToEnd
 - tapOn:
     id: 'checkout-create-session'
@@ -46,5 +51,5 @@ appId: ${APP_ID}
     id: 'checkout-status'
 - assertVisible: 'Status: ready'
 - runFlow:
-    file: helpers/checkout-open-card.yml
+    file: ../helpers/checkout-open-card.yml
 - assertVisible: 'Card number. Supported cards include.*'

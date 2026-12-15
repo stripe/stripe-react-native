@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native';
 import { colors } from '../colors';
-import { fetchClientSecret, fetchPublishableKey } from '../helpers';
+import { createAccountSession, fetchConnectAppInfo } from '../api/backend';
 
 const defaultAppearance: StripeConnectUpdateParams['appearance'] = {};
 
@@ -31,13 +31,11 @@ const ConnectScreen: React.FC<Props> = ({ children }) => {
   const [locale, setLocale] = useState(defaultLocale);
 
   useEffect(() => {
-    fetchPublishableKey().then((publishableKey) => {
-      if (!publishableKey) return;
-
+    fetchConnectAppInfo().then(({ publishableKey, account }) => {
       setStripeConnectInstance(
         loadConnectAndInitialize({
           publishableKey: publishableKey,
-          fetchClientSecret,
+          fetchClientSecret: () => createAccountSession(account),
           appearance: defaultAppearance,
           locale: defaultLocale,
         })

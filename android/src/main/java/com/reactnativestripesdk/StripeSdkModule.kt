@@ -71,6 +71,7 @@ import com.stripe.android.PaymentAuthConfig
 import com.stripe.android.PaymentConfiguration
 import com.stripe.android.Stripe
 import com.stripe.android.checkout.CheckoutElementsController
+import com.stripe.android.checkout.CheckoutSessionPreview
 import com.stripe.android.core.ApiVersion
 import com.stripe.android.core.AppInfo
 import com.stripe.android.core.reactnative.ReactNativeAnalytics
@@ -85,7 +86,6 @@ import com.stripe.android.model.PaymentMethod
 import com.stripe.android.model.RadarSession
 import com.stripe.android.model.SetupIntent
 import com.stripe.android.model.Token
-import com.stripe.android.paymentelement.CheckoutSessionPreview
 import com.stripe.android.payments.bankaccount.CollectBankAccountConfiguration
 import com.stripe.android.paymentsheet.PaymentSheet
 import kotlinx.coroutines.CompletableDeferred
@@ -657,14 +657,14 @@ class StripeSdkModule(
       PaymentMethodCreateParamsFactory(paymentMethodData, options, cardFieldView, cardFormView)
 
     try {
-      val confirmParams =
+      var confirmParams =
         factory.createParams(
           paymentIntentClientSecret,
           paymentMethodType,
           isPaymentIntent = true,
         ) as ConfirmPaymentIntentParams
       urlScheme?.let {
-        confirmParams.returnUrl = mapToReturnURL(urlScheme)
+        confirmParams = confirmParams.copy(returnUrl = mapToReturnURL(urlScheme))
       }
       confirmParams.shipping =
         mapToShippingDetails(paymentMethodData?.getMap("shippingDetails"))
@@ -744,14 +744,14 @@ class StripeSdkModule(
       )
 
     try {
-      val confirmParams =
+      var confirmParams =
         factory.createParams(
           setupIntentClientSecret,
           paymentMethodType,
           isPaymentIntent = false,
         ) as ConfirmSetupIntentParams
       urlScheme?.let {
-        confirmParams.returnUrl = mapToReturnURL(urlScheme)
+        confirmParams = confirmParams.copy(returnUrl = mapToReturnURL(urlScheme))
       }
       unregisterStripeUIManager(paymentLauncherManager)
       paymentLauncherManager =

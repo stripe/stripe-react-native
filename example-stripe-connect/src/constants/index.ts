@@ -13,7 +13,7 @@ import type {
 import { APPEARANCE_PRESETS } from './appearancePresets';
 
 export const DEFAULT_BACKEND_URL =
-  'https://stripe-connect-mobile-example-v1.stripedemos.com/';
+  'https://stripe-mobile-example-ci-backends.vercelapp.stripe.dev/connect/';
 
 // Configuration objects for onboarding settings with labels
 const FIELD_OPTIONS_CONFIG: Record<FieldOption | 'default', string> = {
@@ -220,6 +220,7 @@ export const STORAGE_KEYS = {
   ONBOARDING_SETTINGS: '@stripe_connect_demo:onboarding_settings',
   PAYMENTS_FILTER_SETTINGS: '@stripe_connect_demo:payments_filter_settings',
   VIEW_CONTROLLER_SETTINGS: '@stripe_connect_demo:view_controller_settings',
+  REQUIRE_STRIPE_SIGN_IN: '@stripe_connect_demo:require_stripe_sign_in',
 };
 
 // Export appearance preset names as an array

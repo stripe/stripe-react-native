@@ -151,6 +151,22 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
             checkoutRejectionError(CheckoutBridgeError.destroyed).userInfo["localizedMessage"] as? String,
             checkoutUnexpectedErrorMessage()
         )
+
+        // Native Checkout errors show customers a generic message, and explain what went wrong in the
+        // diagnostic message.
+        let checkoutError = CheckoutError.timedOut
+        XCTAssertEqual(
+            checkoutRejectionError(checkoutError).userInfo["localizedMessage"] as? String,
+            checkoutUnexpectedErrorMessage()
+        )
+        XCTAssertEqual(
+            checkoutDebugDescription(for: checkoutError),
+            "Timed out waiting for a Checkout operation to complete."
+        )
+        // ...while errors whose localized description describes the failure, such as API errors, use it
+        // as the diagnostic message instead.
+        XCTAssertNil(checkoutDebugDescription(for: CheckoutError.apiError(message: "This promotion code is invalid.")))
+        XCTAssertNil(checkoutDebugDescription(for: nativeError))
     }
 
     func test_confirmationRejectsConcurrentAttemptsAndCancelsIfDestroyedBeforeStarting() async throws {

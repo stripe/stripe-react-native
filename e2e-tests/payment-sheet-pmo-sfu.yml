@@ -5,6 +5,8 @@ appId: ${APP_ID}
 - tapOn: "More payment scenarios"
 - tapOn: "PaymentSheet with PMO SFU"
 - tapOn: "Checkout"
+- runFlow:
+    file: helpers/dismiss-link-verification.yml
 - tapOn:
     text: "Card"
     optional: true

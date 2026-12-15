@@ -3,7 +3,11 @@ import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useStripe } from '@stripe/stripe-react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { API_URL } from '../Config';
+import {
+  attachPaymentMethod,
+  confirmOnServer,
+  createPaymentIntent,
+} from '../api/backend';
 import { colors } from '../colors';
 
 export default function CVCReCollectionScreen() {
@@ -13,43 +17,26 @@ export default function CVCReCollectionScreen() {
 
   const { confirmPayment, createTokenForCVCUpdate } = useStripe();
 
-  const fetchPaymentIntentWithPaymentMethod = async () => {
-    const response = await fetch(
-      `${API_URL}/create-payment-intent-with-payment-method`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          currency: 'usd',
-          items: ['id-1'],
-          request_three_d_secure: 'any',
-          // e-mail of the customer which has set up payment method
-          email,
-        }),
-      }
-    );
-    const { clientSecret, paymentMethodId, error } = await response.json();
-
-    return { clientSecret, paymentMethodId, error };
-  };
-
-  const callNoWebhookPayEndpoint = async (data: {
-    useStripeSdk: boolean;
-    cvcToken: string;
-    currency: string;
-    items: string[];
-    email: string;
-  }) => {
-    const response = await fetch(`${API_URL}/pay-without-webhooks`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(data),
+  // Creates a PaymentIntent for a new customer and saves a test card (a Visa
+  // ending in 4242) to them: the saved card whose CVC is collected again.
+  const createPaymentIntentForSavedCard = async (
+    manualConfirmation = false
+  ) => {
+    const { clientSecret, customer, error } = await createPaymentIntent({
+      email,
+      currency: 'usd',
+      items: ['id-1'],
+      manualConfirmation,
     });
-    return await response.json();
+    if (error) {
+      return { clientSecret, paymentMethodId: undefined, error };
+    }
+    const paymentMethod = await attachPaymentMethod('pm_card_visa', customer);
+    return {
+      clientSecret,
+      paymentMethodId: paymentMethod.id,
+      error: paymentMethod.error,
+    };
   };
 
   const payAsynchronously = async () => {
@@ -63,7 +50,7 @@ export default function CVCReCollectionScreen() {
       clientSecret,
       paymentMethodId,
       error: paymentIntentError,
-    } = await fetchPaymentIntentWithPaymentMethod();
+    } = await createPaymentIntentForSavedCard();
 
     if (paymentIntentError) {
       Alert.alert('Error', paymentIntentError);
@@ -103,13 +90,20 @@ export default function CVCReCollectionScreen() {
       Alert.alert(`Error code: ${error.code}`, error.message);
       return;
     } else if (tokenId) {
-      const paymentIntent = await callNoWebhookPayEndpoint({
-        useStripeSdk: true,
-        currency: 'usd',
-        items: ['id-1'],
-        cvcToken: tokenId,
-        email,
-      });
+      // Have the server confirm the PaymentIntent with the saved card and the CVC token
+      const {
+        clientSecret,
+        paymentMethodId,
+        error: createError,
+      } = await createPaymentIntentForSavedCard(true);
+      const paymentIntent = createError
+        ? { status: undefined, error: createError }
+        : await confirmOnServer({
+            clientSecret,
+            paymentMethodId,
+            cvcToken: tokenId,
+            useStripeSdk: true,
+          });
       console.log('paymentIntent', paymentIntent);
       if (paymentIntent.error) {
         Alert.alert('Error', paymentIntent.error);

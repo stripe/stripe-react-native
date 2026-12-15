@@ -57,7 +57,11 @@ export interface CheckoutElements {
    * @CheckoutSessionPrivatePreview
    */
   removePromotionCode(): Promise<void>;
-  /** Runs a server update, then refreshes the local Checkout Session. */
+  /**
+   * Runs a server update, then refreshes the local Checkout Session. If
+   * `serverUpdate` throws, the returned promise rejects without a
+   * `localizedMessage`, so display your own message to the customer.
+   */
   runServerUpdate(serverUpdate: () => Promise<void>): Promise<void>;
   /** Clears the customer's currently selected payment option. */
   clearPaymentOption(): Promise<void>;
@@ -286,7 +290,11 @@ export namespace CheckoutElements {
      * @CheckoutSessionPrivatePreview
      */
     removePromotionCode(): Promise<void>;
-    /** Runs a server update and refreshes the local Checkout Session. */
+    /**
+     * Runs a server update and refreshes the local Checkout Session. If
+     * `serverUpdate` throws, the returned promise rejects without a
+     * `localizedMessage`, so display your own message to the customer.
+     */
     runServerUpdate(serverUpdate: () => Promise<void>): Promise<void>;
     /** Clears the customer's currently selected payment option. */
     clearPaymentOption(): Promise<void>;
