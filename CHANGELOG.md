@@ -6,6 +6,10 @@
 
 * [Added] Connect: Added the `ConnectNotificationBanner` embedded component, which shows the connected account's open tasks, like onboarding requirements and risk interventions, inline in your own screen.
 
+**Fixes**
+
+* [Fixed] Android: Connect account onboarding now lists the bank accounts linked through Financial Connections. Previously the payout step reset with "We encountered an error while loading data." after the customer linked their accounts.
+
 ## 0.87.0 - 2026-12-08
 
 **Features**
@@ -42,7 +46,6 @@ See our [migration guide](https://github.com/stripe/stripe-react-native/blob/mas
 * [Fixed] Connect: hardened validation of messages received from embedded component WebViews.
 * [Fixed] Android: Connect now loads the hosted Connect page only at its configured URL.
 * [Fixed] Connect now delivers responses only to the hosted Connect page instance that requested them.
-* [Fixed] Android: Connect account onboarding now lists the bank accounts linked through Financial Connections. Previously the payout step reset with "We encountered an error while loading data." after the customer linked their accounts.
 
 ## 0.85.1 - 2026-11-10
 
