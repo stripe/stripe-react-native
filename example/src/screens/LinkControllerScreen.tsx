@@ -24,7 +24,8 @@ type IntentMode = 'sdk-managed' | 'server-setup-intent';
 import Button from '../components/Button';
 import { colors } from '../colors';
 
-const BASE_URL = 'https://link-controller-preview-demo.stripedemos.com';
+const BASE_URL =
+  'https://link-mobile-sdk-demo-backends.vercelapp.stripe.dev/link-controller-preview-demo';
 
 interface PaymentMethodInfo {
   id: string;

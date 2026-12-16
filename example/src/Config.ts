@@ -8,7 +8,7 @@ export const ONRAMP_API_URL =
   'https://crypto-onramp-backend.vercelapp.stripe.dev';
 
 export const FINANCIAL_CONNECTIONS_API_URL =
-  'https://ios-financial-connections-playground.stripedemos.com';
+  'https://link-mobile-sdk-demo-backends.vercelapp.stripe.dev/ios-financial-connections-playground';
 
 /*
 🛠️ To test pre-collected consent in CollectBankAccountScreen:
