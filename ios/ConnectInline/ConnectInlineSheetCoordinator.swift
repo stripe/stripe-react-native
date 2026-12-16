@@ -24,6 +24,7 @@ public final class ConnectInlineSheetCoordinator: NSObject {
 
     private weak var hostView: UIView?
     private weak var webView: WKWebView?
+    private weak var observedPan: UIPanGestureRecognizer?
     private var connectJsOriginURL: URL?
     private var uiDelegateProxy: ConnectInlineUIDelegateProxy?
     private var navigationDelegateProxy: ConnectInlineNavigationDelegateProxy?
@@ -68,6 +69,8 @@ public final class ConnectInlineSheetCoordinator: NSObject {
             }
         }
         webView = nil
+        observedPan?.removeTarget(self, action: #selector(enclosingScrollViewPanned(_:)))
+        observedPan = nil
     }
 
     // MARK: - Attaching
@@ -91,6 +94,7 @@ public final class ConnectInlineSheetCoordinator: NSObject {
         if found !== webView || found.uiDelegate !== uiDelegateProxy || found.navigationDelegate !== navigationDelegateProxy {
             wrapDelegates(of: found)
         }
+        observeEnclosingScrollView()
         reportAttach(true)
     }
 
@@ -145,6 +149,37 @@ public final class ConnectInlineSheetCoordinator: NSObject {
         // WebKit reads which methods a delegate implements when it's set, so set these after the originals.
         webView.uiDelegate = uiProxy
         webView.navigationDelegate = navigationProxy
+    }
+
+    // MARK: - Enclosing scroll view
+
+    private func observeEnclosingScrollView() {
+        var ancestor = hostView?.superview
+        while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
+        let pan = (ancestor as? UIScrollView)?.panGestureRecognizer
+        guard pan !== observedPan else { return }
+        observedPan?.removeTarget(self, action: #selector(enclosingScrollViewPanned(_:)))
+        pan?.addTarget(self, action: #selector(enclosingScrollViewPanned(_:)))
+        observedPan = pan
+    }
+
+    // The web view scrolls with the finger, so to WebKit a drag that starts on a row looks like a long tap.
+    @objc private func enclosingScrollViewPanned(_ pan: UIPanGestureRecognizer) {
+        guard pan.state == .began, let webView else { return }
+        Self.cancelTouches(in: webView)
+    }
+
+    /// Disabling a gesture recognizer cancels it, which makes WebKit send `touchcancel` to the page.
+    static func cancelTouches(in root: UIView) {
+        var queue: [UIView] = [root]
+        while !queue.isEmpty {
+            let view = queue.removeFirst()
+            for recognizer in view.gestureRecognizers ?? [] where recognizer.isEnabled {
+                recognizer.isEnabled = false
+                recognizer.isEnabled = true
+            }
+            queue.append(contentsOf: view.subviews)
+        }
     }
 
     private static func findWebView(in root: UIView) -> WKWebView? {
