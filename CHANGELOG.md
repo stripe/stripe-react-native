@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**Features**
+
+* [Added] Connect: Export `EmbeddedComponent` and its prop types `CollectionOptions`, `LoadError` and `LoaderStart`, so apps can render any Connect component through one wrapper.
+
 **Fixes**
 
 * [Fixed] iOS: Scrolling a screen no longer opens a dialog from an inline Connect component, such as `ConnectNotificationBanner`, when the scroll starts on one of its buttons or rows.

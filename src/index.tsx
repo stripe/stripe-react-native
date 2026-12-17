@@ -57,9 +57,13 @@ export {
   loadConnectAndInitialize,
 } from './connect/ConnectComponentsProvider';
 export type {
+  CollectionOptions,
+  LoadError,
+  LoaderStart,
   StripeConnectInstance,
   StripeConnectInitParams,
   StripeConnectUpdateParams,
 } from './connect/connectTypes';
+export { EmbeddedComponent } from './connect/EmbeddedComponent';
 export * from './connect/Components';
 export { ConnectNotificationBanner } from './connect/NotificationBanner';
