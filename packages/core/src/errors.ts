@@ -18,6 +18,16 @@ export type StripeErrorDetails = {
   cause?: unknown;
 };
 
+/** Plain native error object. Distinct from the `StripeError` class. */
+export type StripeErrorPayload<Code extends string = StripeErrorCode> = {
+  code: Code;
+  message: string;
+  localizedMessage?: string | null;
+  declineCode?: string | null;
+  stripeErrorCode?: string | null;
+  type?: StripeApiErrorType | null;
+};
+
 const STRIPE_ERROR_MESSAGES: Record<StripeErrorCode, string> = {
   Canceled: 'The operation was canceled',
   Failed: 'The operation failed',
@@ -187,9 +197,15 @@ export function stripeErrorFromNative(
     return value;
   }
   if (value instanceof Error) {
+    const userInfo = asRecord((value as { userInfo?: unknown }).userInfo);
+    const details: StripeErrorDetails = {
+      ...(userInfo ? detailsFrom(userInfo) : {}),
+      ...detailsFrom(value as unknown as Record<string, unknown>),
+      cause: value,
+    };
     return new FailedError(
       nonEmpty(value.message) ?? STRIPE_ERROR_MESSAGES.Failed,
-      { cause: value }
+      details
     );
   }
 

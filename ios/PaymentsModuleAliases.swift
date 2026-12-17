@@ -4,3 +4,5 @@ import StripeReactNativePayments
 // Avoids importing the payments module in every root file.
 typealias Mappers = StripeReactNativePayments.Mappers
 typealias PaymentSheetAppearance = StripeReactNativePayments.PaymentSheetAppearance
+typealias Errors = StripeReactNativePayments.Errors
+typealias ErrorType = StripeReactNativePayments.ErrorType

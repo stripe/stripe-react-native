@@ -63,7 +63,7 @@ class PaymentMethodMessagingElementConfigurationException(
   message: String,
 ) : Exception(message)
 
-internal fun mapError(
+fun mapError(
   code: String,
   message: String?,
   localizedMessage: String?,
@@ -84,12 +84,12 @@ internal fun mapError(
   return map
 }
 
-internal fun createError(
+fun createError(
   code: String,
   message: String?,
 ): WritableMap = mapError(code, message, message, null, null, null)
 
-internal fun createMissingActivityError(): WritableMap =
+fun createMissingActivityError(): WritableMap =
   mapError(
     "Failed",
     "Activity doesn't exist yet. You can safely retry this method.",
@@ -99,7 +99,7 @@ internal fun createMissingActivityError(): WritableMap =
     null,
   )
 
-internal fun createError(
+fun createError(
   code: String,
   error: PaymentIntent.Error?,
 ): WritableMap =
@@ -112,7 +112,7 @@ internal fun createError(
     error?.code,
   )
 
-internal fun createError(
+fun createError(
   code: String,
   error: SetupIntent.Error?,
 ): WritableMap =
@@ -125,7 +125,7 @@ internal fun createError(
     error?.code,
   )
 
-internal fun createError(
+fun createError(
   code: String,
   error: Exception,
 ): WritableMap =
@@ -183,7 +183,7 @@ internal fun createError(
     else -> mapError(code, error.message, error.localizedMessage.orEmpty(), null, null, null)
   }
 
-internal fun createError(
+fun createError(
   code: String,
   error: Throwable,
 ): WritableMap {
@@ -193,14 +193,13 @@ internal fun createError(
   return mapError(code, error.message, error.localizedMessage, null, null, null)
 }
 
-internal fun createCanceledError(message: String? = null): WritableMap =
+fun createCanceledError(message: String? = null): WritableMap =
   createError(ErrorType.Canceled.toString(), message)
 
-internal fun createFailedError(error: Throwable): WritableMap = createError(ErrorType.Failed.toString(), error)
+fun createFailedError(error: Throwable): WritableMap = createError(ErrorType.Failed.toString(), error)
 
-internal fun createMissingInitError(): WritableMap =
+fun createMissingInitError(): WritableMap =
   createError(
     ErrorType.Failed.toString(),
-    "Stripe has not been initialized. Initialize Stripe in your app with the StripeProvider component " +
-      "or the initStripe method.",
+    "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.",
   )
