@@ -2,17 +2,17 @@ import React from 'react';
 import { Alert, Image, StyleSheet } from 'react-native';
 import { CustomerSheet } from '@stripe/stripe-react-native';
 import { PaymentSheet } from '@stripe/stripe-react-native';
+import type {
+  ClientSecretProvider,
+  CustomerSessionClientSecret,
+  CustomerSheetInitParams,
+} from '@stripe/stripe-react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import {
   createCustomerSetupIntent,
   createCustomerSheetSession,
 } from '../api/backend';
-import {
-  ClientSecretProvider,
-  CustomerSessionClientSecret,
-  CustomerSheetInitParams,
-} from '../../../src/types/CustomerSheet';
 
 class MyClientSecretProvider implements ClientSecretProvider {
   customerId?: string | null = null;
