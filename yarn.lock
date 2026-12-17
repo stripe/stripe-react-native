@@ -2953,6 +2953,54 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@stripe/react-native-connect@workspace:packages/connect":
+  version: 0.0.0-use.local
+  resolution: "@stripe/react-native-connect@workspace:packages/connect"
+  languageName: unknown
+  linkType: soft
+
+"@stripe/react-native-core@workspace:packages/core":
+  version: 0.0.0-use.local
+  resolution: "@stripe/react-native-core@workspace:packages/core"
+  languageName: unknown
+  linkType: soft
+
+"@stripe/react-native-eslint-config@workspace:tooling/eslint-config":
+  version: 0.0.0-use.local
+  resolution: "@stripe/react-native-eslint-config@workspace:tooling/eslint-config"
+  languageName: unknown
+  linkType: soft
+
+"@stripe/react-native-financial-connections@workspace:packages/financial-connections":
+  version: 0.0.0-use.local
+  resolution: "@stripe/react-native-financial-connections@workspace:packages/financial-connections"
+  languageName: unknown
+  linkType: soft
+
+"@stripe/react-native-issuing@workspace:packages/issuing":
+  version: 0.0.0-use.local
+  resolution: "@stripe/react-native-issuing@workspace:packages/issuing"
+  languageName: unknown
+  linkType: soft
+
+"@stripe/react-native-onramp@workspace:packages/onramp":
+  version: 0.0.0-use.local
+  resolution: "@stripe/react-native-onramp@workspace:packages/onramp"
+  languageName: unknown
+  linkType: soft
+
+"@stripe/react-native-payments@workspace:packages/payments":
+  version: 0.0.0-use.local
+  resolution: "@stripe/react-native-payments@workspace:packages/payments"
+  languageName: unknown
+  linkType: soft
+
+"@stripe/react-native-typescript-config@workspace:tooling/typescript-config":
+  version: 0.0.0-use.local
+  resolution: "@stripe/react-native-typescript-config@workspace:tooling/typescript-config"
+  languageName: unknown
+  linkType: soft
+
 "@stripe/stripe-react-native@workspace:.":
   version: 0.0.0-use.local
   resolution: "@stripe/stripe-react-native@workspace:."
