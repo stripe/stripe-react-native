@@ -5,6 +5,7 @@
 **Fixes**
 
 * [Fixed] iOS: Scrolling a screen no longer opens a dialog from an inline Connect component, such as `ConnectNotificationBanner`, when the scroll starts on one of its buttons or rows.
+* [Fixed] Android: `threeDSecureParams.nextButton` customization is now applied to the Next button instead of the Select button.
 
 ## 0.88.0 - 2026-12-15
 
