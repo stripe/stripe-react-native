@@ -7,6 +7,16 @@ import XCTest
 private final class FakeReactNativeWebView: UIView, WKScriptMessageHandler, WKNavigationDelegate {
     let webView: WKWebView
     private(set) var messages: [String] = []
+    private var expectedMessage: String?
+    private var messageArrived: XCTestExpectation?
+
+    /// Fulfilled from the script-message handler when `body` arrives after this call.
+    func expectMessage(_ body: String) -> XCTestExpectation {
+        let arrived = XCTestExpectation(description: "script message \(body)")
+        expectedMessage = body
+        messageArrived = arrived
+        return arrived
+    }
 
     init(configuration: WKWebViewConfiguration) {
         webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 200), configuration: configuration)
@@ -21,7 +31,13 @@ private final class FakeReactNativeWebView: UIView, WKScriptMessageHandler, WKNa
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        messages.append(message.body as? String ?? "")
+        let body = message.body as? String ?? ""
+        messages.append(body)
+        if body == expectedMessage, let arrived = messageArrived {
+            expectedMessage = nil
+            messageArrived = nil
+            arrived.fulfill()
+        }
     }
 
     func webView(
@@ -102,8 +118,10 @@ final class ConnectInlineSheetCoordinatorTests: XCTestCase {
         window.sheetCloseRequested = function (message) { post('sheetCloseRequested:' + message.sheetId); };
         </script>\(body)<script>post('loaded');</script></body></html>
         """
+        let loaded = reactNativeWebView.expectMessage("loaded")
         reactNativeWebView.webView.loadHTMLString(html, baseURL: pageURL)
-        waitUntil { self.reactNativeWebView.messages.contains("loaded") }
+        // Bound on WebContent and Networking process launch. The assertion is that `loaded` arrived.
+        wait(for: [loaded], timeout: 90)
     }
 
     private func openSheet() -> ConnectInlineSheetViewController? {
