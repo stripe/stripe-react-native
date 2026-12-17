@@ -1425,6 +1425,17 @@ export enum CollectionMode {
     NEVER = "never"
 }
 
+// @public (undocumented)
+export type CollectionOptions = {
+    fields: 'currently_due' | 'eventually_due';
+    futureRequirements?: 'omit' | 'include';
+    requirements?: {
+        only: string[];
+    } | {
+        exclude: string[];
+    };
+};
+
 // @public
 type CollectPaymentMethodResult = {
     displayData: PaymentMethodDisplayData;
@@ -2109,6 +2120,11 @@ export interface EdgeInsetsConfig {
     // (undocumented)
     top?: number;
 }
+
+// Warning: (ae-forgotten-export) The symbol "EmbeddedComponentProps" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export function EmbeddedComponent(props: EmbeddedComponentProps): React_2.JSX.Element | null;
 
 // @public
 export type EmbeddedFormSheetAction = {
@@ -2922,6 +2938,17 @@ type LinkUserInfo = {
 //
 // @public
 export const loadConnectAndInitialize: LoadConnectAndInitialize;
+
+// @public (undocumented)
+export type LoadError = {
+    elementTagName: string;
+    error: EmbeddedError;
+};
+
+// @public (undocumented)
+export type LoaderStart = {
+    elementTagName: string;
+};
 
 // @public (undocumented)
 type MandateData = {
@@ -4950,8 +4977,8 @@ interface WeChatPayParams_2 {
 //
 // src/components/CustomerSheet.tsx:383:27 - (ae-forgotten-export) The symbol "Component" needs to be exported by the entry point index.d.ts
 // src/connect/Components.tsx:88:3 - (ae-forgotten-export) The symbol "StepChange" needs to be exported by the entry point index.d.ts
-// src/connect/Components.tsx:92:3 - (ae-forgotten-export) The symbol "CollectionOptions" needs to be exported by the entry point index.d.ts
 // src/connect/Components.tsx:243:3 - (ae-forgotten-export) The symbol "PaymentsListDefaultFilters" needs to be exported by the entry point index.d.ts
+// src/connect/connectTypes.ts:9:3 - (ae-forgotten-export) The symbol "EmbeddedError" needs to be exported by the entry point index.d.ts
 // src/connect/connectTypes.ts:208:3 - (ae-forgotten-export) The symbol "AppearanceOptions" needs to be exported by the entry point index.d.ts
 // src/connect/connectTypes.ts:218:3 - (ae-forgotten-export) The symbol "CssFontSource" needs to be exported by the entry point index.d.ts
 // src/connect/connectTypes.ts:218:3 - (ae-forgotten-export) The symbol "CustomFontSource" needs to be exported by the entry point index.d.ts
