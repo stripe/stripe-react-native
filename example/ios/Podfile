@@ -3,6 +3,7 @@ ws_dir = ws_dir.parent until
   File.exist?("#{ws_dir}/node_modules/react-native-test-app/test_app.rb") ||
   ws_dir.expand_path.to_s == '/'
 require "#{ws_dir}/node_modules/react-native-test-app/test_app.rb"
+require_relative 'xcode27_build_settings'
 
 workspace 'example.xcworkspace'
 
@@ -55,17 +56,48 @@ options = {
     # header search paths rather than a declared module dependency, which
     # Xcode 27's stricter dependency scanner now catches where prior Xcodes
     # didn't. Apple's documented remedy for a framework module mixing modular
-    # and non-modular headers this way is to allow it. This must be set on
+    # and non-modular headers this way is to allow it. Xcode 27's explicit
+    # modules also treat React's umbrella as incomplete (RCTViewManager.h and
+    # the rest) when Core is built from source, so explicit modules stay off
+    # only in that case. The prebuilt core (RCT_USE_PREBUILT_RNCORE default
+    # 1, React Native 0.87) keeps explicit modules on. The incomplete-umbrella
+    # diagnostic is not fatal for C, C++/ObjC++, or Swift. This must be set on
     # every target that transitively imports ReactNativeHost too, since the
-    # flag that gets baked into its precompiled module comes from whichever
-    # target is doing the importing, not from ReactNativeHost's own target
-    # (see the matching fix in post_integrate below for ReactTestApp itself,
-    # which lives in a separate project).
+    # flag that gets
+    # baked into its precompiled module comes from whichever target is doing
+    # the importing, not from ReactNativeHost's own target (see the matching
+    # fix in post_integrate below for ReactTestApp itself, which lives in a
+    # separate project).
     installer.pods_project.targets.each do |target|
       target.build_configurations.each do |config|
-        config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
+        apply_xcode27_incomplete_umbrella_fixes(config)
       end
     end
+    # RNKeychainManager.h imports "RNKeychainSpec.h". Dynamic frameworks copy
+    # that header to ReactCodegen.framework/Headers/RNKeychainSpec/, and the
+    # target's codegen search path is only the Headers directory. The bare
+    # filename is what codegen writes under ios/build/generated.
+    keychain_spec_headers = '"$(PODS_ROOT)/../build/generated/ios/ReactCodegen/RNKeychainSpec"'
+    installer.pods_project.targets.each do |target|
+      next unless target.name == 'RNKeychain'
+      target.build_configurations.each do |config|
+        paths = config.build_settings['HEADER_SEARCH_PATHS']
+        paths = ['$(inherited)'] if paths.nil?
+        paths = paths.split(' ') if paths.is_a?(String)
+        paths = Array(paths)
+        next if paths.any? { |entry| entry.to_s.include?('ReactCodegen/RNKeychainSpec') }
+        paths << '$(inherited)' unless paths.any? { |entry| entry.to_s.include?('$(inherited)') }
+        paths << keychain_spec_headers
+        config.build_settings['HEADER_SEARCH_PATHS'] = paths
+      end
+    end
+    # RCTAssert.h has no include guard. Building Core from source compiles
+    # RCTUtils.mm against both the source and Pods/Headers/Public. Those must
+    # be the same file. Prebuilt core does not run this rewrite.
+    rewrite_public_react_headers_for_source_build(
+      File.join(installer.sandbox.root, 'Headers/Public'),
+      File.expand_path('../node_modules/react-native', __dir__)
+    )
   end,
 }
 
@@ -148,10 +180,12 @@ post_integrate do |_installer|
   # *consumer's* CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES
   # setting, not ReactNativeHost's own, that determines whether Xcode 27's
   # dependency scanner errors when precompiling ReactNativeHost's module for
-  # this project. Apply the same fix here.
+  # this project. Swift tests fail the same way on React's incomplete
+  # umbrella unless -Wno-incomplete-umbrella reaches clang through -Xcc.
+  # Apply the same fix here.
   project.targets.each do |target|
     target.build_configurations.each do |config|
-      config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
+      apply_xcode27_incomplete_umbrella_fixes(config)
     end
   end
 
