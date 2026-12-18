@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { Icon, Label, NativeTabs } from 'expo-router/unstable-native-tabs';
+import { NativeTabs } from 'expo-router/native-tabs';
 
 const COMPONENT_LABELS: Record<string, string> = {
   onboarding: 'Onboarding',
@@ -15,8 +15,8 @@ export default function TabLayout() {
   return (
     <NativeTabs>
       <NativeTabs.Trigger name="[component]">
-        <Label>{label}</Label>
-        <Icon sf="star" />
+        <NativeTabs.Trigger.Label>{label}</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="star" />
       </NativeTabs.Trigger>
     </NativeTabs>
   );

@@ -307,9 +307,9 @@ When the app launches for the first time (no saved settings):
 ## Dependencies
 
 ### Core Dependencies
-- `expo` ~54.0.25
-- `react` 19.1.0
-- `react-native` 0.81.5
+- `expo` ~58.0.25
+- `react` 19.3.0
+- `react-native` 0.88.1
 - `@stripe/stripe-react-native` (linked from parent directory)
 
 ### Navigation & Routing
