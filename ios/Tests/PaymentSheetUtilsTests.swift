@@ -3,6 +3,39 @@ import PassKit
 @_spi(ExperimentalAllowsRemovalOfLastSavedPaymentMethodAPI) @_spi(ReactNativeSDK) @_spi(CardFundingFilteringPrivatePreview) import StripePaymentSheet
 import XCTest
 
+private final class IntentErrorEmitter: NSObject, StripeSdkEmitter {
+    var loadingFailed: [[String: Any]] = []
+
+    func emitEmbeddedPaymentElementLoadingFailed(_ value: [String: Any]) {
+        loadingFailed.append(value)
+    }
+
+    func emitCheckoutServerUpdateRequested(_ value: [String: Any]) {}
+    func emitOnConfirmHandlerCallback(_ value: [String: Any]) {}
+    func emitOnConfirmationTokenHandlerCallback(_ value: [String: Any]) {}
+    func emitOnFinancialConnectionsEvent(_ value: [String: Any]) {}
+    func emitOnOrderTrackingCallback() {}
+    func emitOnCustomerAdapterFetchPaymentMethodsCallback() {}
+    func emitOnCustomerAdapterAttachPaymentMethodCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterDetachPaymentMethodCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterSetSelectedPaymentOptionCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterFetchSelectedPaymentOptionCallback() {}
+    func emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback() {}
+    func emitOnCustomerSessionProviderSetupIntentClientSecret() {}
+    func emitOnCustomerSessionProviderCustomerSessionClientSecret(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementDidUpdateHeight(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementWillPresent() {}
+    func emitEmbeddedPaymentElementDidUpdatePaymentOption(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementFormSheetConfirmComplete(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementRowSelectionImmediateAction() {}
+    func emitOnCustomPaymentMethodConfirmHandlerCallback(_ value: [String: Any]) {}
+    func emitPaymentMethodMessagingElementDidUpdateHeight(_ value: [String: Any]) {}
+    func emitPaymentMethodMessagingElementConfigureResult(_ value: [String: Any]) {}
+    func emitCheckoutControllerDidUpdate(_ value: [String: Any]) {}
+    func emitCheckoutControllerDidSelectPaymentOption(_ value: [String: Any]) {}
+    func emitCheckoutExpressCheckoutDidComplete(_ value: [String: Any]) {}
+}
+
 class PaymentSheetUtilsTests: XCTestCase {
 
     @available(iOS 16.0, *)
@@ -869,4 +902,128 @@ class PaymentSheetUtilsTests: XCTestCase {
         XCTAssertNil(address?.line2)
         XCTAssertNil(address?.state)
     }
+
+    func test_buildIntentConfiguration_params_missingMode() {
+        let result = StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: [:])
+        guard case .failure(let error) = result else {
+            return XCTFail("Expected missing mode to fail")
+        }
+        XCTAssertEqual(
+            error.message,
+            "One of `paymentIntentClientSecret`, `setupIntentClientSecret`, or `intentConfiguration.mode` is required"
+        )
+    }
+
+    func test_buildIntentConfiguration_params_neitherHandler() {
+        let params: NSDictionary = [
+            "mode": ["type": "payment", "amount": 1099, "currencyCode": "usd"],
+        ]
+        let result = StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params)
+        guard case .failure(let error) = result else {
+            return XCTFail("Expected a missing handler to fail")
+        }
+        XCTAssertEqual(
+            error.message,
+            "You must provide either `intentConfiguration.confirmHandler` or `intentConfiguration.confirmationTokenConfirmHandler` if you are not passing an intent client secret"
+        )
+    }
+
+    func test_buildIntentConfiguration_params_bothHandlers() {
+        let params: NSDictionary = [
+            "mode": ["type": "payment", "amount": 1099, "currencyCode": "usd"],
+            "confirmHandler": true,
+            "confirmationTokenConfirmHandler": true,
+        ]
+        let result = StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params)
+        guard case .failure(let error) = result else {
+            return XCTFail("Expected both handlers to fail")
+        }
+        XCTAssertEqual(
+            error.message,
+            "You must provide either `confirmHandler` or `confirmationTokenConfirmHandler`, but not both"
+        )
+    }
+
+    func test_buildIntentConfiguration_params_invalidMode() {
+        let params: NSDictionary = [
+            "mode": ["type": "unknown"],
+            "confirmHandler": true,
+        ]
+        let result = StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params)
+        guard case .failure(let error) = result else {
+            return XCTFail("Expected an invalid mode to fail")
+        }
+        XCTAssertEqual(
+            error.message,
+            "`intentConfiguration.mode.type` must be either 'payment' or 'setup', but was 'unknown'"
+        )
+    }
+
+    func test_buildIntentConfiguration_params_success() {
+        let params: NSDictionary = [
+            "mode": ["type": "payment", "amount": 1099, "currencyCode": "usd"],
+            "confirmHandler": true,
+            "paymentMethodTypes": ["card"],
+        ]
+        let result = StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params)
+        guard case .success(let config) = result else {
+            return XCTFail("Expected a valid intent configuration")
+        }
+        if case .payment(let amount, let currency, _, _, _) = config.mode {
+            XCTAssertEqual(amount, 1099)
+            XCTAssertEqual(currency, "usd")
+        } else {
+            XCTFail("Expected payment mode")
+        }
+        XCTAssertEqual(config.paymentMethodTypes, ["card"])
+    }
+
+    func test_initPaymentSheet_invalidIntentConfiguration_resolvesFailed() {
+        let sdk = StripeSdkImpl()
+        let params: NSDictionary = ["intentConfiguration": [:]]
+        var resolved: Any?
+        sdk.initPaymentSheet(params: params, resolver: { resolved = $0 }, rejecter: { _, _, _ in
+            XCTFail("initPaymentSheet should resolve the intent error")
+        })
+        assertIntentConfigurationError(resolved)
+    }
+
+    func test_createEmbeddedPaymentElement_invalidIntent_emitsLoadingFailed() {
+        let sdk = StripeSdkImpl()
+        let emitter = IntentErrorEmitter()
+        sdk.emitter = emitter
+        var resolved: Any? = "unset"
+        sdk.createEmbeddedPaymentElement(
+            intentConfig: [:],
+            configuration: [:],
+            resolve: { resolved = $0 },
+            reject: { _, _, _ in
+                XCTFail("createEmbeddedPaymentElement should resolve nil")
+            }
+        )
+        XCTAssertNil(resolved)
+        XCTAssertEqual(
+            emitter.loadingFailed.first?["message"] as? String,
+            missingIntentModeMessage
+        )
+    }
+
+    func test_updateEmbeddedPaymentElement_invalidIntent_resolvesFailed() {
+        let sdk = StripeSdkImpl()
+        var resolved: Any?
+        sdk.updateEmbeddedPaymentElement(intentConfig: [:], resolve: { resolved = $0 }, reject: { _, _, _ in
+            XCTFail("updateEmbeddedPaymentElement should resolve the intent error")
+        })
+        assertIntentConfigurationError(resolved)
+    }
+}
+
+private let missingIntentModeMessage = "One of `paymentIntentClientSecret`, `setupIntentClientSecret`, or `intentConfiguration.mode` is required"
+
+private func assertIntentConfigurationError(_ resolved: Any?) {
+    guard let root = resolved as? NSDictionary, let error = root["error"] as? NSDictionary else {
+        return XCTFail("Expected a Failed error dictionary")
+    }
+    XCTAssertEqual(error["code"] as? String, ErrorType.Failed)
+    XCTAssertEqual(error["message"] as? String, missingIntentModeMessage)
 }
