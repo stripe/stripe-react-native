@@ -61,14 +61,18 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         RCTPresentedViewController()
     }
 
-    var merchantIdentifier: String?
+    var merchantIdentifier: String? {
+        StripeClientHolder.merchantIdentifier
+    }
 
     internal var paymentSheet: PaymentSheet?
     internal var paymentSheetFlowController: PaymentSheet.FlowController?
     var paymentSheetIntentCreationCallback: ((Result<String, Error>) -> Void)?
     var paymentSheetConfirmationTokenIntentCreationCallback: ((Result<String, Error>) -> Void)?
 
-    var urlScheme: String?
+    var urlScheme: String? {
+        StripeClientHolder.urlScheme
+    }
 
     var confirmPaymentResolver: RCTPromiseResolveBlock?
 
@@ -213,11 +217,16 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             configure3dSecure(params3ds)
         }
 
-        self.urlScheme = urlScheme
-
-        STPAPIClient.shared.publishableKey = publishableKey
-        StripeAPI.defaultPublishableKey = publishableKey
-        STPAPIClient.shared.stripeAccount = stripeAccountId
+        let wrote = StripeClientHolder.installProcess(
+            .init(publishableKey: publishableKey, stripeAccountId: stripeAccountId),
+            urlScheme: urlScheme,
+            merchantIdentifier: merchantIdentifier,
+            owner: self
+        )
+        if !wrote {
+            resolve(Errors.createError(ErrorType.Failed, "This Stripe runtime is no longer valid."))
+            return
+        }
 
         if STPAPIClient.shared.publishableKeyIsUserKey {
             STPAPIClient.shared.userKeyLiveMode = UserDefaults.standard.object(forKey: "stripe_userKeyLiveMode") as? Bool ?? true
@@ -231,7 +240,6 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         STPAPIClient.shared.appInfo = STPAppInfo(name: name, partnerId: partnerId, version: version, url: url)
         ReactNativeAnalytics.isNewArchitecture = Self.isNewArchitecture
         ReactNativeAnalytics.reactNativeVersion = Self.reactNativeVersion
-        self.merchantIdentifier = merchantIdentifier
         resolve(NSNull())
     }
 
