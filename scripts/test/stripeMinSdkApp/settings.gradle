@@ -1,0 +1,11 @@
+pluginManagement {
+  repositories {
+    gradlePluginPortal()
+    mavenCentral()
+    google()
+  }
+}
+
+rootProject.name = "stripeMinSdkApp"
+include ':floor'
+include ':app'

@@ -1,0 +1,5 @@
+def repoRoot = findProperty("stripeRepoRoot")
+if (repoRoot == null) {
+  throw new GradleException("stripeRepoRoot is required")
+}
+apply from: new File(repoRoot.toString(), "packages/core/android/build.gradle")

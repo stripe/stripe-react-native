@@ -1,0 +1,17 @@
+apply plugin: "com.android.application"
+
+android {
+  namespace "com.stripe.minsdk.app"
+  compileSdkVersion 34
+  defaultConfig {
+    applicationId "com.stripe.minsdk.app"
+    minSdkVersion 23
+    targetSdkVersion 34
+    versionCode 1
+    versionName "1.0"
+  }
+}
+
+dependencies {
+  implementation project(":floor")
+}

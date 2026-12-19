@@ -132,6 +132,11 @@ if [[ ! -f package.json ]]; then
   exit 1
 fi
 
+echo "Packing @stripe/react-native-core"
+CORE_PACK_OUTPUT="$(npm pack --pack-destination "$REPO_ROOT" ./packages/core)"
+CORE_TARBALL_FILENAME="$(echo "$CORE_PACK_OUTPUT" | tail -n 1 | tr -d '\r\n')"
+CORE_TARBALL_PATH="$REPO_ROOT/$CORE_TARBALL_FILENAME"
+
 echo "Packing local stripe-react-native package"
 PACK_OUTPUT="$(npm pack)"
 TARBALL_FILENAME="$(echo "$PACK_OUTPUT" | tail -n 1 | tr -d '\r\n')"
@@ -141,6 +146,9 @@ TMP_DIR="$(mktemp -d)"
 PROJECT_DIR="$TMP_DIR/$PROJECT_NAME"
 
 cleanup() {
+  if [[ -f "$CORE_TARBALL_PATH" ]]; then
+    rm -f "$CORE_TARBALL_PATH"
+  fi
   if [[ -f "$TARBALL_PATH" ]]; then
     rm -f "$TARBALL_PATH"
   fi
@@ -162,8 +170,8 @@ npx create-expo-app@latest "$PROJECT_NAME" --template "default@$EXPO_SDK_VERSION
 
 cd "$PROJECT_DIR"
 
-echo "Installing local stripe-react-native tarball"
-npm install "$TARBALL_PATH"
+echo "Installing local core and stripe-react-native tarballs"
+npm install "$CORE_TARBALL_PATH" "$TARBALL_PATH"
 
 APP_JSON_PATH="$PROJECT_DIR/app.json"
 

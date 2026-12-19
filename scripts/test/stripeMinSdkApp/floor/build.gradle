@@ -1,0 +1,15 @@
+def repoRoot = findProperty("stripeRepoRoot")
+if (repoRoot == null) {
+  throw new GradleException("stripeRepoRoot is required")
+}
+
+apply plugin: "com.android.library"
+apply from: new File(repoRoot.toString(), "packages/core/android/stripeMinSdk.gradle")
+
+android {
+  namespace "com.stripe.minsdk.floor"
+  compileSdkVersion 34
+  defaultConfig {
+    project.bindStripeMinSdk(delegate)
+  }
+}
