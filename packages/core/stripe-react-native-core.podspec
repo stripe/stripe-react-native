@@ -24,10 +24,7 @@ Pod::Spec.new do |s|
   s.authors      = 'Stripe'
   s.platforms    = { :ios => '15.0' }
   s.source       = { :git => 'https://github.com/stripe/stripe-react-native.git', :tag => s.version.to_s }
-  s.source_files = [
-    # Placeholder source: CocoaPods needs one file to build a native target.
-    'ios/StripeCorePodPlaceholder.m',
-  ]
+  s.source_files = 'ios/ThreeDSecureMapper.swift'
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
     'SWIFT_COMPILATION_MODE' => 'wholemodule',

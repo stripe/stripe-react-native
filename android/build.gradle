@@ -148,6 +148,7 @@ repositories {
 def stripeVersion = getExtOrDefault("stripeVersion")
 
 dependencies {
+  implementation project(":stripe_react-native-core")
   // noinspection GradleDynamicVersion
   api "com.facebook.react:react-native:+"
   implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion"
