@@ -14,10 +14,25 @@ class EventEmitterCompat(
     eventName: String,
     params: Any? = null,
   ) {
-    reactApplicationContext
-      .getJSModule(
-        DeviceEventManagerModule.RCTDeviceEventEmitter::class.java,
-      ).emit(eventName, params)
+    try {
+      reactApplicationContext
+        .getJSModule(
+          DeviceEventManagerModule.RCTDeviceEventEmitter::class.java,
+        ).emit(eventName, params)
+    } catch (error: IllegalStateException) {
+      if (error.message != JS_MODULE_DESTROYED_MESSAGE) {
+        throw error
+      }
+    }
+  }
+
+  private companion object {
+    // BridgeReactContext throws this after the instance is destroyed. The
+    // "not fully set up" error shares the "Tried to access a JS module" prefix
+    // and must still propagate. An inactive bridgeless context is not destroyed
+    // and still goes through getJSModule, which queues the event.
+    private const val JS_MODULE_DESTROYED_MESSAGE =
+      "Tried to access a JS module after the React instance was destroyed."
   }
 
   fun emitOnConfirmHandlerCallback(value: ReadableMap?) {
