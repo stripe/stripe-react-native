@@ -36,13 +36,7 @@ def getExtOrIntegerDefault(name) {
   return rootProject.ext.has(name) ? rootProject.ext.get(name) : (project.properties["StripeSdk_" + name]).toInteger()
 }
 
-def isNewArchitectureEnabled =
-  project.findProperty("newArchEnabled")?.toString()?.toBoolean() ||
-    project.findProperty("react.newArchEnabled")?.toString()?.toBoolean()
-
-if (!isNewArchitectureEnabled) {
-  throw new GradleException("stripe-react-native requires the React Native new architecture. Set newArchEnabled=true in android/gradle.properties.")
-}
+apply from: file("$projectDir/requireNewArchitecture.gradle")
 
 def isOnrampIncluded() {
   return rootProject.ext.has("StripeSdk_includeOnramp") &&
@@ -72,6 +66,8 @@ if (kotlinMajor >= 2) {
 
 apply plugin: "com.facebook.react"
 
+apply from: file("$projectDir/stripeMinSdk.gradle")
+
 android {
   namespace "com.reactnativestripesdk"
   buildFeatures {
@@ -90,7 +86,7 @@ android {
   }
 
   defaultConfig {
-    minSdkVersion getExtOrIntegerDefault("minSdkVersion")
+    project.bindStripeMinSdk(delegate)
     targetSdkVersion getExtOrIntegerDefault("targetSdkVersion")
     versionCode 1
     versionName "1.0"

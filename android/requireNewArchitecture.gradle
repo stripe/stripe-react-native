@@ -1,0 +1,7 @@
+def isNewArchitectureEnabled =
+  project.findProperty("newArchEnabled")?.toString()?.toBoolean() ||
+    project.findProperty("react.newArchEnabled")?.toString()?.toBoolean()
+
+if (!isNewArchitectureEnabled) {
+  throw new GradleException("stripe-react-native requires the React Native new architecture. Set newArchEnabled=true in android/gradle.properties.")
+}

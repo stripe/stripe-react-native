@@ -92,6 +92,10 @@ workflows:
             - content: |
                 brew install swiftlint
                 yarn format:ios:check
+      - script@1:
+          title: Run core iOS fixtures
+          inputs:
+            - content: yarn test:ios:fixtures
       - xcode-test@4:
           title: Xcode Test for iOS
           inputs:
@@ -127,6 +131,10 @@ workflows:
           title: Check Android Lint
           inputs:
             - content: yarn lint:android
+      - script@1:
+          title: Run core Android fixtures
+          inputs:
+            - content: yarn test:android:fixtures
       - script@1:
           title: Pre-download Robolectric SDKs
           inputs:

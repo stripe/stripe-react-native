@@ -7,8 +7,11 @@ require_relative 'xcode27_build_settings'
 
 workspace 'example.xcworkspace'
 
+# 15.1 matches this example's React Native 0.87 minimum. The SDK podspec floor is iOS 15.0.
+platform :ios, '15.1'
+
 # By default the Stripe iOS SDK is resolved through Swift Package Manager
-# (see stripe_spm.rb at the repo root). Set STRIPE_DISABLE_SPM=1 to exercise
+# (see packages/core/stripe_spm.rb). Set STRIPE_DISABLE_SPM=1 to exercise
 # the CocoaPods fallback path instead.
 disable_spm = ENV['STRIPE_DISABLE_SPM'] == '1'
 $StripeDisableSPM = true if disable_spm
@@ -104,6 +107,10 @@ options = {
 use_test_app! options do |_target|
   pod 'stripe-react-native', path: '../node_modules/@stripe/stripe-react-native'
   pod 'stripe-react-native/Onramp', path: '../node_modules/@stripe/stripe-react-native'
+  # stripe-react-native/Core depends on this pod by name. The example lists
+  # @stripe/react-native-core in its package.json, and this path is that
+  # workspace package so CocoaPods loads its podspec.
+  pod 'stripe-react-native-core', path: '../../packages/core'
 
   # Declares the ReactTestAppTests target so CocoaPods integrates it (search
   # paths etc.); its test sources are added in post_integrate below. The SDK
