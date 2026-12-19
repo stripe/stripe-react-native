@@ -1,11 +1,7 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": {
-    "noEmit": false,
-    "rootDir": "src",
-    "outDir": "entry",
-    "declaration": true,
-    "declarationDir": "types",
+    "noEmit": true,
     "types": ["node", "jest"]
   },
   "include": ["src"]

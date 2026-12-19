@@ -15,7 +15,7 @@
   "react-native": "src/index",
   "source": "src/index",
   "scripts": {
-    "test": "jest",
+    "test": "node scripts/core-entry-does-not-load-ts.mjs && jest",
     "typecheck": "tsc --noEmit",
     "typescript": "yarn typecheck",
     "lint": "eslint \"**/*.{js,ts,tsx}\" --ignore-pattern \"docs/api-reference/*\" --ignore-pattern \"packages/*\" --ignore-pattern \"tooling/*\" --ignore-pattern \"examples/*\" --ignore-path .gitignore",
@@ -179,6 +179,9 @@
         }
       }
     },
+    "ignorePatterns": [
+      "packages/core/entry/"
+    ],
     "rules": {
       "import/no-relative-packages": "error",
       "no-shadow": "off",

@@ -5,12 +5,24 @@
 ```ts
 
 import { AccessibilityProps } from 'react-native';
+import { AndroidNavigationBarProps } from '@stripe/react-native-core';
+import { AndroidProps } from '@stripe/react-native-core';
+import { ButtonProps } from '@stripe/react-native-core';
+import { ConfigurationParams } from '@stripe/react-native-core';
+import { FooterProps } from '@stripe/react-native-core';
 import { ImageSourcePropType } from 'react-native';
+import { IOSNavigationBarProps } from '@stripe/react-native-core';
+import { IOSProps } from '@stripe/react-native-core';
 import { JSX } from 'react';
+import { LabelProps } from '@stripe/react-native-core';
 import { NativeSyntheticEvent } from 'react-native';
+import { NavigationBarProps as NavigationBarProps_2 } from '@stripe/react-native-core';
+import { NavigationBarStyle as NavigationBarStyle_2 } from '@stripe/react-native-core';
+import { Props as Props_2 } from '@stripe/react-native-core';
 import { default as React_2 } from 'react';
 import { ReactElement } from 'react';
 import { StyleProp } from 'react-native';
+import { TextFieldProps } from '@stripe/react-native-core';
 import type { ViewProps } from 'react-native';
 import { ViewStyle } from 'react-native';
 
@@ -196,20 +208,6 @@ type AlmaParams = {
         metadata?: MetaData;
     };
 };
-
-// @public (undocumented)
-interface AndroidNavigationBarProps {
-    // (undocumented)
-    backgroundColor?: string;
-    // (undocumented)
-    statusBarColor?: string;
-}
-
-// @public (undocumented)
-interface AndroidProps {
-    // (undocumented)
-    accentColor?: string;
-}
 
 // @public
 type AppAttestationError = OnrampApiError & {
@@ -574,18 +572,6 @@ export type BillingDetailsCollectionConfiguration = {
     address?: AddressCollectionMode;
     attachDefaultsToPaymentMethod?: Boolean;
 };
-
-// @public (undocumented)
-interface ButtonProps {
-    // (undocumented)
-    backgroundColor?: string;
-    // (undocumented)
-    borderRadius?: number;
-    // (undocumented)
-    textColor?: string;
-    // (undocumented)
-    textFontSize?: number;
-}
 
 // @public
 enum ButtonStyle {
@@ -1491,28 +1477,6 @@ type Configuration_2 = {
     appearance?: LinkAppearance;
 };
 
-// @public (undocumented)
-interface ConfigurationParams extends Props_2 {
-    // (undocumented)
-    cancelButton?: ButtonProps;
-    // (undocumented)
-    continueButton?: ButtonProps;
-    // (undocumented)
-    label?: LabelProps;
-    // (undocumented)
-    navigationBar?: NavigationBarProps_2;
-    // (undocumented)
-    nextButton?: ButtonProps;
-    // (undocumented)
-    resendButton?: ButtonProps;
-    // (undocumented)
-    submitButton?: ButtonProps;
-    // (undocumented)
-    textField?: TextFieldProps;
-    // (undocumented)
-    timeout?: number;
-}
-
 declare namespace ConfirmationToken {
     export {
         Result,
@@ -2318,18 +2282,6 @@ export type FontConfig = {
 };
 
 // @public (undocumented)
-interface FooterProps {
-    // (undocumented)
-    backgroundColor?: string;
-    // (undocumented)
-    chevronColor?: string;
-    // (undocumented)
-    headingTextColor?: string;
-    // (undocumented)
-    textColor?: string;
-}
-
-// @public (undocumented)
 interface FormDetails {
     // (undocumented)
     accountNumber: string;
@@ -2742,24 +2694,6 @@ type InvalidWalletOwnershipSignatureError = OnrampApiError & {
     onrampErrorType: 'InvalidWalletOwnershipSignatureError';
 };
 
-// @public (undocumented)
-interface IOSNavigationBarProps {
-    // (undocumented)
-    barStyle?: NavigationBarStyle_2;
-    // (undocumented)
-    barTintColor?: string;
-    // (undocumented)
-    translucent?: boolean;
-}
-
-// @public (undocumented)
-interface IOSProps {
-    // (undocumented)
-    backgroundColor?: string;
-    // (undocumented)
-    footer?: FooterProps;
-}
-
 // @public @deprecated (undocumented)
 export const isCardInWallet: (params: {
     cardLastFour: string;
@@ -2822,18 +2756,6 @@ type KycInfo = {
     birthCity?: string;
     nationalities?: string[];
 };
-
-// @public (undocumented)
-interface LabelProps {
-    // (undocumented)
-    headingFontSize?: number;
-    // (undocumented)
-    headingTextColor?: string;
-    // (undocumented)
-    textColor?: string;
-    // (undocumented)
-    textFontSize?: number;
-}
 
 // @public (undocumented)
 type LastPaymentError = StripeError<string> & {
@@ -3073,32 +2995,10 @@ export interface NavigationBarProps extends ViewProps {
     title?: string;
 }
 
-// @public (undocumented)
-interface NavigationBarProps_2 extends IOSNavigationBarProps, AndroidNavigationBarProps {
-    // (undocumented)
-    buttonText?: string;
-    // (undocumented)
-    headerText?: string;
-    // (undocumented)
-    textColor?: string;
-    // (undocumented)
-    textFontSize?: number;
-}
-
 // @public
 export enum NavigationBarStyle {
     Glass = "glass",
     Plain = "plain"
-}
-
-// @public (undocumented)
-enum NavigationBarStyle_2 {
-    // (undocumented)
-    black = 1,
-    // (undocumented)
-    blackTranslucent = 2,
-    // (undocumented)
-    default = 0
 }
 
 // @public (undocumented)
@@ -3839,10 +3739,6 @@ export { Props as CustomerSheetProps }
 export { Props }
 
 // @public (undocumented)
-interface Props_2 extends IOSProps, AndroidProps {
-}
-
-// @public (undocumented)
 export enum RadarError {
     // (undocumented)
     Failed = "Failed",
@@ -4483,20 +4379,6 @@ export enum TermsDisplay {
     NEVER = "never"
 }
 
-// @public (undocumented)
-interface TextFieldProps {
-    // (undocumented)
-    borderColor?: string;
-    // (undocumented)
-    borderRadius?: number;
-    // (undocumented)
-    borderWidth?: number;
-    // (undocumented)
-    textColor?: string;
-    // (undocumented)
-    textFontSize?: number;
-}
-
 // @public
 export type ThemedColor = string | {
     light: string;
@@ -4505,18 +4387,18 @@ export type ThemedColor = string | {
 
 declare namespace ThreeDSecure {
     export {
-        ConfigurationParams,
-        Props_2 as Props,
         NavigationBarStyle_2 as NavigationBarStyle,
-        IOSProps,
-        IOSNavigationBarProps,
-        AndroidProps,
         AndroidNavigationBarProps,
-        NavigationBarProps_2 as NavigationBarProps,
+        AndroidProps,
+        ButtonProps,
+        ConfigurationParams,
         FooterProps,
+        IOSNavigationBarProps,
+        IOSProps,
         LabelProps,
-        TextFieldProps,
-        ButtonProps
+        NavigationBarProps_2 as NavigationBarProps,
+        Props_2 as Props,
+        TextFieldProps
     }
 }
 export { ThreeDSecure }

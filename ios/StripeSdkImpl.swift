@@ -7,6 +7,7 @@ import Stripe
 import StripeFinancialConnections
 @_spi(ReactNativeSDK) import StripePayments
 @_spi(ReactNativeSDK) import StripePaymentsUI
+import StripeReactNativeCore
 import UIKit
 #if canImport(StripeCryptoOnramp)
 @_spi(CryptoOnrampAlpha) import StripeCryptoOnramp
@@ -617,7 +618,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     func configure3dSecure(_ params: NSDictionary) {
         let threeDSCustomizationSettings = STPPaymentHandler.shared().threeDSCustomizationSettings
-        let uiCustomization = Mappers.mapUICustomization(params)
+        let uiCustomization = ThreeDSecureMapper.mapUICustomization(params)
 
         threeDSCustomizationSettings.uiCustomization = uiCustomization
         if let timeout = params["timeout"] as? NSNumber {
