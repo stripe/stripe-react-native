@@ -2499,6 +2499,12 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@stripe/react-native-core@link:../packages/core::locator=example-stripe-connect%40workspace%3A.":
+  version: 0.0.0-use.local
+  resolution: "@stripe/react-native-core@link:../packages/core::locator=example-stripe-connect%40workspace%3A."
+  languageName: node
+  linkType: soft
+
 "@stripe/stripe-react-native@link:../::locator=example-stripe-connect%40workspace%3A.":
   version: 0.0.0-use.local
   resolution: "@stripe/stripe-react-native@link:../::locator=example-stripe-connect%40workspace%3A."
@@ -3402,6 +3408,7 @@ __metadata:
     "@react-native-async-storage/async-storage": "npm:2.2.0"
     "@react-native-community/datetimepicker": "npm:9.2.1"
     "@react-native-menu/menu": "npm:^2.1.2"
+    "@stripe/react-native-core": "link:../packages/core"
     "@stripe/stripe-react-native": "link:../"
     "@tanstack/react-query": "npm:^5.90.11"
     "@types/react": "npm:~19.3.0"

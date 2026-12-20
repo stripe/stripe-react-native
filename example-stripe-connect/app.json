@@ -39,13 +39,23 @@
     "plugins": [
       "expo-asset",
       [
+        "@stripe/stripe-react-native",
+        {
+          "merchantIdentifier": "com.stripe.test",
+          "enableGooglePay": true
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "ios": {
             "useFrameworks": "dynamic"
           }
         }
-      ]
+      ],
+      "expo-router",
+      "expo-status-bar",
+      "@react-native-community/datetimepicker"
     ]
   }
 }

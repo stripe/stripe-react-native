@@ -28,6 +28,10 @@ pipelines:
   main-trigger-pipeline:
     workflows:
       js-tests: {}
+      example-stripe-connect: {}
+      example-stripe-connect-platform-floors: {}
+      example-stripe-connect-ios: {}
+      example-stripe-connect-android: {}
       unit-test-ios: {}
       unit-test-android: {}
       e2e-build-ios: {}
@@ -80,6 +84,154 @@ workflows:
       bitrise.io:
         stack: linux-docker-android-22.04
         machine_type_id: g2.linux.medium
+
+  # Separate Yarn project, not a workspace. Prep installs the root SDK only.
+  # The Connect Yarn cache is keyed on the root and Connect lockfiles.
+  example-stripe-connect:
+    before_run:
+      - _prepare_connect
+    steps:
+      - restore-cache@2:
+          title: Restore Connect Example Yarn Cache
+          inputs:
+            - key: |
+                yarn-cache-connect-{{ .OS }}-{{ .Arch }}-{{ checksum "yarn.lock" }}-{{ checksum "example-stripe-connect/yarn.lock" }}
+                yarn-cache-connect-{{ .OS }}-{{ .Arch }}-{{ checksum "yarn.lock" }}
+                yarn-cache-connect-{{ .OS }}-{{ .Arch }}-
+      - script@1:
+          title: Build Stripe Connect Example JS Bundles
+          inputs:
+            - content: |
+                set -euo pipefail
+                cd example-stripe-connect
+                yarn install --immutable
+                yarn expo export --platform android --platform ios
+      - save-cache@1:
+          title: Save Connect Example Yarn Cache
+          is_always_run: true
+          inputs:
+            - key: yarn-cache-connect-{{ .OS }}-{{ .Arch }}-{{ checksum "yarn.lock" }}-{{ checksum "example-stripe-connect/yarn.lock" }}
+            - paths: |
+                $JS_YARN_CACHE_PATH
+    meta:
+      bitrise.io:
+        stack: linux-docker-android-22.04
+        machine_type_id: g2.linux.medium
+
+  # Reads the generated Connect native projects after prebuild. Fails when the
+  # Connect app's own iOS deployment target is below 15 or Android minSdk is
+  # below 24. This is not the SDK Android platform-floor Gradle task.
+  example-stripe-connect-platform-floors:
+    before_run:
+      - _prepare_connect
+    steps:
+      - script@1:
+          title: Install Connect Example
+          inputs:
+            - content: |
+                set -euo pipefail
+                cd example-stripe-connect
+                yarn install --immutable
+      - script@1:
+          title: Prebuild Connect Example
+          timeout: 1800
+          inputs:
+            - content: |
+                set -euo pipefail
+                cd example-stripe-connect
+                yarn expo prebuild --clean --platform all
+                git checkout -- ios/ci_scripts
+                cd ..
+                node scripts/link-connect-android-core.js example-stripe-connect
+      - script@1:
+          title: Check Connect Platform Floors
+          inputs:
+            - content: |
+                set -euo pipefail
+                node scripts/check-connect-platform-floors.js --app-dir example-stripe-connect --platform all
+
+  example-stripe-connect-ios:
+    before_run:
+      - _prepare_connect
+    steps:
+      - script@1:
+          title: Install Connect Example
+          inputs:
+            - content: |
+                set -euo pipefail
+                cd example-stripe-connect
+                yarn install --immutable
+      - script@1:
+          title: Prebuild Connect iOS
+          timeout: 1800
+          inputs:
+            - content: |
+                set -euo pipefail
+                cd example-stripe-connect
+                yarn expo prebuild --clean --platform ios
+                git checkout -- ios/ci_scripts
+      - script@1:
+          title: Check Connect iOS Deployment Target
+          inputs:
+            - content: |
+                set -euo pipefail
+                node scripts/check-connect-platform-floors.js --app-dir example-stripe-connect --platform ios
+      - script@1:
+          title: Build Connect iOS Release Simulator
+          timeout: 2700
+          inputs:
+            - content: |
+                set -euo pipefail
+                cd example-stripe-connect/ios
+                xcodebuild \
+                  -workspace StripeConnectRN.xcworkspace \
+                  -configuration Release \
+                  -scheme StripeConnectRN \
+                  -destination 'generic/platform=iOS Simulator' \
+                  -derivedDataPath "$BITRISE_SOURCE_DIR/example-stripe-connect/ios/build/DerivedData"
+
+  example-stripe-connect-android:
+    before_run:
+      - _prepare_connect
+    steps:
+      - set-java-version@1:
+          inputs:
+            - set_java_version: $JAVA_VERSION
+      - script@1:
+          title: Install Connect Example
+          inputs:
+            - content: |
+                set -euo pipefail
+                cd example-stripe-connect
+                yarn install --immutable
+      - script@1:
+          title: Prebuild Connect Android
+          timeout: 1200
+          inputs:
+            - content: |
+                set -euo pipefail
+                cd example-stripe-connect
+                yarn expo prebuild --clean --platform android
+                cd ..
+                node scripts/link-connect-android-core.js example-stripe-connect
+      - script@1:
+          title: Check Connect Android minSdk
+          inputs:
+            - content: |
+                set -euo pipefail
+                node scripts/check-connect-platform-floors.js --app-dir example-stripe-connect --platform android
+      - script@1:
+          title: Build Connect Android Release
+          timeout: 1800
+          inputs:
+            - content: |
+                set -euo pipefail
+                cd example-stripe-connect/android
+                ./gradlew assembleRelease --no-daemon --build-cache
+    meta:
+      bitrise.io:
+        stack: linux-docker-android-22.04
+        machine_type_id: g2.linux.x-large
 
   unit-test-ios:
     before_run:
@@ -332,6 +484,23 @@ workflows:
           title: Install Dependencies (No Pods)
           inputs:
             - command: bootstrap-no-pods
+
+  _prepare_connect:
+    before_run:
+      - _prepare_js_env
+    steps:
+      - activate-ssh-key@4:
+          run_if: '{{getenv "SSH_RSA_PRIVATE_KEY" | ne ""}}'
+      - git-clone@8: {}
+      - script@1:
+          title: Install Root Dependencies
+          inputs:
+            - content: yarn install --immutable
+      - script@1:
+          title: Build SDK
+          inputs:
+            - content: yarn build
+
   _prepare_ios:
     before_run:
       - _prepare_js_env
