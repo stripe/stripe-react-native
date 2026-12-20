@@ -12,6 +12,7 @@ import {
   mergeContents,
   removeGeneratedContents,
 } from '@expo/config-plugins/build/utils/generateCode';
+import fs from 'fs';
 import path from 'path';
 
 const {
@@ -20,7 +21,31 @@ const {
   removeMetaDataItemFromMainApplication,
 } = AndroidConfig.Manifest;
 
-const pkg = require('@stripe/stripe-react-native/package.json');
+function readStripePackage(): { name: string; version: string } {
+  try {
+    return require('@stripe/stripe-react-native/package.json');
+  } catch (error) {
+    // A linked checkout loads this plugin from the SDK root, which does not
+    // install itself into node_modules. Walk up to the package.json instead.
+    let dir = __dirname;
+    for (let i = 0; i < 5; i += 1) {
+      const candidate = path.join(dir, 'package.json');
+      if (fs.existsSync(candidate)) {
+        const linked = JSON.parse(fs.readFileSync(candidate, 'utf8')) as {
+          name?: string;
+          version?: string;
+        };
+        if (linked.name === '@stripe/stripe-react-native' && linked.version) {
+          return { name: linked.name, version: linked.version };
+        }
+      }
+      dir = path.dirname(dir);
+    }
+    throw error;
+  }
+}
+
+const pkg = readStripePackage();
 
 type StripePluginProps = {
   /**
