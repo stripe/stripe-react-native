@@ -136,7 +136,7 @@ post_integrate do |_installer|
   tests_group.path = '../../../../ios/Tests'
   tests_group.source_tree = 'SOURCE_ROOT'
 
-  Dir.glob("#{ws_dir.parent}/ios/Tests/*.{m,swift}").sort.each do |path|
+  Dir.glob("#{ws_dir.parent}/ios/Tests/*.{m,mm,swift}").sort.each do |path|
     name = File.basename(path)
     file_ref = tests_group.files.find { |file| file.path == name } || tests_group.new_file(name)
     next if test_target.source_build_phase.files_references.include?(file_ref)
