@@ -431,6 +431,64 @@ class OnrampMappersTests: XCTestCase {
         }
     }
 
+    func test_mapToKycInfo_nullScalarFieldsAreNil() throws {
+        let result = try Mappers.mapToKycInfo([
+            "firstName": NSNull(),
+            "lastName": NSNull(),
+            "idNumber": NSNull(),
+            "birthCountry": NSNull(),
+            "birthCity": NSNull(),
+        ])
+
+        XCTAssertNil(result.firstName)
+        XCTAssertNil(result.lastName)
+        XCTAssertNil(result.idNumber)
+        XCTAssertNil(result.birthCountry)
+        XCTAssertNil(result.birthCity)
+    }
+
+    func test_mapToKycInfo_nullAddressThrowsInvalidField() {
+        XCTAssertThrowsError(
+            try Mappers.mapToKycInfo([
+                "address": NSNull(),
+            ])
+        ) { error in
+            guard case let Mappers.KycInfoError.invalidField(field) = error else {
+                return XCTFail("Expected invalidField error, got \(error)")
+            }
+
+            XCTAssertEqual(field, "address")
+        }
+    }
+
+    func test_mapToKycInfo_nullDateOfBirthThrowsInvalidField() {
+        XCTAssertThrowsError(
+            try Mappers.mapToKycInfo([
+                "dateOfBirth": NSNull(),
+            ])
+        ) { error in
+            guard case let Mappers.KycInfoError.invalidField(field) = error else {
+                return XCTFail("Expected invalidField error, got \(error)")
+            }
+
+            XCTAssertEqual(field, "dateOfBirth")
+        }
+    }
+
+    func test_mapToKycInfo_nullNationalitiesThrowsInvalidField() {
+        XCTAssertThrowsError(
+            try Mappers.mapToKycInfo([
+                "nationalities": NSNull(),
+            ])
+        ) { error in
+            guard case let Mappers.KycInfoError.invalidField(field) = error else {
+                return XCTFail("Expected invalidField error, got \(error)")
+            }
+
+            XCTAssertEqual(field, "nationalities")
+        }
+    }
+
     func test_mapToKycInfo_emptyParamsUsesDefaults() throws {
         let result = try Mappers.mapToKycInfo([:])
 

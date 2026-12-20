@@ -7,10 +7,12 @@ import androidx.compose.ui.graphics.Color
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.ReadableType
 import com.facebook.react.bridge.WritableArray
 import com.facebook.react.bridge.WritableMap
 import com.reactnativestripesdk.utils.createCanceledError
 import com.reactnativestripesdk.utils.getIntegerList
+import com.reactnativestripesdk.utils.mapToPaymentSheetAddress
 import com.reactnativestripesdk.utils.mapToPreferredNetworks
 import com.stripe.android.core.model.CountryCode
 import com.stripe.android.crypto.onramp.ExperimentalCryptoOnramp
@@ -20,6 +22,7 @@ import com.stripe.android.crypto.onramp.model.CryptoNetwork
 import com.stripe.android.crypto.onramp.exception.SDKVersion
 import com.stripe.android.crypto.onramp.model.IdType
 import com.stripe.android.crypto.onramp.model.KycInfo
+import com.stripe.android.crypto.onramp.model.LinkUserInfo
 import com.stripe.android.crypto.onramp.model.OnrampConfiguration
 import com.stripe.android.crypto.onramp.model.OnrampKycResult
 import com.stripe.android.crypto.onramp.model.OnrampPartnerTermsResult
@@ -272,6 +275,38 @@ internal fun mapPaymentDetailsType(type: PaymentMethodDisplayData.Type): String 
     PaymentMethodDisplayData.Type.SamsungPay -> "SamsungPay"
   }
 
+internal fun mapToLinkUserInfo(info: ReadableMap): LinkUserInfo =
+  LinkUserInfo(
+    email = info.optionalString("email") ?: "",
+    phone = info.optionalString("phone") ?: "",
+    country = info.optionalString("country") ?: "",
+    fullName = info.optionalString("fullName"),
+  )
+
+internal fun mapToKycInfo(kycInfo: ReadableMap): KycInfo {
+  val dateOfBirthMap = kycInfo.optionalMap("dateOfBirth")
+  val dob =
+    dateOfBirthMap?.let {
+      DateOfBirth(
+        day = it.requiredInt("day", "dateOfBirth"),
+        month = it.requiredInt("month", "dateOfBirth"),
+        year = it.requiredInt("year", "dateOfBirth"),
+      )
+    }
+
+  return KycInfo(
+    firstName = kycInfo.optionalString("firstName"),
+    lastName = kycInfo.optionalString("lastName"),
+    idNumber = kycInfo.optionalString("idNumber"),
+    idType = mapToIdType(kycInfo.optionalString("idType")),
+    dateOfBirth = dob,
+    address = mapToPaymentSheetAddress(kycInfo.optionalMap("address")),
+    birthCountry = kycInfo.optionalString("birthCountry")?.let(CountryCode::create),
+    birthCity = kycInfo.optionalString("birthCity"),
+    nationalities = mapOptionalKycNationalities(kycInfo),
+  )
+}
+
 internal fun mapToIdType(idType: String?): IdType =
   when (idType) {
     "ca_sin" -> IdType.CanadianSocialInsuranceNumber
@@ -473,6 +508,52 @@ private fun ReadableMap.getRequiredNormalizedString(key: String): String =
     ?.takeIf { it.isNotEmpty() }
     ?: throw ComplianceIdentifierFieldException(key)
 
+private fun ReadableMap.optionalString(key: String): String? {
+  if (!hasKey(key) || isNull(key) || getType(key) != ReadableType.String) {
+    return null
+  }
+  return getString(key)
+}
+
+private fun ReadableMap.optionalMap(key: String): ReadableMap? {
+  if (!hasKey(key)) {
+    return null
+  }
+  if (isNull(key) || getType(key) != ReadableType.Map) {
+    throw KycInfoFieldException(key)
+  }
+  return getMap(key) ?: throw KycInfoFieldException(key)
+}
+
+private fun ReadableMap.requiredInt(
+  key: String,
+  field: String,
+): Int {
+  if (!hasKey(key) || isNull(key) || getType(key) != ReadableType.Number) {
+    throw KycInfoFieldException(field)
+  }
+  return getInt(key)
+}
+
+private fun mapOptionalKycNationalities(kycInfo: ReadableMap): List<CountryCode>? {
+  if (!kycInfo.hasKey("nationalities")) {
+    return null
+  }
+  if (kycInfo.isNull("nationalities") || kycInfo.getType("nationalities") != ReadableType.Array) {
+    throw KycInfoFieldException("nationalities")
+  }
+  val array = kycInfo.getArray("nationalities") ?: throw KycInfoFieldException("nationalities")
+  val values = mutableListOf<CountryCode>()
+  for (index in 0 until array.size()) {
+    if (array.getType(index) != ReadableType.String) {
+      throw KycInfoFieldException("nationalities")
+    }
+    val value = array.getString(index) ?: throw KycInfoFieldException("nationalities")
+    values.add(CountryCode.create(value))
+  }
+  return values.takeIf { it.isNotEmpty() }
+}
+
 private fun mapFromKycAddress(address: PaymentSheet.Address): ReadableMap {
   val result = Arguments.createMap()
 
@@ -493,6 +574,10 @@ private fun mapFromDateOfBirth(dateOfBirth: DateOfBirth): ReadableMap {
   result.putInt("year", dateOfBirth.year)
   return result
 }
+
+internal class KycInfoFieldException(
+  field: String,
+) : IllegalArgumentException("Invalid format for field: $field")
 
 internal class ComplianceIdentifierFieldException(
   field: String,

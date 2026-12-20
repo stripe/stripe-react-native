@@ -4,7 +4,9 @@ package com.reactnativestripesdk
 
 import android.annotation.SuppressLint
 import android.app.Application
+import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.annotation.VisibleForTesting
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
@@ -18,6 +20,7 @@ import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.UiThreadUtil
+import com.facebook.react.bridge.WritableMap
 import com.facebook.react.bridge.WritableNativeMap
 import com.facebook.react.module.annotations.ReactModule
 import com.reactnativestripesdk.utils.ErrorType
@@ -27,16 +30,12 @@ import com.reactnativestripesdk.utils.createError
 import com.reactnativestripesdk.utils.createMissingActivityError
 import com.reactnativestripesdk.utils.createMissingInitError
 import com.reactnativestripesdk.utils.createResult
-import com.reactnativestripesdk.utils.getStringList
 import com.reactnativestripesdk.utils.getValOr
 import com.reactnativestripesdk.utils.mapToPaymentSheetAddress
-import com.stripe.android.core.model.CountryCode
 import com.stripe.android.crypto.onramp.ExperimentalCryptoOnramp
 import com.stripe.android.crypto.onramp.OnrampCoordinator
 import com.stripe.android.crypto.onramp.exception.SDKVersion
 import com.stripe.android.crypto.onramp.model.CryptoNetwork
-import com.stripe.android.crypto.onramp.model.KycInfo
-import com.stripe.android.crypto.onramp.model.LinkUserInfo
 import com.stripe.android.crypto.onramp.model.OnrampAttachKycInfoResult
 import com.stripe.android.crypto.onramp.model.OnrampAuthorizeResult
 import com.stripe.android.crypto.onramp.model.OnrampCallbacks
@@ -62,16 +61,20 @@ import com.stripe.android.link.LinkController.PaymentMethodPreview
 import com.stripe.android.link.LinkControllerPreview
 import com.stripe.android.link.PaymentMethodPreviewDetails
 import com.stripe.android.model.CardBrand
-import com.stripe.android.model.DateOfBirth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+
+import java.util.concurrent.atomic.AtomicBoolean
 
 @SuppressLint("RestrictedApi")
 @OptIn(ExperimentalCryptoOnramp::class, LinkControllerPreview::class)
@@ -113,6 +116,11 @@ class OnrampSdkModule(
 
   private var checkoutClientSecretDeferred: CompletableDeferred<String>? = null
   private val rnScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+  @VisibleForTesting
+  @Volatile
+  internal var onrampLaunchJob: Job? = null
+    private set
 
   @ReactMethod
   override fun initialise(
@@ -198,11 +206,11 @@ class OnrampSdkModule(
         .build(application, SavedStateHandle(), onrampCallbacks)
         .also { this.onrampCoordinator = it }
 
-    CoroutineScope(Dispatchers.IO).launch {
+    launchOnramp(promise) { promise ->
       val configuration = mapConfig(config, publishableKey, onrampAdditionalSdkVersions())
       val configureResult = coordinator.configure(configuration)
 
-      rnScope.launch {
+      withContext(Dispatchers.Main.immediate) {
         when (configureResult) {
           is OnrampConfigurationResult.Completed -> {
             createOnrampPresenter(promise)
@@ -305,6 +313,46 @@ class OnrampSdkModule(
     }
   }
 
+  private fun launchOnramp(
+    promise: Promise,
+    block: suspend (Promise) -> Unit,
+  ) {
+    val once = OnceSettlingPromise(promise)
+    val job =
+      rnScope.launch(Dispatchers.IO) {
+        try {
+          block(once)
+        } catch (error: CancellationException) {
+          if (!isActive) throw error
+          resolveOnrampFailure(once, error)
+        } catch (error: Throwable) {
+          resolveOnrampFailure(once, error)
+        }
+      }
+    job.invokeOnCompletion { cause ->
+      if (cause is CancellationException) {
+        resolveOnrampCanceled(once, cause)
+      }
+    }
+    onrampLaunchJob = job
+  }
+
+  private fun resolveOnrampFailure(promise: Promise, error: Throwable) {
+    try {
+      promise.resolve(createOnrampFailedError(error))
+    } catch (resolveError: Throwable) {
+      Log.e("OnrampSdkModule", "Failed to resolve an onramp error", resolveError)
+    }
+  }
+
+  private fun resolveOnrampCanceled(promise: Promise, error: Throwable) {
+    try {
+      promise.resolve(createCanceledError(error.message ?: "Onramp call was cancelled"))
+    } catch (resolveError: Throwable) {
+      Log.e("OnrampSdkModule", "Failed to resolve an onramp cancellation", resolveError)
+    }
+  }
+
   private fun withOnrampPresenter(
     promise: Promise,
     present: (OnrampCoordinator.Presenter) -> Unit,
@@ -329,7 +377,7 @@ class OnrampSdkModule(
         promise.resolve(createOnrampNotConfiguredError())
         return
       }
-    CoroutineScope(Dispatchers.IO).launch {
+    launchOnramp(promise) { promise ->
       when (val result = coordinator.hasLinkAccount(email)) {
         is OnrampHasLinkAccountResult.Completed -> {
           promise.resolveBoolean("hasLinkAccount", result.hasLinkAccount)
@@ -351,16 +399,8 @@ class OnrampSdkModule(
         promise.resolve(createOnrampNotConfiguredError())
         return
       }
-    CoroutineScope(Dispatchers.IO).launch {
-      val linkUserInfo =
-        LinkUserInfo(
-          email = info.getString("email") ?: "",
-          phone = info.getString("phone") ?: "",
-          country = info.getString("country") ?: "",
-          fullName = info.getString("fullName"),
-        )
-
-      val result = coordinator.registerLinkUser(linkUserInfo)
+    launchOnramp(promise) { promise ->
+      val result = coordinator.registerLinkUser(mapToLinkUserInfo(info))
       when (result) {
         is OnrampRegisterLinkUserResult.Completed -> {
           promise.resolveString("customerId", result.customerId)
@@ -383,11 +423,11 @@ class OnrampSdkModule(
         promise.resolve(createOnrampNotConfiguredError())
         return
       }
-    CoroutineScope(Dispatchers.IO).launch {
+    launchOnramp(promise) { promise ->
       val cryptoNetwork = enumValues<CryptoNetwork>().firstOrNull { it.value == network }
       if (cryptoNetwork == null) {
         promise.resolve(createError(ErrorType.Unknown.toString(), "Invalid network: $network"))
-        return@launch
+        return@launchOnramp
       }
 
       when (val result = coordinator.registerWalletAddress(walletAddress, cryptoNetwork)) {
@@ -411,7 +451,7 @@ class OnrampSdkModule(
         promise.resolve(createOnrampNotConfiguredError())
         return
       }
-    CoroutineScope(Dispatchers.IO).launch {
+    launchOnramp(promise) { promise ->
       when (val result = coordinator.deleteWalletAddress(walletId)) {
         is OnrampDeleteWalletAddressResult.Completed -> {
           promise.resolveVoid()
@@ -434,11 +474,11 @@ class OnrampSdkModule(
         promise.resolve(createOnrampNotConfiguredError())
         return
       }
-    CoroutineScope(Dispatchers.IO).launch {
+    launchOnramp(promise) { promise ->
       val cryptoNetwork = enumValues<CryptoNetwork>().firstOrNull { it.value == network }
       if (cryptoNetwork == null) {
         promise.resolve(createError(ErrorType.Unknown.toString(), "Invalid network: $network"))
-        return@launch
+        return@launchOnramp
       }
 
       when (val result = coordinator.getWalletOwnershipChallenge(walletAddress, cryptoNetwork)) {
@@ -467,7 +507,7 @@ class OnrampSdkModule(
         promise.resolve(createOnrampNotConfiguredError())
         return
       }
-    CoroutineScope(Dispatchers.IO).launch {
+    launchOnramp(promise) { promise ->
       when (val result = coordinator.submitWalletOwnershipSignature(challengeId, signature)) {
         is OnrampSubmitWalletOwnershipSignatureResult.Completed -> {
           promise.resolve(
@@ -493,49 +533,19 @@ class OnrampSdkModule(
         promise.resolve(createOnrampNotConfiguredError())
         return
       }
-    CoroutineScope(Dispatchers.IO).launch {
-      val firstName = kycInfo.getString("firstName")
-      val lastName = kycInfo.getString("lastName")
-      val idNumber = kycInfo.getString("idNumber")
-
-      val dateOfBirthMap = kycInfo.getMap("dateOfBirth")
-      val dob =
-        if (
-          dateOfBirthMap != null &&
-          dateOfBirthMap.hasKey("day") &&
-          dateOfBirthMap.hasKey("month") &&
-          dateOfBirthMap.hasKey("year")
-        ) {
-          DateOfBirth(
-            day = dateOfBirthMap.getInt("day"),
-            month = dateOfBirthMap.getInt("month"),
-            year = dateOfBirthMap.getInt("year"),
-          )
-        } else {
-          null
-      }
-
-      val addressMap = kycInfo.getMap("address")
-      val addressObj = mapToPaymentSheetAddress(addressMap)
-      val birthCountry = kycInfo.getString("birthCountry")?.let(CountryCode::create)
-      val birthCity = kycInfo.getString("birthCity")
-      val nationalities =
-        kycInfo.getStringList("nationalities")
-          ?.map(CountryCode::create)
-          ?.takeIf { it.isNotEmpty() }
-
+    launchOnramp(promise) { promise ->
       val kycInfoObj =
-        KycInfo(
-          firstName = firstName,
-          lastName = lastName,
-          idNumber = idNumber,
-          idType = mapToIdType(kycInfo.getString("idType")),
-          dateOfBirth = dob,
-          address = addressObj,
-          birthCountry = birthCountry,
-          birthCity = birthCity,
-          nationalities = nationalities,
-        )
+        try {
+          mapToKycInfo(kycInfo)
+        } catch (error: KycInfoFieldException) {
+          promise.resolve(
+            createError(
+              ErrorType.Unknown.toString(),
+              error.message ?: "Invalid format for field",
+            ),
+          )
+          return@launchOnramp
+        }
 
       when (val result = coordinator.attachKycInfo(kycInfoObj)) {
         is OnrampAttachKycInfoResult.Completed -> {
@@ -556,7 +566,7 @@ class OnrampSdkModule(
         return
       }
 
-    CoroutineScope(Dispatchers.IO).launch {
+    launchOnramp(promise) { promise ->
       when (val result = coordinator.retrieveMissingIdentifiers()) {
         is OnrampRetrieveMissingIdentifiersResult.Completed -> {
           promise.resolve(mapFromComplianceIdentifierRequirements(result.requirements))
@@ -593,7 +603,7 @@ class OnrampSdkModule(
         return
       }
 
-    CoroutineScope(Dispatchers.IO).launch {
+    launchOnramp(promise) { promise ->
       when (val result = coordinator.submitIdentifiers(complianceIdentifiers)) {
         is OnrampSubmitIdentifiersResult.Completed -> {
           promise.resolve(mapFromSubmitIdentifiersResult(result.result))
@@ -647,7 +657,7 @@ class OnrampSdkModule(
         promise.resolve(createOnrampNotConfiguredError())
         return
       }
-    CoroutineScope(Dispatchers.IO).launch {
+    launchOnramp(promise) { promise ->
       when (val result = coordinator.updatePhoneNumber(phone)) {
         is OnrampUpdatePhoneNumberResult.Completed -> {
           promise.resolveVoid()
@@ -710,7 +720,7 @@ class OnrampSdkModule(
         return
       }
 
-    CoroutineScope(Dispatchers.IO).launch {
+    launchOnramp(promise) { promise ->
       val result = coordinator.createCryptoPaymentToken()
       CoroutineScope(Dispatchers.Main).launch {
         handleOnrampCreateCryptoPaymentTokenResult(result, promise)
@@ -860,7 +870,7 @@ class OnrampSdkModule(
         return
       }
 
-    CoroutineScope(Dispatchers.IO).launch {
+    launchOnramp(promise) { promise ->
       val result = coordinator.logOut()
       CoroutineScope(Dispatchers.Main).launch {
         handleLogOutResult(result, promise)
@@ -879,7 +889,7 @@ class OnrampSdkModule(
         return
       }
 
-    CoroutineScope(Dispatchers.IO).launch {
+    launchOnramp(promise) { promise ->
       val result = coordinator.authenticateUserWithToken(token)
 
       withContext(Dispatchers.Main) {
@@ -1124,4 +1134,68 @@ class OnrampSdkModule(
         ),
       )
     } ?: emptyList()
+}
+
+private class OnceSettlingPromise(
+  private val inner: Promise,
+) : Promise by inner {
+  private val settled = AtomicBoolean(false)
+
+  private fun settle(block: () -> Unit) {
+    if (settled.compareAndSet(false, true)) {
+      block()
+    }
+  }
+
+  override fun resolve(value: Any?) = settle { inner.resolve(value) }
+
+  override fun reject(
+    code: String?,
+    message: String?,
+  ) = settle { inner.reject(code, message) }
+
+  override fun reject(
+    code: String?,
+    throwable: Throwable?,
+  ) = settle { inner.reject(code, throwable) }
+
+  override fun reject(
+    code: String?,
+    message: String?,
+    throwable: Throwable?,
+  ) = settle { inner.reject(code, message, throwable) }
+
+  override fun reject(throwable: Throwable) = settle { inner.reject(throwable) }
+
+  override fun reject(
+    throwable: Throwable,
+    userInfo: WritableMap,
+  ) = settle { inner.reject(throwable, userInfo) }
+
+  override fun reject(
+    code: String?,
+    userInfo: WritableMap,
+  ) = settle { inner.reject(code, userInfo) }
+
+  override fun reject(
+    code: String?,
+    throwable: Throwable?,
+    userInfo: WritableMap,
+  ) = settle { inner.reject(code, throwable, userInfo) }
+
+  override fun reject(
+    code: String?,
+    message: String?,
+    userInfo: WritableMap,
+  ) = settle { inner.reject(code, message, userInfo) }
+
+  override fun reject(
+    code: String?,
+    message: String?,
+    throwable: Throwable?,
+    userInfo: WritableMap?,
+  ) = settle { inner.reject(code, message, throwable, userInfo) }
+
+  @Deprecated("Use reject(code, message) instead.")
+  override fun reject(message: String) = settle { inner.reject(message) }
 }
