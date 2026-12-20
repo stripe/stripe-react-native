@@ -1,0 +1,7 @@
+# configure reads the installed 3DS timeout through these internal getters by reflection.
+-keepclassmembers class com.stripe.android.PaymentAuthConfig {
+  *** getStripe3ds2Config$payments_core_release();
+}
+-keepclassmembers class com.stripe.android.PaymentAuthConfig$Stripe3ds2Config {
+  int getTimeout$payments_core_release();
+}

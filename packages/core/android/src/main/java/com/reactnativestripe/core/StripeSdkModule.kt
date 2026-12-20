@@ -1,5 +1,6 @@
 package com.reactnativestripe.core
 
+import android.net.Uri
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.FragmentActivity
 import com.facebook.react.bridge.Arguments
@@ -7,6 +8,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.ReadableType
+import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.modules.systeminfo.ReactNativeVersion
@@ -29,8 +31,7 @@ class StripeSdkModule(
   reactContext: ReactApplicationContext,
 ) : NativeStripeCoreSdkModuleSpec(reactContext) {
   @Volatile
-  internal var runtimeInvalidated: Boolean = false
-    private set
+  private var runtimeInvalidated: Boolean = false
 
   init {
     // A new module instance is a new JS runtime. The holder survives reload.
@@ -39,9 +40,9 @@ class StripeSdkModule(
   }
 
   override fun invalidate() {
-    // Before clearIfOwnedBy takes the holder lock, so install sees the invalidated runtime.
+    // The holder records the dead owner and drops its client under one lock.
+    StripeClientHolder.markRuntimeInvalidated(this)
     runtimeInvalidated = true
-    StripeClientHolder.clearIfOwnedBy(this)
     super.invalidate()
   }
 
@@ -95,48 +96,189 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
-    // A module is not reused after invalidate. A late initialise must not install again.
-    if (runtimeInvalidated) {
-      promise.resolve(missingInitError())
-      return
-    }
-
-    val publishableKey = stringOrNull(params, "publishableKey") as String
-    val appInfo = params.getMap("appInfo") as ReadableMap
-    val stripeAccountId = stringOrNull(params, "stripeAccountId")
-
-    val name = stringOrNull(appInfo, "name") ?: ""
-    val partnerId = stringOrNull(appInfo, "partnerId") ?: ""
-    val version = stringOrNull(appInfo, "version") ?: ""
-    val url = stringOrNull(appInfo, "url") ?: ""
-    Stripe.appInfo = AppInfo.create(name, version, url, partnerId)
-
-    val stripe = Stripe(reactApplicationContext, publishableKey, stripeAccountId)
-    val wrote =
-      StripeClientHolder.install(
-        reactApplicationContext,
-        stripe,
-        publishableKey,
-        stripeAccountId,
-        owner = this,
-      )
-    if (!wrote) {
-      promise.resolve(missingInitError())
-      return
-    }
-
-    ReactNativeAnalytics.isNewArchitecture = true
-    ReactNativeAnalytics.reactNativeVersion =
-      with(ReactNativeVersion.VERSION) {
-        "${get("major")}.${get("minor")}.${get("patch")}"
+    try {
+      // A module is not reused after invalidate. A late initialise must not install again.
+      if (runtimeInvalidated) {
+        promise.resolve(missingInitError())
+        return
       }
-    promise.resolve(null)
+
+      val publishableKey = stringOrNull(params, "publishableKey")
+      val appInfo = params.getMap("appInfo")
+      if (publishableKey == null || appInfo == null) {
+        promise.resolve(
+          errorMap(
+            "Failed",
+            "publishableKey and appInfo are required.",
+            "publishableKey and appInfo are required.",
+            null,
+            null,
+            null,
+            null,
+          ),
+        )
+        return
+      }
+      val stripeAccountId = stringOrNull(params, "stripeAccountId")?.takeIf { it.isNotBlank() }
+
+      val stripe =
+        try {
+          Stripe(reactApplicationContext, publishableKey, stripeAccountId)
+        } catch (error: Exception) {
+          promise.resolve(failed(error))
+          return
+        }
+      val wrote =
+        try {
+          StripeClientHolder.install(
+            reactApplicationContext,
+            stripe,
+            publishableKey,
+            stripeAccountId,
+            owner = this,
+          )
+        } catch (error: Exception) {
+          promise.resolve(failed(error))
+          return
+        }
+      if (!wrote) {
+        promise.resolve(missingInitError())
+        return
+      }
+
+      val name = stringOrNull(appInfo, "name") ?: ""
+      val partnerId = stringOrNull(appInfo, "partnerId") ?: ""
+      val version = stringOrNull(appInfo, "version") ?: ""
+      val url = stringOrNull(appInfo, "url") ?: ""
+      Stripe.appInfo = AppInfo.create(name, version, url, partnerId)
+
+      ReactNativeAnalytics.isNewArchitecture = true
+      ReactNativeAnalytics.reactNativeVersion =
+        with(ReactNativeVersion.VERSION) {
+          "${get("major")}.${get("minor")}.${get("patch")}"
+        }
+      promise.resolve(null)
+    } catch (error: Exception) {
+      promise.resolve(failed(error))
+    }
+  }
+
+  override fun configure(
+    params: ReadableMap,
+    promise: Promise,
+  ) {
+    try {
+      if (params.hasKey("advancedFraudSignalsEnabled")) {
+        Stripe.advancedFraudSignalsEnabled = params.getBoolean("advancedFraudSignalsEnabled")
+      }
+
+      params.getMap("threeDSecureParams")?.let { configure3dSecure(it) }
+      promise.resolve(null)
+    } catch (error: Exception) {
+      promise.resolve(failed(error))
+    }
+  }
+
+  override fun createRadarSession(
+    @Suppress("UNUSED_PARAMETER") client: ReadableMap?,
+    promise: Promise,
+  ) {
+    try {
+      val stripe = StripeClientHolder.installed().stripe
+      if (stripe == null) {
+        promise.resolve(missingInitError())
+        return
+      }
+
+      val activity = currentActivity(promise) ?: return
+      stripe.createRadarSession(
+        callback =
+          object : com.stripe.android.ApiResultCallback<RadarSession> {
+            override fun onSuccess(result: RadarSession) {
+              val response = Arguments.createMap()
+              response.putString("id", result.id)
+              promise.resolve(response)
+            }
+
+            override fun onError(e: Exception) {
+              promise.resolve(failed(e))
+            }
+          },
+        activity = activity as? AppCompatActivity,
+      )
+    } catch (error: Exception) {
+      promise.resolve(failed(error))
+    }
+  }
+
+  override fun handleURLCallback(
+    url: String,
+    promise: Promise,
+  ) {
+    UiThreadUtil.runOnUiThread {
+      try {
+        val uri = Uri.parse(url)
+        if (url.isBlank() || uri.scheme.isNullOrEmpty()) {
+          promise.resolve(false)
+          return@runOnUiThread
+        }
+        promise.resolve(StripeURLCallbackHandler.handle(uri))
+      } catch (_: Exception) {
+        promise.resolve(false)
+      }
+    }
+  }
+
+  private fun configure3dSecure(params: ReadableMap) {
+    // A map without timeout must not replace the installed timeout with
+    // builder defaults. UI customization still applies on that path.
+    val timeout = intOrNull(params, "timeout") ?: installed3dsTimeout()
+    val uiCustomization = mapToUICustomization(params)
+    PaymentAuthConfig.init(
+      PaymentAuthConfig
+        .Builder()
+        .set3ds2Config(
+          PaymentAuthConfig.Stripe3ds2Config
+            .Builder()
+            .setTimeout(timeout)
+            .setUiCustomization(uiCustomization)
+            .build(),
+        ).build(),
+    )
+  }
+
+  private fun installed3dsTimeout(): Int {
+    val config = PaymentAuthConfig.get()
+    val threeDs =
+      config.javaClass
+        .getMethod("getStripe3ds2Config\$payments_core_release")
+        .invoke(config)
+    return threeDs.javaClass
+      .getMethod("getTimeout\$payments_core_release")
+      .invoke(threeDs) as Int
+  }
+
+  private fun currentActivity(promise: Promise): FragmentActivity? {
+    (reactApplicationContext.currentActivity as? FragmentActivity)?.let { return it }
+    promise.resolve(
+      errorMap(
+        "Failed",
+        "Activity doesn't exist yet. You can safely retry this method.",
+        null,
+        null,
+        null,
+        null,
+        null,
+      ),
+    )
+    return null
   }
 
   companion object {
     const val NAME = NativeStripeCoreSdkModuleSpec.NAME
   }
 }
+
 private fun stringOrNull(
   map: ReadableMap?,
   key: String,
