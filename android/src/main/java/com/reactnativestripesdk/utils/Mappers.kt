@@ -896,7 +896,7 @@ fun mapToUICustomization(params: ReadableMap): PaymentAuthConfig.Stripe3ds2UiCus
         PaymentAuthConfig.Stripe3ds2UiCustomization.ButtonType.CONTINUE,
       ).setButtonCustomization(
         nextButtonCustomizationBuilder.build(),
-        PaymentAuthConfig.Stripe3ds2UiCustomization.ButtonType.SELECT,
+        PaymentAuthConfig.Stripe3ds2UiCustomization.ButtonType.NEXT,
       ).setButtonCustomization(
         cancelButtonCustomizationBuilder.build(),
         PaymentAuthConfig.Stripe3ds2UiCustomization.ButtonType.CANCEL,
