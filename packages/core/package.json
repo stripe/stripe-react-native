@@ -4,14 +4,15 @@
   "private": true,
   "description": "Scoped Stripe client, context, and platform requirements for Stripe React Native.",
   "repository": "https://github.com/stripe/stripe-react-native",
-  "main": "entry/index.js",
+  "main": "lib/commonjs/index",
+  "module": "lib/module/index",
   "types": "types/index.d.ts",
-  "react-native": "entry/index.js",
+  "react-native": "src/index.ts",
   "source": "src/index.ts",
   "files": [
     "src",
     "src/specs",
-    "entry",
+    "lib",
     "types",
     "android",
     "ios",
@@ -30,9 +31,9 @@
     "stripe_spm_link.sh"
   ],
   "scripts": {
-    "build": "node ../../scripts/emit-core-entry.mjs && yarn run -T tsc --noEmit -p tsconfig.json",
-    "lint": "yarn run -T eslint --ignore-path ../../.gitignore --ignore-pattern babel.config.js --ignore-pattern \"entry/**\" --no-error-on-unmatched-pattern \"**/*.{js,ts,tsx}\"",
-    "test": "node ../../scripts/core-entry-does-not-load-ts.mjs",
+    "build": "yarn run -T bob build && rm -rf lib/*/package.json lib/typescript",
+    "lint": "yarn run -T eslint --ignore-path ../../.gitignore --ignore-pattern babel.config.js --no-error-on-unmatched-pattern \"**/*.{js,ts,tsx}\"",
+    "test": "node ../../scripts/build-core-if-stale.mjs && node ../../scripts/core-entry-does-not-load-ts.mjs",
     "pack": "yarn pack"
   },
   "peerDependencies": {
@@ -46,5 +47,23 @@
     "android": {
       "javaPackageName": "com.reactnativestripe.core"
     }
+  },
+  "react-native-builder-bob": {
+    "source": "src",
+    "output": "lib",
+    "targets": [
+      [
+        "commonjs",
+        {
+          "configFile": true
+        }
+      ],
+      [
+        "module",
+        {
+          "configFile": true
+        }
+      ]
+    ]
   }
 }
