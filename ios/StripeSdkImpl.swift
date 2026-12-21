@@ -1727,8 +1727,8 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
         let updatedAddress: Address?
         if let updatedAddressDictionary {
-            guard let typedDictionary = updatedAddressDictionary as? [String: String] else {
-                let errorResult = Errors.createError(ErrorType.Failed, "Unexpected format of address dictionary. Expected String keys and values.")
+            guard let typedDictionary = updatedAddressDictionary as? [String: Any] else {
+                let errorResult = Errors.createError(ErrorType.Failed, "Unexpected format of address dictionary. Expected String keys.")
                 resolve(["error": errorResult["error"]!])
                 return
             }

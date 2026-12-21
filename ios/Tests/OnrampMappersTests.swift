@@ -304,6 +304,24 @@ class OnrampMappersTests: XCTestCase {
         XCTAssertEqual(address.state, "NY")
     }
 
+    func test_mapToKycAddress_treatsNullFieldsAsNil() {
+        let address = Mappers.mapToKycAddress([
+            "city": NSNull(),
+            "country": "US",
+            "line1": NSNull(),
+            "line2": NSNull(),
+            "postalCode": "10001",
+            "state": NSNull(),
+        ])
+
+        XCTAssertNil(address.city)
+        XCTAssertEqual(address.country, "US")
+        XCTAssertNil(address.line1)
+        XCTAssertNil(address.line2)
+        XCTAssertEqual(address.postalCode, "10001")
+        XCTAssertNil(address.state)
+    }
+
     func test_mapToKycInfo_fullMapNormalizesNestedFields() throws {
         let result = try Mappers.mapToKycInfo([
             "firstName": " Jane ",
