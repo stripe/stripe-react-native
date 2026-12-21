@@ -77,13 +77,13 @@ extension StripeSdkImpl {
             configuration.defaultBillingDetails.email = defaultBillingDetails["email"] as? String
             configuration.defaultBillingDetails.phone = defaultBillingDetails["phone"] as? String
 
-            if let address = defaultBillingDetails["address"] as? [String: String] {
-            configuration.defaultBillingDetails.address = .init(city: address["city"],
-                                                                country: address["country"],
-                                                                line1: address["line1"],
-                                                                line2: address["line2"],
-                                                                postalCode: address["postalCode"],
-                                                                state: address["state"])
+            if let address = defaultBillingDetails["address"] as? [String: Any] {
+            configuration.defaultBillingDetails.address = .init(city: address["city"] as? String,
+                                                                country: address["country"] as? String,
+                                                                line1: address["line1"] as? String,
+                                                                line2: address["line2"] as? String,
+                                                                postalCode: address["postalCode"] as? String,
+                                                                state: address["state"] as? String)
             }
 
         }

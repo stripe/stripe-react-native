@@ -769,4 +769,45 @@ class PaymentSheetUtilsTests: XCTestCase {
         XCTAssertNil(config.allowedPaymentMethodTypes)
         XCTAssertNil(config.excludedPaymentMethodTypes)
     }
+
+    // MARK: - defaultBillingDetails address Tests
+
+    private let partialAddressParams: NSDictionary = [
+        "defaultBillingDetails": [
+            "address": [
+                "city": NSNull(),
+                "country": "US",
+                "line1": NSNull(),
+                "line2": NSNull(),
+                "postalCode": "94102",
+                "state": NSNull(),
+            ] as NSDictionary,
+        ] as NSDictionary,
+    ]
+
+    func test_buildPaymentSheetConfiguration_partialAddressWithNullFields() {
+        let result = StripeSdkImpl().buildPaymentSheetConfiguration(params: partialAddressParams)
+
+        XCTAssertNil(result.error)
+        let address = result.configuration?.defaultBillingDetails.address
+        XCTAssertEqual(address?.country, "US")
+        XCTAssertEqual(address?.postalCode, "94102")
+        XCTAssertNil(address?.city)
+        XCTAssertNil(address?.line1)
+        XCTAssertNil(address?.line2)
+        XCTAssertNil(address?.state)
+    }
+
+    func test_buildEmbeddedPaymentElementConfiguration_partialAddressWithNullFields() {
+        let result = StripeSdkImpl().buildEmbeddedPaymentElementConfiguration(params: partialAddressParams)
+
+        XCTAssertNil(result.error)
+        let address = result.configuration?.defaultBillingDetails.address
+        XCTAssertEqual(address?.country, "US")
+        XCTAssertEqual(address?.postalCode, "94102")
+        XCTAssertNil(address?.city)
+        XCTAssertNil(address?.line1)
+        XCTAssertNil(address?.line2)
+        XCTAssertNil(address?.state)
+    }
 }
