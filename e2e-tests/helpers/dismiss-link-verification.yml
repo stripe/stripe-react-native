@@ -12,5 +12,25 @@ appId: ${APP_ID}
           visible:
             id: "LinkVerificationCloseButton"
           timeout: 5000
-      - tapOn:
-          id: "LinkVerificationCloseButton"
+- runFlow:
+    when:
+      platform: iOS
+      visible:
+        id: "LinkVerificationCloseButton"
+    commands:
+      # The keyboard moves the dialog up. Let it settle before Maestro
+      # resolves the tap coordinates, and retry once if the tap missed.
+      - repeat:
+          times: 2
+          while:
+            visible:
+              id: "LinkVerificationCloseButton"
+          commands:
+            - waitForAnimationToEnd
+            - tapOn:
+                id: "LinkVerificationCloseButton"
+            - waitForAnimationToEnd
+      - extendedWaitUntil:
+          notVisible:
+            id: "LinkVerificationCloseButton"
+          timeout: 5000
