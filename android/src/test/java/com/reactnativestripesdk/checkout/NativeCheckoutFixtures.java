@@ -38,7 +38,7 @@ final class NativeCheckoutFixtures {
     Session.OrderSummaryItem.OneTimePrice.Item item = new Session.OrderSummaryItem.OneTimePrice.Item(
         "item_1", "Shirt", Collections.emptyList(), new Session.Amount("$10.50", 1050L),
         new Session.DecimalAmount("$10.5025", new BigDecimal("1050.25")), null, 2, new Session.AdjustableQuantity(true, 5, 1),
-        new Session.OrderSummaryItem.OneTimePrice.Item.AmountDetails(total, subtotal, null, zero, zero));
+        new Session.OrderSummaryItem.OneTimePrice.Item.AmountDetails(total, subtotal, null, zero, zero, zero));
     return new Session(
         "cs_test", "Test business", status, false, "usd", null, Collections.emptyList(), email,
         Collections.singletonList(new Session.OrderSummaryItem.OneTimePrice("group_1", null, Collections.singletonList(item))),
