@@ -44,6 +44,11 @@ def bump_version(version)
 end
 
 def create_proposal_pr(version, native_sdk_updater, native_sdk_versions)
+  # CocoaPods reads local podspecs from node_modules. Sync both installs
+  # with their lockfiles before creating the branch or changing release files.
+  execute_or_fail("yarn --cwd example install --frozen-lockfile")
+  execute_or_fail("yarn install --frozen-lockfile")
+
   branch = "release/propose-#{version}"
   execute_or_fail("git checkout -b #{branch}") unless @is_dry_run
 
@@ -113,7 +118,7 @@ OptionParser.new do |opts|
     OPTIONS:
   BANNER
 
-  opts.on("--dry-run", "Update local files and install pods; leave changes uncommitted without creating a branch, pushing, or opening a PR") do
+  opts.on("--dry-run", "Install JS dependencies and pods and update local release files without creating a branch, committing, pushing, or opening a PR") do
     @is_dry_run = true
   end
 
