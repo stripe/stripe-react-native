@@ -109,14 +109,19 @@ export const defaultPlaygroundSettings: PlaygroundSettings = {
   paymentMethodTypes: ['card'],
 };
 
-export const backendURLForOption = (option: BackendOption): string | null => {
+// Resolve presets on load as well as on selection, so a saved URL can't pin
+// Hosted to a backend from an older build. Only Manual owns its URL.
+export const backendURLForOption = (
+  option: BackendOption = defaultPlaygroundSettings.backendOption,
+  currentURL = hostedBackendURL
+): string => {
   switch (option) {
     case 'hosted':
       return hostedBackendURL;
     case 'localhost':
       return 'http://127.0.0.1:8081';
     case 'manual':
-      return null;
+      return currentURL;
   }
 };
 

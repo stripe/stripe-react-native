@@ -33,14 +33,20 @@ function orderAmount(items: string[] = ['id-1']): number {
   return items.reduce((total, id) => total + (ITEM_PRICES[id] ?? 0), 0);
 }
 
-// The response's JSON. A request the backend or Stripe refuses answers
-// `{ error: string }`.
+// The backend normally returns JSON, including `{ error: string }` on failure.
 async function post(path: string, body: object = {}): Promise<any> {
   const response = await fetch(`${API_URL}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
+  // The playground's confirm_intent route sends failures as plain text.
+  if (
+    !response.ok &&
+    !response.headers.get('content-type')?.includes('application/json')
+  ) {
+    return { error: (await response.text()) || `HTTP ${response.status}` };
+  }
   return await response.json();
 }
 
@@ -108,6 +114,30 @@ export function createPaymentIntent(params: IntentParams) {
 
 export function createSetupIntent(params: IntentParams) {
   return createIntent('setup', params);
+}
+
+export async function createAndConfirmSetupIntent(
+  paymentMethodId: string,
+  returnURL: string
+): Promise<string> {
+  const { clientSecret, error } = await createSetupIntent({});
+  if (error || !clientSecret) {
+    throw new Error(error || 'The backend did not create a SetupIntent.');
+  }
+
+  // Unlike confirm_on_server (PaymentIntents only), this route supports setup.
+  const result = await post('/playground/confirm_intent', {
+    mode: 'setup',
+    client_secret: clientSecret,
+    payment_method_id: paymentMethodId,
+    return_url: returnURL,
+  });
+  if (result.error || !result.client_secret) {
+    throw new Error(
+      result.error || 'The backend did not confirm the SetupIntent.'
+    );
+  }
+  return result.client_secret;
 }
 
 // What PaymentSheet and the Embedded Payment Element start from: a new

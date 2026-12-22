@@ -1,5 +1,6 @@
-export const hostedBackendURL =
-  'https://stp-mobile-playground-backend-v7.stripedemos.com';
+import { API_URL } from '../../Config';
+
+export const hostedBackendURL = `${API_URL}/playground`;
 
 async function request(
   backendURL: string,
