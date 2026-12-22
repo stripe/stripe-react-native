@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Unreleased
+## 0.88.1 - 2026-12-22
 
 **Fixes**
 
