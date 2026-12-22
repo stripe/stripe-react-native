@@ -182,5 +182,6 @@ export class StripeConnectAPI {
  * Uses the default backend URL from constants
  */
 export const createAPIClient = (baseURL: string): StripeConnectAPI => {
-  return new StripeConnectAPI(baseURL);
+  // Each route starts with a slash. Avoid redirecting POSTs through /connect//.
+  return new StripeConnectAPI(baseURL.replace(/\/+$/, ''));
 };

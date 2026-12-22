@@ -279,6 +279,10 @@ export default function CheckoutPlaygroundScreen() {
           setSettings({
             ...defaultPlaygroundSettings,
             ...parsed,
+            backendURL: backendURLForOption(
+              parsed.backendOption,
+              parsed.backendURL
+            ),
             customShippingAddress: {
               ...usTestAddress,
               ...parsed.customShippingAddress,
@@ -426,11 +430,10 @@ export default function CheckoutPlaygroundScreen() {
                 { label: 'Manual', value: 'manual' },
               ]}
               onChange={(value) => {
-                const backendURL = backendURLForOption(value);
                 setSettings((current) => ({
                   ...current,
                   backendOption: value,
-                  backendURL: backendURL ?? current.backendURL,
+                  backendURL: backendURLForOption(value, current.backendURL),
                 }));
               }}
             />
