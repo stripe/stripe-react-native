@@ -9,7 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { ConnectNotificationBanner } from '../../../src/connect/NotificationBanner';
+import { ConnectNotificationBanner } from '@stripe/stripe-react-native';
 import ConnectScreen from '../screens/ConnectScreen';
 import { useSettings } from '../contexts/SettingsContext';
 import { APPEARANCE_PRESETS } from '../constants/appearancePresets';
