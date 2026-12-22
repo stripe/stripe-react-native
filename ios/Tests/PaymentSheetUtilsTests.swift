@@ -33,6 +33,36 @@ class PaymentSheetUtilsTests: XCTestCase {
         XCTAssertEqual(recurring.regularBilling.intervalCount, 1)
     }
 
+    @available(iOS 16.0, *)
+    func test_paymentRequestHandler_configuresMultiMerchantPayment() throws {
+        let applePayParams: NSDictionary = [
+            "merchantCountryCode": "US",
+            "request": [
+                "type": "MultiMerchant",
+                "merchants": [
+                    [
+                        "merchantIdentifier": "merchant.com.example",
+                        "externalIdentifier": "merchant-123",
+                        "merchantName": "Example Merchant",
+                        "merchantDomain": "example.com",
+                        "amount": "12.34",
+                    ],
+                ],
+            ],
+        ]
+        let handlers = StripeSdkImpl().buildCustomerHandlersForPaymentSheet(applePayParams: applePayParams)
+        let handler = try XCTUnwrap(handlers?.paymentRequestHandler)
+        let contexts = try XCTUnwrap(handler(PKPaymentRequest()).multiTokenContexts)
+
+        XCTAssertEqual(contexts.count, 1)
+        let context = try XCTUnwrap(contexts.first)
+        XCTAssertEqual(context.merchantIdentifier, "merchant.com.example")
+        XCTAssertEqual(context.externalIdentifier, "merchant-123")
+        XCTAssertEqual(context.merchantName, "Example Merchant")
+        XCTAssertEqual(context.merchantDomain, "example.com")
+        XCTAssertEqual(context.amount, NSDecimalNumber(string: "12.34"))
+    }
+
     // MARK: - mapToCollectionMode Tests
 
     func test_mapToCollectionMode_validValues() {

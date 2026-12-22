@@ -151,7 +151,7 @@ class ApplePayUtils {
                                                      externalIdentifier: item["externalIdentifier"] as? String ?? "",
                                                      merchantName: item["merchantName"] as? String ?? "",
                                                      merchantDomain: item["merchantDomain"] as? String,
-                                                     amount: NSDecimalNumber(string: item["thresholdAmount"] as? String ?? ""))
+                                                     amount: NSDecimalNumber(string: item["amount"] as? String ?? ""))
             result.append(context)
         }
         return result
