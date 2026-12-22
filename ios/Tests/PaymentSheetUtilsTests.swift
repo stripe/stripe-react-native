@@ -1,8 +1,37 @@
+import PassKit
 @testable import stripe_react_native
 @_spi(ExperimentalAllowsRemovalOfLastSavedPaymentMethodAPI) @_spi(ReactNativeSDK) @_spi(CardFundingFilteringPrivatePreview) import StripePaymentSheet
 import XCTest
 
 class PaymentSheetUtilsTests: XCTestCase {
+
+    @available(iOS 16.0, *)
+    func test_paymentRequestHandler_configuresRecurringPayment() throws {
+        let applePayParams: NSDictionary = [
+            "merchantCountryCode": "US",
+            "request": [
+                "type": "Recurring",
+                "description": "Monthly subscription",
+                "managementUrl": "https://example.com/subscription",
+                "billing": [
+                    "paymentType": "Recurring",
+                    "label": "Monthly plan",
+                    "amount": "9.99",
+                    "intervalUnit": "month",
+                    "intervalCount": 1,
+                ],
+            ],
+        ]
+        let handlers = StripeSdkImpl().buildCustomerHandlersForPaymentSheet(applePayParams: applePayParams)
+        let handler = try XCTUnwrap(handlers?.paymentRequestHandler)
+        let recurring = try XCTUnwrap(handler(PKPaymentRequest()).recurringPaymentRequest)
+
+        XCTAssertEqual(recurring.paymentDescription, "Monthly subscription")
+        XCTAssertEqual(recurring.managementURL.absoluteString, "https://example.com/subscription")
+        XCTAssertEqual(recurring.regularBilling.amount, NSDecimalNumber(string: "9.99"))
+        XCTAssertEqual(recurring.regularBilling.intervalUnit, .month)
+        XCTAssertEqual(recurring.regularBilling.intervalCount, 1)
+    }
 
     // MARK: - mapToCollectionMode Tests
 
