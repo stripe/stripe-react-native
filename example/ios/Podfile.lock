@@ -1840,7 +1840,7 @@ PODS:
     - Yoga
   - SocketRocket (0.7.1):
     - ReactNativeDependencies
-  - stripe-react-native (0.88.0):
+  - stripe-react-native (0.88.1):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -1861,32 +1861,10 @@ PODS:
     - ReactCodegen
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
-    - stripe-react-native/Core (= 0.88.0)
-    - stripe-react-native/NewArch (= 0.88.0)
+    - stripe-react-native/Core (= 0.88.1)
+    - stripe-react-native/NewArch (= 0.88.1)
     - Yoga
-  - stripe-react-native/Core (0.88.0):
-    - hermes-engine
-    - RCTRequired
-    - RCTTypeSafety
-    - React-bridging
-    - React-Core
-    - React-Core-prebuilt
-    - React-debug
-    - React-Fabric
-    - React-featureflags
-    - React-graphics
-    - React-ImageManager
-    - React-jsi
-    - React-NativeModulesApple
-    - React-RCTFabric
-    - React-renderercss
-    - React-rendererdebug
-    - React-utils
-    - ReactCodegen
-    - ReactCommon/turbomodule/core
-    - ReactNativeDependencies
-    - Yoga
-  - stripe-react-native/NewArch (0.88.0):
+  - stripe-react-native/Core (0.88.1):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -1908,7 +1886,29 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - stripe-react-native/Onramp (0.88.0):
+  - stripe-react-native/NewArch (0.88.1):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
+  - stripe-react-native/Onramp (0.88.1):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2320,7 +2320,7 @@ SPEC CHECKSUMS:
   RNKeychain: 28d050b1dc810c313d788bd6d645c6ff21a47152
   RNScreens: 4bac14b997bcf160be0a967bfdae27956847f289
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
-  stripe-react-native: 8c1c89a4ad4a769681f5cdf8096f16def645e56d
+  stripe-react-native: 03fd9141af45d8cec6980bfb5477fade374c84f4
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 
 PODFILE CHECKSUM: 902b42ad7601f2072111721336750008637510fc
