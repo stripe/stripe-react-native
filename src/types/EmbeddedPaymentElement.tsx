@@ -442,6 +442,8 @@ export function useEmbeddedPaymentElement(
     useState<PaymentOptionDisplayData | null>(null);
   const [height, setHeight] = useState<number | undefined>();
   const viewRef = useRef<React.ComponentRef<HostComponent<NativeProps>>>(null);
+  const pendingConfirmSubsRef = useRef<Set<EventSubscription>>(new Set());
+  const pendingUpdateSubsRef = useRef<Set<EventSubscription>>(new Set());
   const [loadingError, setLoadingError] = useState<Error | null>(null);
 
   const isLoaded = useMemo(() => {
@@ -484,7 +486,18 @@ export function useEmbeddedPaymentElement(
       ({ paymentOption: opt }) => setPaymentOption(opt ?? null)
     );
     return () => sub.remove();
-  });
+  }, []);
+
+  useEffect(() => {
+    const confirmSubs = pendingConfirmSubsRef.current;
+    const updateSubs = pendingUpdateSubsRef.current;
+    return () => {
+      confirmSubs.forEach((sub) => sub.remove());
+      confirmSubs.clear();
+      updateSubs.forEach((sub) => sub.remove());
+      updateSubs.clear();
+    };
+  }, []);
 
   // Listen for height changes
   useEffect(() => {
@@ -541,19 +554,30 @@ export function useEmbeddedPaymentElement(
 
     if (isAndroid) {
       if (currentRef) {
-        const promise = new Promise<EmbeddedPaymentElementResult>((resolve) => {
-          const sub = addListener(
+        return new Promise<EmbeddedPaymentElementResult>((resolve, reject) => {
+          let sub: EventSubscription | null = null;
+          const cleanup = () => {
+            if (sub) {
+              sub.remove();
+              pendingConfirmSubsRef.current.delete(sub);
+              sub = null;
+            }
+          };
+          sub = addListener(
             'embeddedPaymentElementFormSheetConfirmComplete',
             (result: EmbeddedPaymentElementResult) => {
-              sub.remove();
+              cleanup();
               resolve(result);
             }
           );
+          pendingConfirmSubsRef.current.add(sub);
+          try {
+            Commands.confirm(currentRef);
+          } catch (error) {
+            cleanup();
+            reject(error);
+          }
         });
-
-        Commands.confirm(currentRef);
-
-        return promise;
       } else {
         return Promise.reject(
           new Error('Unable to find Android embedded payment element view!')
@@ -569,15 +593,35 @@ export function useEmbeddedPaymentElement(
       if (isAndroid) {
         const currentRef = viewRef.current;
         if (currentRef) {
-          return new Promise((resolve) => {
-            const sub = addListener(
+          let serializedUpdate: string;
+          try {
+            serializedUpdate = JSON.stringify(updateSource);
+          } catch (error) {
+            return Promise.reject(error);
+          }
+          return new Promise((resolve, reject) => {
+            let sub: EventSubscription | null = null;
+            const cleanup = () => {
+              if (sub) {
+                sub.remove();
+                pendingUpdateSubsRef.current.delete(sub);
+                sub = null;
+              }
+            };
+            sub = addListener(
               'embeddedPaymentElementUpdateComplete',
               (result) => {
-                sub.remove();
+                cleanup();
                 resolve(result);
               }
             );
-            Commands.update(currentRef, JSON.stringify(updateSource));
+            pendingUpdateSubsRef.current.add(sub);
+            try {
+              Commands.update(currentRef, serializedUpdate);
+            } catch (error) {
+              cleanup();
+              reject(error);
+            }
           });
         }
         return Promise.reject(
