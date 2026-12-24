@@ -2,14 +2,18 @@ package com.reactnativestripesdk.checkout
 
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
+import com.facebook.react.bridge.JavaScriptModule
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
+import com.facebook.react.modules.core.DeviceEventManagerModule.RCTDeviceEventEmitter
 import com.reactnativestripesdk.EventEmitterCompat
 import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.ReactContextRule
 import com.reactnativestripesdk.StripeSdkModule
+import com.stripe.android.PaymentConfiguration
 import com.stripe.android.checkout.CheckoutElementsController
 import com.stripe.android.checkout.CheckoutElementsPresenter
 import com.stripe.android.checkout.CheckoutSessionPreview
@@ -21,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -40,6 +45,9 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.LooperMode
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @LooperMode(LooperMode.Mode.PAUSED)
@@ -206,6 +214,88 @@ class StripeSdkModuleCheckoutTest {
     } finally {
       module.checkoutControllers.remove("controller")?.destroy()
       activity.pause().stop().destroy()
+    }
+  }
+
+  @OptIn(CheckoutSessionPreview::class)
+  @Test
+  fun `failed server update publishes ready before rejecting and allows retry`() {
+    // Capture the actual ordering at the JS boundary, not the controller's internal state.
+    val events = mutableListOf<String>()
+    val emitter = RCTDeviceEventEmitter { name, value ->
+      val event = value as? ReadableMap ?: return@RCTDeviceEventEmitter
+      when (name) {
+        "checkoutControllerDidUpdate" -> events.add(checkNotNull(event.getString("status")))
+        "checkoutServerUpdateRequested" -> events.add("requested:${event.getString("operationId")}")
+      }
+    }
+    val context = object : BridgeReactContext(contextRule.context.applicationContext) {
+      override fun <T : JavaScriptModule> getJSModule(jsInterface: Class<T>): T? = jsInterface.cast(emitter)
+    }
+    val main = shadowOf(Looper.getMainLooper())
+    fun waitForEvent(label: String) {
+      val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(35)
+      while (label !in events && System.nanoTime() < deadline) {
+        main.idleFor(10, TimeUnit.MILLISECONDS)
+        Thread.yield()
+      }
+      check(label in events) { "Waiting for $label, observed $events" }
+    }
+    fun promise(label: String) = object : Promise by FakePromise() {
+      override fun resolve(value: Any?) {
+        events.add("resolved:$label")
+      }
+
+      override fun reject(code: String?, message: String?, throwable: Throwable?, userInfo: WritableMap?) {
+        events.add("rejected:$label")
+      }
+    }
+
+    // Only create and refresh a test Checkout Session. No payment is submitted.
+    val backend = "https://stripe-mobile-example-ci-backends.vercelapp.stripe.dev/playground"
+    val key = JSONObject(URL("$backend/publishable_key?merchant=us_tax").readText()).getString("publishable_key")
+    check(key.startsWith("pk_test_"))
+    PaymentConfiguration.init(context, key)
+    val connection = URL("$backend/create_checkout_session").openConnection() as HttpURLConnection
+    connection.requestMethod = "POST"
+    connection.setRequestProperty("Content-Type", "application/json")
+    connection.doOutput = true
+    connection.outputStream.bufferedWriter().use {
+      it.write(
+        """{"merchant":"us_tax","stripe_version":"2026-08-26.preview","request_params":{
+          "ui_mode":"mobile_elements","currency":"usd","allowed_payment_method_types":["card"],
+          "items":[{"type":"one_time_price","one_time_price":{"items":[{"quantity":1,
+          "price_data":{"currency":"usd","unit_amount":1500,"product_data":{"name":"Test shirt"}}}]}}]}}""",
+      )
+    }
+    val secret = connection.inputStream.bufferedReader().use { JSONObject(it.readText()).getString("client_secret") }
+    val module = StripeSdkModule(context)
+    try {
+      val params = JavaOnlyMap.of("clientSecret", secret, "returnURL", "example://checkout", "paymentElement", JavaOnlyMap())
+      module.createCheckout(params, "cart", promise("create"))
+      waitForEvent("resolved:create")
+      waitForEvent("ready")
+      events.clear()
+      module.runCheckoutServerUpdate("cart", "first", promise("first"))
+      waitForEvent("requested:first")
+      waitForEvent("updating")
+      module.completeCheckoutServerUpdate("cart", "first", "Item sold out", FakePromise())
+      waitForEvent("rejected:first")
+      waitForEvent("ready")
+      val failure = events.toList()
+
+      // A successful callback on the same controller should publish ready before resolving.
+      events.clear()
+      module.runCheckoutServerUpdate("cart", "retry", promise("retry"))
+      waitForEvent("requested:retry")
+      waitForEvent("updating")
+      module.completeCheckoutServerUpdate("cart", "retry", null, FakePromise())
+      waitForEvent("resolved:retry")
+      check(events.indexOf("ready") in 0 until events.indexOf("resolved:retry")) { "Retry: $events" }
+      check(failure.indexOf("ready") < failure.indexOf("rejected:first")) { "Failure: $failure; retry: $events" }
+    } finally {
+      module.checkoutControllers.remove("cart")?.destroy()
+      context.destroy()
     }
   }
 
