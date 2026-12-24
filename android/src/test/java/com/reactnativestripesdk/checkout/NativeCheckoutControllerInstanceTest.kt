@@ -267,6 +267,43 @@ class NativeCheckoutControllerInstanceTest {
   }
 
   @Test
+  fun `paid confirmation keeps the complete session when native clears it during icon loading`() = withFixture { fixture ->
+    val card = checkoutPaymentOption(imageLoader = { ColorDrawable() })
+    fixture.sessions.value = checkoutSession(paymentOption = card)
+    fixture.start()
+    fixture.instance.publishCurrentState()
+    val pending = async { fixture.instance.confirm(fixture.activity.get()) }
+    runCurrent()
+    assertEquals("confirming", fixture.events.last().getString("status"))
+
+    // Let the bridge start serializing the final snapshot, but keep its icon in flight.
+    val imageStarted = CompletableDeferred<Unit>()
+    val releaseImage = CompletableDeferred<Unit>()
+    fixture.sessions.value = checkoutSession(
+      status = NativeCheckoutFixtures.completeStatus(),
+      paymentOption = checkoutPaymentOption(imageLoader = {
+        imageStarted.complete(Unit)
+        releaseImage.await()
+        ColorDrawable()
+      }),
+    )
+    imageStarted.await()
+    // CheckoutOperationCoordinator clears the session as soon as the callback returns.
+    fixture.instance.onConfirmationResult(NativeCheckoutFixtures.completedResult())
+    fixture.sessions.value = null
+    releaseImage.complete(Unit)
+
+    val result = pending.await()
+    assertEquals("completed", result.getString("status"))
+    assertEquals("paid", result.getString("paymentStatus"))
+    val update = fixture.events.last()
+    assertEquals("ready", update.getString("status"))
+    val status = checkNotNull(update.getMap("session")?.getMap("status"))
+    assertEquals("complete", status.getString("type"))
+    assertEquals("paid", status.getString("paymentStatus"))
+  }
+
+  @Test
   fun `second confirmation cannot replace a pending call and canceled attempts can retry`() = withFixture { fixture ->
     fixture.start()
     val first = async { fixture.instance.confirm(fixture.activity.get()) }
