@@ -1,0 +1,27 @@
+# Use the example app in Release with checkoutNavigationRepro.tsx as the bundle entry.
+appId: ${APP_ID}
+---
+- launchApp
+- extendedWaitUntil:
+    visible: 'Card'
+    timeout: 45000
+- waitForAnimationToEnd
+- takeScreenshot: initial-section-b
+- tapOn: 'Move to A'
+- waitForAnimationToEnd
+- takeScreenshot: after-move
+# Control: mounting in A after a separate unmount works, as does moving A to B.
+- tapOn: 'Unmount'
+- waitForAnimationToEnd
+- tapOn: 'Move to A'
+- waitForAnimationToEnd
+- assertVisible: 'Card'
+- takeScreenshot: separate-mount
+- tapOn: 'Move to B'
+- waitForAnimationToEnd
+- assertVisible: 'Card'
+- takeScreenshot: reverse-move
+- tapOn: 'Move to A'
+- waitForAnimationToEnd
+- takeScreenshot: repeat-move
+- assertVisible: 'Card'
