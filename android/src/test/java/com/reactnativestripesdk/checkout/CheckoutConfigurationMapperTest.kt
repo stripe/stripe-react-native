@@ -1,10 +1,16 @@
 package com.reactnativestripesdk.checkout
 
 import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocal
 import androidx.compose.ui.graphics.Color
 import androidx.core.graphics.toColorInt
 import androidx.test.core.app.ApplicationProvider
+import com.facebook.react.bridge.BridgeReactContext
+import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReadableMap
+import com.reactnativestripesdk.StripeAbstractComposeView
 import com.reactnativestripesdk.utils.PaymentSheetAppearanceException
 import com.reactnativestripesdk.utils.readableArrayOf
 import com.reactnativestripesdk.utils.readableMapOf
@@ -20,6 +26,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -103,6 +110,59 @@ class CheckoutConfigurationMapperTest {
       configuration.readField<CurrencySelectorElement.Configuration.Appearance>("appearance")
         .readField<Color>("background"),
     )
+  }
+
+  @Test
+  @Config(qualifiers = "notnight")
+  fun `forced dark currency selector keeps default text visible on the dark track`() {
+    val configuration = CheckoutConfigurationMapper.map(
+      readableMapOf(
+        "clientSecret" to "cs_test_secret_123",
+        "style" to "alwaysDark",
+        "currencySelectorElement" to readableMapOf(
+          "appearance" to readableMapOf(
+            "colors" to readableMapOf(
+              "light" to readableMapOf("background" to "#FFFFFF"),
+              "dark" to readableMapOf("background" to "#000000"),
+            ),
+          ),
+        ),
+      ),
+      context,
+    ) {}.configuration.readField<CurrencySelectorElement.Configuration>("currencySelectorElementConfiguration")
+    val appearance = configuration.readField<CurrencySelectorElement.Configuration.Appearance>("appearance")
+    val background = appearance.readField<Color>("background")
+    assertEquals(Color.Black, background)
+
+    // CurrencySelectorToggle falls back to MaterialTheme.colors.onSurface for unselected text.
+    // Material is a runtime dependency, so read its actual default inside the RN Compose host.
+    val localColors = Class.forName("androidx.compose.material.ColorsKt").getMethod("getLocalColors")
+      .invoke(null) as CompositionLocal<*>
+    val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    var text: Color? = null
+    val react = object : BridgeReactContext(activity.get().application) {
+      override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? = null
+    }
+    react.onHostResume(activity.get())
+    val host = object : StripeAbstractComposeView(react) {
+      @Composable
+      override fun Content() {
+        val colors = checkNotNull(localColors.current)
+        val onSurface = colors.javaClass.methods.single { it.name.startsWith("getOnSurface-") }
+        text = appearance.readField<Color?>("textColor") ?: Color((onSurface.invoke(colors) as Long).toULong())
+      }
+    }
+    try {
+      activity.get().setContentView(host)
+      val foreground = checkNotNull(text)
+      assertTrue("Unselected text $foreground matches the background $background", foreground != background)
+    } finally {
+      host.handleOnDropViewInstance()
+      react.onHostPause()
+      react.onHostDestroy()
+      react.destroy()
+      activity.pause().stop().destroy()
+    }
   }
 
   @Test
