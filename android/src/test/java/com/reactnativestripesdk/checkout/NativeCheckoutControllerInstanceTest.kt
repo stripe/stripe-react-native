@@ -50,6 +50,7 @@ import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.spy
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
@@ -522,6 +523,57 @@ class NativeCheckoutControllerInstanceTest {
       fixture.instance.onConfirmationResult(NativeCheckoutFixtures.canceledResult())
       advanceUntilIdle()
       assertEquals("canceled", fixture.expressResults.single().getMap("result")!!.getString("status"))
+    }
+
+  @Test
+  fun `an inline wallet retry reports cancellation while a failed confirmation snapshot is pending`() =
+    withFixture(expressConfigured = true) { fixture ->
+      val iconStarted = CompletableDeferred<Unit>()
+      val releaseIcon = CompletableDeferred<Unit>()
+      val slow = AtomicReference(false)
+      val session = spy(checkoutSession(
+        paymentOption = checkoutPaymentOption(imageLoader = {
+          if (slow.get()) {
+            iconStarted.complete(Unit)
+            releaseIcon.await()
+          }
+          ColorDrawable()
+        }),
+      ))
+      `when`(session.availableExpressCheckoutPaymentMethods).thenReturn(setOf(NativeCheckoutFixtures.googlePayPaymentMethod()))
+      fixture.sessions.value = session
+      fixture.start()
+      fixture.instance.publishCurrentState()
+      val methods = fixture.events.last().getMap("session")?.getMap("availableExpressCheckoutPaymentMethods")
+      assertEquals(true, methods?.getMap("googlePay")?.getBoolean("available"))
+      val first = async { fixture.instance.confirm(fixture.activity.get()) }
+      runCurrent()
+      fixture.updating.value = true
+      runCurrent()
+      slow.set(true)
+      val decline = NativeCheckoutFixtures.failedResult(IllegalStateException("Declined"), "Declined")
+      fixture.instance.onConfirmationResult(decline)
+      // Native releases its confirmation lock immediately after the callback. The inline
+      // wallet becomes enabled even though the bridge is still serializing the card.
+      fixture.updating.value = false
+      runCurrent()
+      iconStarted.await()
+      assertFalse(first.isCompleted)
+      fixture.updating.value = true
+      runCurrent()
+      fixture.instance.onConfirmationResult(NativeCheckoutFixtures.canceledResult())
+      fixture.updating.value = false
+      releaseIcon.complete(Unit)
+      assertEquals("failed", first.await().getString("status"))
+      advanceUntilIdle()
+      val retryResults = fixture.expressResults.map { it.getMap("result")?.getString("status") }
+
+      // Control: the same wallet callback after the card promise settles reaches JS.
+      fixture.instance.onConfirmationResult(NativeCheckoutFixtures.canceledResult())
+      while (fixture.expressResults.size == retryResults.size) yield()
+      assertEquals(retryResults.size + 1, fixture.expressResults.size)
+      assertEquals("canceled", fixture.expressResults.last().getMap("result")?.getString("status"))
+      assertEquals(listOf("canceled"), retryResults)
     }
 
   @Test
