@@ -422,6 +422,38 @@ class NativeCheckoutControllerInstanceTest {
     }
 
   @Test
+  fun `express checkout clears updating after cancellation and a successful retry`() =
+    withFixture(expressConfigured = true) { fixture ->
+      fixture.start()
+      advanceUntilIdle()
+      fixture.updating.value = true
+      runCurrent()
+      fixture.instance.onConfirmationResult(NativeCheckoutFixtures.canceledResult())
+      fixture.updating.value = false
+      advanceUntilIdle()
+      assertEquals("canceled", fixture.expressResults.single().getMap("result")?.getString("status"))
+      assertEquals("ready", fixture.events.last().getString("status"))
+
+      // Express Checkout enters the native confirmation coordinator without a JS confirm() call.
+      fixture.updating.value = true
+      runCurrent()
+      fixture.sessions.value = checkoutSession(status = NativeCheckoutFixtures.completeStatus())
+      runCurrent()
+      assertEquals("complete", fixture.events.last().getMap("session")?.getMap("status")?.getString("type"))
+      fixture.instance.onConfirmationResult(NativeCheckoutFixtures.completedResult())
+      // The native coordinator clears the session before returning to idle on success.
+      fixture.sessions.value = null
+      fixture.updating.value = false
+      advanceUntilIdle()
+
+      assertEquals(2, fixture.expressResults.size)
+      val result = fixture.expressResults.last().getMap("result")
+      assertEquals("completed", result?.getString("status"))
+      assertEquals("paid", result?.getString("paymentStatus"))
+      assertEquals("ready", fixture.events.last().getString("status"))
+    }
+
+  @Test
   fun `express completed result serializes after the session is cleared`() {
     withFixture(expressConfigured = true) { fixture ->
       fixture.start()
