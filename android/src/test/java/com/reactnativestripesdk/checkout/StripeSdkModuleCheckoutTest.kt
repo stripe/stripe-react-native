@@ -1,7 +1,9 @@
 package com.reactnativestripesdk.checkout
 
+import android.app.Activity
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.SavedStateHandle
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReadableMap
@@ -10,17 +12,24 @@ import com.reactnativestripesdk.EventEmitterCompat
 import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.ReactContextRule
 import com.reactnativestripesdk.StripeSdkModule
+import com.stripe.android.PaymentConfiguration
 import com.stripe.android.checkout.CheckoutElementsController
 import com.stripe.android.checkout.CheckoutElementsPresenter
 import com.stripe.android.checkout.CheckoutSessionPreview
 import com.stripe.android.elements.PaymentElement
 import com.stripe.android.paymentsheet.R
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -205,6 +214,98 @@ class StripeSdkModuleCheckoutTest {
       missingController.verifyGenericRejection("Failed", "Checkout controller `controller` does not exist.")
     } finally {
       module.checkoutControllers.remove("controller")?.destroy()
+      activity.pause().stop().destroy()
+    }
+  }
+
+  @OptIn(CheckoutSessionPreview::class)
+  @Test
+  fun `sheet cancellation after host recreation releases checkout for mutations`() = runBlocking {
+    val context = contextRule.context
+    val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    context.onHostResume(activity.get())
+    // Use a real test session; never confirm a payment or collect a card.
+    val backend = "https://stripe-mobile-example-ci-backends.vercelapp.stripe.dev/playground"
+    val key = JSONObject(URL("$backend/publishable_key?merchant=us_tax").readText()).getString("publishable_key")
+    check(key.startsWith("pk_test_"))
+    PaymentConfiguration.init(context, key)
+    val connection = URL("$backend/create_checkout_session").openConnection() as HttpURLConnection
+    connection.requestMethod = "POST"
+    connection.setRequestProperty("Content-Type", "application/json")
+    connection.doOutput = true
+    connection.outputStream.bufferedWriter().use {
+      it.write(
+        """{"merchant":"us_tax","stripe_version":"2026-08-26.preview","request_params":{
+          "ui_mode":"mobile_elements","currency":"usd","allowed_payment_method_types":["card"],
+          "items":[{"type":"one_time_price","one_time_price":{"items":[{"quantity":1,
+          "price_data":{"currency":"usd","unit_amount":1500,"product_data":{"name":"Test shirt"}}}]}}]}}""",
+      )
+    }
+    val secret = connection.inputStream.bufferedReader().use { JSONObject(it.readText()).getString("client_secret") }
+    val controller = CheckoutElementsController.Builder(activity.get().application, SavedStateHandle()).build()
+    val config = CheckoutElementsController.Configuration().paymentElement(PaymentElement.Configuration())
+    val main = shadowOf(Looper.getMainLooper())
+    // Drain the paused Android main queue while the real SDK does its network work.
+    suspend fun <T> awaitSdk(block: suspend () -> T): T {
+      val operation = async(Dispatchers.Main.immediate) { block() }
+      val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(35)
+      while (!operation.isCompleted && System.nanoTime() < deadline) {
+        main.idleFor(10, TimeUnit.MILLISECONDS)
+        kotlinx.coroutines.yield()
+      }
+      check(operation.isCompleted) { "SDK operation did not finish" }
+      return operation.await()
+    }
+    val module = StripeSdkModule(context)
+    val instance = NativeCheckoutControllerInstance(
+      controller, mock(EventEmitterCompat::class.java), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+      JavaOnlyMap(), context, isPaymentElementConfigured = true,
+    )
+    module.checkoutControllers["sheet"] = instance
+    try {
+      val configured = awaitSdk { controller.configure(secret, config) }
+      check(configured is CheckoutElementsController.OperationResult.Succeeded) { "Configuration failed" }
+      instance.start("sheet")
+      fun cancelSheet(recreateHost: Boolean) {
+        val presented = mock(Promise::class.java)
+        module.presentCheckoutPaymentElement("sheet", presented)
+        main.idle()
+        verify(presented).resolve(null)
+        val sheet = checkNotNull(shadowOf(activity.get()).nextStartedActivityForResult)
+        check(sheet.intent.component?.className?.endsWith("EmbeddedSheetActivity") == true)
+        context.onHostPause()
+        if (recreateHost) activity.recreate()
+        // Send the same cancellation through the active host's actual result registry.
+        val current = activity.get()
+        check(current.activityResultRegistry.dispatchResult(sheet.requestCode, Activity.RESULT_CANCELED, null))
+        context.onHostResume(current)
+        main.idle()
+      }
+      suspend fun clearSelection(): String? {
+        val failure = CompletableDeferred<String?>()
+        val promise = object : Promise by FakePromise() {
+          override fun resolve(value: Any?) {
+            failure.complete(null)
+          }
+
+          override fun reject(code: String?, message: String?, throwable: Throwable?, userInfo: WritableMap?) {
+            failure.complete(message ?: code ?: "Rejected")
+          }
+        }
+        module.clearCheckoutPaymentOption("sheet", promise)
+        return awaitSdk { failure.await() }
+      }
+      cancelSheet(recreateHost = false)
+      assertEquals(null, clearSelection())
+      cancelSheet(recreateHost = true)
+      val afterDismissal = clearSelection()
+      // Rebinding explicitly provides a control for the buffered activity result.
+      instance.paymentElement(activity.get())
+      main.idle()
+      assertEquals(null, clearSelection())
+      assertEquals(null, afterDismissal)
+    } finally {
+      instance.destroy()
       activity.pause().stop().destroy()
     }
   }
