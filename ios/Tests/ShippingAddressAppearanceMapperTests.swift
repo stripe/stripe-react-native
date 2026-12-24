@@ -116,6 +116,24 @@ final class ShippingAddressAppearanceMapperTests: XCTestCase {
         }
     }
 
+    func test_map_preservesLightSaveButtonBackgroundWhenDarkUsesFormPrimary() throws {
+        let appearance = try mapAppearance([
+            "colors": ["primary": "#112233"],
+            "primaryButton": ["colors": [
+                "light": ["background": "#FFFFFF", "text": "#112233"],
+                "dark": ["text": "#FFFFFF"],
+            ]],
+        ])
+        // The enabled button falls back to the form primary color for an omitted background.
+        let button = appearance.primaryButton
+        let background = button.backgroundColor ?? appearance.colors.primary
+        let light = UITraitCollection(userInterfaceStyle: .light)
+        let dark = UITraitCollection(userInterfaceStyle: .dark)
+        XCTAssertEqual(background.resolvedColor(with: dark), UIColor(hexString: "#112233"))
+        XCTAssertEqual(button.textColor?.resolvedColor(with: light), UIColor(hexString: "#112233"))
+        XCTAssertEqual(background.resolvedColor(with: light), UIColor(hexString: "#FFFFFF"))
+    }
+
     private func mapAppearance(_ params: NSDictionary) throws -> ShippingAddressElement.Configuration.Appearance {
         // Exercise the public configuration path, including the shipping-specific copy.
         let configuration = try CheckoutConfigurationMapper.map(
