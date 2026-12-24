@@ -384,6 +384,31 @@ it('does not expose an Express Checkout Element while no wallet is available', a
   await controller.destroy();
 });
 
+it('keeps the configured Express handle when options are reused during creation', async () => {
+  const config: CheckoutElements.CreateOptions = {
+    ...options,
+    expressCheckoutElement: { onResult: jest.fn() },
+  };
+  create.mockResolvedValueOnce({ session: sessionWithWallet });
+  const first = createCheckoutElements(config);
+
+  // Reuse the same options for another checkout before the first load returns.
+  config.clientSecret = 'cs_test_another_secret_123';
+  delete config.expressCheckoutElement;
+  const second = createCheckoutElements(config);
+  const [withExpress, withoutExpress] = await Promise.all([first, second]);
+  try {
+    expect(create.mock.calls[0][0].expressCheckoutElement).toEqual({});
+    expect(withoutExpress.expressCheckoutElement).toBeNull();
+    expect(
+      withExpress.session.availableExpressCheckoutPaymentMethods.link.available
+    ).toBe(true);
+    expect(withExpress.expressCheckoutElement).not.toBeNull();
+  } finally {
+    await Promise.all([withExpress.destroy(), withoutExpress.destroy()]);
+  }
+});
+
 it('follows wallet availability in the live session', async () => {
   create.mockResolvedValueOnce({ session });
   const controller = await createCheckoutElements({
