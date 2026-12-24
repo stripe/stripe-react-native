@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { startTransition, useState } from 'react';
 import { addListener } from '../../events';
 import { useCheckoutElements } from '../../hooks/useCheckoutElements';
 import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
@@ -166,6 +167,55 @@ it('reloads with the latest configuration and ignores old events', async () => {
   );
   expect(hook.result.current).toMatchObject({ status: 'ready', session });
   expect(hook.result.current.reload).toBe(reload);
+});
+
+it('reloads the visible cart while a transition to another cart is suspended', async () => {
+  const pendingCart = deferred<void>();
+  const teardown = deferred<void>();
+  const suspended = jest.fn();
+  destroy.mockReturnValueOnce(teardown.promise);
+  create.mockImplementation(async ({ clientSecret }) => ({
+    session: { ...session, id: clientSecret.split('_secret')[0] },
+  }));
+  const hook = renderHook(() => {
+    const [cart, setCart] = useState('A');
+    const checkout = useCheckoutElements({
+      getConfiguration: async () => ({
+        ...options,
+        clientSecret: `cs_test_${cart}_secret`,
+      }),
+    });
+    // The next cart's details aren't ready yet. React keeps cart A interactive.
+    if (cart === 'B') {
+      suspended();
+      throw pendingCart.promise;
+    }
+    return { cart, setCart, checkout };
+  });
+  await waitFor(() =>
+    expect(hook.result.current.checkout.status).toBe('ready')
+  );
+  expect(hook.result.current.checkout.session?.id).toBe('cs_test_A');
+
+  await act(async () => {
+    startTransition(() => hook.result.current.setCart('B'));
+  });
+  expect(suspended).toHaveBeenCalled();
+  expect(hook.result.current.cart).toBe('A');
+  // Let the visible screen render its loading state before native teardown finishes.
+  let reload: Promise<void> | undefined;
+  await act(async () => {
+    reload = hook.result.current.checkout.reload();
+  });
+  expect(hook.result.current.checkout.status).toBe('loading');
+  await act(async () => {
+    teardown.resolve();
+    await reload;
+  });
+  expect(hook.result.current.checkout.status).toBe('ready');
+
+  expect(hook.result.current.cart).toBe('A');
+  expect(hook.result.current.checkout.session?.id).toBe('cs_test_A');
 });
 
 it('ignores stale configuration results', async () => {
