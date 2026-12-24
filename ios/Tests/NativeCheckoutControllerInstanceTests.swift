@@ -134,6 +134,28 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
         }
     }
 
+    func test_serverUpdateWithNoJSCompletionHoldsNativeQueueUntilTimeout() async throws {
+        let checkout = try await makeCheckout()
+        var statuses: [String] = []
+        let instance = NativeCheckoutControllerInstance(checkout: checkout) { update in
+            if let status = update["status"] as? String { statuses.append(status) }
+        }
+        instance.start(controllerId: "checkout")
+        defer { instance.destroy() }
+        let start = ProcessInfo.processInfo.systemUptime
+        do {
+            // Reproduce JS exiting without calling completeCheckoutServerUpdate.
+            try await instance.runServerUpdate(operationId: "cart-update") {
+                XCTAssertTrue(checkout.isUpdating)
+            }
+            XCTFail("An update without a callback result should time out")
+        } catch CheckoutError.timedOut {
+            XCTAssertGreaterThanOrEqual(ProcessInfo.processInfo.systemUptime - start, 19)
+            XCTAssertTrue(statuses.contains("updating"))
+            XCTAssertEqual(statuses.last, "ready")
+        }
+    }
+
     func test_rejectionErrorAddsCustomerFacingMessage() {
         let nativeError = NSError(
             domain: "CheckoutTest",

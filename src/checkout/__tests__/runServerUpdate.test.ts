@@ -86,6 +86,31 @@ it('omits the customer-facing message when the callback fails', async () => {
   expect(nativeError.userInfo).not.toHaveProperty('localizedMessage');
 });
 
+it.each([
+  ['Error', new Error('Item sold out')],
+  ['plain object', { message: 'Item sold out' }],
+  [
+    'null-prototype object',
+    Object.assign(Object.create(null), { message: 'Item sold out' }),
+  ],
+])('reports a rejected %s to the pending native update', async (_, failure) => {
+  const native = deferred();
+  start.mockReturnValue(native.promise);
+  // Native waits for JS to report the callback outcome before rejecting the update.
+  complete.mockImplementation(async (_controller, _operation, message) => {
+    native.reject(new Error(message));
+  });
+  const update = runServerUpdate(controllerId, () => Promise.reject(failure));
+  request();
+
+  const error = await update.catch((reason: unknown) => reason);
+  expect(complete).toHaveBeenCalledWith(
+    ...start.mock.calls[0],
+    'Item sold out'
+  );
+  expect(error).toMatchObject({ message: 'Item sold out' });
+});
+
 it('cleans up after native failure and ignores a late callback', async () => {
   const native = deferred();
   const callback = deferred();
