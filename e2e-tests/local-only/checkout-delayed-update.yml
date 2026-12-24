@@ -1,0 +1,10 @@
+# Use checkoutUpdateRepro.tsx as the iOS example's Release entry.
+appId: ${APP_ID}
+---
+- launchApp
+- tapOn: 'Run delayed update'
+- extendedWaitUntil:
+    visible: '.*Done.*'
+    timeout: 65000
+- takeScreenshot: checkout-update-timing
+- assertNotVisible: '.*Retry overlapped first.*'
