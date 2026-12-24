@@ -1,0 +1,34 @@
+appId: ${APP_ID}
+---
+- launchApp
+- tapOn: 'Accept a payment'
+- scrollUntilVisible:
+    element:
+      text: 'Checkout Sessions.*'
+- tapOn: 'Checkout Sessions.*'
+- extendedWaitUntil:
+    visible: 'Create Checkout Session'
+    timeout: 30000
+- tapOn: 'Reset'
+- tapOn: 'Customer'
+- tapOn: 'Returning'
+- tapOn: 'Email source'
+- tapOn: 'Local'
+- takeScreenshot: returning-settings
+- runFlow:
+    file: ../helpers/checkout-disable-apple-pay.yml
+- tapOn:
+    id: 'checkout-create-session'
+- extendedWaitUntil:
+    visible: 'Status: ready'
+    timeout: 45000
+- scrollUntilVisible:
+    element:
+      id: 'checkout-select-payment-method'
+    centerElement: true
+- tapOn:
+    id: 'checkout-select-payment-method'
+- waitForAnimationToEnd
+- takeScreenshot: returning-payment-options
+# The returning customer should have a saved card, not just the new-card form.
+- assertVisible: '.*4242.*'
