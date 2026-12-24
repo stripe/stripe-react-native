@@ -13,6 +13,7 @@ import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.reactnativestripesdk.EventEmitterCompat
+import com.reactnativestripesdk.StripeSdkModule
 import com.stripe.android.checkout.CheckoutElementsController
 import com.stripe.android.checkout.CheckoutElementsPresenter
 import com.stripe.android.checkout.CheckoutSessionPreview
@@ -112,6 +113,40 @@ class NativeCheckoutControllerInstanceTest {
     fixture.instance.destroy()
     assertEquals(0, detachedCalls)
     assertEquals(1, mountedCalls)
+  }
+
+  @Test
+  fun `immediate action publishes the selected card before notifying JavaScript`() = withFixture { fixture ->
+    `when`(fixture.context.applicationContext).thenReturn(ApplicationProvider.getApplicationContext())
+    val module = StripeSdkModule(fixture.context)
+    module.checkoutControllers["controller-1"] = fixture.instance
+    fixture.start()
+    advanceUntilIdle()
+
+    // The SDK has committed a selection, but RN still needs the icon for its session event.
+    val loading = CompletableDeferred<Unit>()
+    val release = CompletableDeferred<Unit>()
+    fixture.sessions.value = checkoutSession(
+      paymentOption = checkoutPaymentOption(imageLoader = {
+        loading.complete(Unit)
+        release.await()
+        ColorDrawable()
+      }),
+    )
+    loading.await()
+    // Invoke the same callback that createCheckout supplies to the native Payment Element.
+    module.javaClass.getDeclaredMethod("emitCheckoutPaymentOptionSelection", String::class.java)
+      .apply { isAccessible = true }
+      .invoke(module, "controller-1")
+    release.complete(Unit)
+    // Wait for the normal session observer to publish both events, in either order.
+    while (fixture.events.size < 3) yield()
+    val selected = fixture.eventNames.indexOf("checkoutControllerDidSelectPaymentOption")
+    val card = fixture.events.indexOfFirst {
+      it.getMap("session")?.getMap("paymentOption")?.getString("label") == "Visa"
+    }
+    assertTrue("Missing selection or card event", selected >= 0 && card >= 0)
+    assertTrue("Selection event $selected preceded the card snapshot at $card", card < selected)
   }
 
   @Test
