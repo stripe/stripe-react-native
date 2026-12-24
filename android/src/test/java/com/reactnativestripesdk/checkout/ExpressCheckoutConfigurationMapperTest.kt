@@ -1,8 +1,15 @@
 package com.reactnativestripesdk.checkout
 
 import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.InternalComposeApi
+import androidx.compose.runtime.currentComposer
 import androidx.test.core.app.ApplicationProvider
+import com.facebook.react.bridge.BridgeReactContext
+import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReadableMap
+import com.reactnativestripesdk.StripeAbstractComposeView
 import com.reactnativestripesdk.utils.readableArrayOf
 import com.reactnativestripesdk.utils.readableMapOf
 import com.stripe.android.checkout.CheckoutSessionPreview
@@ -12,7 +19,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import com.stripe.android.elements.ExpressCheckoutElement.Configuration.Appearance as ExpressAppearance
 import com.stripe.android.elements.ExpressCheckoutElement.Configuration.GooglePayConfiguration as ExpressGooglePay
 import com.stripe.android.elements.ExpressCheckoutElement.Configuration.LinkConfiguration as ExpressLink
@@ -58,6 +67,49 @@ class ExpressCheckoutConfigurationMapperTest {
     val layout = appearance.readField<ExpressAppearance.ButtonLayout>("buttonLayout")
     assertEquals(2, layout.readField<Int>("maxColumns"))
     assertEquals(1, layout.readField<Int>("maxRows"))
+  }
+
+  @Test
+  @Config(qualifiers = "notnight")
+  @OptIn(InternalComposeApi::class)
+  fun `automatic Google Pay button contrasts with forced dark checkout on a light device`() {
+    val express = CheckoutConfigurationMapper.map(
+      readableMapOf(
+        "clientSecret" to "cs_test_secret_123",
+        "style" to "alwaysDark",
+        "expressCheckoutElement" to readableMapOf(),
+      ),
+      context,
+    ) {}.configuration.readField<ExpressCheckoutElement.Configuration>("expressCheckoutElementConfiguration")
+    val theme = express.readField<ExpressAppearance>("appearance").readField<ExpressAppearance.ButtonTheme>("buttonTheme")
+    // Run the SDK's own internal Google Pay theme resolver in the RN Compose host.
+    val resolve = Class.forName("com.stripe.android.elements.ece.ExpressCheckoutElementContentKt")
+      .declaredMethods.single { it.name == "toGooglePayButtonTheme" }.apply { isAccessible = true }
+    val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    var actual: String? = null
+    var control: String? = null
+    val react = object : BridgeReactContext(activity.get().application) {
+      override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? = null
+    }
+    react.onHostResume(activity.get())
+    val host = object : StripeAbstractComposeView(react) {
+      @Composable
+      override fun Content() {
+        actual = (resolve.invoke(null, theme, currentComposer, 0) as Enum<*>).name
+        control = (resolve.invoke(null, ExpressAppearance.ButtonTheme.Light, currentComposer, 0) as Enum<*>).name
+      }
+    }
+    try {
+      activity.get().setContentView(host)
+      assertEquals("Light", control)
+      assertEquals("Light", actual)
+    } finally {
+      host.handleOnDropViewInstance()
+      react.onHostPause()
+      react.onHostDestroy()
+      react.destroy()
+      activity.pause().stop().destroy()
+    }
   }
 
   @Test
