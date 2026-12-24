@@ -134,6 +134,45 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
         }
     }
 
+    func test_clearEmailWhilePaymentSheetIsOpenPreservesSheetErrorCode() async throws {
+        let checkout = try await makeCheckout()
+        try await checkout.updateEmail("first@example.com")
+        XCTAssertEqual(checkout.session.email, "first@example.com")
+        let element = checkout.getPaymentElement()
+        let sdk = StripeSdkImpl()
+        let instance = NativeCheckoutControllerInstance(checkout: checkout, paymentElement: element, emitEvent: { _ in })
+        let id = "checkout-with-email"
+        sdk.checkoutControllers[id] = instance
+        instance.start(controllerId: id)
+        let presenter = UIViewController()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = presenter
+        window.isHidden = false
+        defer {
+            presenter.dismiss(animated: false)
+            window.isHidden = true
+            sdk.checkoutControllers.removeValue(forKey: id)?.destroy()
+        }
+
+        // Present the real Payment Element so the SDK itself rejects the mutation.
+        element.present(from: presenter, completion: nil)
+        let presented = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            presenter.presentedViewController != nil && element.isPresentingPaymentUI
+        }, object: nil)
+        await fulfillment(of: [presented], timeout: 5)
+        let rejected = expectation(description: "Clear email rejected while Payment Element is open")
+        sdk.updateCheckoutEmail(controllerId: id, email: nil, resolver: { _ in
+            XCTFail("Should reject the change while a sheet is open")
+            rejected.fulfill()
+        }, rejecter: { code, message, _ in
+            XCTAssertEqual(message, CheckoutError.sheetCurrentlyPresented.debugDescription)
+            XCTAssertEqual(code, "SheetCurrentlyPresented")
+            rejected.fulfill()
+        })
+        await fulfillment(of: [rejected], timeout: 5)
+    }
+
     func test_rejectionErrorAddsCustomerFacingMessage() {
         let nativeError = NSError(
             domain: "CheckoutTest",
