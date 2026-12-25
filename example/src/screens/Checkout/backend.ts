@@ -1,11 +1,29 @@
 import { API_URL } from '../../Config';
-import {
-  SETUP_FETCH_ATTEMPTS,
-  logSetupFetchAttempt,
-  waitBeforeSetupRetry,
-} from '../../helpers';
 
 export const hostedBackendURL = `${API_URL}/playground`;
+
+const CHECKOUT_GET_ATTEMPTS = 5;
+const CHECKOUT_GET_RETRY_DELAY_MS = 500;
+
+function logCheckoutFetchAttempt(
+  url: string,
+  attempt: number,
+  error: unknown,
+  status?: number
+): void {
+  const errorName = error instanceof Error && error.name ? error.name : 'Error';
+  if (typeof status === 'number') {
+    console.warn(url, attempt, errorName, status);
+    return;
+  }
+  console.warn(url, attempt, errorName);
+}
+
+function waitBeforeCheckoutRetry(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, CHECKOUT_GET_RETRY_DELAY_MS);
+  });
+}
 
 function shouldRetryIdempotentGet(
   attempt: number,
@@ -28,7 +46,7 @@ export async function request(
 ): Promise<Record<string, unknown>> {
   const url = `${backendURL}/${path}`;
   const retryable = body === undefined;
-  const maxAttempts = retryable ? SETUP_FETCH_ATTEMPTS : 1;
+  const maxAttempts = retryable ? CHECKOUT_GET_ATTEMPTS : 1;
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -46,12 +64,12 @@ export async function request(
         result = (await response.json()) as Record<string, unknown>;
       } catch (e) {
         loggedUnparsedBody = true;
-        logSetupFetchAttempt(url, attempt, e, response.status);
+        logCheckoutFetchAttempt(url, attempt, e, response.status);
         if (!shouldRetryIdempotentGet(attempt, maxAttempts, response)) {
           throw e;
         }
         lastError = e;
-        await waitBeforeSetupRetry(attempt);
+        await waitBeforeCheckoutRetry();
         continue;
       }
 
@@ -65,21 +83,21 @@ export async function request(
           throw error;
         }
         lastError = error;
-        logSetupFetchAttempt(url, attempt, error, response.status);
-        await waitBeforeSetupRetry(attempt);
+        logCheckoutFetchAttempt(url, attempt, error, response.status);
+        await waitBeforeCheckoutRetry();
         continue;
       }
       return result;
     } catch (e) {
       lastError = e;
       if (!loggedUnparsedBody) {
-        logSetupFetchAttempt(url, attempt, e, response?.status);
+        logCheckoutFetchAttempt(url, attempt, e, response?.status);
       }
       if (!shouldRetryIdempotentGet(attempt, maxAttempts, response)) {
         throw e instanceof Error ? e : new Error(String(e));
       }
       if (attempt < maxAttempts) {
-        await waitBeforeSetupRetry(attempt);
+        await waitBeforeCheckoutRetry();
       }
     }
   }
