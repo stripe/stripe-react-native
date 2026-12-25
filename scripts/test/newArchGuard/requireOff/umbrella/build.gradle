@@ -1,0 +1,17 @@
+def repoRoot = findProperty("stripeRepoRoot")
+if (repoRoot == null) {
+  throw new GradleException("stripeRepoRoot is required")
+}
+
+// android/build.gradle loads sibling scripts from this project's directory.
+["requireNewArchitecture.gradle", "stripeMinSdk.gradle"].each { name ->
+  def dest = file(name)
+  def src = new File(repoRoot.toString(), "android/${name}")
+  if (!dest.exists()) {
+    def destParent = dest.toPath().toAbsolutePath().parent
+    def relative = destParent.relativize(src.toPath().toAbsolutePath().normalize())
+    java.nio.file.Files.createSymbolicLink(dest.toPath(), relative)
+  }
+}
+
+apply from: new File(repoRoot.toString(), "android/build.gradle")

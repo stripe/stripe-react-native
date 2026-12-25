@@ -1,0 +1,68 @@
+def repoRoot = findProperty("stripeRepoRoot")
+if (repoRoot == null) {
+  throw new GradleException("stripeRepoRoot is required")
+}
+
+apply from: new File(repoRoot.toString(), "packages/core/android/stripeMinSdk.gradle")
+
+tasks.register("checkFloor") {
+  doLast {
+    def properties = new Properties()
+    new File(repoRoot.toString(), "android/gradle.properties").withInputStream { properties.load(it) }
+    def floor = Integer.parseInt(properties.getProperty("StripeSdk_minSdkVersion"))
+    def seen = []
+    def config = new Object() {
+      void minSdkVersion(Object value) {
+        seen.add(value)
+      }
+    }
+    bindStripeMinSdk(config)
+    if (seen != [floor]) {
+      throw new GradleException("bindStripeMinSdk set ${seen} instead of StripeSdk_minSdkVersion ${floor}")
+    }
+
+    def coreProperties = new Properties()
+    def corePropertiesFile = new File(repoRoot.toString(), "packages/core/android/gradle.properties")
+    corePropertiesFile.withInputStream { coreProperties.load(it) }
+    def coreFloor = coreProperties.getProperty("StripeSdk_minSdkVersion")
+    if (coreFloor != properties.getProperty("StripeSdk_minSdkVersion")) {
+      throw new GradleException("core StripeSdk_minSdkVersion ${coreFloor} does not match the umbrella")
+    }
+
+    def umbrellaScript = new File(repoRoot.toString(), "android/stripeMinSdk.gradle").getText("UTF-8")
+    def coreScript = new File(repoRoot.toString(), "packages/core/android/stripeMinSdk.gradle").getText("UTF-8")
+    if (umbrellaScript != coreScript) {
+      throw new GradleException("core stripeMinSdk.gradle does not match the umbrella script")
+    }
+
+    def libraries = [
+      new File(repoRoot.toString(), "android/build.gradle"),
+      new File(repoRoot.toString(), "packages/core/android/build.gradle"),
+    ]
+    libraries.each { buildFile ->
+      def text = buildFile.getText("UTF-8")
+      if (!text.contains("project.bindStripeMinSdk(delegate)")) {
+        throw new GradleException("${buildFile} does not bind the Stripe minSdk floor")
+      }
+      def literal = (text =~ /minSdkVersion\s*\(?\s*(\d+)/)
+      literal.each { match ->
+        def value = Integer.parseInt(match[1])
+        if (value < floor) {
+          throw new GradleException("${buildFile} sets minSdk ${value} below StripeSdk_minSdkVersion ${floor}")
+        }
+      }
+    }
+
+    def stripeVersion = properties.getProperty("StripeSdk_stripeVersion")
+    def coreBuild = new File(repoRoot.toString(), "packages/core/android/build.gradle").getText("UTF-8")
+    if (!coreBuild.contains("\"${stripeVersion}\"")) {
+      throw new GradleException("core stripe fallback is not StripeSdk_stripeVersion ${stripeVersion}")
+    }
+    if (coreBuild.contains("versionSearch") || coreBuild.contains("versionHops")) {
+      throw new GradleException("core still walks parent directories for StripeSdk_stripeVersion")
+    }
+    if (coreBuild.contains("\"24.1.0\"")) {
+      throw new GradleException("core still falls back to stripe-android 24.1.0")
+    }
+  }
+}

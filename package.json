@@ -38,6 +38,8 @@
     "test:e2e:android": "bash ./scripts/run-maestro-tests android",
     "test:unit:ios": "xcodebuild test -workspace example/ios/example.xcworkspace -destination 'platform=iOS Simulator,name=iPhone 16 Pro Max' -scheme ReactTestApp -only-testing:ReactTestAppTests",
     "test:unit:android": "cd example/android && ./gradlew :stripe_stripe-react-native:testDebugUnitTest",
+    "test:ios:fixtures": "bash scripts/test/run-ios-fixtures.sh",
+    "test:android:fixtures": "bash scripts/test/run-gradle-fixtures.sh",
     "test-ios": "maestro test -e APP_ID=com.stripe.react.native",
     "test-android": "maestro test -e APP_ID=com.stripe.react.native",
     "format:android:check": "cd android && ./gradlew detekt",
@@ -57,7 +59,6 @@
     "ios",
     "jest",
     "stripe-react-native.podspec",
-    "stripe_spm.rb",
     "app.plugin.js",
     "LICENSE",
     "!android/.cxx",
@@ -84,6 +85,9 @@
   ],
   "repository": "https://github.com/stripe/stripe-react-native",
   "license": "MIT",
+  "dependencies": {
+    "@stripe/react-native-core": "0.0.0"
+  },
   "bugs": {
     "url": "https://github.com/stripe/stripe-react-native/issues"
   },
@@ -270,7 +274,12 @@
           "configFile": true
         }
       ],
-      "typescript"
+      [
+        "typescript",
+        {
+          "project": "tsconfig.build.json"
+        }
+      ]
     ]
   },
   "lint-staged": {

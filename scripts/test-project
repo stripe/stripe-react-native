@@ -110,6 +110,11 @@ fi
 
 cd "$REPO_ROOT"
 
+echo "Packing @stripe/react-native-core"
+CORE_PACK_OUTPUT="$(npm pack --pack-destination "$REPO_ROOT" ./packages/core)"
+CORE_TARBALL_FILENAME="$(echo "$CORE_PACK_OUTPUT" | tail -n 1 | tr -d '\r\n')"
+CORE_TARBALL_PATH="$REPO_ROOT/$CORE_TARBALL_FILENAME"
+
 echo "Packing local stripe-react-native package"
 PACK_OUTPUT="$(npm pack)"
 TARBALL_FILENAME="$(echo "$PACK_OUTPUT" | tail -n 1 | tr -d '\r\n')"
@@ -119,6 +124,9 @@ TMP_DIR="$(mktemp -d)"
 PROJECT_DIR="$TMP_DIR/$PROJECT_NAME"
 
 cleanup() {
+  if [[ -f "$CORE_TARBALL_PATH" ]]; then
+    rm -f "$CORE_TARBALL_PATH"
+  fi
   if [[ -f "$TARBALL_PATH" ]]; then
     rm -f "$TARBALL_PATH"
   fi
@@ -139,9 +147,9 @@ echo "Creating React Native project ($PROJECT_NAME) with version $RN_VERSION" in
 cd "$TMP_DIR"
 npx @react-native-community/cli@latest init "$PROJECT_NAME" --version "$RN_VERSION" --skip-git-init --install-pods false
 
-echo "Adding local stripe-react-native tarball to the new project"
+echo "Adding local core and stripe-react-native tarballs to the new project"
 cd "$PROJECT_DIR"
-npm install "file:$TARBALL_PATH"
+npm install "file:$CORE_TARBALL_PATH" "file:$TARBALL_PATH"
 
 ANDROID_BUILD_GRADLE="$PROJECT_DIR/android/build.gradle"
 node "$SCRIPT_DIR/update-rn-build-gradle.js" "$ANDROID_BUILD_GRADLE" "$RN_VERSION"

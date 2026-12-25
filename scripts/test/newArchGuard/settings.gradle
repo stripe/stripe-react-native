@@ -1,0 +1,3 @@
+rootProject.name = "newArchGuard"
+include "requireOff"
+include "coreOff"
