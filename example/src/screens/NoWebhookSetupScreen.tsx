@@ -1,47 +1,15 @@
 import React, { useState } from 'react';
 import { Alert, StyleSheet } from 'react-native';
 import { CardField, useStripe } from '@stripe/stripe-react-native';
-import { API_URL } from '../Config';
+import { createAndConfirmSetupIntent } from '../api/backend';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { BillingDetails, SetupIntent } from '@stripe/stripe-react-native';
 
 export default function NoWebhookSetupScreen() {
   const [loading, setLoading] = useState(false);
-  const { createPaymentMethod, handleNextActionForSetup } = useStripe();
-
-  const callNoWebhookSetupEndpoint = async (
-    data:
-      | {
-          useStripeSdk: boolean;
-          paymentMethodId: string;
-        }
-      | { setupIntentId: string }
-  ) => {
-    const response = await fetch(`${API_URL}/setup-without-webhooks`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(data),
-    });
-    return await response.json();
-  };
-
-  const confirmSetupIntent = async (setupIntentId: string) => {
-    // Call API to confirm setup intent
-    const { clientSecret, error, requiresAction } =
-      await callNoWebhookSetupEndpoint({
-        setupIntentId,
-      });
-
-    if (error) {
-      // Error during confirming SetupIntent
-      Alert.alert('Error', error);
-    } else if (clientSecret && !requiresAction) {
-      Alert.alert('Success', 'The setup was confirmed successfully!');
-    }
-  };
+  const { createPaymentMethod, retrieveSetupIntent, handleNextActionForSetup } =
+    useStripe();
 
   const handleSetupPress = async () => {
     setLoading(true);
@@ -74,54 +42,37 @@ export default function NoWebhookSetupScreen() {
       return;
     }
 
-    // 3. call API to create SetupIntent
-    const setupIntentResult = await callNoWebhookSetupEndpoint({
-      useStripeSdk: true,
-      paymentMethodId: paymentMethod.id,
-    });
+    try {
+      // 3. Create and confirm the SetupIntent on the server.
+      const returnURL = 'com.stripe.react.native://stripe-redirect';
+      const clientSecret = await createAndConfirmSetupIntent(
+        paymentMethod.id,
+        returnURL
+      );
 
-    const {
-      clientSecret,
-      error: setupIntentError,
-      requiresAction,
-    } = setupIntentResult;
+      // 4. The backend returns only the client secret. Check the status before
+      // asking the SDK to handle any required authentication.
+      const intent = await retrieveSetupIntent(clientSecret);
+      const result =
+        intent.setupIntent?.status === SetupIntent.Status.RequiresAction
+          ? await handleNextActionForSetup(clientSecret, returnURL)
+          : intent;
 
-    if (setupIntentError) {
-      // Error during creating or confirming SetupIntent
-      Alert.alert('Error', setupIntentError);
-      return;
-    }
-
-    if (clientSecret && !requiresAction) {
-      // Setup succeeded
-      Alert.alert('Success', 'The setup was confirmed successfully!');
-    }
-
-    if (clientSecret && requiresAction) {
-      // 4. if setup requires action calling handleNextActionForSetup
-      const { error: nextActionError, setupIntent } =
-        await handleNextActionForSetup(
-          clientSecret,
-          'com.stripe.react.native://stripe-redirect'
-        );
-
-      if (nextActionError) {
-        Alert.alert(
-          `Error code: ${nextActionError.code}`,
-          nextActionError.message
-        );
-      } else if (setupIntent) {
-        if (setupIntent.status === SetupIntent.Status.RequiresConfirmation) {
-          // 5. Call API to confirm setup intent
-          await confirmSetupIntent(setupIntent.id);
-        } else {
-          // Setup succeeded
-          Alert.alert('Success', 'The setup was confirmed successfully!');
-        }
+      if (result.error) {
+        Alert.alert(`Error code: ${result.error.code}`, result.error.message);
+      } else if (result.setupIntent.status === SetupIntent.Status.Succeeded) {
+        Alert.alert('Success', 'The setup was confirmed successfully!');
+      } else {
+        Alert.alert('Setup status', result.setupIntent.status);
       }
+    } catch (failure) {
+      Alert.alert(
+        'Error',
+        failure instanceof Error ? failure.message : String(failure)
+      );
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   };
 
   const cardStyle = {

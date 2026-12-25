@@ -157,7 +157,12 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({
       if (storedMerchantId) {
         setSelectedMerchantIdState(storedMerchantId);
       }
-      if (storedBackendUrl) {
+      // Older builds saved the default URL even when only the merchant changed.
+      if (
+        storedBackendUrl &&
+        storedBackendUrl !==
+          'https://stripe-connect-mobile-example-v1.stripedemos.com/'
+      ) {
         setBackendUrlState(storedBackendUrl);
       }
       if (storedRequireStripeSignIn) {
@@ -192,7 +197,12 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({
 
   const setBackendUrl = async (url: string) => {
     setBackendUrlState(url);
-    await AsyncStorage.setItem(STORAGE_KEYS.BACKEND_URL, url);
+    // Persist only overrides so future default changes take effect on upgrade.
+    if (url === DEFAULT_BACKEND_URL) {
+      await AsyncStorage.removeItem(STORAGE_KEYS.BACKEND_URL);
+    } else {
+      await AsyncStorage.setItem(STORAGE_KEYS.BACKEND_URL, url);
+    }
   };
 
   const setRequireStripeSignIn = async (enabled: boolean) => {

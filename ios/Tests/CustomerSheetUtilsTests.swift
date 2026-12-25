@@ -212,4 +212,40 @@ class CustomerSheetUtilsTests: XCTestCase {
         XCTAssertNil(config.defaultBillingDetails.email)
         XCTAssertNil(config.defaultBillingDetails.phone)
     }
+
+    func test_buildCustomerSheetConfiguration_partialAddressWithNullFields() {
+        let defaultBilling: NSDictionary = [
+            "address": [
+                "city": NSNull(),
+                "country": "US",
+                "line1": NSNull(),
+                "line2": NSNull(),
+                "postalCode": "94102",
+                "state": NSNull(),
+            ] as NSDictionary,
+        ]
+
+        let config = CustomerSheetUtils.buildCustomerSheetConfiguration(
+            appearance: PaymentSheet.Appearance(),
+            style: .automatic,
+            removeSavedPaymentMethodMessage: nil,
+            returnURL: nil,
+            headerTextForSelectionScreen: nil,
+            applePayEnabled: nil,
+            merchantDisplayName: nil,
+            billingDetailsCollectionConfiguration: nil,
+            defaultBillingDetails: defaultBilling,
+            preferredNetworks: nil,
+            allowsRemovalOfLastSavedPaymentMethod: nil,
+            opensCardScannerAutomatically: nil,
+            cardBrandAcceptance: .all
+        )
+
+        XCTAssertEqual(config.defaultBillingDetails.address.country, "US")
+        XCTAssertEqual(config.defaultBillingDetails.address.postalCode, "94102")
+        XCTAssertNil(config.defaultBillingDetails.address.city)
+        XCTAssertNil(config.defaultBillingDetails.address.line1)
+        XCTAssertNil(config.defaultBillingDetails.address.line2)
+        XCTAssertNil(config.defaultBillingDetails.address.state)
+    }
 }

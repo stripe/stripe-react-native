@@ -1,4 +1,6 @@
+import { API_URL } from '../../../Config';
 import {
+  backendURLForOption,
   buildSessionParameters,
   checkoutConfiguration,
   defaultPlaygroundSettings,
@@ -7,6 +9,17 @@ import {
 } from '../playgroundConfig';
 
 describe('Checkout playground configuration', () => {
+  it('uses the current hosted backend unless the saved URL is manual', () => {
+    const savedURL = 'https://previous.example.com';
+    expect(backendURLForOption('hosted', savedURL)).toBe(
+      `${API_URL}/playground`
+    );
+    expect(backendURLForOption(undefined, savedURL)).toBe(
+      `${API_URL}/playground`
+    );
+    expect(backendURLForOption('manual', savedURL)).toBe(savedURL);
+  });
+
   it('builds the standard stripe-ios cart request', () => {
     expect(buildSessionParameters(defaultPlaygroundSettings)).toMatchObject({
       currency: 'usd',

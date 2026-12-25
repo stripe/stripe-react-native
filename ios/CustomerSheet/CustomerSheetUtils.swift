@@ -48,13 +48,13 @@ class CustomerSheetUtils {
             config.defaultBillingDetails.name = defaultBillingDetails["name"] as? String
             config.defaultBillingDetails.email = defaultBillingDetails["email"] as? String
             config.defaultBillingDetails.phone = defaultBillingDetails["phone"] as? String
-            if let address = defaultBillingDetails["address"] as? [String: String] {
-                config.defaultBillingDetails.address = .init(city: address["city"],
-                                                             country: address["country"],
-                                                             line1: address["line1"],
-                                                             line2: address["line2"],
-                                                             postalCode: address["postalCode"],
-                                                             state: address["state"])
+            if let address = defaultBillingDetails["address"] as? [String: Any] {
+                config.defaultBillingDetails.address = .init(city: address["city"] as? String,
+                                                             country: address["country"] as? String,
+                                                             line1: address["line1"] as? String,
+                                                             line2: address["line2"] as? String,
+                                                             postalCode: address["postalCode"] as? String,
+                                                             state: address["state"] as? String)
             }
         }
         if let allowsRemovalOfLastSavedPaymentMethod = allowsRemovalOfLastSavedPaymentMethod {
