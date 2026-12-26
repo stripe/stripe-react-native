@@ -40,12 +40,5 @@
       "shippingMethods.0.detail": "Next day",
       "shippingMethodUpdate.paymentSummaryItems.1.amount": 12.5
     }
-  },
-  "covers": {
-    "summaryItems.0.amount": "summaryItems.0.amount",
-    "summaryItems.1.amount": "summaryItems.1.amount",
-    "shippingMethods.0.amount": "shippingMethods.0.amount",
-    "summaryItems.0.paymentType": "summaryItems.0.paymentType",
-    "summaryItems.1.paymentType": "summaryItems.1.paymentType"
   }
 }

@@ -13,9 +13,5 @@
       "api.payment_method": null,
       "api.return_url": "bridgecontracts://safepay"
     }
-  },
-  "covers": {
-    "paymentIntentClientSecret": "api.client_secret",
-    "params": "api.payment_method_data"
   }
 }

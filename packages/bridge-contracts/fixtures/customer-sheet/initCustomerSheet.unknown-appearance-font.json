@@ -24,13 +24,5 @@
   },
   "parityGaps": {
     "result.error.message": "G9: Android names the missing font file; iOS returns its appearance error text."
-  },
-  "covers": {
-    "params.appearance.font.family": "result.error.code",
-    "params.merchantDisplayName": "result.error.code"
-  },
-  "unasserted": {
-    "params.customerId": "The unknown font rejects initCustomerSheet before either SDK reads the customer, so no customer adapter exists to show it.",
-    "params.customerEphemeralKeySecret": "See params.customerId."
   }
 }

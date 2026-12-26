@@ -36,15 +36,5 @@
       "api.setup_future_usage": null,
       "api.return_url": "bridgecontracts://safepay"
     }
-  },
-  "unasserted": {
-    "options.setupFutureUsage": "Neither SDK reads setupFutureUsage for a SetupIntent confirm, so api.setup_future_usage stays null whatever JS sends."
-  },
-  "covers": {
-    "paymentIntentClientSecret": "api.client_secret",
-    "params.paymentMethodType": "api.payment_method_data.type",
-    "params.paymentMethodData.iban": "api.payment_method_data.sepa_debit.iban",
-    "params.paymentMethodData.mandateData.customerAcceptance.online.ipAddress": "api.mandate_data.customer_acceptance.online.ip_address",
-    "params.paymentMethodData.mandateData.customerAcceptance.online.userAgent": "api.mandate_data.customer_acceptance.online.user_agent"
   }
 }

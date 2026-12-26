@@ -22,9 +22,5 @@
     "result": "D8: iOS answers from StripeAPI.deviceSupportsApplePay() at once; Android answers after Google Pay's ready check, which needs a device.",
     "googlePayLauncher.isTestEnv": "D8: Only Android reads the googlePay options.",
     "googlePayLauncher.paymentMethodRequired": "D8: see googlePayLauncher.isTestEnv."
-  },
-  "covers": {
-    "params.googlePay.existingPaymentMethodRequired": "googlePayLauncher.paymentMethodRequired",
-    "params.googlePay.testEnv": "googlePayLauncher.isTestEnv"
   }
 }

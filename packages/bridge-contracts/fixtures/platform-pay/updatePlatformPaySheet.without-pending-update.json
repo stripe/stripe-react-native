@@ -19,8 +19,5 @@
       "result.error.message": "You can use this method only after either onShippingContactSelected, onShippingMethodSelected, or onCouponCodeEntered callbacks are triggered",
       "summaryItems": []
     }
-  },
-  "covers": {
-    "summaryItems": "summaryItems"
   }
 }

@@ -58,14 +58,5 @@
     "selection.googlePay.amount": "PlatformPay maps to Google Pay on Android only.",
     "selection.googlePay.label": "PlatformPay maps to Google Pay on Android only.",
     "selection.googlePay.transactionId": "PlatformPay maps to Google Pay on Android only."
-  },
-  "covers": {
-    "paymentMethod": "selection.kind",
-    "platformPayParams.applePay.merchantCountryCode": "selection.applePay.countryCode",
-    "platformPayParams.applePay.cartItems.0.paymentType": "selection.applePay.paymentSummaryItems.0.paymentType",
-    "platformPayParams.applePay.currencyCode": "selection.applePay.currencyCode",
-    "platformPayParams.googlePay.currencyCode": "selection.googlePay.currencyCode",
-    "platformPayParams.applePay.cartItems.0.label": "selection.applePay.paymentSummaryItems.0.label",
-    "platformPayParams.applePay.cartItems.0.amount": "selection.applePay.paymentSummaryItems.0.amount"
   }
 }

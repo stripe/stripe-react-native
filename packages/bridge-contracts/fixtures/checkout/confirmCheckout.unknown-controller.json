@@ -11,8 +11,5 @@
       "completed.status": "completed",
       "completed.paymentStatus": "paid"
     }
-  },
-  "covers": {
-    "controllerId": "result.rejected.message"
   }
 }

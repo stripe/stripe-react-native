@@ -39,16 +39,7 @@
       "result.error.message": "not supported on Android; use the hook's update"
     }
   },
-  "covers": {
-    "intentConfig.mode.currencyCode": "intentConfiguration.mode.currency",
-    "intentConfig.mode.setupFutureUsage": "intentConfiguration.mode.setupFutureUsage",
-    "intentConfig.mode.captureMethod": "intentConfiguration.mode.captureMethod",
-    "intentConfig.confirmHandler": "intentConfiguration.mode"
-  },
   "parityGaps": {
     "result.error.message": "G8: Android StripeSdkModule.updateEmbeddedPaymentElement always resolves a not-supported error; JS sends Android updates through the EmbeddedPaymentElementView update command instead."
-  },
-  "unasserted": {
-    "intentConfig.mode.type": "The builder consumes mode.type to choose payment or setup. Native code asserts the resulting mode, not this discriminator."
   }
 }

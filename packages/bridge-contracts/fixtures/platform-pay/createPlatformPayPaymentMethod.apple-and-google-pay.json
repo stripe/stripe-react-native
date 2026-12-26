@@ -79,27 +79,5 @@
     "googlePayRequest.allowedPaymentMethods.0.parameters.billingAddressParameters.phoneNumberRequired": "PaymentMethodParams.googlePay is documented as Android only.",
     "googlePayRequest.shippingAddressRequired": "PaymentMethodParams.googlePay is documented as Android only.",
     "googlePayRequest.shippingAddressParameters.allowedCountryCodes": "PaymentMethodParams.googlePay is documented as Android only."
-  },
-  "covers": {
-    "params.googlePay.merchantCountryCode": "googlePayRequest.transactionInfo.countryCode",
-    "params.googlePay.isEmailRequired": "googlePayRequest.emailRequired",
-    "params.googlePay.billingAddressConfig.isRequired": "googlePayRequest.allowedPaymentMethods.0.parameters.billingAddressRequired",
-    "params.googlePay.billingAddressConfig.isPhoneNumberRequired": "googlePayRequest.allowedPaymentMethods.0.parameters.billingAddressParameters.phoneNumberRequired",
-    "params.googlePay.amount": "googlePayRequest.transactionInfo.totalPrice",
-    "params.googlePay.label": "googlePayRequest.transactionInfo.totalPriceLabel",
-    "params.googlePay.shippingAddressConfig.isRequired": "googlePayRequest.shippingAddressRequired",
-    "params.applePay.merchantCountryCode": "applePayRequest.countryCode",
-    "params.applePay.cartItems.0.paymentType": "applePayRequest.paymentSummaryItems.0.paymentType",
-    "params.applePay.currencyCode": "applePayRequest.currencyCode",
-    "params.googlePay.currencyCode": "googlePayRequest.transactionInfo.currencyCode",
-    "params.googlePay.merchantName": "googlePayRequest.merchantInfo.merchantName",
-    "params.googlePay.billingAddressConfig.format": "googlePayRequest.allowedPaymentMethods.0.parameters.billingAddressParameters.format",
-    "params.googlePay.shippingAddressConfig.allowedCountryCodes": "googlePayRequest.shippingAddressParameters.allowedCountryCodes",
-    "params.applePay.cartItems.0.label": "applePayRequest.paymentSummaryItems.0.label",
-    "params.applePay.cartItems.0.amount": "applePayRequest.paymentSummaryItems.0.amount"
-  },
-  "unasserted": {
-    "params.googlePay.testEnv": "Selects the Wallet environment for the PaymentsClient, which needs Google Play services.",
-    "usesDeprecatedTokenFlow": "Decides how the wallet result is converted after the sheet completes."
   }
 }

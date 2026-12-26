@@ -20,10 +20,5 @@
   },
   "parityGaps": {
     "result.displayData.sublabel": "D13: iOS formats lowercase credit as Visa Credit with a plain last4. Android only recognizes CREDIT, DEBIT, and PREPAID, so credit renders as Visa Card and the last4 is wrapped in bidi isolates."
-  },
-  "covers": {
-    "token.card.brand": "result.displayData.sublabel",
-    "token.card.funding": "result.displayData.sublabel",
-    "token.card.last4": "result.displayData.sublabel"
   }
 }

@@ -23,9 +23,5 @@
   },
   "platformOnly": {
     "configuration.style": "The style option is documented as iOS only."
-  },
-  "unasserted": {
-    "clientSecret": "Passed to the sheet, which needs the network.",
-    "params.connectedAccountId": "Applied to the API client (iOS) or the sheet (Android) only for the presented sheet."
   }
 }

@@ -1,0 +1,17 @@
+{
+  "packages": [
+    {
+      "specs": "src/specs",
+      "modules": {
+        "NativeStripeSdkModule.ts": "StripeSdk",
+        "NativeOnrampSdkModule.ts": "OnrampSdk"
+      }
+    },
+    {
+      "specs": "packages/core/src/specs",
+      "modules": {
+        "NativeStripeCoreSdkModule.ts": "StripeCoreSdk"
+      }
+    }
+  ]
+}

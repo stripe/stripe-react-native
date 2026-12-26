@@ -10,12 +10,5 @@
     "shared": {
       "isPaymentIntent": true
     }
-  },
-  "covers": {
-    "isPaymentIntent": "isPaymentIntent"
-  },
-  "unasserted": {
-    "clientSecret": "Sent on the verify_microdeposits request the stub records.",
-    "params.amounts": "Sent on the verify_microdeposits request the stub records."
   }
 }

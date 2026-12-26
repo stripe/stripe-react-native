@@ -26,8 +26,5 @@
   "parityGaps": {
     "events.onFormComplete.card.postalCode": "G17: Android's Stripe CardFormView builds its PaymentMethodCreateParams without billing details, so the event carries an empty postal code and country.",
     "events.onFormComplete.card.country": "G17: see events.onFormComplete.card.postalCode."
-  },
-  "covers": {
-    "onFormComplete": "events.onFormComplete.card.complete"
   }
 }

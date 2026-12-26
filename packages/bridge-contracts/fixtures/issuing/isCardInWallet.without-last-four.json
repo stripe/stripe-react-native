@@ -1,7 +1,6 @@
 {
   "method": "StripeSdk.isCardInWallet",
   "description": "isCardInWallet without cardLastFour. Both platforms reject it before asking the wallet.",
-  "skipTypecheck": "isCardInWallet requires cardLastFour; this fixture omits it to pin the validation.",
   "input": {
     "params": {}
   },

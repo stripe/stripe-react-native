@@ -70,6 +70,10 @@ workflows:
           inputs:
             - content: yarn test
       - script@1:
+          title: Run the bridge contract checker
+          inputs:
+            - content: node packages/bridge-contracts/scripts/check.mjs && yarn workspace @stripe/bridge-contracts test
+      - script@1:
           title: Validate Package Types
           inputs:
             - content: yarn test:package-types

@@ -25,17 +25,5 @@
   "parityGaps": {
     "events.onCompleteAction.error.code": "G20: iOS rejects an empty cardDetails.name; Android does not read the name.",
     "events.onCompleteAction.error.message": "G20: see events.onCompleteAction.error.code."
-  },
-  "covers": {
-    "cardDetails.name": "events.onCompleteAction.error.message",
-    "onCompleteAction": "events.onCompleteAction.error.code"
-  },
-  "unasserted": {
-    "cardDetails.primaryAccountIdentifier": "The empty-name failure returns before the pass request reads this field.",
-    "cardDetails.lastFour": "The empty-name failure returns before the pass request reads this field.",
-    "cardDetails.description": "The empty-name failure returns before the pass request reads this field.",
-    "cardDetails.brand": "The empty-name failure returns before the pass request reads this field.",
-    "ephemeralKey.id": "The name check does not read the ephemeral key; the card-and-key fixture pins it.",
-    "ephemeralKey.secret": "See ephemeralKey.id."
   }
 }

@@ -20,12 +20,5 @@
       "onramp.stripeAccountId": "acct_bridge",
       "onramp.reactNativeSdkVersion": "0.0.0-fixture"
     }
-  },
-  "covers": {
-    "params.appInfo.version": "onramp.reactNativeSdkVersion"
-  },
-  "unasserted": {
-    "params.appInfo.name": "OnrampSdkModule.initialise reads only appInfo.version.",
-    "params.appInfo.url": "OnrampSdkModule.initialise reads only appInfo.version."
   }
 }

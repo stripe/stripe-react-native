@@ -1,7 +1,6 @@
 {
   "method": "StripeSdk.initCustomerSheet",
   "description": "An ephemeral key without customerId. Both platforms reject it at init.",
-  "skipTypecheck": "CustomerSheetInitParams requires customerId with an ephemeral key; this fixture omits it to pin the validation.",
   "input": {
     "params": {
       "merchantDisplayName": "Bridge Contracts, Inc.",
@@ -23,9 +22,5 @@
   },
   "parityGaps": {
     "result.error.message": "G9: Different wording for the same missing customerId."
-  },
-  "covers": {
-    "params.merchantDisplayName": "result.error.code",
-    "params.customerEphemeralKeySecret": "result.error.code"
   }
 }

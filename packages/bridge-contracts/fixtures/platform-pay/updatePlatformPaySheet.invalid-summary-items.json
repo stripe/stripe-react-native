@@ -25,8 +25,5 @@
       "result.error.code": "Failed",
       "result.error.message": "Failed to ceate Apple Pay summary item. Expected `type` to be one of 'Immediate', 'Recurring', or 'Deferred', but received: wrong type"
     }
-  },
-  "covers": {
-    "summaryItems.0.paymentType": "result.error.message"
   }
 }

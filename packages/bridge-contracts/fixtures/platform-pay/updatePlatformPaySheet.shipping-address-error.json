@@ -31,9 +31,5 @@
       "result": [],
       "shippingAddressErrors.0": "Invalid street"
     }
-  },
-  "covers": {
-    "errors.0.errorType": "shippingAddressErrors.0",
-    "errors.0.message": "shippingAddressErrors.0"
   }
 }

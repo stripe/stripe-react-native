@@ -26,10 +26,5 @@
   },
   "parityGaps": {
     "result.error.message": "G9: Android names the missing font file; iOS returns its PaymentSheetAppearanceError.missingFont description."
-  },
-  "covers": {
-    "params.paymentIntentClientSecret": "result.error.code",
-    "params.merchantDisplayName": "result.error.code",
-    "params.appearance.font.family": "result.error.message"
   }
 }

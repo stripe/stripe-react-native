@@ -27,12 +27,5 @@
   "parityGaps": {
     "intentConfiguration.mode.amount": "D2: Handlers are registered at create time and cannot travel in the update JSON, so Android does not validate them on update; iOS rejects the update.",
     "result.error.message": "G8: Android StripeSdkModule.updateEmbeddedPaymentElement always resolves a not-supported error; JS sends Android updates through the EmbeddedPaymentElementView update command instead."
-  },
-  "covers": {
-    "intentConfig.mode.currencyCode": "intentConfiguration.mode.amount"
-  },
-  "unasserted": {
-    "intentConfig.mode.type": "The builder consumes mode.type to choose payment or setup. Native code asserts the resulting mode, not this discriminator.",
-    "intentConfig.mode.captureMethod": "Automatic is the platform default. This fixture does not observe captureMethod on a built configuration."
   }
 }

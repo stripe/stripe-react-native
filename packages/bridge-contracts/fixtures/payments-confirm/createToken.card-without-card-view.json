@@ -9,12 +9,5 @@
       "result.error.code": "Failed",
       "result.error.message": "Card details not complete"
     }
-  },
-  "covers": {
-    "params.type": "result.error.message"
-  },
-  "unasserted": {
-    "params.name": "Read only after the card view check, which fails first.",
-    "params.currency": "Read only after the card view check, which fails first."
   }
 }

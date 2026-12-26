@@ -49,10 +49,5 @@
       "events.onErrorAction.error.code": "Failed",
       "events.onErrorAction.error.message": "No publishable key set. Stripe has not been initialized. Initialize Stripe in your app with the StripeProvider component or the initStripe method."
     }
-  },
-  "covers": {
-    "onSubmitAction": "submitResult.name",
-    "onErrorAction": "events.onErrorAction.error.code",
-    "appearance.colors.primary": "appearance.primaryColor"
   }
 }

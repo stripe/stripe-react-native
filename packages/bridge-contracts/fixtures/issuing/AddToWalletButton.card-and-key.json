@@ -63,18 +63,5 @@
     "tokenize.tokenServiceProvider": "The token prop is documented as Android only.",
     "tokenize.network": "The token prop is documented as Android only.",
     "tokenize.displayName": "Android passes cardDetails.description to TapAndPay; iOS asserts it as passRequest.description."
-  },
-  "covers": {
-    "onCompleteAction": "events.onCompleteAction.error.code",
-    "token.id": "tokenize.tokenReferenceId",
-    "token.serviceProvider": "tokenize.tokenServiceProvider",
-    "token.network": "tokenize.network"
-  },
-  "unasserted": {
-    "token.fpanLastFour": "Android builds the TapAndPay tokenize request from token.id, serviceProvider, and network only, and iOS ignores the token prop, so no production code reads this field.",
-    "token.dpanLastFour": "See token.fpanLastFour.",
-    "token.issuer": "See token.fpanLastFour.",
-    "token.status": "See token.fpanLastFour.",
-    "token.cardLastFour": "See token.fpanLastFour."
   }
 }

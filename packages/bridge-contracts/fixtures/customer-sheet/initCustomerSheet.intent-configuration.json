@@ -23,8 +23,5 @@
       "intentConfiguration.onBehalfOf": "acct_bridge_contracts",
       "customerAdapter": null
     }
-  },
-  "unasserted": {
-    "params.clientSecretProvider": "JS keeps the provider functions and answers native events; native never calls the values it receives in params."
   }
 }

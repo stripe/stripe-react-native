@@ -24,15 +24,5 @@
   "parityGaps": {
     "result.canAddCard": "D9: Each platform answers from its own wallet check; iOS test mode skips the entitlement check, Android checks NFC first.",
     "result.details.status": "D9: see result.canAddCard."
-  },
-  "covers": {
-    "params.supportsTapToPay": "result.details.status",
-    "params.testEnv": "result.canAddCard"
-  },
-  "unasserted": {
-    "params.primaryAccountIdentifier": "Read by the wallet eligibility query, which needs a provisioned device; a test device answers before it matters.",
-    "params.cardLastFour": "Read by the wallet eligibility query, which needs a provisioned device; a test device answers before it matters.",
-    "params.cardBrand": "Read by the wallet eligibility query, which needs a provisioned device; a test device answers before it matters.",
-    "params.hasPairedAppleWatch": "Read by the wallet eligibility query, which needs a provisioned device; a test device answers before it matters."
   }
 }

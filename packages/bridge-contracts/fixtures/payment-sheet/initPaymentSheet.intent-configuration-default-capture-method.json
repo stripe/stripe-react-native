@@ -34,13 +34,5 @@
   "platformOnly": {
     "intentConfiguration.confirmationTokenConfirmHandler": "iOS IntentConfiguration holds the confirmation token handler; Android keeps its IntentConfiguration free of handlers and registers the callback on PaymentSheet.Builder.",
     "sheet.paymentSheetCallbackKind": "Android PaymentSheetManager picks the confirmation token callback for PaymentSheet.Builder from the handler JS sends; iOS asserts the handler at intentConfiguration.confirmationTokenConfirmHandler."
-  },
-  "covers": {
-    "params.intentConfiguration.mode.currencyCode": "intentConfiguration.mode.currency",
-    "params.intentConfiguration.confirmationTokenConfirmHandler": "intentConfiguration.confirmationTokenConfirmHandler",
-    "params.intentConfiguration.mode.captureMethod": "intentConfiguration.mode.captureMethod"
-  },
-  "unasserted": {
-    "params.intentConfiguration.mode.type": "The builder consumes mode.type to choose payment or setup. Native code asserts the resulting mode, not this discriminator."
   }
 }

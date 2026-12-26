@@ -95,14 +95,6 @@
     "configuration.googlePay.currencyCode": "SetupParams.googlePay is Android-only.",
     "configuration.googlePay.environment": "SetupParams.googlePay is Android-only."
   },
-  "covers": {
-    "params.paymentMethodLayout": "configuration.paymentMethodLayout",
-    "params.customerId": "configuration.customer.id",
-    "params.customerEphemeralKeySecret": "configuration.customer.ephemeralKeySecret",
-    "params.googlePay.merchantCountryCode": "configuration.googlePay.countryCode",
-    "params.googlePay.testEnv": "configuration.googlePay.environment",
-    "params.cardBrandAcceptance.filter": "configuration.cardBrandAcceptance"
-  },
   "parityGaps": {
     "configuration.style": "D3: iOS applies SetupParams.style; Android PaymentSheet has no interface style option and follows the system theme.",
     "configuration.returnURL": "D4: iOS uses SetupParams.returnURL for redirects; Android PaymentSheet returns through its own redirect activity."

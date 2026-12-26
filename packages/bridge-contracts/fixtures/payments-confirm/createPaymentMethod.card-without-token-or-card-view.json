@@ -25,9 +25,5 @@
   },
   "parityGaps": {
     "result.error.message": "G9: Android says \"Card details not complete\"; iOS returns the PaymentMethodError.cardPaymentMissingParams description."
-  },
-  "covers": {
-    "params.paymentMethodType": "result.error.code",
-    "params.paymentMethodData.billingDetails.name": "result.error.code"
   }
 }

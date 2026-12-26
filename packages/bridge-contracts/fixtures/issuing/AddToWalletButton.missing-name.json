@@ -2,7 +2,6 @@
   "method": "component:AddToWalletButton",
   "platforms": ["ios"],
   "description": "AddToWalletButton without cardDetails.name. iOS reports Failed on onCompleteAction and does not build a pass request. Android does not read the name, so this case is iOS only.",
-  "skipTypecheck": "cardDetails.name is required; this fixture omits it to pin the missing-name error.",
   "input": {
     "cardDetails": {
       "primaryAccountIdentifier": null,
@@ -25,16 +24,5 @@
   "parityGaps": {
     "events.onCompleteAction.error.code": "G20: iOS rejects a missing cardDetails.name; Android does not read the name.",
     "events.onCompleteAction.error.message": "G20: see events.onCompleteAction.error.code."
-  },
-  "covers": {
-    "onCompleteAction": "events.onCompleteAction.error.code"
-  },
-  "unasserted": {
-    "cardDetails.primaryAccountIdentifier": "The missing-name failure returns before the pass request reads this field.",
-    "cardDetails.lastFour": "The missing-name failure returns before the pass request reads this field.",
-    "cardDetails.description": "The missing-name failure returns before the pass request reads this field.",
-    "cardDetails.brand": "The missing-name failure returns before the pass request reads this field.",
-    "ephemeralKey.id": "The name check does not read the ephemeral key; the card-and-key fixture pins it.",
-    "ephemeralKey.secret": "See ephemeralKey.id."
   }
 }

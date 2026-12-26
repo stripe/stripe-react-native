@@ -29,11 +29,5 @@
       "api.payment_method_data.metadata.order_id": "1234",
       "api.return_url": "bridgecontracts://safepay"
     }
-  },
-  "covers": {
-    "paymentIntentClientSecret": "api.client_secret",
-    "params.paymentMethodType": "api.payment_method_data.type",
-    "params.paymentMethodData.token": "api.payment_method_data.card.token",
-    "options.setupFutureUsage": "api.setup_future_usage"
   }
 }
