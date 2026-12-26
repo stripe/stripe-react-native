@@ -26,6 +26,7 @@ Pod::Spec.new do |s|
   s.source       = { :git => 'https://github.com/stripe/stripe-react-native.git', :tag => s.version.to_s }
   s.source_files = [
     'ios/StripeCoreSdk.h',
+    'ios/StripeCoreSdk.mm',
     'ios/StripeSdkModule.swift',
     'ios/StripeClientHolder.swift',
     'ios/ThreeDSecureMapper.swift',
