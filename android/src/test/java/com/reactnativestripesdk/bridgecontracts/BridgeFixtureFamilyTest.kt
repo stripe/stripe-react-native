@@ -14,11 +14,13 @@ class BridgeFixtureFamilyTest {
       System.clearProperty(key)
       val all = BridgeFixture.names()
       val familyOf = { name: String -> name.substringBefore('/').substringBefore('\\') }
+      assertTrue(all.isNotEmpty())
       assertTrue(all.all { familyOf(it) == "core" })
 
       // Gradle copies -PbridgeContracts.families onto this system property.
       System.setProperty(key, "core")
       val core = BridgeFixture.names()
+      assertTrue(core.isNotEmpty())
       assertTrue(core.all { familyOf(it) == "core" })
       assertEquals(all.filter { familyOf(it) == "core" }, core)
       assertFalse(core.any { familyOf(it) != "core" })

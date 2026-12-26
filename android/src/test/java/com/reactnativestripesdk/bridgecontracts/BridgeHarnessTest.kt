@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -110,7 +111,7 @@ class BridgeHarnessTest {
   }
 
   @Test
-  fun emptyOrMissingFixtureDirectoryLoadsNoNames() {
+  fun emptyOrMissingFixtureDirectoryFailsTheLoader() {
     val key = "bridgeContracts.fixturesDir"
     val previous = System.getProperty(key)
     val empty = Files.createTempDirectory("bridge-fixtures-empty").toFile()
@@ -118,10 +119,50 @@ class BridgeHarnessTest {
     try {
       System.setProperty(key, empty.absolutePath)
       assertTrue(BridgeFixture.names().isEmpty())
+      try {
+        BridgeContractTest.fixtures()
+        fail("empty fixture directory should fail")
+      } catch (error: IllegalStateException) {
+        assertEquals("No bridge contract fixtures found", error.message)
+      }
+
       System.setProperty(key, missing.absolutePath)
       assertTrue(BridgeFixture.names().isEmpty())
+      try {
+        BridgeContractTest.fixtures()
+        fail("missing fixture directory should fail")
+      } catch (error: IllegalStateException) {
+        assertEquals("No bridge contract fixtures found", error.message)
+      }
     } finally {
       empty.deleteRecursively()
+      if (previous == null) System.clearProperty(key) else System.setProperty(key, previous)
+    }
+  }
+
+  @Test
+  fun androidPlatformSkipReturnsWithoutARunner() {
+    val key = "bridgeContracts.fixturesDir"
+    val previous = System.getProperty(key)
+    val root = Files.createTempDirectory("bridge-fixtures-ios-only").toFile()
+    try {
+      val family = File(root, "core").apply { mkdirs() }
+      File(family, "ios-only.json").writeText(
+        """
+        {
+          "method": "StripeSdk.doesNotExist",
+          "platforms": ["ios"],
+          "input": {},
+          "expect": { "shared": {} }
+        }
+        """.trimIndent(),
+      )
+      System.setProperty(key, root.absolutePath)
+      val fixture = BridgeFixture.load("core/ios-only.json")
+      assertTrue("android" !in fixture.platforms)
+      BridgeContractTest(fixture.name).fixtureMatchesTheAndroidMapper()
+    } finally {
+      root.deleteRecursively()
       if (previous == null) System.clearProperty(key) else System.setProperty(key, previous)
     }
   }
