@@ -1,0 +1,32 @@
+{
+  "method": "StripeSdk.updatePlatformPaySheet",
+  "platforms": ["ios"],
+  "description": "Updating the Apple Pay sheet with a summary item whose paymentType is not Immediate, Recurring, or Deferred. iOS resolves Failed before applying the update.",
+  "input": {
+    "summaryItems": [
+      {
+        "paymentType": "wrong type",
+        "label": "Bridge Contracts, Inc.",
+        "amount": "12.50"
+      }
+    ],
+    "shippingMethods": [
+      {
+        "identifier": "express",
+        "label": "Express",
+        "amount": "2.50",
+        "detail": "Next day"
+      }
+    ],
+    "errors": []
+  },
+  "expect": {
+    "ios": {
+      "result.error.code": "Failed",
+      "result.error.message": "Failed to ceate Apple Pay summary item. Expected `type` to be one of 'Immediate', 'Recurring', or 'Deferred', but received: wrong type"
+    }
+  },
+  "covers": {
+    "summaryItems.0.paymentType": "result.error.message"
+  }
+}

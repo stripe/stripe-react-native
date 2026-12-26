@@ -12,6 +12,9 @@ struct BridgeFixture {
     let expected: [(key: String, value: Any)]
 
     func dictionary(_ param: String) -> NSDictionary? { input[param] as? NSDictionary }
+    func string(_ param: String) -> String? { input[param] as? String }
+    func array(_ param: String) -> NSArray? { input[param] as? NSArray }
+    func bool(_ param: String) -> Bool { input[param] as? Bool ?? false }
 
     static let directory: URL = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()

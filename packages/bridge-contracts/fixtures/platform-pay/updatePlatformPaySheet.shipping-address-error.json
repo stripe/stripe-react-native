@@ -1,0 +1,39 @@
+{
+  "method": "StripeSdk.updatePlatformPaySheet",
+  "platforms": ["ios"],
+  "description": "Updating the Apple Pay sheet with a non-empty errors list while a shipping-method change is waiting. iOS maps InvalidShippingAddress onto applePayShippingAddressErrors.",
+  "input": {
+    "summaryItems": [
+      {
+        "paymentType": "Immediate",
+        "label": "Bridge Contracts, Inc.",
+        "amount": "12.50"
+      }
+    ],
+    "shippingMethods": [
+      {
+        "identifier": "express",
+        "label": "Express",
+        "amount": "2.50",
+        "detail": "Next day"
+      }
+    ],
+    "errors": [
+      {
+        "errorType": "InvalidShippingAddress",
+        "field": "street",
+        "message": "Invalid street"
+      }
+    ]
+  },
+  "expect": {
+    "ios": {
+      "result": [],
+      "shippingAddressErrors.0": "Invalid street"
+    }
+  },
+  "covers": {
+    "errors.0.errorType": "shippingAddressErrors.0",
+    "errors.0.message": "shippingAddressErrors.0"
+  }
+}

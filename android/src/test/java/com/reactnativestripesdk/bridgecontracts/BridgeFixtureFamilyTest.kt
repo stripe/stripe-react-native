@@ -13,19 +13,20 @@ class BridgeFixtureFamilyTest {
     try {
       System.clearProperty(key)
       val all = BridgeFixture.names()
-      val familyOf = { name: String -> name.substringBefore('/').substringBefore('\\') }
       assertTrue(all.isNotEmpty())
-      assertTrue(all.all { familyOf(it) == "core" })
-
+      val familyOf = { name: String -> name.substringBefore('/').substringBefore('\\') }
+      val families = all.map(familyOf).distinct()
+      assertTrue(families.isNotEmpty())
+      val only = if (families.contains("core")) "core" else families.first()
       // Gradle copies -PbridgeContracts.families onto this system property.
-      System.setProperty(key, "core")
-      val core = BridgeFixture.names()
-      assertTrue(core.isNotEmpty())
-      assertTrue(core.all { familyOf(it) == "core" })
-      assertEquals(all.filter { familyOf(it) == "core" }, core)
-      assertFalse(core.any { familyOf(it) != "core" })
-
-      System.setProperty(key, "payment-sheet")
+      System.setProperty(key, only)
+      val filtered = BridgeFixture.names()
+      assertTrue(filtered.isNotEmpty())
+      assertTrue(filtered.all { familyOf(it) == only })
+      assertEquals(all.filter { familyOf(it) == only }, filtered)
+      assertFalse(filtered.any { familyOf(it) != only })
+      assertTrue(all.any { familyOf(it) != only })
+      System.setProperty(key, "not-a-family")
       assertTrue(BridgeFixture.names().isEmpty())
     } finally {
       if (previous == null) System.clearProperty(key) else System.setProperty(key, previous)

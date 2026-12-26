@@ -1,0 +1,26 @@
+{
+  "method": "component:PaymentMethodMessagingElementView",
+  "description": "Payment Method Messaging appearance with style omitted. iOS reports automatic; Android maps a missing style to Theme.LIGHT.",
+  "input": {
+    "appearance": {},
+    "configuration": {
+      "amount": 1099,
+      "currency": "usd",
+      "country": "US",
+      "locale": "en",
+      "paymentMethodTypes": ["klarna", "affirm"]
+    },
+    "onConfigureResult": "$function"
+  },
+  "expect": {
+    "ios": {
+      "appearance.style": "automatic"
+    },
+    "android": {
+      "appearance.style": "light"
+    }
+  },
+  "platformOnly": {
+    "appearance.style": "iOS treats an omitted style as automatic; Android maps a missing style to LIGHT."
+  }
+}

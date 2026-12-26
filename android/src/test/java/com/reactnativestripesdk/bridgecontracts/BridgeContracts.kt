@@ -20,9 +20,33 @@ class BridgeFixture(
 ) {
   fun map(param: String): ReadableMap? = (input.opt(param) as? JSONObject)?.let(::toReadableMap)
 
+  fun array(param: String): ReadableArray? = (input.opt(param) as? JSONArray)?.let(::toReadableArray)
+
+  fun string(param: String): String? = input.opt(param) as? String
+
+  /** The parameter as JS's JSON.stringify would send it: function values are dropped. */
+  fun jsonString(param: String): String = withoutFunctions(input.getJSONObject(param)).toString()
+
+  private fun withoutFunctions(json: JSONObject): JSONObject {
+    val copy = JSONObject()
+    for (key in json.keys()) {
+      when (val value = json.get(key)) {
+        FUNCTION -> Unit
+        is JSONObject -> copy.put(key, withoutFunctions(value))
+        else -> copy.put(key, value)
+      }
+    }
+    return copy
+  }
+
+  fun boolean(param: String): Boolean = input.optBoolean(param)
+
   override fun toString() = name
 
   companion object {
+    /** Fixture placeholder for a JS function value. */
+    const val FUNCTION = "\$function"
+
     private val directory: File
       get() {
         val path = System.getProperty("bridgeContracts.fixturesDir")

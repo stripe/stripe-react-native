@@ -1,0 +1,349 @@
+package com.reactnativestripesdk.bridgecontracts
+
+import android.os.Looper
+import androidx.fragment.app.FragmentActivity
+import com.facebook.react.bridge.BridgeReactContext
+import com.reactnativestripesdk.EmbeddedPaymentElementViewManager
+import com.reactnativestripesdk.FakePromise
+import com.reactnativestripesdk.PaymentMethodCreateParamsException
+import com.reactnativestripesdk.PaymentMethodCreateParamsFactory
+import com.reactnativestripesdk.PaymentSheetManager
+import com.reactnativestripesdk.StripeSdkModule
+import com.reactnativestripesdk.buildIntentConfiguration
+import com.reactnativestripesdk.buildPaymentSheetConfiguration
+import com.reactnativestripesdk.mapToRowSelectionBehaviorType
+import com.reactnativestripesdk.utils.mapToPaymentMethodType
+import com.stripe.android.PaymentConfiguration
+import com.stripe.android.Stripe
+import com.stripe.android.core.networking.StripeNetworkClient
+import com.stripe.android.core.networking.StripeRequest
+import com.stripe.android.core.networking.StripeResponse
+import com.stripe.android.model.ConfirmStripeIntentParams
+import org.json.JSONObject
+import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import java.io.File
+
+/** Confirm, Payment Sheet, and Embedded Payment Element runners. */
+internal object PaymentRunners {
+  val runners: Map<String, (BridgeFixture) -> BridgeObservation> =
+    mapOf(
+      "StripeSdk.createPaymentMethod" to ::createPaymentMethod,
+      "StripeSdk.confirmPayment" to ::confirmPayment,
+      "StripeSdk.confirmSetupIntent" to ::confirmSetupIntent,
+      "StripeSdk.createToken" to { fixture ->
+        BridgeRunners.moduleResult { module, promise ->
+          module.createToken(requireNotNull(fixture.map("params")), promise)
+        }
+      },
+      "StripeSdk.verifyMicrodeposits" to ::verifyMicrodeposits,
+      "StripeSdk.collectBankAccount" to ::collectBankAccount,
+      "StripeSdk.initPaymentSheet" to ::initPaymentSheet,
+      "StripeSdk.presentPaymentSheet" to { fixture ->
+        BridgeRunners.moduleResult { module, promise ->
+          module.presentPaymentSheet(requireNotNull(fixture.map("options")), promise)
+        }
+      },
+      "StripeSdk.intentCreationCallback" to { fixture ->
+        BridgeRunners.moduleResult { module, promise ->
+          module.intentCreationCallback(requireNotNull(fixture.map("result")), promise)
+        }
+      },
+      "StripeSdk.confirmationTokenCreationCallback" to { fixture ->
+        BridgeRunners.moduleResult { module, promise ->
+          module.confirmationTokenCreationCallback(requireNotNull(fixture.map("result")), promise)
+        }
+      },
+      "StripeSdk.customPaymentMethodResultCallback" to { fixture ->
+        BridgeRunners.moduleResult { module, promise ->
+          module.customPaymentMethodResultCallback(fixture.map("result"), promise)
+        }
+      },
+      "StripeSdk.createEmbeddedPaymentElement" to ::createEmbeddedPaymentElement,
+      "StripeSdk.updateEmbeddedPaymentElement" to ::updateEmbeddedPaymentElement,
+    )
+
+  private val intentConfigurationAliases =
+    mapOf("intentConfiguration.mode.setupFutureUsage" to "intentConfiguration.mode.setupFutureUse")
+
+  private fun initPaymentSheet(fixture: BridgeFixture): BridgeObservation {
+    val params = requireNotNull(fixture.map("params"))
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    val promise = FakePromise()
+    PaymentConfiguration.init(context, "pk_test_bridge_contracts")
+    context.onHostResume(host.get())
+    val manager = PaymentSheetManager(context, params, promise)
+    try {
+      manager.create()
+      shadowOf(Looper.getMainLooper()).idle()
+      return BridgeObservation(
+        roots =
+          mapOf(
+            "result" to with(BridgeRunners) { promise.resolvedValue() },
+            "sheet" to manager,
+            "configuration" to runCatching { buildPaymentSheetConfiguration(params, context) }.getOrNull(),
+            "intentConfiguration" to
+              runCatching { buildIntentConfiguration(params.getMap("intentConfiguration")) }.getOrNull(),
+          ),
+        aliases =
+          intentConfigurationAliases +
+            ("configuration.shippingDetails.phone" to "configuration.shippingDetails.phoneNumber"),
+      )
+    } finally {
+      manager.destroy()
+      shadowOf(Looper.getMainLooper()).idle()
+      context.onHostPause()
+      context.onHostDestroy()
+      host.pause().stop().destroy()
+    }
+  }
+
+  /** The view manager's prop setters call these parsers without catching, so a throw reaches React. */
+  private fun createEmbeddedPaymentElement(fixture: BridgeFixture): BridgeObservation {
+    val manager = EmbeddedPaymentElementViewManager()
+    val configuration = requireNotNull(fixture.map("configuration"))
+    val element = runCatching { manager.parseElementConfiguration(configuration, RuntimeEnvironment.getApplication()) }
+    val intent = runCatching { manager.parseIntentConfiguration(requireNotNull(fixture.map("intentConfig"))) }
+    val thrown = (intent.exceptionOrNull() ?: element.exceptionOrNull())?.let { error ->
+      error.javaClass.simpleName + (error.message?.let { ": $it" } ?: "")
+    }
+    return BridgeObservation(
+      roots =
+        mapOf(
+          "configuration" to element.getOrNull(),
+          "rowSelectionBehavior" to mapToRowSelectionBehaviorType(configuration),
+          "intentConfiguration" to intent.getOrNull(),
+          "thrown" to thrown,
+        ),
+      aliases = intentConfigurationAliases + ("configuration.rowSelectionBehavior" to "rowSelectionBehavior"),
+    )
+  }
+
+  private fun updateEmbeddedPaymentElement(fixture: BridgeFixture): BridgeObservation {
+    val manager = EmbeddedPaymentElementViewManager()
+    val intentConfiguration = manager.jsonToWritableMap(JSONObject(fixture.jsonString("intentConfig")))
+    val update =
+      BridgeRunners.moduleResult { module, promise ->
+        module.updateEmbeddedPaymentElement(requireNotNull(fixture.map("intentConfig")), promise)
+      }
+    return BridgeObservation(
+      roots = update.roots + ("intentConfiguration" to buildIntentConfiguration(intentConfiguration)),
+      aliases = intentConfigurationAliases,
+    )
+  }
+
+  private fun createPaymentMethod(fixture: BridgeFixture): BridgeObservation {
+    val params = requireNotNull(fixture.map("params"))
+    val options = requireNotNull(fixture.map("options"))
+    val factory = PaymentMethodCreateParamsFactory(params.getMap("paymentMethodData"), options, null, null)
+    val type = requireNotNull(mapToPaymentMethodType(params.getString("paymentMethodType")))
+    return try {
+      BridgeObservation(roots = mapOf("api" to factory.createPaymentMethodParams(type).toParamMap()))
+    } catch (_: PaymentMethodCreateParamsException) {
+      BridgeRunners.moduleResult { module, promise -> module.createPaymentMethod(params, options, promise) }
+    }
+  }
+
+  private fun confirmPayment(fixture: BridgeFixture): BridgeObservation =
+    confirmedParams("confirmPaymentParams") { module, promise ->
+      module.confirmPayment(
+        requireNotNull(fixture.string("paymentIntentClientSecret")),
+        fixture.map("params"),
+        fixture.map("options"),
+        promise,
+      )
+    }
+
+  private fun confirmSetupIntent(fixture: BridgeFixture): BridgeObservation =
+    confirmedParams("confirmSetupParams") { module, promise ->
+      module.confirmSetupIntent(
+        requireNotNull(fixture.string("paymentIntentClientSecret")),
+        requireNotNull(fixture.map("params")),
+        requireNotNull(fixture.map("options")),
+        promise,
+      )
+    }
+
+  /**
+   * Confirms through a module initialised with a urlScheme Android may use for return URLs. The
+   * api root is the confirm params the module hands its PaymentLauncherManager, which settles the
+   * promise with the missing-activity error before PaymentLauncher would send them.
+   */
+  private fun confirmedParams(
+    field: String,
+    call: (StripeSdkModule, FakePromise) -> Unit,
+  ): BridgeObservation {
+    val module = StripeSdkModule(BridgeReactContext(RuntimeEnvironment.getApplication()))
+    val promise = FakePromise()
+    try {
+      val params = BridgeRunners.initialiseParams()
+      params.putString("urlScheme", "bridgecontracts")
+      params.putBoolean("setReturnUrlSchemeOnAndroid", true)
+      module.initialise(params, FakePromise())
+      call(module, promise)
+      shadowOf(Looper.getMainLooper()).idle()
+      val launcher = BridgeAssert.child(module, "paymentLauncherManager")
+      val confirmed = BridgeAssert.child(launcher, field) as? ConfirmStripeIntentParams
+      return BridgeObservation(
+        roots = mapOf("api" to confirmed?.toParamMap(), "result" to BridgeRunners.settledValue(promise)),
+      )
+    } finally {
+      module.invalidate()
+      Stripe.appInfo = null
+    }
+  }
+
+  /**
+   * Amounts that are not length 2 fail before Stripe is touched. A two-value
+   * amounts array reaches verify_microdeposits; the recorded request path is
+   * `/v1/payment_intents/...` or `/v1/setup_intents/...`.
+   */
+  private fun verifyMicrodeposits(fixture: BridgeFixture): BridgeObservation {
+    val params = requireNotNull(fixture.map("params"))
+    val amounts = params.getArray("amounts")
+    if (amounts != null && amounts.size() != 2) {
+      return BridgeRunners.moduleResult { module, promise ->
+        module.verifyMicrodeposits(
+          fixture.boolean("isPaymentIntent"),
+          requireNotNull(fixture.string("clientSecret")),
+          params,
+          promise,
+        )
+      }
+    }
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val module = StripeSdkModule(context)
+    val promise = FakePromise()
+    val urls = mutableListOf<String>()
+    try {
+      module.initialise(BridgeRunners.initialiseParams(), FakePromise())
+      return withFailingStripeNetwork(module, urls) {
+        module.verifyMicrodeposits(
+          fixture.boolean("isPaymentIntent"),
+          requireNotNull(fixture.string("clientSecret")),
+          params,
+          promise,
+        )
+        waitForRecordedUrl(urls, "verify_microdeposits")
+        BridgeObservation(
+          roots =
+            mapOf(
+              "result" to BridgeRunners.settledValue(promise),
+              "isPaymentIntent" to isPaymentIntentFromUrls(urls, "verify_microdeposits"),
+            ),
+        )
+      }
+    } finally {
+      module.invalidate()
+      Stripe.appInfo = null
+    }
+  }
+
+  /** Records Stripe request URLs and answers every call with a 400 stub. */
+  private fun <T> withFailingStripeNetwork(
+    module: StripeSdkModule,
+    urls: MutableList<String>,
+    block: () -> T,
+  ): T {
+    val stripe = requireNotNull(BridgeAssert.child(module, "stripe"))
+    val repository = requireNotNull(BridgeAssert.child(stripe, "stripeRepository"))
+    val field = repository.javaClass.getDeclaredField("stripeNetworkClient")
+    field.isAccessible = true
+    val original = field.get(repository)
+    field.set(repository, FailingRecordingNetworkClient(urls))
+    return try {
+      block()
+    } finally {
+      field.set(repository, original)
+    }
+  }
+
+  private fun waitForRecordedUrl(
+    urls: List<String>,
+    needle: String,
+  ) {
+    val deadline = System.currentTimeMillis() + 5_000
+    while (urls.none { it.contains(needle) } && System.currentTimeMillis() < deadline) {
+      shadowOf(Looper.getMainLooper()).idle()
+      Thread.sleep(10)
+    }
+  }
+
+  private fun isPaymentIntentFromUrls(
+    urls: List<String>,
+    needle: String,
+  ): Boolean? {
+    val url = urls.firstOrNull { it.contains(needle) } ?: return null
+    return when {
+      url.contains("/payment_intents/") -> true
+      url.contains("/setup_intents/") -> false
+      else -> null
+    }
+  }
+
+  private class FailingRecordingNetworkClient(
+    private val urls: MutableList<String>,
+  ) : StripeNetworkClient {
+    override suspend fun executeRequest(request: StripeRequest): StripeResponse<String> {
+      urls.add(request.url)
+      return StripeResponse(
+        400,
+        """{"error":{"message":"bridge-contracts stub","type":"invalid_request_error"}}""",
+        emptyMap(),
+      )
+    }
+
+    override suspend fun executeRequestForFile(
+      request: StripeRequest,
+      outputFile: File,
+    ): StripeResponse<File> {
+      urls.add(request.url)
+      return StripeResponse(400, outputFile, emptyMap())
+    }
+  }
+
+  private fun collectBankAccount(fixture: BridgeFixture): BridgeObservation {
+    val isPaymentIntent = fixture.boolean("isPaymentIntent")
+    val params = requireNotNull(fixture.map("params"))
+    val name =
+      params
+        .getMap("paymentMethodData")
+        ?.getMap("billingDetails")
+        ?.getString("name")
+    if (name.isNullOrEmpty()) {
+      return BridgeRunners.moduleResult { module, promise ->
+        module.collectBankAccount(
+          isPaymentIntent,
+          requireNotNull(fixture.string("clientSecret")),
+          params,
+          promise,
+        )
+      }
+    }
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val module = StripeSdkModule(context)
+    val promise = FakePromise()
+    try {
+      module.initialise(BridgeRunners.initialiseParams(), FakePromise())
+      module.collectBankAccount(
+        isPaymentIntent,
+        requireNotNull(fixture.string("clientSecret")),
+        params,
+        promise,
+      )
+      shadowOf(Looper.getMainLooper()).idle()
+      val manager = BridgeAssert.child(module, "collectBankAccountLauncherManager")
+      return BridgeObservation(
+        roots =
+          mapOf(
+            "result" to BridgeRunners.settledValue(promise),
+            "isPaymentIntent" to BridgeAssert.child(manager, "isPaymentIntent"),
+          ),
+      )
+    } finally {
+      module.invalidate()
+    }
+  }
+}

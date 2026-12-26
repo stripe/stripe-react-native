@@ -1,0 +1,25 @@
+{
+  "method": "component:PaymentMethodMessagingElementView",
+  "description": "Payment Method Messaging appearance.style flat. Both platforms map it to the flat appearance.",
+  "input": {
+    "appearance": { "style": "flat" },
+    "configuration": {
+      "amount": 1099,
+      "currency": "usd",
+      "country": "US",
+      "locale": "en",
+      "paymentMethodTypes": ["klarna", "affirm"]
+    },
+    "onConfigureResult": "$function"
+  },
+  "expect": {
+    "shared": {
+      "appearance.style": "flat",
+      "configuration.amount": 1099,
+      "configuration.currency": "usd"
+    }
+  },
+  "covers": {
+    "appearance.style": "appearance.style"
+  }
+}
