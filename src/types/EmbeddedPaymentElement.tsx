@@ -236,6 +236,7 @@ class EmbeddedPaymentElement {
   async updateIntent(
     intentConfig: PaymentSheetTypes.IntentConfiguration
   ): Promise<unknown> {
+    setupIntentConfirmHandlers(intentConfig);
     return await NativeStripeSdkModule.updateEmbeddedPaymentElement(
       intentConfig
     );
@@ -569,6 +570,8 @@ export function useEmbeddedPaymentElement(
       if (isAndroid) {
         const currentRef = viewRef.current;
         if (currentRef) {
+          // Functions don't survive JSON.stringify, so register them here
+          setupIntentConfirmHandlers(updateSource);
           return new Promise((resolve) => {
             const sub = addListener(
               'embeddedPaymentElementUpdateComplete',
