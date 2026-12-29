@@ -6,6 +6,7 @@ import PassKit
 @_spi(STP) @_spi(InternalOnlyAPI) import StripePayments
 @_spi(PaymentMethodMessagingElementPreview) import StripePaymentSheet
 @testable import StripePaymentsUI
+import StripeReactNativeCore
 import UIKit
 
 /// Component runners set fixture props on the native view, as React does, then read back
@@ -115,12 +116,27 @@ extension BridgeRunners {
         // publishableKey falls back to StripeAPI.defaultPublishableKey, which earlier
         // fixtures set. Both have to be cleared or the sheet does not take the no-key path.
         let savedKey = STPAPIClient.shared.publishableKey
+        let savedAccount = STPAPIClient.shared.stripeAccount
         let savedDefault = StripeAPI.defaultPublishableKey
+        let savedProcess = StripeClientHolder.process
+        let savedScheme = StripeClientHolder.urlScheme
+        let savedMerchant = StripeClientHolder.merchantIdentifier
         StripeAPI.defaultPublishableKey = nil
         STPAPIClient.shared.publishableKey = nil
+        StripeClientHolder.clear()
         defer {
             StripeAPI.defaultPublishableKey = savedDefault
             STPAPIClient.shared.publishableKey = savedKey
+            STPAPIClient.shared.stripeAccount = savedAccount
+            if let savedProcess {
+                _ = StripeClientHolder.installProcess(
+                    savedProcess,
+                    urlScheme: savedScheme,
+                    merchantIdentifier: savedMerchant
+                )
+            } else {
+                StripeClientHolder.clear()
+            }
         }
         view.visible = true
         view.didSetProps()

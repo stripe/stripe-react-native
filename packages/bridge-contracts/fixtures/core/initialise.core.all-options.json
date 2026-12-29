@@ -1,0 +1,37 @@
+{
+  "method": "StripeCoreSdk.initialise",
+  "description": "installStripeClient with every option the Stripe client sends to initialise.",
+  "input": {
+    "params": {
+      "publishableKey": "pk_test_bridge_contracts",
+      "stripeAccountId": "acct_bridge",
+      "merchantIdentifier": "merchant.com.stripe.bridge",
+      "urlScheme": "bridgecontracts",
+      "appInfo": {
+        "name": "@stripe/stripe-react-native",
+        "url": "https://github.com/stripe/stripe-react-native",
+        "version": "0.0.0-fixture",
+        "partnerId": "pp_partner_fixture"
+      }
+    }
+  },
+  "expect": {
+    "shared": {
+      "result": null,
+      "apiClient.publishableKey": "pk_test_bridge_contracts",
+      "apiClient.stripeAccount": "acct_bridge",
+      "apiClient.appInfo.name": "@stripe/stripe-react-native",
+      "apiClient.appInfo.url": "https://github.com/stripe/stripe-react-native",
+      "apiClient.appInfo.version": "0.0.0-fixture",
+      "apiClient.appInfo.partnerId": "pp_partner_fixture"
+    },
+    "ios": {
+      "sdk.merchantIdentifier": "merchant.com.stripe.bridge",
+      "sdk.urlScheme": "bridgecontracts"
+    }
+  },
+  "parityGaps": {
+    "sdk.merchantIdentifier": "D5: iOS keeps the Apple Pay merchant identifier; Android has no equivalent.",
+    "sdk.urlScheme": "D1: Android has no process-wide return scheme; pass `returnURL` on the confirm call."
+  }
+}

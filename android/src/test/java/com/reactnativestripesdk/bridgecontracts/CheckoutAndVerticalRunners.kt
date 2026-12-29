@@ -8,6 +8,7 @@ import androidx.fragment.app.FragmentActivity
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.ReadableMap
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.EventEmitterCompat
 import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.LinkControllerManager
@@ -19,8 +20,10 @@ import com.reactnativestripesdk.checkout.checkoutSession
 import com.reactnativestripesdk.mapConfig
 import com.reactnativestripesdk.mapToComplianceIdentifiers
 import com.reactnativestripesdk.mapToKycInfo
+import com.reactnativestripesdk.setHolderFields
 import com.reactnativestripesdk.utils.mapToPaymentSheetAddress
 import com.reactnativestripesdk.utils.mapToPreCollectedConsent
+import com.reactnativestripesdk.withInstalledClient
 import com.stripe.android.checkout.CheckoutElementsController
 import com.stripe.android.checkout.CheckoutElementsPresenter
 import com.stripe.android.checkout.CheckoutSessionPreview
@@ -96,8 +99,7 @@ internal object CheckoutAndVerticalRunners {
       },
       "OnrampSdk.configureOnramp" to { fixture ->
         val config = requireNotNull(fixture.map("config"))
-        onrampResult { module, promise -> module.configureOnramp(config, promise) }
-          .with("configuration" to mapConfig(config, BridgeRunners.PUBLISHABLE_KEY))
+        configureOnramp(fixture, config).with("configuration" to mapConfig(config, BridgeRunners.PUBLISHABLE_KEY))
       },
       "OnrampSdk.registerLinkUser" to { fixture ->
         val info = requireNotNull(fixture.map("info"))
@@ -291,9 +293,12 @@ internal object CheckoutAndVerticalRunners {
   /**
    * Creates the controller through createCheckout. Configuring it loads the session over the
    * network, so the builder hands the module a controller that records what it is configured
-   * with and returns the checkout session double.
+   * with and returns the checkout session double. The runners' process client is installed.
    */
-  private fun createCheckout(fixture: BridgeFixture): BridgeObservation {
+  private fun createCheckout(fixture: BridgeFixture): BridgeObservation =
+    withInstalledClient(BridgeRunners.PUBLISHABLE_KEY) { createCheckoutWithInstalledClient(fixture) }
+
+  private fun createCheckoutWithInstalledClient(fixture: BridgeFixture): BridgeObservation {
     val params = requireNotNull(fixture.map("params"))
     val controllerId = requireNotNull(fixture.string("controllerId"))
     val controller =
@@ -316,7 +321,9 @@ internal object CheckoutAndVerticalRunners {
       ) { builder, _ ->
         `when`(builder.build()).thenReturn(controller)
       }.use {
-        BridgeRunners.moduleResult { module, promise -> module.createCheckout(params, controllerId, promise) }
+        BridgeRunners.moduleResult { module, promise ->
+          module.createCheckout(params, controllerId, promise)
+        }
       }
     val configure =
       mockingDetails(controller).invocations.singleOrNull { it.method.name.startsWith("configure") }
@@ -345,14 +352,25 @@ internal object CheckoutAndVerticalRunners {
         }
       }
     val module = OnrampSdkModule(BridgeReactContext(RuntimeEnvironment.getApplication()))
-    setPrivateField(module, "onrampCoordinator", coordinator)
-    try {
-      module.registerLinkUser(info, FakePromise())
-      // The module calls the coordinator from Dispatchers.IO.
-      return runBlocking { withTimeout(ONRAMP_TIMEOUT_MILLIS) { registered.await() } }
-    } finally {
-      module.invalidate()
+    setConfiguredCoordinator(module, coordinator)
+    return withInstalledClient(BridgeRunners.PUBLISHABLE_KEY) {
+      try {
+        module.registerLinkUser(info, FakePromise())
+        // The module calls the coordinator from Dispatchers.IO.
+        runBlocking { withTimeout(ONRAMP_TIMEOUT_MILLIS) { registered.await() } }
+      } finally {
+        module.invalidate()
+      }
     }
+  }
+
+  /** The state a completed configure leaves for the installed client. */
+  private fun setConfiguredCoordinator(
+    module: OnrampSdkModule,
+    coordinator: OnrampCoordinator,
+  ) {
+    setPrivateField(module, "onrampCoordinator", coordinator)
+    setPrivateField(module, "isOnrampConfigured", true)
   }
 
   /**
@@ -368,15 +386,16 @@ internal object CheckoutAndVerticalRunners {
     context.onHostResume(activity)
     val presenter = mock(OnrampCoordinator.Presenter::class.java)
     val module = OnrampSdkModule(context)
-    setPrivateField(module, "onrampCoordinator", mock(OnrampCoordinator::class.java))
-    setPrivateField(module, "isOnrampConfigured", true)
+    setConfiguredCoordinator(module, mock(OnrampCoordinator::class.java))
     setPrivateField(module, "onrampPresenter", presenter)
     setPrivateField(module, "presenterActivity", activity)
-    try {
-      module.collectPaymentMethod(paymentMethod, platformPayParams, FakePromise())
-      shadowOf(Looper.getMainLooper()).idle()
-    } finally {
-      module.invalidate()
+    withInstalledClient(BridgeRunners.PUBLISHABLE_KEY) {
+      try {
+        module.collectPaymentMethod(paymentMethod, platformPayParams, FakePromise())
+        shadowOf(Looper.getMainLooper()).idle()
+      } finally {
+        module.invalidate()
+      }
     }
     val selection =
       mockingDetails(presenter)
@@ -401,10 +420,9 @@ internal object CheckoutAndVerticalRunners {
       return BridgeObservation(roots = mapOf("preCollectedConsent" to consent.getOrNull()))
     }
     return BridgeRunners.moduleResult { module, promise ->
-      module.initialise(
-        BridgeRunners.initialiseParams(),
-        FakePromise(),
-      )
+      // Root initialise sets the module Stripe. Core initialise does not, so consent
+      // validation never runs and the call reports missing init instead.
+      module.initialise(BridgeRunners.initialiseParams(), FakePromise())
       call(module, promise)
     }
   }
@@ -428,6 +446,32 @@ internal object CheckoutAndVerticalRunners {
     }
   }
 
+  /**
+   * The client-mismatch and connected-account fixtures install the runners' process client, the
+   * latter with an account, and initialise Onramp with it first, as core's install does.
+   */
+  private fun configureOnramp(
+    fixture: BridgeFixture,
+    config: ReadableMap,
+  ): BridgeObservation {
+    val account =
+      when {
+        fixture.name.endsWith("connected-account.json") -> "acct_bridge_contracts"
+        fixture.name.endsWith("client-mismatch.json") -> null
+        else ->
+          return onrampResult { module, promise -> module.configureOnramp(config, promise) }
+      }
+    return withInstalledClient(BridgeRunners.PUBLISHABLE_KEY, account) {
+      onrampResult { module, promise ->
+        module.initialise(
+          JavaOnlyMap.of("publishableKey", BridgeRunners.PUBLISHABLE_KEY, "stripeAccountId", account),
+          FakePromise(),
+        )
+        module.configureOnramp(config, promise)
+      }
+    }
+  }
+
   private const val ONRAMP_POLLS = 100
   private const val ONRAMP_POLL_MILLIS = 50L
 
@@ -437,6 +481,7 @@ internal object CheckoutAndVerticalRunners {
    */
   private fun initLinkController(fixture: BridgeFixture): BridgeObservation {
     val params = requireNotNull(fixture.map("params"))
+    if (fixture.name.contains("call-client")) return initLinkControllerWithClient(params, fixture.map("client"))
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
     context.onHostResume(Robolectric.buildActivity(ComponentActivity::class.java).setup().get())
     val controller =
@@ -458,5 +503,19 @@ internal object CheckoutAndVerticalRunners {
       roots = mapOf("configuration" to configuration, "result" to BridgeRunners.settledValue(promise)),
       aliases = mapOf("appearance" to "configuration.appearance"),
     )
+  }
+
+  /** Calls the module with the fixture's client and the runners' process key installed. */
+  private fun initLinkControllerWithClient(
+    params: ReadableMap,
+    ignored: ReadableMap?,
+  ): BridgeObservation {
+    val savedKey = StripeClientHolder.installed().publishableKey
+    setHolderFields(publishableKey = BridgeRunners.PUBLISHABLE_KEY)
+    try {
+      return BridgeRunners.moduleResult { module, promise -> module.initLinkController(params, promise) }
+    } finally {
+      setHolderFields(publishableKey = savedKey)
+    }
   }
 }

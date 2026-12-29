@@ -57,6 +57,25 @@ extension BridgeRunners {
             let isPaymentIntent = fixture.bool("isPaymentIntent")
             let billingDetails = (params["paymentMethodData"] as? NSDictionary)?["billingDetails"] as? NSDictionary
             let name = billingDetails?["name"] as? String
+            let savedProcess = StripeClientHolder.process
+            let savedScheme = StripeClientHolder.urlScheme
+            let savedMerchant = StripeClientHolder.merchantIdentifier
+            _ = StripeClientHolder.installProcess(
+                .init(publishableKey: "pk_test_bridge_process", stripeAccountId: "acct_bridge_process"),
+                urlScheme: savedScheme,
+                merchantIdentifier: savedMerchant
+            )
+            defer {
+                if let savedProcess {
+                    _ = StripeClientHolder.installProcess(
+                        savedProcess,
+                        urlScheme: savedScheme,
+                        merchantIdentifier: savedMerchant
+                    )
+                } else {
+                    StripeClientHolder.clear()
+                }
+            }
             if name == nil || name?.isEmpty == true {
                 return moduleResult { sdk, resolution in
                     sdk.collectBankAccount(

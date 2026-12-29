@@ -1,0 +1,11 @@
+{
+  "method": "StripeCoreSdk.createRadarSession",
+  "description": "createRadarSession before initialise resolves the not-initialized error without a request.",
+  "input": {},
+  "expect": {
+    "shared": {
+      "result.error.code": "Failed",
+      "result.error.message": "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
+    }
+  }
+}
