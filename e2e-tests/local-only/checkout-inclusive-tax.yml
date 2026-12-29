@@ -1,0 +1,11 @@
+# Use checkoutSubtotalRepro.tsx as the iOS example's Release entry.
+appId: ${APP_ID}
+---
+- launchApp
+- tapOn: 'Compare subtotals'
+- extendedWaitUntil:
+    visible: '.*Comparison complete.*'
+    timeout: 60000
+- takeScreenshot: checkout-tax-comparison
+- assertVisible: '.*Included [1-9][0-9]*, added 0.*'
+- assertNotVisible: '.*subtotal already includes tax.*'
