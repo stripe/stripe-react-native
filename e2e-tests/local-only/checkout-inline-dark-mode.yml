@@ -1,0 +1,49 @@
+# Opens the playground's inline Payment Element so it can be checked in dark mode.
+# Put the simulator in dark mode first, for example `xcrun simctl ui booted appearance dark`.
+# The playground doesn't set Checkout's `style`, so Payment Element follows the device's dark mode
+# while the cart modal keeps its fixed light background. The Card label in the final screenshot is
+# then white on #F6F9FC.
+appId: ${APP_ID}
+---
+- launchApp
+- tapOn: 'Accept a payment'
+- scrollUntilVisible:
+    element:
+      text: 'Checkout Sessions.*'
+- tapOn: 'Checkout Sessions.*'
+- extendedWaitUntil:
+    visible: 'Create Checkout Session'
+    timeout: 45000
+- tapOn: 'Reset'
+- tapOn: 'PaymentElement'
+- tapOn: 'view'
+- scrollUntilVisible:
+    element:
+      text: 'Default Shipping Address'
+    centerElement: true
+- tapOn: 'Default Shipping Address'
+- tapOn: 'US test address'
+- scrollUntilVisible:
+    element:
+      text: 'Link Display'
+    centerElement: true
+- tapOn: 'Link Display'
+- tapOn: 'Never'
+- runFlow:
+    file: ../helpers/checkout-disable-apple-pay.yml
+- tapOn:
+    id: 'checkout-create-session'
+- extendedWaitUntil:
+    visible: 'Status: ready'
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: 'checkout-select-payment-method'
+    centerElement: true
+- tapOn:
+    id: 'checkout-select-payment-method'
+- extendedWaitUntil:
+    visible: 'Done'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: inline-element-dark-mode
