@@ -60,102 +60,36 @@ function listedTests(args: string[] = []) {
   );
 }
 
-const stalePast = new Date('2020-01-01T00:00:00Z');
-const staleFuture = new Date('2020-01-02T00:00:00Z');
-const staleLater = new Date('2020-01-03T00:00:00Z');
+type NxGraph = {
+  graph: {
+    nodes: Record<
+      string,
+      {
+        data: {
+          root: string;
+          targets: Record<string, { options: { script: string } }>;
+        };
+      }
+    >;
+  };
+  tasks: {
+    tasks: Record<string, { target: { project: string; target: string } }>;
+    dependencies: Record<string, { id: string }[]>;
+  };
+};
 
-function setTreeMtime(target: string, time: Date) {
-  const stat = fs.statSync(target);
-  fs.utimesSync(target, time, time);
-  if (stat.isDirectory()) {
-    for (const name of fs.readdirSync(target)) {
-      setTreeMtime(path.join(target, name), time);
-    }
-  }
+function nxGraph(targets: string[]): NxGraph {
+  const result = spawnSync(
+    'yarn',
+    ['nx', 'run-many', '-t', ...targets, '--graph=stdout'],
+    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  );
+  expect(result.status).toBe(0);
+  return JSON.parse(result.stdout);
 }
 
-function copyStaleBuildFixture() {
-  const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'core-stale-'));
-  fs.mkdirSync(path.join(fixtureRoot, 'scripts'), { recursive: true });
-  fs.copyFileSync(
-    path.join(root, 'scripts/build-core-if-stale.mjs'),
-    path.join(fixtureRoot, 'scripts/build-core-if-stale.mjs')
-  );
-  fs.mkdirSync(path.join(fixtureRoot, 'packages/core/src'), {
-    recursive: true,
-  });
-  fs.mkdirSync(path.join(fixtureRoot, 'packages/core/types'), {
-    recursive: true,
-  });
-  fs.mkdirSync(path.join(fixtureRoot, 'packages/core/lib/commonjs'), {
-    recursive: true,
-  });
-  fs.mkdirSync(path.join(fixtureRoot, 'packages/core/lib/module'), {
-    recursive: true,
-  });
-  fs.writeFileSync(
-    path.join(fixtureRoot, 'packages/core/package.json'),
-    '{}\n'
-  );
-  fs.writeFileSync(
-    path.join(fixtureRoot, 'packages/core/src/index.ts'),
-    'export {};\n'
-  );
-  fs.writeFileSync(
-    path.join(fixtureRoot, 'packages/core/types/index.d.ts'),
-    'export {};\n'
-  );
-  fs.writeFileSync(
-    path.join(fixtureRoot, 'packages/core/lib/commonjs/index.js'),
-    'module.exports = {};\n'
-  );
-  fs.writeFileSync(
-    path.join(fixtureRoot, 'packages/core/lib/module/index.js'),
-    'export {};\n'
-  );
-  const bin = path.join(fixtureRoot, 'bin');
-  fs.mkdirSync(bin);
-  fs.writeFileSync(
-    path.join(bin, 'yarn'),
-    `#!/bin/sh\necho "$@" > "${path.join(fixtureRoot, 'yarn-called')}"\nexit 0\n`
-  );
-  fs.chmodSync(path.join(bin, 'yarn'), 0o755);
-  setTreeMtime(path.join(fixtureRoot, 'packages/core/src'), stalePast);
-  setTreeMtime(path.join(fixtureRoot, 'packages/core/types'), stalePast);
-  fs.utimesSync(
-    path.join(fixtureRoot, 'packages/core/package.json'),
-    stalePast,
-    stalePast
-  );
-  fs.utimesSync(
-    path.join(fixtureRoot, 'packages/core/lib/commonjs/index.js'),
-    staleFuture,
-    staleFuture
-  );
-  fs.utimesSync(
-    path.join(fixtureRoot, 'packages/core/lib/module/index.js'),
-    staleFuture,
-    staleFuture
-  );
-  return fixtureRoot;
-}
-
-function runStaleBuild(fixtureRoot: string) {
-  return spawnSync(
-    process.execPath,
-    [path.join(fixtureRoot, 'scripts/build-core-if-stale.mjs')],
-    {
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        PATH: `${path.join(fixtureRoot, 'bin')}${path.delimiter}${process.env.PATH}`,
-      },
-    }
-  );
-}
-
-function yarnBuildCalled(fixtureRoot: string) {
-  return fs.existsSync(path.join(fixtureRoot, 'yarn-called'));
+function taskDependencies(graph: NxGraph, task: string) {
+  return graph.tasks.dependencies[task].map(({ id }) => id);
 }
 
 const guardAgreementFiles = [
@@ -230,9 +164,6 @@ describe('core entry guard', () => {
   });
 
   it('builds core with bob and points the runtime entry at the compiled host', () => {
-    expect(packageJson.scripts.test).toBe(
-      'node scripts/build-core-if-stale.mjs && node scripts/core-entry-does-not-load-ts.mjs && jest'
-    );
     expect(
       packageJson.jest.moduleNameMapper['^@stripe/react-native-core$']
     ).toBe('<rootDir>/packages/core/src/index.ts');
@@ -244,9 +175,6 @@ describe('core entry guard', () => {
     expect(corePackageJson['react-native']).toBe('src/index.ts');
     expect(corePackageJson.scripts.build).toBe(
       'yarn run -T bob build && rm -rf lib/*/package.json lib/typescript'
-    );
-    expect(corePackageJson.scripts.test).toBe(
-      'node ../../scripts/build-core-if-stale.mjs && node ../../scripts/core-entry-does-not-load-ts.mjs'
     );
     expect(
       corePackageJson['react-native-builder-bob'].targets.map(
@@ -262,6 +190,44 @@ describe('core entry guard', () => {
       false
     );
   });
+
+  it('lets only the build task of a package write its lib, and runs it before the tests', () => {
+    const graph = nxGraph(['build', 'lint', 'test', 'pack']);
+    const builds = Object.keys(graph.tasks.tasks).filter((id) =>
+      id.endsWith(':build')
+    );
+    expect(builds).toEqual(
+      expect.arrayContaining([
+        '@stripe/react-native-core:build',
+        '@stripe/stripe-react-native:build',
+      ])
+    );
+
+    for (const build of builds) {
+      const project = build.slice(0, -':build'.length);
+      expect(taskDependencies(graph, `${project}:test`)).toContain(build);
+    }
+    for (const target of ['build', 'test']) {
+      expect(
+        taskDependencies(graph, `@stripe/stripe-react-native:${target}`)
+      ).toContain('@stripe/react-native-core:build');
+    }
+
+    for (const { project, target } of Object.values(graph.tasks.tasks).map(
+      (task) => task.target
+    )) {
+      const { root: projectRoot, targets } = graph.graph.nodes[project].data;
+      const { scripts } = JSON.parse(
+        fs.readFileSync(path.join(root, projectRoot, 'package.json'), 'utf8')
+      );
+      const script = scripts[targets[target].options.script];
+      // A script that calls Nx or another workspace writes outside its own task.
+      expect(script).not.toMatch(/\bnx\b|\byarn workspace/);
+      if (target !== 'build') {
+        expect(script).not.toMatch(/\bbuild\b/);
+      }
+    }
+  }, 30000);
 
   it('exports the seven error names from the compiled core entry', () => {
     const compiled = require(path.join(root, 'packages/core/lib/commonjs')) as {
@@ -384,45 +350,6 @@ describe('core entry guard', () => {
       isIgnored(path.join(root, 'packages/payments/__tests__/example.test.ts'))
     ).toBe(true);
   }, 20000);
-
-  it('skips the core bob build when compiled outputs are newer than core sources', () => {
-    const fixtureRoot = copyStaleBuildFixture();
-    fixtures.push(fixtureRoot);
-
-    const result = runStaleBuild(fixtureRoot);
-    expect(result.status).toBe(0);
-    expect(yarnBuildCalled(fixtureRoot)).toBe(false);
-  });
-
-  it('rebuilds core when a core source is newer than the compiled outputs', () => {
-    const fixtureRoot = copyStaleBuildFixture();
-    fixtures.push(fixtureRoot);
-    setTreeMtime(path.join(fixtureRoot, 'packages/core/src'), staleLater);
-
-    const result = runStaleBuild(fixtureRoot);
-    expect(result.status).toBe(0);
-    expect(yarnBuildCalled(fixtureRoot)).toBe(true);
-  });
-
-  it('rebuilds core when a compiled output is missing', () => {
-    const fixtureRoot = copyStaleBuildFixture();
-    fixtures.push(fixtureRoot);
-    fs.unlinkSync(path.join(fixtureRoot, 'packages/core/lib/module/index.js'));
-
-    const result = runStaleBuild(fixtureRoot);
-    expect(result.status).toBe(0);
-    expect(yarnBuildCalled(fixtureRoot)).toBe(true);
-  });
-
-  it('rebuilds core when leftover lib/typescript exists', () => {
-    const fixtureRoot = copyStaleBuildFixture();
-    fixtures.push(fixtureRoot);
-    fs.mkdirSync(path.join(fixtureRoot, 'packages/core/lib/typescript'));
-
-    const result = runStaleBuild(fixtureRoot);
-    expect(result.status).toBe(0);
-    expect(yarnBuildCalled(fixtureRoot)).toBe(true);
-  });
 
   it('fails the compiled-entry guard when core main is not lib/commonjs/index', () => {
     const fixtureRoot = copyGuardFixture();

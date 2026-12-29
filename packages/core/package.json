@@ -33,7 +33,7 @@
   "scripts": {
     "build": "yarn run -T bob build && rm -rf lib/*/package.json lib/typescript",
     "lint": "yarn run -T eslint --ignore-path ../../.gitignore --ignore-pattern babel.config.js --no-error-on-unmatched-pattern \"**/*.{js,ts,tsx}\"",
-    "test": "node ../../scripts/build-core-if-stale.mjs && node ../../scripts/core-entry-does-not-load-ts.mjs",
+    "test": "node ../../scripts/core-entry-does-not-load-ts.mjs",
     "pack": "yarn pack"
   },
   "peerDependencies": {
