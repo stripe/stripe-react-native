@@ -438,7 +438,7 @@ enum BridgeRunners {
 
             let sdk = StripeSdkImpl()
             let resolution = Resolution()
-            sdk.initialise(params: try require(fixture.dictionary("params"), "params"), resolver: resolution.resolve, rejecter: resolution.reject)
+            StripeSdkModule.shared.initialise(params: try require(fixture.dictionary("params"), "params"), resolver: resolution.resolve, rejecter: resolution.reject)
 
             return BridgeObservation(
                 roots: [

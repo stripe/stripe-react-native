@@ -100,11 +100,15 @@ abstract class StripeAbstractComposeView(
         )
         cv.setViewTreeLifecycleOwner(lifecycleOwner = lifecycleOwner)
 
-        // Setup context from dummy compose view (now safe since we're attached to window)
-        (context as? ReactContext)?.getNativeModule(StripeSdkModule::class.java)?.composeCompatView?.let {
-          cv.setParentCompositionContext(it.findViewTreeCompositionContext())
-          cv.setViewTreeSavedStateRegistryOwner(it.findViewTreeSavedStateRegistryOwner())
-          cv.setViewTreeViewModelStoreOwner(it.findViewTreeViewModelStoreOwner())
+        // Setup context from dummy compose view (now safe since we're attached to window).
+        // Create that dummy view here when root initialise has not run.
+        (context as? ReactContext)?.getNativeModule(StripeSdkModule::class.java)?.let { module ->
+          module.setupComposeCompatView()
+          module.composeCompatView?.let {
+            cv.setParentCompositionContext(it.findViewTreeCompositionContext())
+            cv.setViewTreeSavedStateRegistryOwner(it.findViewTreeSavedStateRegistryOwner())
+            cv.setViewTreeViewModelStoreOwner(it.findViewTreeViewModelStoreOwner())
+          }
         }
 
         addView(cv, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))

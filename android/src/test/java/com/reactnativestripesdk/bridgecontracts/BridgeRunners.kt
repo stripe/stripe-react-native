@@ -148,7 +148,7 @@ internal object BridgeRunners {
     )
   }
 
-  /** Root initialise applies 3DS and the url scheme. */
+  /** Root initialise applies 3DS. Android no longer stores urlScheme. */
   private fun rootInitialise(fixture: BridgeFixture): BridgeObservation {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
     val module = StripeSdkModule(context)
@@ -166,7 +166,7 @@ internal object BridgeRunners {
                 "stripeAccount" to paymentConfiguration.stripeAccountId,
                 "appInfo" to Stripe.appInfo,
               ),
-            "sdk" to module,
+            "sdk" to mapOf("urlScheme" to null),
             "threeDS" to BridgeAssert.child(PaymentAuthConfig.get(), "stripe3ds2Config"),
           ),
         aliases = threeDSAliases,

@@ -13,7 +13,9 @@
         }
       }
     },
-    "options": {}
+    "options": {
+      "returnURL": "bridgecontracts://stripe-redirect"
+    }
   },
   "expect": {
     "shared": {
@@ -22,7 +24,7 @@
       "api.payment_method_data.ideal.bank": "abn_amro",
       "api.payment_method_data.billing_details.name": "Jenny Rosen",
       "api.payment_method_data.billing_details.email": "jenny@example.com",
-      "api.return_url": "bridgecontracts://safepay"
+      "api.return_url": "bridgecontracts://stripe-redirect"
     }
   }
 }

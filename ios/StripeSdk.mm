@@ -1,12 +1,13 @@
 #import "StripeSdk.h"
 #import "StripeSwiftInterop.h"
+#import <StripeReactNativeCore/StripeReactNativeCore-Swift.h>
 
-@interface StripeSdk () <StripeSdkEmitter>
+@interface StripePaymentsModule () <StripeSdkEmitter>
 @end
 
-@implementation StripeSdk
+@implementation StripePaymentsModule
 
-RCT_EXPORT_MODULE()
+RCT_EXPORT_MODULE(StripeSdk)
 
 + (BOOL)requiresMainQueueSetup
 {
@@ -387,7 +388,9 @@ RCT_EXPORT_METHOD(initialise:(nonnull NSDictionary *)params
                      resolve:(nonnull RCTPromiseResolveBlock)resolve
                       reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared initialise:params resolver:resolve rejecter:reject];
+  [StripeSdkModule bindProcessClientOwner:self];
+  [StripeSdkModule.shared initialise:params resolver:resolve rejecter:reject];
+  [StripeSdkModule bindProcessClientOwner:nil];
 }
 
 RCT_EXPORT_METHOD(intentCreationCallback:(nonnull NSDictionary *)result

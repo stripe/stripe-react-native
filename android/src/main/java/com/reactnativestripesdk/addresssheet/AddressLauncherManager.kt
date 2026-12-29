@@ -3,6 +3,7 @@ package com.reactnativestripesdk.addresssheet
 import android.annotation.SuppressLint
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.WritableMap
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.utils.ErrorType
 import com.reactnativestripesdk.utils.StripeUIManager
 import com.reactnativestripesdk.utils.createError
@@ -42,7 +43,8 @@ class AddressLauncherManager(
 
   override fun onPresent() {
     val activity = getCurrentActivityOrResolveWithError(promise) ?: return
-    publishableKey?.let { publishableKey ->
+    val key = StripeClientHolder.installed().publishableKey ?: publishableKey
+    key?.let { publishableKey ->
       @SuppressLint("RestrictedApi")
       addressLauncher =
         AddressLauncher(activity, signal, ::onAddressLauncherResult).also {
@@ -53,8 +55,8 @@ class AddressLauncherManager(
         callback.invoke(
           createError(
             ErrorType.Failed.toString(),
-            "No publishable key set. Stripe has not been initialized. Initialize Stripe in your app with the " +
-              "StripeProvider component or the initStripe method.",
+            "No publishable key set. Stripe has not been initialized. " +
+              "Mount a StripeClientProvider or call installStripeClient before this call.",
           ),
           null,
         )

@@ -8,6 +8,7 @@ import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.UIManagerHelper
+import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.buildPaymentSheetAppearance
 import com.reactnativestripesdk.utils.ErrorType
 import com.reactnativestripesdk.utils.PaymentSheetAppearanceException
@@ -63,6 +64,7 @@ class AddressSheetView(
   }
 
   private fun launchAddressSheet() {
+    context.getNativeModule(StripeSdkModule::class.java)?.bindInstalledClient()
     val appearance =
       try {
         buildPaymentSheetAppearance(appearanceParams, context)

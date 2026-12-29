@@ -291,10 +291,9 @@ final class StripeClientHolderForwardTests: XCTestCase {
     }
 
     func test_initialiseInstallsTheProcessClient() {
-        let sdk = StripeSdkImpl()
         let finished = expectation(description: "initialise")
         var resolved: Any?
-        sdk.initialise(
+        StripeSdkModule.shared.initialise(
             params: [
                 "publishableKey": "pk_init",
                 "appInfo": ["name": "test", "partnerId": "", "version": "", "url": ""],
@@ -327,7 +326,6 @@ final class StripeClientHolderForwardTests: XCTestCase {
     }
 
     func test_initialiseEmptyStripeAccountIdStoresNil() {
-        let sdk = StripeSdkImpl()
         XCTAssertTrue(
             StripeClientHolder.installProcess(
                 .init(publishableKey: "pk_acct", stripeAccountId: "acct_live"),
@@ -339,7 +337,7 @@ final class StripeClientHolderForwardTests: XCTestCase {
 
         let finished = expectation(description: "initialise")
         var resolved: Any?
-        sdk.initialise(
+        StripeSdkModule.shared.initialise(
             params: [
                 "publishableKey": "pk_empty",
                 "appInfo": ["name": "test", "partnerId": "", "version": "", "url": ""],
@@ -365,7 +363,7 @@ final class StripeClientHolderForwardTests: XCTestCase {
     }
 
     func test_initialiseAfterInvalidationDoesNotReportSuccess() {
-        let sdk = StripeSdkImpl()
+        let owner = NSObject()
         let live = NSObject()
 
         XCTAssertTrue(
@@ -376,12 +374,13 @@ final class StripeClientHolderForwardTests: XCTestCase {
                 owner: live
             )
         )
-        StripeClientHolder.markRuntimeInvalidated(sdk)
+        StripeClientHolder.markRuntimeInvalidated(owner)
+        StripeSdkModule.bindProcessClientOwner(owner)
 
         let appInfoBefore = STPAPIClient.shared.appInfo
         let finished = expectation(description: "initialise")
         var resolved: Any?
-        sdk.initialise(
+        StripeSdkModule.shared.initialise(
             params: [
                 "publishableKey": "pk_dead",
                 "appInfo": ["name": "test", "partnerId": "", "version": "", "url": ""],
@@ -399,6 +398,7 @@ final class StripeClientHolderForwardTests: XCTestCase {
             }
         )
         wait(for: [finished], timeout: 2)
+        StripeSdkModule.bindProcessClientOwner(nil)
 
         let payload = resolved as? NSDictionary
         let error = payload?["error"] as? NSDictionary

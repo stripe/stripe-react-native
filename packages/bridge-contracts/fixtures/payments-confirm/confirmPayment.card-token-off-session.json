@@ -16,7 +16,8 @@
       }
     },
     "options": {
-      "setupFutureUsage": "OffSession"
+      "setupFutureUsage": "OffSession",
+      "returnURL": "bridgecontracts://stripe-redirect"
     }
   },
   "expect": {
@@ -27,7 +28,7 @@
       "api.payment_method_data.card.token": "tok_visa",
       "api.payment_method_data.billing_details.name": "Jenny Rosen",
       "api.payment_method_data.metadata.order_id": "1234",
-      "api.return_url": "bridgecontracts://safepay"
+      "api.return_url": "bridgecontracts://stripe-redirect"
     }
   }
 }

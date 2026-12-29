@@ -1,4 +1,5 @@
 #import "StripeOnrampSdk.h"
+#import <StripeReactNativeCore/StripeReactNativeCore-Swift.h>
 #import "StripeSwiftInterop.h"
 
 @interface StripeOnrampSdk () <StripeOnrampSdkEmitter>
@@ -201,7 +202,7 @@ RCT_EXPORT_METHOD(initialise:(nonnull NSDictionary *)params
                      resolve:(nonnull RCTPromiseResolveBlock)resolve
                       reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared initialise:params resolver:resolve rejecter:reject];
+  [StripeSdkModule.shared initialise:params resolver:resolve rejecter:reject];
 }
 
 

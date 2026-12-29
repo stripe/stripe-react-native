@@ -21,7 +21,10 @@
         }
       }
     },
-    "options": { "setupFutureUsage": "OffSession" }
+    "options": {
+      "setupFutureUsage": "OffSession",
+      "returnURL": "bridgecontracts://stripe-redirect"
+    }
   },
   "expect": {
     "shared": {
@@ -34,7 +37,7 @@
       "api.mandate_data.customer_acceptance.online.ip_address": "127.0.0.1",
       "api.mandate_data.customer_acceptance.online.user_agent": "bridge-contracts",
       "api.setup_future_usage": null,
-      "api.return_url": "bridgecontracts://safepay"
+      "api.return_url": "bridgecontracts://stripe-redirect"
     }
   }
 }
