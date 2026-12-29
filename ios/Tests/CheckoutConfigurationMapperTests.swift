@@ -225,6 +225,30 @@ final class CheckoutConfigurationMapperTests: XCTestCase {
         )
     }
 
+    func test_map_handlesRepeatedPreferredNetworksWithoutTerminatingCheckout() throws {
+        func mapped(_ brands: [Int]) throws -> PaymentElement.Configuration {
+            let configuration = try CheckoutConfigurationMapper.map(
+                params: ["paymentElement": ["preferredNetworks": brands]],
+                merchantIdentifier: nil,
+                didSelectPaymentOption: {},
+                expressCheckoutCompletion: { _ in }
+            )
+            return try XCTUnwrap(configuration.paymentElement)
+        }
+
+        // A regional preference can also appear in the merchant's fallback networks.
+        let regional = [7]
+        let fallback = [5, 7]
+        let control = try mapped([7, 5])
+        XCTAssertEqual(control.preferredNetworks, [.visa, .mastercard])
+        do {
+            let repeated = try mapped(regional + fallback)
+            XCTAssertEqual(repeated.preferredNetworks, control.preferredNetworks)
+        } catch is CheckoutConfigurationMapperError {
+            // A recoverable configuration error is also safe for the JS caller.
+        }
+    }
+
     func test_map_mapsSupportedConfiguration() throws {
         var selectionCount = 0
         let configuration = try CheckoutConfigurationMapper.map(
