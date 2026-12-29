@@ -2953,6 +2953,12 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@stripe/bridge-contracts@workspace:packages/bridge-contracts":
+  version: 0.0.0-use.local
+  resolution: "@stripe/bridge-contracts@workspace:packages/bridge-contracts"
+  languageName: unknown
+  linkType: soft
+
 "@stripe/react-native-connect@workspace:packages/connect":
   version: 0.0.0-use.local
   resolution: "@stripe/react-native-connect@workspace:packages/connect"
