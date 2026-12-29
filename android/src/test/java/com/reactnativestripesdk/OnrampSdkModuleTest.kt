@@ -2,6 +2,7 @@
 
 package com.reactnativestripesdk
 
+import android.os.Looper
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.Promise
@@ -10,8 +11,10 @@ import com.stripe.android.crypto.onramp.ExperimentalCryptoOnramp
 import com.stripe.android.crypto.onramp.OnrampCoordinator
 import com.stripe.android.crypto.onramp.model.OnrampConfigurationResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -22,6 +25,7 @@ import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -222,7 +226,7 @@ class OnrampSdkModuleTest {
       module.invalidate()
       val launchJob = module.onrampLaunchJob
       assertNotNull("configureOnramp did not start a call", launchJob)
-      runBlocking { withTimeout(5_000) { launchJob!!.join() } }
+      joinWhileRunningMainLooper(launchJob!!)
       val result = runBlocking { promise.resolveCalls.awaitItem().value as ReadableMap }
       assertEquals("Canceled", result.getMap("error")?.getString("code"))
       promise.resolveCalls.expectNoEvents()
@@ -348,6 +352,18 @@ class OnrampSdkModuleTest {
       promise.ensureAllEventsConsumed()
     } finally {
       module.invalidate()
+    }
+  }
+
+  // A job that hops to Dispatchers.Main resumes on this thread's looper, so a blocking join can
+  // wait forever. Run the looper until the job ends, including work posted while waiting.
+  private fun joinWhileRunningMainLooper(job: Job) {
+    val mainLooper = shadowOf(Looper.getMainLooper())
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+    while (!job.isCompleted) {
+      assertTrue("$job did not finish within 5 seconds", System.nanoTime() < deadline)
+      mainLooper.idle()
+      runBlocking { withTimeoutOrNull(10) { job.join() } }
     }
   }
 
