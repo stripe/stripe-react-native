@@ -9,10 +9,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useFinancialConnectionsSheet } from '@stripe/stripe-react-native';
 import {
-  initStripe,
-  useFinancialConnectionsSheet,
-} from '@stripe/stripe-react-native';
+  createStripeClient,
+  installStripeClient,
+} from '@stripe/react-native-core';
 import type { FinancialConnections } from '@stripe/stripe-react-native';
 import { setFinancialConnectionsForceNativeFlow } from '@stripe/stripe-react-native/src/functions';
 import Button from '../components/Button';
@@ -275,12 +276,13 @@ export default function CollectBankAccountScreen() {
           ? { payment_method_permission: true }
           : { balances_permission: true }),
       });
-      await initStripe({
-        publishableKey: result.publishable_key,
-        merchantIdentifier: 'merchant.com.stripe.react.native',
-        urlScheme: 'com.stripe.react.native',
-        setReturnUrlSchemeOnAndroid: true,
-      });
+      await installStripeClient(
+        createStripeClient({
+          publishableKey: result.publishable_key,
+          iosMerchantIdentifier: 'merchant.com.stripe.react.native',
+          iosUrlScheme: 'com.stripe.react.native',
+        })
+      );
       usingCustomStripeKeyRef.current = true;
       const preCollectedConsent = {
         consent: pendingConsent.consent.id,
@@ -306,12 +308,13 @@ export default function CollectBankAccountScreen() {
     if (!usingCustomStripeKeyRef.current || !defaultPublishableKey) {
       return;
     }
-    await initStripe({
-      publishableKey: defaultPublishableKey,
-      merchantIdentifier: 'merchant.com.stripe.react.native',
-      urlScheme: 'com.stripe.react.native',
-      setReturnUrlSchemeOnAndroid: true,
-    });
+    await installStripeClient(
+      createStripeClient({
+        publishableKey: defaultPublishableKey,
+        iosMerchantIdentifier: 'merchant.com.stripe.react.native',
+        iosUrlScheme: 'com.stripe.react.native',
+      })
+    );
     usingCustomStripeKeyRef.current = false;
   };
 
