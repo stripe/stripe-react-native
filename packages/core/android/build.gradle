@@ -67,6 +67,7 @@ android {
   defaultConfig {
     project.bindStripeMinSdk(delegate)
     targetSdkVersion 36
+    consumerProguardFiles "proguard-rules.txt"
   }
 
   compileOptions {
