@@ -1,0 +1,27 @@
+{
+  "method": "StripeSdk.collectBankAccount",
+  "description": "US bank account collection for a SetupIntent. A non-empty billing name lets Android construct CollectBankAccountLauncherManager with isPaymentIntent false, and lets iOS request setup_intents/.../link_account_sessions under the failing API stub.",
+  "input": {
+    "isPaymentIntent": false,
+    "clientSecret": "seti_bridge_secret_contracts",
+    "params": {
+      "paymentMethodType": "USBankAccount",
+      "paymentMethodData": {
+        "billingDetails": { "name": "Jenny Rosen", "email": "jenny@example.com" }
+      }
+    }
+  },
+  "expect": {
+    "shared": {
+      "isPaymentIntent": false
+    }
+  },
+  "covers": {
+    "isPaymentIntent": "isPaymentIntent",
+    "params.paymentMethodData.billingDetails.name": "isPaymentIntent"
+  },
+  "unasserted": {
+    "clientSecret": "Passed to the collector, which needs a presenter and the network.",
+    "params.paymentMethodData.billingDetails.email": "Read only after the name check."
+  }
+}

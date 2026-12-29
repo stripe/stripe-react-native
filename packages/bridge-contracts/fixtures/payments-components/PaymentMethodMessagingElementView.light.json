@@ -1,0 +1,25 @@
+{
+  "method": "component:PaymentMethodMessagingElementView",
+  "description": "Payment Method Messaging appearance.style light. iOS maps it to alwaysLight and reports light; Android maps it to Theme.LIGHT.",
+  "input": {
+    "appearance": { "style": "light" },
+    "configuration": {
+      "amount": 1099,
+      "currency": "usd",
+      "country": "US",
+      "locale": "en",
+      "paymentMethodTypes": ["klarna", "affirm"]
+    },
+    "onConfigureResult": "$function"
+  },
+  "expect": {
+    "shared": {
+      "appearance.style": "light",
+      "configuration.amount": 1099,
+      "configuration.currency": "usd"
+    }
+  },
+  "covers": {
+    "appearance.style": "appearance.style"
+  }
+}

@@ -5,7 +5,7 @@
 //   yarn test:bridge                  everything
 //   yarn test:bridge --only=js        checks and Jest only (no native builds)
 //   yarn test:bridge --only=ios,android
-//   yarn test:bridge --only=ios --families=core
+//   yarn test:bridge --only=ios --families=payment-sheet,embedded
 //
 // iOS needs `yarn pods` first. IOS_SIMULATOR works as it does for
 // `yarn test:unit:ios`. `--families` limits the native loaders to those

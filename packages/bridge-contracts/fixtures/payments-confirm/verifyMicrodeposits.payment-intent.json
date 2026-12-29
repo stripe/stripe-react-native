@@ -1,0 +1,21 @@
+{
+  "method": "StripeSdk.verifyMicrodeposits",
+  "description": "Two amounts reach microdeposit verification. isPaymentIntent true selects the PaymentIntent path; the runner reads that choice from the verify_microdeposits request the stub records.",
+  "input": {
+    "isPaymentIntent": true,
+    "clientSecret": "pi_bridge_secret_contracts",
+    "params": { "amounts": [32, 45] }
+  },
+  "expect": {
+    "shared": {
+      "isPaymentIntent": true
+    }
+  },
+  "covers": {
+    "isPaymentIntent": "isPaymentIntent"
+  },
+  "unasserted": {
+    "clientSecret": "Sent on the verify_microdeposits request the stub records.",
+    "params.amounts": "Sent on the verify_microdeposits request the stub records."
+  }
+}
