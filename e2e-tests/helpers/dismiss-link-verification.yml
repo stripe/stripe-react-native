@@ -1,8 +1,8 @@
 appId: ${APP_ID}
 ---
-# On iOS, Link can ask a returning Link customer to confirm it's them before
+# Link can ask a returning Link customer to confirm it's them before
 # PaymentSheet shows. Close that dialog, when it appears, to pay another way.
-# Does nothing on Android or when there is no dialog.
+# Does nothing when there is no dialog.
 - runFlow:
     when:
       platform: iOS
@@ -33,4 +33,15 @@ appId: ${APP_ID}
       - extendedWaitUntil:
           notVisible:
             id: "LinkVerificationCloseButton"
+          timeout: 5000
+# On Android the close button has no test id. Maestro gives the dialog a few
+# seconds to appear before skipping these steps.
+- runFlow:
+    when:
+      platform: Android
+      visible: "Confirm it's you"
+    commands:
+      - tapOn: "Close"
+      - extendedWaitUntil:
+          notVisible: "Confirm it's you"
           timeout: 5000
