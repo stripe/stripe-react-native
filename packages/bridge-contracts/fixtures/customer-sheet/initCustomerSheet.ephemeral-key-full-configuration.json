@@ -95,21 +95,5 @@
     "configuration.returnURL": "D4: Android CustomerSheet returns through its own redirect activity and does not read returnURL.",
     "configuration.applePayEnabled": "D6: Apple Pay exists only on iOS; Android reads googlePayEnabled instead.",
     "configuration.googlePayEnabled": "D6: Google Pay exists only on Android; iOS reads applePayEnabled instead."
-  },
-  "covers": {
-    "params.preferredNetworks": "configuration.preferredNetworks",
-    "params.customerAdapter.fetchPaymentMethods": "customerAdapter.overridesFetchPaymentMethods",
-    "params.customerAdapter.attachPaymentMethod": "customerAdapter.overridesAttachPaymentMethod",
-    "customerAdapterOverrides.fetchPaymentMethods": "customerAdapter.overridesFetchPaymentMethods",
-    "customerAdapterOverrides.attachPaymentMethod": "customerAdapter.overridesAttachPaymentMethod",
-    "customerAdapterOverrides.detachPaymentMethod": "customerAdapter.overridesDetachPaymentMethod",
-    "customerAdapterOverrides.setSelectedPaymentOption": "customerAdapter.overridesSetSelectedPaymentOption",
-    "customerAdapterOverrides.fetchSelectedPaymentOption": "customerAdapter.overridesFetchSelectedPaymentOption",
-    "customerAdapterOverrides.setupIntentClientSecretForCustomerAttach": "customerAdapter.overridesSetupIntentClientSecretForCustomerAttach"
-  },
-  "unasserted": {
-    "params.customerId": "Captured in the ephemeral key provider closure on both platforms; the provider runs only when the sheet loads, which needs the network.",
-    "params.setupIntentClientSecret": "Captured in the SetupIntent client secret provider closure; it runs only when the sheet saves a card.",
-    "params.customerEphemeralKeySecret": "Captured in the ephemeral key provider closure; it runs only when the sheet loads."
   }
 }

@@ -44,8 +44,5 @@
       "events.onCardChange.card.number": null,
       "events.onCardChange.card.cvc": null
     }
-  },
-  "covers": {
-    "onCardChange": "events.onCardChange.card.complete"
   }
 }

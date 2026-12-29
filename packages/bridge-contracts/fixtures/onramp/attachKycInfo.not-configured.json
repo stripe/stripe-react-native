@@ -58,8 +58,5 @@
     "kycInfo.birthCountry.value": "Android CountryCode.value. iOS asserts the same country at kycInfo.birthCountry.",
     "kycInfo.nationalities.0.value": "Android CountryCode.value. iOS asserts the same list at kycInfo.nationalities.",
     "kycInfo.nationalities.1.value": "Android CountryCode.value. iOS asserts the same list at kycInfo.nationalities."
-  },
-  "covers": {
-    "kycInfo.idType": "kycInfo.idType"
   }
 }

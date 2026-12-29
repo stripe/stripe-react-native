@@ -21,8 +21,5 @@
   },
   "parityGaps": {
     "result": "G9: iOS rejects when no callback is waiting; Android always resolves null because the TurboModule stores the result for a later PaymentSheet or Embedded handler."
-  },
-  "covers": {
-    "result.clientSecret": "result.error.code"
   }
 }

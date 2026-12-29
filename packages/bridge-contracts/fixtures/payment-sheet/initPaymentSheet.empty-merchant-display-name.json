@@ -23,8 +23,5 @@
   },
   "parityGaps": {
     "result.error.code": "G6: Android rejects an empty merchantDisplayName at init; iOS accepts it and shows a sheet with no merchant name."
-  },
-  "covers": {
-    "params.paymentIntentClientSecret": "result.error.code"
   }
 }

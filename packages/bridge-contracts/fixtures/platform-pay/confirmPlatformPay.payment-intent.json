@@ -77,28 +77,5 @@
     "googlePayLauncher.currencyCode": "ConfirmParams.googlePay is documented as Android only.",
     "googlePayLauncher.label": "ConfirmParams.googlePay is documented as Android only.",
     "googlePayLauncher.amount": "ConfirmParams.googlePay is documented as Android only."
-  },
-  "covers": {
-    "params.googlePay.testEnv": "googlePayLauncher.configuration.environment",
-    "params.applePay.merchantCountryCode": "applePayRequest.countryCode",
-    "params.applePay.cartItems.0.paymentType": "applePayRequest.paymentSummaryItems.0.paymentType",
-    "params.applePay.currencyCode": "applePayRequest.currencyCode",
-    "params.googlePay.merchantCountryCode": "googlePayLauncher.configuration.merchantCountryCode",
-    "params.googlePay.currencyCode": "googlePayLauncher.currencyCode",
-    "params.googlePay.merchantName": "googlePayLauncher.configuration.merchantName",
-    "params.googlePay.isEmailRequired": "googlePayLauncher.configuration.isEmailRequired",
-    "params.googlePay.allowCreditCards": "googlePayLauncher.configuration.allowCreditCards",
-    "params.googlePay.existingPaymentMethodRequired": "googlePayLauncher.configuration.existingPaymentMethodRequired",
-    "params.googlePay.label": "googlePayLauncher.label",
-    "params.googlePay.amount": "googlePayLauncher.amount",
-    "params.googlePay.billingAddressConfig.isRequired": "googlePayLauncher.configuration.billingAddressConfig.isRequired",
-    "params.googlePay.billingAddressConfig.isPhoneNumberRequired": "googlePayLauncher.configuration.billingAddressConfig.isPhoneNumberRequired",
-    "params.googlePay.billingAddressConfig.format": "googlePayLauncher.configuration.billingAddressConfig.format",
-    "params.applePay.cartItems.0.label": "applePayRequest.paymentSummaryItems.0.label",
-    "params.applePay.cartItems.0.amount": "applePayRequest.paymentSummaryItems.0.amount"
-  },
-  "unasserted": {
-    "clientSecret": "Used only after the wallet sheet returns a payment method.",
-    "isPaymentIntent": "Chooses which confirm call runs after the wallet sheet returns."
   }
 }

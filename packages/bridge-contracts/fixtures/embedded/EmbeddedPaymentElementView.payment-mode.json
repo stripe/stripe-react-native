@@ -37,16 +37,6 @@
       "useConfirmationTokenCallback": false
     }
   },
-  "covers": {
-    "configuration.rowSelectionBehavior.type": "rowSelectionBehavior",
-    "intentConfiguration.mode.currencyCode": "intentConfiguration.mode.currency",
-    "intentConfiguration.confirmHandler": "useConfirmationTokenCallback"
-  },
-  "unasserted": {
-    "configuration.returnURL": "Android's Embedded element returns through its own redirect activity and does not read returnURL.",
-    "intentConfiguration.mode.type": "The builder consumes mode.type to choose payment or setup. Native code asserts the resulting mode, not this discriminator.",
-    "intentConfiguration.mode.captureMethod": "Automatic is the platform default. This fixture does not observe captureMethod on a built configuration."
-  },
   "parityGaps": {
     "configuration.merchantDisplayName": "D12: iOS EmbeddedPaymentElementView ignores the configuration and intentConfiguration props and receives the same values through createEmbeddedPaymentElement.",
     "rowSelectionBehavior": "D12: see configuration.merchantDisplayName.",

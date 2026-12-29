@@ -16,9 +16,5 @@
       "api.mandate_data.customer_acceptance.online.infer_from_client": true,
       "api.return_url": "bridgecontracts://safepay"
     }
-  },
-  "covers": {
-    "paymentIntentClientSecret": "api.client_secret",
-    "params.paymentMethodType": "api.mandate_data.customer_acceptance.type"
   }
 }

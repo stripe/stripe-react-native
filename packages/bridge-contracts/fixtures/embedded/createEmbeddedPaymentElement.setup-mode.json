@@ -72,21 +72,7 @@
       "configuration.returnURL": "bridgecontracts://stripe-redirect"
     }
   },
-  "covers": {
-    "intentConfig.mode.currencyCode": "intentConfiguration.mode.currency",
-    "intentConfig.mode.setupFutureUsage": "intentConfiguration.mode.setupFutureUsage",
-    "intentConfig.confirmHandler": "intentConfiguration.mode",
-    "configuration.customerId": "configuration.customer.id",
-    "configuration.customerEphemeralKeySecret": "configuration.customer.ephemeralKeySecret",
-    "configuration.formSheetAction.type": "configuration.formSheetAction",
-    "configuration.formSheetAction.onFormSheetConfirmComplete": "configuration.formSheetAction",
-    "configuration.rowSelectionBehavior.type": "configuration.rowSelectionBehavior",
-    "configuration.rowSelectionBehavior.onSelectPaymentOption": "configuration.rowSelectionBehavior"
-  },
   "parityGaps": {
     "configuration.returnURL": "D4: iOS uses returnURL for redirects; Android EmbeddedPaymentElement returns through its own redirect activity, so parseElementConfiguration does not read it."
-  },
-  "unasserted": {
-    "intentConfig.mode.type": "The builder consumes mode.type to choose payment or setup. Native code asserts the resulting mode, not this discriminator."
   }
 }

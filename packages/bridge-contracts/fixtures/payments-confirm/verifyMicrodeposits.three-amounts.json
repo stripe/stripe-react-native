@@ -11,10 +11,5 @@
       "result.error.code": "Failed",
       "result.error.message": "Expected 2 integers in the amounts array, but received 3"
     }
-  },
-  "covers": {
-    "isPaymentIntent": "result.error.code",
-    "clientSecret": "result.error.code",
-    "params.amounts": "result.error.message"
   }
 }

@@ -11,8 +11,5 @@
       "controller.clientSecret": "seti_bridge_secret_contracts",
       "completed": {}
     }
-  },
-  "covers": {
-    "params.clientSecret": "controller.clientSecret"
   }
 }

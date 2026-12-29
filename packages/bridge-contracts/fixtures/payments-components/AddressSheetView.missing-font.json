@@ -20,9 +20,5 @@
   },
   "parityGaps": {
     "events.onErrorAction.error.message": "G9: Different wording for the same missing font."
-  },
-  "covers": {
-    "appearance.font.family": "events.onErrorAction.error.message",
-    "onErrorAction": "events.onErrorAction.error.code"
   }
 }

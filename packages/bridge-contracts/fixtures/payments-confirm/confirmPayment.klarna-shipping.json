@@ -36,14 +36,5 @@
       "api.shipping.address.country": "DE",
       "api.return_url": "bridgecontracts://safepay"
     }
-  },
-  "covers": {
-    "paymentIntentClientSecret": "api.client_secret",
-    "params.paymentMethodType": "api.payment_method_data.type",
-    "params.paymentMethodData.shippingDetails.name": "api.shipping.name",
-    "params.paymentMethodData.shippingDetails.address.line1": "api.shipping.address.line1",
-    "params.paymentMethodData.shippingDetails.address.city": "api.shipping.address.city",
-    "params.paymentMethodData.shippingDetails.address.postalCode": "api.shipping.address.postal_code",
-    "params.paymentMethodData.shippingDetails.address.country": "api.shipping.address.country"
   }
 }

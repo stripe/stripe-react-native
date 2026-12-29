@@ -23,9 +23,5 @@
     "result.error": "G13: see configuration.merchantDisplayName.",
     "result.error.code": "G13: see configuration.merchantDisplayName.",
     "result.error.message": "G13: see configuration.merchantDisplayName."
-  },
-  "unasserted": {
-    "params.email": "iOS keeps it for presenting; Android reads it only after the name check."
-  },
-  "skipTypecheck": "LinkControllerConfiguration requires merchantDisplayName; this fixture omits it to pin how each platform handles that."
+  }
 }

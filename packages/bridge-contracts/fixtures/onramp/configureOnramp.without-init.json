@@ -21,8 +21,5 @@
   },
   "parityGaps": {
     "configuration.merchantDisplayName": "D10: The iOS CryptoOnrampCoordinator takes no merchant display name, so iOS ignores the required Configuration.merchantDisplayName."
-  },
-  "unasserted": {
-    "config.appearance": "Mapped to LinkAppearance; the existing Onramp mapper tests cover its fields on each platform."
   }
 }

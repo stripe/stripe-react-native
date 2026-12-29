@@ -19,8 +19,5 @@
     "result.error.code": "G7: With nothing waiting, iOS resolves an error; Android completes its deferred and resolves null.",
     "result.error.message": "G7: See result.error.code.",
     "result": "G7: See result.error.code."
-  },
-  "covers": {
-    "result.status": "result.error.code"
   }
 }

@@ -32,16 +32,5 @@
     "delivered": "D7: iOS CustomerAdapter.detachPaymentMethod returns Void, so iOS ignores the payment method JS sends.",
     "delivered.id": "D7: Android CustomerAdapter.detachPaymentMethod returns the payment method, so Android decodes it.",
     "delivered.card.last4": "D7: see delivered.id."
-  },
-  "covers": {
-    "paymentMethod.object": "delivered.id",
-    "paymentMethod.type": "delivered.id",
-    "paymentMethod.card.brand": "delivered.card.last4",
-    "paymentMethod.card.exp_month": "delivered.card.last4",
-    "paymentMethod.card.exp_year": "delivered.card.last4"
-  },
-  "unasserted": {
-    "paymentMethod.created": "Decoded but not used by CustomerSheet.",
-    "paymentMethod.livemode": "Decoded but not used by CustomerSheet."
   }
 }

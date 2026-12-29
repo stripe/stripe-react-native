@@ -67,8 +67,5 @@
     "googlePayLauncher.currencyCode": "ConfirmParams.googlePay is documented as Android only.",
     "googlePayLauncher.label": "ConfirmParams.googlePay is documented as Android only.",
     "googlePayLauncher.amount": "ConfirmParams.googlePay is documented as Android only."
-  },
-  "covers": {
-    "isPaymentIntent": "googlePayLauncher.mode"
   }
 }

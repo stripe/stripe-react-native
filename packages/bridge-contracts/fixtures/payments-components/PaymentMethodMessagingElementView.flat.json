@@ -18,8 +18,5 @@
       "configuration.amount": 1099,
       "configuration.currency": "usd"
     }
-  },
-  "covers": {
-    "appearance.style": "appearance.style"
   }
 }

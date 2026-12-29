@@ -26,11 +26,5 @@
       "result.rejected.code": "Failed",
       "result.rejected.message": "Checkout controller `bridge-contracts` does not exist."
     }
-  },
-  "unasserted": {
-    "params.name": "Passed straight to the native controller with the address; a controller needs a live session."
-  },
-  "covers": {
-    "controllerId": "result.rejected.message"
   }
 }

@@ -39,16 +39,5 @@
       "configuration.allowedCardFundingTypes": ["debit", "credit"],
       "configuration.termsDisplay.card": "never"
     }
-  },
-  "covers": {
-    "params.preferredNetworks": "configuration.preferredNetworks",
-    "params.defaultShippingDetails.name": "configuration.shippingDetails.name",
-    "params.defaultShippingDetails.phone": "configuration.shippingDetails.phone",
-    "params.cardFundingFiltering.allowedCardFundingTypes": "configuration.allowedCardFundingTypes",
-    "params.defaultShippingDetails.address.line1": "configuration.shippingDetails.address.line1",
-    "params.defaultShippingDetails.address.city": "configuration.shippingDetails.address.city",
-    "params.defaultShippingDetails.address.state": "configuration.shippingDetails.address.state",
-    "params.defaultShippingDetails.address.postalCode": "configuration.shippingDetails.address.postalCode",
-    "params.defaultShippingDetails.address.country": "configuration.shippingDetails.address.country"
   }
 }

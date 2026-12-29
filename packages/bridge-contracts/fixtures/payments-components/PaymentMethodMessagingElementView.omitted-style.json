@@ -22,5 +22,8 @@
   },
   "platformOnly": {
     "appearance.style": "iOS treats an omitted style as automatic; Android maps a missing style to LIGHT."
+  },
+  "parityGaps": {
+    "appearance.style": "G21: iOS treats an omitted style as automatic; Android maps a missing style to LIGHT."
   }
 }

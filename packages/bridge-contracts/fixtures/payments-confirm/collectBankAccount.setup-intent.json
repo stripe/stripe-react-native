@@ -15,13 +15,5 @@
     "shared": {
       "isPaymentIntent": false
     }
-  },
-  "covers": {
-    "isPaymentIntent": "isPaymentIntent",
-    "params.paymentMethodData.billingDetails.name": "isPaymentIntent"
-  },
-  "unasserted": {
-    "clientSecret": "Passed to the collector, which needs a presenter and the network.",
-    "params.paymentMethodData.billingDetails.email": "Read only after the name check."
   }
 }

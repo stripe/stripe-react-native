@@ -9,8 +9,5 @@
       "result.error.code": "Failed",
       "result.error.message": "No payment sheet has been initialized yet. You must call `initPaymentSheet` before `presentPaymentSheet`."
     }
-  },
-  "covers": {
-    "options.timeout": "result.error.code"
   }
 }

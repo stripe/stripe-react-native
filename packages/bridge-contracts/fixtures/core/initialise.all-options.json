@@ -81,25 +81,5 @@
   },
   "parityGaps": {
     "sdk.merchantIdentifier": "D5: iOS keeps the Apple Pay merchant identifier; Android has no equivalent."
-  },
-  "covers": {
-    "params.threeDSecureParams.timeout": "threeDS.timeout",
-    "params.threeDSecureParams.backgroundColor": "threeDS.backgroundColor",
-    "params.threeDSecureParams.accentColor": "threeDS.accentColor",
-    "params.stripeAccountId": "apiClient.stripeAccount",
-    "params.setReturnUrlSchemeOnAndroid": "sdk.urlScheme",
-    "params.threeDSecureParams.label.headingTextColor": "threeDS.label.headingTextColor",
-    "params.threeDSecureParams.label.textColor": "threeDS.label.textColor",
-    "params.threeDSecureParams.label.headingFontSize": "threeDS.label.headingFontSize",
-    "params.threeDSecureParams.label.textFontSize": "threeDS.label.textFontSize",
-    "params.threeDSecureParams.navigationBar.headerText": "threeDS.navigationBar.headerText",
-    "params.threeDSecureParams.navigationBar.buttonText": "threeDS.navigationBar.buttonText",
-    "params.threeDSecureParams.navigationBar.textColor": "threeDS.navigationBar.textColor",
-    "params.threeDSecureParams.navigationBar.barStyle": "threeDS.navigationBar.barStyle",
-    "params.threeDSecureParams.navigationBar.statusBarColor": "threeDS.navigationBar.statusBarColor",
-    "params.threeDSecureParams.textField.borderColor": "threeDS.textField.borderColor",
-    "params.threeDSecureParams.textField.borderWidth": "threeDS.textField.borderWidth",
-    "params.threeDSecureParams.textField.borderRadius": "threeDS.textField.borderRadius",
-    "params.threeDSecureParams.textField.textColor": "threeDS.textField.textColor"
   }
 }

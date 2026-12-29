@@ -12,9 +12,5 @@
       "events.onShippingMethodSelectedAction.shippingMethod.label": "Express",
       "events.onShippingContactSelectedAction.shippingContact": "$present"
     }
-  },
-  "covers": {
-    "onShippingMethodSelectedAction": "events.onShippingMethodSelectedAction.shippingMethod.identifier",
-    "onShippingContactSelectedAction": "events.onShippingContactSelectedAction.shippingContact"
   }
 }

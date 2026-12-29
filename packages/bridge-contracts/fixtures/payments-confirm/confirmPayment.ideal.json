@@ -24,10 +24,5 @@
       "api.payment_method_data.billing_details.email": "jenny@example.com",
       "api.return_url": "bridgecontracts://safepay"
     }
-  },
-  "covers": {
-    "paymentIntentClientSecret": "api.client_secret",
-    "params.paymentMethodType": "api.payment_method_data.type",
-    "params.paymentMethodData.bankName": "api.payment_method_data.ideal.bank"
   }
 }

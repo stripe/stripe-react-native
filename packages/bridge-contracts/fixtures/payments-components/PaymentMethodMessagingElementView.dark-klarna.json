@@ -42,8 +42,5 @@
     "request.locale": "See request.amount.",
     "request.payment_methods[0]": "See request.amount.",
     "request.payment_methods[1]": "See request.amount."
-  },
-  "covers": {
-    "onConfigureResult": "events.onConfigureResult.0.result.status"
   }
 }

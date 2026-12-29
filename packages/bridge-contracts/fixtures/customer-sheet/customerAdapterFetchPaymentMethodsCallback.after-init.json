@@ -34,14 +34,5 @@
   },
   "parityGaps": {
     "result": "G11: Android resolves an empty object; iOS resolves an empty array."
-  },
-  "covers": {
-    "paymentMethods.0.object": "delivered.0.id",
-    "paymentMethods.0.type": "delivered.0.id",
-    "paymentMethods.0.card.brand": "delivered.0.card.last4"
-  },
-  "unasserted": {
-    "paymentMethods.0.created": "Decoded into a date on iOS and a Long on Android; the shared keys pin the decode itself.",
-    "paymentMethods.0.livemode": "Decoded but not used by CustomerSheet."
   }
 }
