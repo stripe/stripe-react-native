@@ -1,18 +1,9 @@
 {
   "StripeSdk.initialise": { "family": "core" },
   "OnrampSdk.initialise": { "family": "core", "platforms": ["android"] },
-  "StripeCoreSdk.initialise": {
-    "family": "core",
-    "pending": "scoped client JS API lands in a later pull request"
-  },
-  "StripeCoreSdk.configure": {
-    "family": "core",
-    "pending": "scoped client JS API lands in a later pull request"
-  },
-  "StripeCoreSdk.createRadarSession": {
-    "family": "core",
-    "pending": "scoped client JS API lands in a later pull request"
-  },
+  "StripeCoreSdk.initialise": { "family": "core" },
+  "StripeCoreSdk.configure": { "family": "core" },
+  "StripeCoreSdk.createRadarSession": { "family": "core" },
 
   "StripeSdk.createPaymentMethod": { "family": "payments-confirm" },
   "StripeSdk.confirmPayment": { "family": "payments-confirm" },

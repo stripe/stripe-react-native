@@ -1,6 +1,10 @@
 /* eslint-disable no-undef */
 /**
- * Jest setup file to mock native modules
+ * Jest setup file to mock native modules.
+ *
+ * CI linux-js runs `yarn test`. moduleNameMapper sends
+ * `@stripe/react-native-core` to `packages/core/src`, so that job does not
+ * need a bob build. Node and publish still resolve `lib/commonjs`.
  */
 
 // Mock OnrampSdk TurboModule

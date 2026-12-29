@@ -5,6 +5,7 @@ import React
 @_spi(STP) import StripeCore
 @_spi(STP) import StripePayments
 @_spi(PrivateBetaCustomerSheet) @_spi(STP) import StripePaymentSheet
+import StripeReactNativeCore
 
 extension BridgeRunners {
     static let customerSheetAndPlatformPayRunners: [String: Runner] = [
@@ -103,9 +104,27 @@ extension BridgeRunners {
 
     static func withPublishableKey<T>(_ run: () throws -> T) rethrows -> T {
         let client = STPAPIClient.shared
-        let saved = client.publishableKey
-        client.publishableKey = "pk_test_bridge_contracts"
-        defer { client.publishableKey = saved }
+        let savedProcess = StripeClientHolder.process
+        let saved = (client.publishableKey, client.stripeAccount, StripeAPI.defaultPublishableKey)
+        _ = StripeClientHolder.installProcess(
+            .init(publishableKey: "pk_test_bridge_contracts", stripeAccountId: saved.1),
+            urlScheme: StripeClientHolder.urlScheme,
+            merchantIdentifier: StripeClientHolder.merchantIdentifier
+        )
+        defer {
+            if let savedProcess {
+                _ = StripeClientHolder.installProcess(
+                    savedProcess,
+                    urlScheme: StripeClientHolder.urlScheme,
+                    merchantIdentifier: StripeClientHolder.merchantIdentifier
+                )
+            } else {
+                StripeClientHolder.clear()
+            }
+            client.publishableKey = saved.0
+            client.stripeAccount = saved.1
+            StripeAPI.defaultPublishableKey = saved.2
+        }
         return try run()
     }
 
@@ -190,8 +209,18 @@ extension BridgeRunners {
     private static func applePayRequest(_ fixture: BridgeFixture) throws -> BridgeObservation {
         let applePay = try require(fixture.dictionary("params")?["applePay"] as? NSDictionary, "params.applePay")
         let client = STPAPIClient.shared
+        let savedProcess = StripeClientHolder.process
         let saved = (client.publishableKey, client.stripeAccount, client.appInfo, StripeAPI.defaultPublishableKey)
         defer {
+            if let savedProcess {
+                _ = StripeClientHolder.installProcess(
+                    savedProcess,
+                    urlScheme: StripeClientHolder.urlScheme,
+                    merchantIdentifier: StripeClientHolder.merchantIdentifier
+                )
+            } else {
+                StripeClientHolder.clear()
+            }
             client.publishableKey = saved.0
             client.stripeAccount = saved.1
             client.appInfo = saved.2
@@ -199,7 +228,7 @@ extension BridgeRunners {
         }
         let sdk = StripeSdkImpl()
         let resolution = Resolution()
-        sdk.initialise(params: [
+        StripeSdkModule.shared.initialise(params: [
             "publishableKey": "pk_test_bridge_contracts",
             "merchantIdentifier": "merchant.com.stripe.bridge",
             "appInfo": ["name": "bridge-contracts"],

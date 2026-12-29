@@ -299,15 +299,23 @@ describe('core entry guard', () => {
     expect(baseline.status).toBe(0);
 
     const indexPath = path.join(fixtureRoot, 'packages/core/src/index.ts');
+    const typesIndexPath = path.join(
+      fixtureRoot,
+      'packages/core/types/index.d.ts'
+    );
     const omitted = fs
       .readFileSync(indexPath, 'utf8')
       .replace('  StripeError,\n', '');
     fs.writeFileSync(indexPath, omitted);
+    fs.writeFileSync(
+      typesIndexPath,
+      fs.readFileSync(typesIndexPath, 'utf8').replace('  StripeError,\n', '')
+    );
 
     const result = runAgreement(fixtureRoot);
     expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain(
-      'packages/core/src/index.ts must re-export StripeError, CanceledError, FailedError, TimeoutError, UnknownError, StripeWebUnsupportedError, stripeErrorFromNative, and ./threeDSecure'
+    expect(result.stderr).toMatch(
+      /must re-export StripeError|does not match packages\/core\/src\/index\.ts/
     );
   });
 
@@ -346,7 +354,14 @@ describe('core entry guard', () => {
     const packageTests = files.filter((file) =>
       file.startsWith(`${path.join(root, 'packages')}${path.sep}`)
     );
-    expect(packageTests).toEqual([coreErrorsTest]);
+    expect(packageTests.sort()).toEqual(
+      [
+        path.join(root, 'packages/core/__tests__/constants.test.ts'),
+        coreErrorsTest,
+        path.join(root, 'packages/core/__tests__/publicTypes.test.ts'),
+        path.join(root, 'packages/core/__tests__/stripeClient.test.tsx'),
+      ].sort()
+    );
 
     const ignored = listedTests([
       path.join(root, 'packages/core/src/index.ts'),

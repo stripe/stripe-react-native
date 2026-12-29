@@ -4,18 +4,19 @@ import ts from 'typescript';
 
 const root = path.resolve(import.meta.dirname, '..');
 
-const indexReExport = [
-  'export {',
-  'CanceledError,',
-  'FailedError,',
-  'StripeError,',
-  'stripeErrorFromNative,',
-  'StripeWebUnsupportedError,',
-  'TimeoutError,',
-  'UnknownError,',
-  "} from './errors';",
-  "export * from './threeDSecure';",
-].join(' ');
+const requiredIndexExports = [
+  'CanceledError',
+  'FailedError',
+  'StripeError',
+  'stripeErrorFromNative',
+  'StripeWebUnsupportedError',
+  'TimeoutError',
+  'UnknownError',
+  "from './errors'",
+  "from './threeDSecure'",
+  "from './client'",
+  "from './constants'",
+];
 
 function canonicalThreeDSecure(source, asDeclaration) {
   const text = asDeclaration
@@ -50,9 +51,15 @@ function coreAgreementPaths(rootDir) {
 }
 
 function assertReExport(rootDir, filePath, source) {
-  if (canonicalIndex(source) !== indexReExport) {
+  const canonical = canonicalIndex(source);
+  const missing = requiredIndexExports.filter((name) =>
+    name.startsWith('from ')
+      ? !canonical.includes(name)
+      : !new RegExp(`\\b${name}\\b`).test(canonical)
+  );
+  if (missing.length) {
     throw new Error(
-      `${path.relative(rootDir, filePath)} must re-export StripeError, CanceledError, FailedError, TimeoutError, UnknownError, StripeWebUnsupportedError, stripeErrorFromNative, and ./threeDSecure`
+      `${path.relative(rootDir, filePath)} must re-export StripeError, CanceledError, FailedError, TimeoutError, UnknownError, StripeWebUnsupportedError, stripeErrorFromNative, ./threeDSecure, ./client, and ./constants`
     );
   }
 }
@@ -124,6 +131,17 @@ export function assertCoreEntryAgreement(rootDir = root) {
   const typesIndex = fs.readFileSync(paths.typesIndexPath, 'utf8');
   assertReExport(rootDir, paths.indexPath, indexSource);
   assertReExport(rootDir, paths.typesIndexPath, typesIndex);
+  const canonicalSourceIndex = canonicalIndex(indexSource)
+    .replaceAll('export declare const', 'export const')
+    .replace(/export const (IOS_DEPLOYMENT_TARGET|ANDROID_MIN_SDK) = [^;]+;?/g, 'export const $1;');
+  const canonicalTypesIndex = canonicalIndex(typesIndex)
+    .replaceAll('export declare const', 'export const')
+    .replace(/export const (IOS_DEPLOYMENT_TARGET|ANDROID_MIN_SDK): [^;]+;?/g, 'export const $1;');
+  if (canonicalSourceIndex !== canonicalTypesIndex) {
+    throw new Error(
+      'packages/core/types/index.d.ts does not match packages/core/src/index.ts'
+    );
+  }
   assertErrorsDeclarationAgreement(paths);
 
   const source = fs.readFileSync(paths.sourcePath, 'utf8');

@@ -181,6 +181,23 @@ class OnrampSdkModule(
       promise.resolve(createMissingInitError())
       return
     }
+    // Onramp configure rewrites PaymentConfiguration without the installed account.
+    // Reject before that rewrite; this call does not compare per-call clients.
+    val installedAccount =
+      com.reactnativestripe.core.StripeClientHolder.installed().stripeAccountId
+    if (!installedAccount.isNullOrEmpty()) {
+      promise.resolve(
+        com.reactnativestripesdk.utils.mapError(
+          "Failed",
+          "Onramp on Android can only use the installed Stripe client. The installed client has stripeAccountId $installedAccount, and Onramp configure would replace it with a client that has none. Use a root StripeClientProvider client without a stripeAccountId.",
+          null,
+          null,
+          null,
+          "client_mismatch",
+        ),
+      )
+      return
+    }
 
     samsungPayAvailability =
       if (mapSamsungPayConfig(config.getMap("samsungPay")) == null) {

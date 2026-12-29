@@ -11,6 +11,51 @@ import { assertCoreEntryAgreement } from './core-declaration-agreement.mjs';
 const require = createRequire(import.meta.url);
 const root = path.resolve(import.meta.dirname, '..');
 const coreDir = path.join(root, 'packages/core');
+
+// The compiled core entry now loads the scoped client, which imports React Native.
+// Node cannot evaluate React Native's Flow sources, so this guard stubs those modules.
+const originalLoad = Module._load;
+Module._load = function (request, parent, isMain) {
+  if (request === 'react-native') {
+    return {
+      AppRegistry: { registerHeadlessTask() {} },
+      NativeModules: {},
+      Platform: { OS: 'ios' },
+      TurboModuleRegistry: {
+        getEnforcing() {
+          return {};
+        },
+        get() {
+          return null;
+        },
+      },
+    };
+  }
+  if (request === 'react' || request === 'react/jsx-runtime') {
+    return {
+      createContext() {
+        return {};
+      },
+      useContext() {
+        return null;
+      },
+      useEffect() {},
+      useMemo(fn) {
+        return fn();
+      },
+      useRef(value) {
+        return { current: value };
+      },
+      useState(value) {
+        return [typeof value === 'function' ? value() : value, () => {}];
+      },
+      jsx() {
+        return null;
+      },
+    };
+  }
+  return originalLoad.apply(this, arguments);
+};
 const pkg = JSON.parse(
   fs.readFileSync(path.join(coreDir, 'package.json'), 'utf8')
 );

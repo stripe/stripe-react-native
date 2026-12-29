@@ -1,0 +1,15 @@
+{
+  "method": "StripeCoreSdk.configure",
+  "description": "configureStripe writes advancedFraudSignalsEnabled false onto the native Stripe SDK. The runners seed the opposite value first, so a dropped read fails this fixture.",
+  "input": {
+    "params": {
+      "advancedFraudSignalsEnabled": false
+    }
+  },
+  "expect": {
+    "shared": {
+      "result": null,
+      "fraudSignals.enabled": false
+    }
+  }
+}

@@ -9,6 +9,9 @@ final class BridgeRecordingEmitter: NSObject, StripeSdkEmitter {
 
     func emitCheckoutServerUpdateRequested(_ value: [String: Any]) {}
     func emitOnConfirmHandlerCallback(_ value: [String: Any]) {}
+    func emitOnPlatformPayConfirmHandlerCallback(_ value: [String: Any]) {
+        events["onPlatformPayConfirmHandlerCallback"] = value
+    }
     func emitOnConfirmationTokenHandlerCallback(_ value: [String: Any]) {}
     func emitOnFinancialConnectionsEvent(_ value: [String: Any]) {}
     func emitOnOrderTrackingCallback() {}
