@@ -93,6 +93,34 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
         view.removeFromSuperview()
     }
 
+    func test_inlineViewMovesToHostInsertedBeforePreviousHostIsRemoved() async throws {
+        let sdk = StripeSdkImpl.shared
+        let checkout = try await makeCheckout()
+        let element = checkout.getPaymentElement()
+        let instance = NativeCheckoutControllerInstance(checkout: checkout, paymentElement: element, emitEvent: { _ in })
+        let controllerId = "moving-host"
+        sdk.checkoutControllers[controllerId] = instance
+        defer { sdk.checkoutControllers.removeValue(forKey: controllerId)?.destroy() }
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 640))
+
+        // Control: a single host shows the controller's Payment Element.
+        let previousHost = CheckoutPaymentElementContainerView(frame: CGRect(x: 0, y: 0, width: 320, height: 1))
+        previousHost.controllerId = controllerId
+        window.addSubview(previousHost)
+        XCTAssertTrue(previousHost.subviews.first === element.uiView)
+
+        // When React moves the element to another parent, Fabric can insert the new host before it
+        // removes the previous one, so both hosts are briefly in the window.
+        let nextHost = CheckoutPaymentElementContainerView(frame: CGRect(x: 0, y: 100, width: 320, height: 1))
+        nextHost.controllerId = controllerId
+        window.addSubview(nextHost)
+        previousHost.removeFromSuperview()
+
+        // The remaining host should end up showing the element.
+        XCTAssertTrue(nextHost.subviews.first === element.uiView)
+        nextHost.removeFromSuperview()
+    }
+
     func test_sheetRejectsMissingPresenterAndDestroyedController() async throws {
         let sdk = StripeSdkImpl()
         sdk.checkoutPresentingViewControllerProvider = { nil }
