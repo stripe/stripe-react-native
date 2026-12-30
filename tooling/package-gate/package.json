@@ -10,13 +10,29 @@
   "nx": {
     "targets": {
       "test": {
+        "dependsOn": ["@stripe/stripe-react-native:build"],
         "inputs": [
           "default",
           "{workspaceRoot}/package.json",
-          "{workspaceRoot}/packages/*/package.json",
-          "{workspaceRoot}/packages/*/src/**/*",
+          "{workspaceRoot}/LICENSE",
+          "{workspaceRoot}/src/**/*",
+          { "dependentTasksOutputFiles": "**/*", "transitive": true },
+          "{workspaceRoot}/android/**/*",
           "{workspaceRoot}/ios/**/*",
-          "{workspaceRoot}/packages/*/ios/**/*"
+          "{workspaceRoot}/jest/**/*",
+          "{workspaceRoot}/stripe-react-native.podspec",
+          "{workspaceRoot}/app.plugin.js",
+          "{workspaceRoot}/packages/*/package.json",
+          "{workspaceRoot}/packages/*/LICENSE",
+          "{workspaceRoot}/packages/*/src/**/*",
+          "{workspaceRoot}/packages/*/types/**/*",
+          "{workspaceRoot}/packages/*/android/**/*",
+          "{workspaceRoot}/packages/*/ios/**/*",
+          "{workspaceRoot}/packages/*/*.podspec",
+          "{workspaceRoot}/packages/*/app.plugin.js",
+          "{workspaceRoot}/packages/*/plugin/**/*",
+          "{workspaceRoot}/packages/*/stripe_spm.rb",
+          "{workspaceRoot}/packages/*/stripe_spm_link.sh"
         ]
       }
     }
