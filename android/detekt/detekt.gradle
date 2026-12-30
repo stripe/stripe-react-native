@@ -26,7 +26,7 @@ tasks.register('detektFormat') {
 
 afterEvaluate {
     tasks.matching { it.name.startsWith('detekt') && it instanceof org.gradle.api.tasks.SourceTask }.configureEach {
-        source "../packages/payments/android/src"
+        source fileTree("../packages") { include "*/android/src/**" }
     }
 }
 

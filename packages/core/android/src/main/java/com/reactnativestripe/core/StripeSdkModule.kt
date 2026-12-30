@@ -92,6 +92,7 @@ class StripeSdkModule(
     )
   }
 
+  @Suppress("TooGenericExceptionCaught", "LongMethod")
   override fun initialise(
     params: ReadableMap,
     promise: Promise,
@@ -163,6 +164,7 @@ class StripeSdkModule(
     }
   }
 
+  @Suppress("TooGenericExceptionCaught")
   override fun configure(
     params: ReadableMap,
     promise: Promise,
@@ -179,6 +181,7 @@ class StripeSdkModule(
     }
   }
 
+  @Suppress("TooGenericExceptionCaught")
   override fun createRadarSession(
     @Suppress("UNUSED_PARAMETER") client: ReadableMap?,
     promise: Promise,
