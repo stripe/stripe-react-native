@@ -14,14 +14,13 @@ if (!fs.existsSync(settingsPath)) {
   process.exit(1);
 }
 
-const marker = ':stripe_react-native-core';
+const coreMarker = ':stripe_react-native-core';
+const paymentsMarker = ':stripe_react-native-payments';
 let contents = fs.readFileSync(settingsPath, 'utf8');
-if (contents.includes(marker)) {
-  console.log(`${settingsPath} already includes ${marker}`);
-  process.exit(0);
-}
+let changed = false;
 
-contents += `
+if (!contents.includes(coreMarker)) {
+  contents += `
 // :stripe_stripe-react-native depends on :stripe_react-native-core. Autolinking
 // only includes @stripe/stripe-react-native, so this app adds the workspace
 // package itself.
@@ -31,5 +30,29 @@ if (settings.findProject(coreProjectPath) == null) {
     project(coreProjectPath).projectDir = new File(settingsDir, '../../packages/core/android')
 }
 `;
+  changed = true;
+}
+
+if (!contents.includes(paymentsMarker)) {
+  contents += `
+// :stripe_stripe-react-native depends on :stripe_react-native-payments. Autolinking
+// only includes @stripe/stripe-react-native, so this app adds the workspace
+// package itself.
+def paymentsProjectPath = ':stripe_react-native-payments'
+if (settings.findProject(paymentsProjectPath) == null) {
+    include paymentsProjectPath
+    project(paymentsProjectPath).projectDir = new File(settingsDir, '../../packages/payments/android')
+}
+`;
+  changed = true;
+}
+
+if (!changed) {
+  console.log(
+    `${settingsPath} already includes ${coreMarker} and ${paymentsMarker}`
+  );
+  process.exit(0);
+}
+
 fs.writeFileSync(settingsPath, contents);
-console.log(`Included ${marker} in ${settingsPath}`);
+console.log(`Included ${coreMarker} and ${paymentsMarker} in ${settingsPath}`);

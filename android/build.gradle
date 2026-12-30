@@ -160,8 +160,7 @@ def stripeVersion = getExtOrDefault("stripeVersion")
 
 dependencies {
   implementation project(":stripe_react-native-core")
-  implementation("com.stripe:stripe-android:$stripeVersion")
-  implementation("com.stripe:payment-method-messaging:$stripeVersion")
+  implementation project(":stripe_react-native-payments")
   // noinspection GradleDynamicVersion
   api "com.facebook.react:react-native:+"
   implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion"
