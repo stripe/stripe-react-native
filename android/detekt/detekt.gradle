@@ -24,6 +24,12 @@ tasks.register('detektFormat') {
     dependsOn 'detekt'
 }
 
+afterEvaluate {
+    tasks.matching { it.name.startsWith('detekt') && it instanceof org.gradle.api.tasks.SourceTask }.configureEach {
+        source "../packages/payments/android/src"
+    }
+}
+
 def detektIgnoreFile = file('detekt/.detektignore')
 if (detektIgnoreFile.exists()) {
     def detektIgnorePatterns = []

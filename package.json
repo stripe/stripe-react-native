@@ -47,7 +47,7 @@
     "format:android:check": "cd android && ./gradlew detekt",
     "format:android:write": "cd android && ./gradlew detektFormat",
     "lint:android": "cd android && ./gradlew detekt",
-    "format:ios:check": "swiftlint ios --config .swiftlint.yml --strict",
+    "format:ios:check": "swiftlint ios packages/payments/ios --config .swiftlint.yml --strict",
     "format:ios:write": "./scripts/format-changed-ios",
     "test:package-types": "attw --pack .",
     "prepublishOnly": "echo \"\\nPlease use ./scripts/publish instead\\n\" && exit 1",
@@ -67,8 +67,11 @@
     "!android/.gradle",
     "!android/build",
     "!android/src/androidTest*",
+    "!android/src/androidTest*/**",
     "!android/src/test*",
+    "!android/src/test*/**",
     "!android/src/sharedTest*",
+    "!android/src/sharedTest*/**",
     "!android/lint-rules",
     "!ios/build",
     "!ios/Tests",
@@ -88,7 +91,8 @@
   "repository": "https://github.com/stripe/stripe-react-native",
   "license": "MIT",
   "dependencies": {
-    "@stripe/react-native-core": "0.0.0"
+    "@stripe/react-native-core": "0.0.0",
+    "@stripe/react-native-payments": "0.0.0"
   },
   "bugs": {
     "url": "https://github.com/stripe/stripe-react-native/issues"
@@ -149,7 +153,7 @@
     ],
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "<rootDir>/packages/(?!core/__tests__/)",
+      "<rootDir>/packages/(?!(?:core|payments)/__tests__/)",
       "<rootDir>/tooling/",
       "<rootDir>/examples/"
     ],
@@ -300,19 +304,8 @@
     },
     "ios": {
       "componentProvider": {
-        "ApplePayButton": "ApplePayButtonComponentView",
         "AddToWalletButton": "AddToWalletButtonComponentView",
-        "AddressSheetView": "AddressSheetViewComponentView",
-        "AuBECSDebitForm": "AuBECSDebitFormComponentView",
-        "CardField": "CardFieldComponentView",
-        "CardForm": "CardFormComponentView",
-        "EmbeddedPaymentElementView": "EmbeddedPaymentElementViewComponentView",
-        "PaymentMethodMessagingElementView": "PaymentMethodMessagingElementViewComponentView",
-        "CheckoutPaymentElementView": "CheckoutPaymentElementViewComponentView",
-        "CheckoutCurrencySelectorElementView": "CheckoutCurrencySelectorElementViewComponentView",
-        "CheckoutExpressCheckoutElementView": "CheckoutExpressCheckoutElementViewComponentView",
         "NavigationBar": "NavigationBarComponentView",
-        "StripeContainer": "StripeContainerComponentView",
         "StripeConnectInlineHost": "ConnectInlineHostComponentView",
         "StripeConnectContentInsetView": "ConnectContentInsetComponentView"
       }

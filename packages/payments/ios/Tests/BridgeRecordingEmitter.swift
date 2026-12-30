@@ -1,5 +1,6 @@
 import Foundation
 @testable import stripe_react_native
+@testable import StripeReactNativePayments
 
 /// Records the events a runner needs to assert; the rest are ignored.
 final class BridgeRecordingEmitter: NSObject, StripeSdkEmitter {

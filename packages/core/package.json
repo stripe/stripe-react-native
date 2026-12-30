@@ -4,6 +4,7 @@
   "private": true,
   "description": "Scoped Stripe client, context, and platform requirements for Stripe React Native.",
   "repository": "https://github.com/stripe/stripe-react-native",
+  "license": "MIT",
   "main": "lib/commonjs/index",
   "module": "lib/module/index",
   "types": "types/index.d.ts",
@@ -28,7 +29,9 @@
     "!ios/**/__tests__",
     "stripe-react-native-core.podspec",
     "stripe_spm.rb",
-    "stripe_spm_link.sh"
+    "stripe_spm_link.sh",
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "yarn run -T bob build && rm -rf lib/*/package.json lib/typescript",

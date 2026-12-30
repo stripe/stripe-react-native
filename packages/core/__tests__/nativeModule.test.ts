@@ -45,6 +45,20 @@ describe('payments TurboModule', () => {
     expect(readRepo('ios/StripeSdk.h')).toContain('StripeCoreSdk');
   });
 
+  it('gives the payments iOS module a class name distinct from the root module', () => {
+    const header = readRepo('packages/payments/ios/StripePaymentsModule.h');
+    const impl = readRepo('packages/payments/ios/StripePaymentsModule.mm');
+    expect(header).not.toContain('@interface StripePaymentsModule');
+    expect(impl).not.toContain('@interface StripePaymentsModule');
+    expect(impl).not.toContain('@implementation StripePaymentsModule');
+    expect(header).toContain('StripeReactNativePaymentsModule');
+    expect(impl).toContain('@implementation StripeReactNativePaymentsModule');
+    expect(impl).toContain('return @"StripePayments"');
+    expect(readRepo('ios/StripeSdk.h')).toContain(
+      '@interface StripePaymentsModule'
+    );
+  });
+
   it('links the payments package to the core module', () => {
     expect(readRepo('android/build.gradle')).toContain(
       'implementation project(":stripe_react-native-core")'

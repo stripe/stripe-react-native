@@ -1,6 +1,6 @@
 #!/bin/bash
-# Fails unless the umbrella script and the core Android build reject a
-# new-architecture opt-out.
+# Fails unless the umbrella script and the core and payments Android builds
+# reject a new-architecture opt-out.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -8,6 +8,7 @@ root=$(cd "$here/../../.." && pwd)
 gradlew="$root/example/android/gradlew"
 require_msg="stripe-react-native requires the React Native new architecture"
 core_msg="stripe-react-native-core requires the React Native new architecture"
+payments_msg="stripe-react-native-payments requires the React Native new architecture"
 
 run_off() {
   local project=$1
@@ -51,3 +52,5 @@ run_off requireOff "$require_msg"
 run_on requireOff "$require_msg"
 run_off coreOff "$core_msg"
 run_on coreOff "$core_msg"
+run_off paymentsOff "$payments_msg"
+run_on paymentsOff "$payments_msg"
