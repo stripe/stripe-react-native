@@ -59,7 +59,7 @@
     }
   },
   "platformOnly": {
-    "applePayRequest.merchantIdentifier": "ConfirmParams.applePay is documented as iOS only; the identifier comes from initStripe.",
+    "applePayRequest.merchantIdentifier": "ConfirmParams.applePay is documented as iOS only; the identifier comes from the installed client.",
     "applePayRequest.countryCode": "ConfirmParams.applePay is documented as iOS only.",
     "applePayRequest.currencyCode": "ConfirmParams.applePay is documented as iOS only.",
     "applePayRequest.paymentSummaryItems.0.label": "ConfirmParams.applePay is documented as iOS only.",

@@ -148,8 +148,6 @@ Native Stripe has one process client. `@stripe/stripe-react-native` APIs run on 
 | `StripeCoreSdk.createRadarSession` | ios | Runs on the installed process client. The passed client is not installed. |
 | `StripeCoreSdk.createRadarSession` | android | Runs on the installed process client. The passed client is not installed. |
 
-A later change that routes another API through a call client will add that API to this table.
-
 ### Preview native APIs this release uses
 
 This release uses native preview / SPI surfaces that the pinned SDKs already expose:

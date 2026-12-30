@@ -78,7 +78,7 @@ extension BridgeRunners {
 
     private static func addressSheet(_ fixture: BridgeFixture) throws -> BridgeObservation {
         // An appearance that does not map fails the sheet before it presents, so the view can be
-        // shown after initStripe without presenting UI.
+        // shown after a client is installed without presenting UI.
         if (try? PaymentSheetAppearance.buildAppearanceFromParams(userParams: fixture.dictionary("appearance"))) == nil {
             return BridgeObservation(roots: ["events": ["onErrorAction": addressSheetErrorWhenShown(fixture) as Any] as NSDictionary])
         }
@@ -108,7 +108,7 @@ extension BridgeRunners {
         )
     }
 
-    /// Showing the sheet before initStripe is the error a unit test can reach without presenting UI.
+    /// Showing the sheet before a client is installed is the error a unit test can reach without presenting UI.
     private static func addressSheetErrorWithoutPublishableKey() -> [AnyHashable: Any]? {
         let view = AddressSheetView(frame: .zero)
         var error: [AnyHashable: Any]?
@@ -143,7 +143,7 @@ extension BridgeRunners {
         return error
     }
 
-    /// Shows the sheet with the fixture props after initStripe, as React does when visible turns true.
+    /// Shows the sheet with the fixture props after a client is installed, as React does when visible turns true.
     private static func addressSheetErrorWhenShown(_ fixture: BridgeFixture) -> [AnyHashable: Any]? {
         let view = AddressSheetView(frame: .zero)
         var error: [AnyHashable: Any]?

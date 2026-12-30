@@ -1,6 +1,6 @@
 {
   "method": "OnrampSdk.initialise",
-  "description": "Android only: initStripe calls OnrampSdk.initialise only when Platform.OS is android. On iOS the Onramp module forwards to the core module initialise.",
+  "description": "Android only: installing a client calls OnrampSdk.initialise only when Platform.OS is android. On iOS the Onramp module forwards to the core module initialise.",
   "platforms": ["android"],
   "input": {
     "params": {

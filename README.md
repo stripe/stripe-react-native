@@ -257,7 +257,7 @@ function App() {
 
 `useStripeClient()` reads the client from the nearest provider. It returns `null` when there is no provider. `client.createRadarSession()` returns a Radar session id. It does not install its client.
 
-The root `StripeClientProvider` installs the process client, the one client native Stripe is configured with. Mounting or unmounting a root provider, or changing a root provider's client, installs the most recently mounted root that is still mounted, and replaces any earlier `installStripeClient` call. A nested provider never installs. `installStripeClient(client)` switches it; switching while a payment flow is in progress is the app's responsibility. Calls from this package use the process client. `client.createRadarSession()` does not install its client and runs on the process client. Set `threeDSecure` and `advancedFraudSignalsEnabled` as props on the root provider, or with `configureStripe`. See [Which client each API uses](docs/migration-1.0.md#which-client-each-api-uses).
+The root `StripeClientProvider` installs the process client. See [The process client](docs/migration-1.0.md#the-process-client).
 
 ## Testing
 

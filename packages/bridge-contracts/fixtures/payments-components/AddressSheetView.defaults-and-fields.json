@@ -1,6 +1,6 @@
 {
   "method": "component:AddressSheetView",
-  "description": "AddressSheet default values and additional fields, the submit payload both platforms build from an address, and the error event when the sheet is shown before initStripe. Presenting the sheet needs UI.",
+  "description": "AddressSheet default values and additional fields, the submit payload both platforms build from an address, and the error event when the sheet is shown before a client is installed. Presenting the sheet needs UI.",
   "input": {
     "appearance": {
       "colors": {

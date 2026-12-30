@@ -7,13 +7,21 @@ In addition to those already available in `tipsi-stripe` we also offer features 
 
 ## Installation
 
+Add these packages: `@stripe/stripe-react-native`, `@stripe/react-native-core`, and `@stripe/react-native-payments`.
+
+```sh
+yarn add @stripe/stripe-react-native @stripe/react-native-core @stripe/react-native-payments
+or
+npm install @stripe/stripe-react-native @stripe/react-native-core @stripe/react-native-payments
+```
+
 **IMPORTANT:**
 If migrating from `tipsi-stripe` to `stripe-react-native`, please be sure to first remove all `tipsi-stripe` dependencies from your project. `tipsi-stripe` uses older versions of `stripe-android` and `stripe-ios` which aren't compatible with `stripe-react-native`.
 
 ## Usage
 
-`stripe-react-native` library provides two initializing ways, in order to do this you can use either `StripeProvider` component or `initStripe` method.
-Please refer to [documentation](https://github.com/stripe/stripe-react-native#stripe-initialization) for more details.
+Create a client with `createStripeClient` from `@stripe/react-native-core`, then mount `StripeClientProvider` or call `installStripeClient`.
+Please refer to [documentation](https://github.com/stripe/stripe-react-native#stripe-client) for more details.
 
 _before_:
 
@@ -26,30 +34,25 @@ stripe.setOptions({
 ```
 
 _after_:
-[initStripe](https://stripe.dev/stripe-react-native/api-reference/modules.html#initStripe) or [StripeProvider](https://stripe.dev/stripe-react-native/api-reference/modules.html#StripeProvider)
 
 ```tsx
-import { StripeProvider } from '@stripe/stripe-react-native';
+import {
+  createStripeClient,
+  StripeClientProvider,
+} from '@stripe/react-native-core';
 
-// ...
-
-<StripeProvider
-  publishableKey="publishable_key"
-  merchantIdentifier="merchant.identifier"
- >
-  // Your app code here
-</StripeProvider>
-
-or
-
-import { initStripe } from '@stripe/stripe-react-native';
-
-// ...
-
-initStripe({
-  publishableKey: 'publishable_key'
-  merchantIdentifier: 'merchant.identifier',
+const client = createStripeClient({
+  publishableKey: 'publishable_key',
+  iosMerchantIdentifier: 'merchant.identifier',
 });
+
+function App() {
+  return (
+    <StripeClientProvider client={client}>
+      {/* Your app code here */}
+    </StripeClientProvider>
+  );
+}
 ```
 
 ## Class vs functional components

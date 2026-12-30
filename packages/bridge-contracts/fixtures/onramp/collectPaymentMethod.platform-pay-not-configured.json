@@ -48,7 +48,7 @@
     "selection.kind": "D14: PlatformPay selects Apple Pay on iOS and Google Pay on Android."
   },
   "platformOnly": {
-    "selection.applePay.merchantIdentifier": "PlatformPay maps to Apple Pay on iOS; the identifier comes from initStripe.",
+    "selection.applePay.merchantIdentifier": "PlatformPay maps to Apple Pay on iOS; the identifier comes from the installed client.",
     "selection.applePay.countryCode": "PlatformPay maps to Apple Pay on iOS only.",
     "selection.applePay.currencyCode": "PlatformPay maps to Apple Pay on iOS only.",
     "selection.applePay.paymentSummaryItems.0.label": "PlatformPay maps to Apple Pay on iOS only.",
