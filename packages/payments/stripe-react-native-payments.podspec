@@ -37,6 +37,8 @@ Pod::Spec.new do |s|
   s.platforms    = { :ios => '15.0' }
   s.source       = { :git => 'https://github.com/stripe/stripe-react-native.git', :tag => s.version.to_s }
   s.source_files = [
+    'ios/StripePaymentsModule.h',
+    'ios/StripePaymentsModule.mm',
     'ios/**/*.{h,m,mm,swift}',
   ]
   s.exclude_files = 'ios/Tests/**'
