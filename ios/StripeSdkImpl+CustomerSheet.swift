@@ -110,7 +110,7 @@ extension StripeSdkImpl {
                                      rejecter reject: @escaping RCTPromiseRejectBlock) {
         if STPAPIClient.shared.publishableKey == nil {
             resolve(
-                Errors.createError(ErrorType.Failed, "No publishable key set. Stripe has not been initialized. Initialize Stripe in your app with the StripeProvider component or the initStripe method.")
+                Errors.createError(ErrorType.Failed, "No publishable key set. Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.")
             )
             return
         }

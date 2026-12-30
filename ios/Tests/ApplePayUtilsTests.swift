@@ -26,6 +26,7 @@ class ApplePayUtilsTests: XCTestCase {
             XCTAssertEqual(
                 error as! ApplePayUtilsError, ApplePayUtilsError.missingMerchantId
             )
+            XCTAssertTrue(error.localizedDescription.contains("iosMerchantIdentifier"))
         }
     }
 
@@ -429,6 +430,16 @@ class ApplePayUtilsTests: XCTestCase {
     }
 
     // MARK: - createPaymentRequest Tests
+
+    func test_createPaymentRequest_FailsWithoutMerchantIdentifier() {
+        let (error, paymentRequest) = ApplePayUtils.createPaymentRequest(
+            merchantIdentifier: nil, params: [:])
+
+        XCTAssertNil(paymentRequest)
+        let message = (error?["error"] as? NSDictionary)?["message"] as? String
+        XCTAssertTrue(message?.contains("iosMerchantIdentifier") == true)
+        XCTAssertFalse(message?.contains("You must provide merchantIdentifier") == true)
+    }
 
     func test_createPaymentRequest_supportedNetworksRestrictsNetworks() {
         let params: NSDictionary = [

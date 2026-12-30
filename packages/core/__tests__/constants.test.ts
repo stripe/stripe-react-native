@@ -10,7 +10,7 @@ describe('core constants', () => {
       appName: 'Example',
       appVersion: '1.0.0',
       isNewArchitecture: true,
-      reactNativeVersion: '0.82.0',
+      reactNativeVersion: '0.87.0',
     },
   }));
   const handleURLCallbackNative = jest.fn(async () => true);
@@ -53,7 +53,7 @@ describe('core constants', () => {
       expect(SYSTEM_INFO.appName).toBe('Example');
       expect(SYSTEM_INFO.appVersion).toBe('1.0.0');
       expect(SYSTEM_INFO.isNewArchitecture).toBe(true);
-      expect(SYSTEM_INFO.reactNativeVersion).toBe('0.82.0');
+      expect(SYSTEM_INFO.reactNativeVersion).toBe('0.87.0');
       expect(getConstants).toHaveBeenCalledTimes(1);
       expect(API_VERSIONS.CORE).toBe('2020-03-02');
       expect(getConstants).toHaveBeenCalledTimes(1);

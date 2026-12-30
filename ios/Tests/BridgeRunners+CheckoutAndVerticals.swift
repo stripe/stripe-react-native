@@ -457,7 +457,7 @@ extension BridgeRunners {
                     rejecter: resolution.reject
                 )
             }
-            // initStripe stores the merchant identifier the Apple Pay request is built with.
+            // Installing the client stores the merchant identifier the Apple Pay request is built with.
             let coordinator = RecordingOnrampCoordinator()
             withPublishableKey {
                 let sdk = StripeSdkImpl()

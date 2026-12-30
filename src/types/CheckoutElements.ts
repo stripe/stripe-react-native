@@ -367,8 +367,8 @@ export namespace CheckoutElements {
    */
   export interface ExpressCheckoutElementConfiguration {
     /**
-     * Apple Pay configuration. iOS only. Enabled when a merchantIdentifier is
-     * provided through StripeProvider.
+     * Apple Pay configuration. iOS only. Enabled when `iosMerchantIdentifier` is
+     * set on the installed Stripe client.
      */
     applePay?: ExpressCheckoutElementConfiguration.ApplePayConfiguration;
     /** Google Pay configuration. Android only. */
@@ -737,8 +737,8 @@ export namespace CheckoutElements {
     /** Controls selection in the embedded view. */
     rowSelectionBehavior?: PaymentElementConfiguration.RowSelectionBehavior;
     /**
-     * Apple Pay configuration for Payment Element. iOS only. Enabled when a
-     * merchantIdentifier is provided through StripeProvider; set `display` to
+     * Apple Pay configuration for Payment Element. iOS only. Enabled when
+     * `iosMerchantIdentifier` is set on the installed Stripe client; set `display` to
      * `never` to hide Apple Pay from Payment Element.
      */
     applePay?: PaymentElementConfiguration.ApplePayConfiguration;

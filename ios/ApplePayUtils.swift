@@ -16,7 +16,7 @@ class ApplePayUtils {
         params: NSDictionary
     ) -> (error: NSDictionary?, paymentRequest: PKPaymentRequest?) {
         guard let merchantIdentifier = merchantIdentifier else {
-            return (Errors.createError(ErrorType.Failed, "You must provide merchantIdentifier"), nil)
+            return (Errors.createError(ErrorType.Failed, "`merchantIdentifier` is required, but none was found. Set `iosMerchantIdentifier` on `createStripeClient` and install that client."), nil)
         }
 
         if let additionalEnabledNetworks = params["additionalEnabledNetworks"] as? [String] {
@@ -419,7 +419,7 @@ extension ApplePayUtilsError: LocalizedError {
         case .invalidErrorType(let type):
             return "Error type: '\(type)' is not supported."
         case .missingMerchantId:
-            return "`merchantIdentifier` is required, but none was found. Ensure you are passing this to initStripe your StripeProvider."
+            return "`merchantIdentifier` is required, but none was found. Set `iosMerchantIdentifier` on `createStripeClient` and install that client."
         case .missingCountryCode:
             return "`merchantCountryCode` is a required param, but was not provided."
         case .invalidUrl(let url):

@@ -41,7 +41,7 @@
   },
   "peerDependencies": {
     "react": "*",
-    "react-native": ">=0.82.0"
+    "react-native": ">=0.87.0"
   },
   "codegenConfig": {
     "name": "rnstripecore",

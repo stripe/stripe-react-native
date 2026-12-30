@@ -9,13 +9,22 @@ describe('peerDependencies', () => {
     expect(packageJson.peerDependenciesMeta.expo).toEqual({ optional: true });
   });
 
-  it('locks the core package react-native floor at 0.82.0', () => {
+  it('locks the core and payments package react-native floor at 0.87.0', () => {
     const corePackageJson = JSON.parse(
       fs.readFileSync(
         path.join(__dirname, '../../packages/core/package.json'),
         'utf8'
       )
     );
-    expect(corePackageJson.peerDependencies['react-native']).toBe('>=0.82.0');
+    const paymentsPackageJson = JSON.parse(
+      fs.readFileSync(
+        path.join(__dirname, '../../packages/payments/package.json'),
+        'utf8'
+      )
+    );
+    expect(corePackageJson.peerDependencies['react-native']).toBe('>=0.87.0');
+    expect(paymentsPackageJson.peerDependencies['react-native']).toBe(
+      '>=0.87.0'
+    );
   });
 });

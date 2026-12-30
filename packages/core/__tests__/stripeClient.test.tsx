@@ -75,7 +75,7 @@ const getConstantsNative = jest.fn(() => ({
     appName: 'bridge',
     appVersion: '1.0',
     isNewArchitecture: true,
-    reactNativeVersion: '0.82.0',
+    reactNativeVersion: '0.87.0',
   },
 }));
 const handleURLCallbackNative = jest.fn(async () => true);
