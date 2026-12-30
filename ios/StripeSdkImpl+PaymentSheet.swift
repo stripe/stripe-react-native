@@ -649,16 +649,20 @@ extension StripeSdkImpl {
           "billingDetails": billingDetailsDict,
         ]
 
-        // Use async/await with continuation instead of blocking semaphore
-        return await withCheckedContinuation { continuation in
-          // Set up callback to receive result from JavaScript
-          sdkImpl?.customPaymentMethodResultCallback = { result in
-            sdkImpl?.customPaymentMethodResultCallback = nil
-            continuation.resume(returning: result)
-          }
+        guard let sdkImpl else {
+          return .failed(error: ConfirmationError(errorMessage: "Internal error: no custom payment method callback"))
+        }
 
-          // Emit event to JavaScript
-          sdkImpl?.emitter?.emitOnCustomPaymentMethodConfirmHandlerCallback(payload)
+        let requestId = UUID().uuidString
+        var requestPayload = payload
+        requestPayload["requestId"] = requestId
+        let pending = sdkImpl.customPaymentMethodResults.begin(requestId)
+        sdkImpl.emitter?.emitOnCustomPaymentMethodConfirmHandlerCallback(requestPayload)
+
+        do {
+          return try await pending.value()
+        } catch {
+          return .failed(error: ConfirmationError(errorMessage: error.localizedDescription))
         }
       }
     }

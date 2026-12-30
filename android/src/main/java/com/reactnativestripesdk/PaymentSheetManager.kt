@@ -49,7 +49,6 @@ import com.stripe.android.core.reactnative.ReactNativeSdkInternal
 import com.stripe.android.model.PaymentMethod
 import com.stripe.android.paymentelement.ConfirmCustomPaymentMethodCallback
 import com.stripe.android.paymentelement.CreateIntentWithConfirmationTokenCallback
-import com.stripe.android.paymentelement.CustomPaymentMethodResult
 import com.stripe.android.paymentelement.CustomPaymentMethodResultHandler
 import com.stripe.android.paymentelement.PaymentMethodOptionsSetupFutureUsagePreview
 import com.stripe.android.paymentsheet.CardFundingFilteringPrivatePreview
@@ -68,6 +67,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.lang.ref.WeakReference
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
@@ -542,34 +542,28 @@ class PaymentSheetManager(
     // Run on main coroutine scope.
     CoroutineScope(Dispatchers.Main).launch {
       try {
+        val requestId = UUID.randomUUID().toString()
+        val pending = stripeSdkModule.customPaymentMethodResults.begin(requestId)
+
         // Give the CustomPaymentMethodActivity a moment to fully initialize
         delay(CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS)
 
         // Emit event so JS can show the Alert and eventually respond via `customPaymentMethodResultCallback`.
         stripeSdkModule.eventEmitter.emitOnCustomPaymentMethodConfirmHandlerCallback(
-          mapFromCustomPaymentMethod(customPaymentMethod, billingDetails),
+          mapFromCustomPaymentMethod(customPaymentMethod, billingDetails).apply {
+            putString("requestId", requestId)
+          },
         )
 
         // Await JS result.
-        val resultFromJs = stripeSdkModule.customPaymentMethodResultCallback.await()
+        val nativeResult =
+          try {
+            customPaymentMethodResultFromJs(pending.await())
+          } catch (error: CallbackRegistryException) {
+            customPaymentMethodResultFromFailure(error)
+          }
 
         keepJsAwakeTask.stop()
-
-        val status = resultFromJs.getString("status")
-
-        val nativeResult =
-          when (status) {
-            "completed" ->
-              CustomPaymentMethodResult.completed()
-            "canceled" ->
-              CustomPaymentMethodResult.canceled()
-            "failed" -> {
-              val errMsg = resultFromJs.getString("error") ?: "Custom payment failed"
-              CustomPaymentMethodResult.failed(displayMessage = errMsg)
-            }
-            else ->
-              CustomPaymentMethodResult.failed(displayMessage = "Unknown status")
-          }
 
         // Return result to Stripe SDK.
         CustomPaymentMethodResultHandler.handleCustomPaymentMethodResult(

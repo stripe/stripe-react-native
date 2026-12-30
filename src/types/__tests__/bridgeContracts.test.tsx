@@ -375,6 +375,12 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
       return { mock: native.confirmationTokenCreationCallback, args: [result] };
     },
     'StripeSdk.customPaymentMethodResultCallback': async ({ result }) => {
+      const requestId =
+        result &&
+        typeof result === 'object' &&
+        typeof result.requestId === 'string'
+          ? result.requestId
+          : undefined;
       await stripe.initPaymentSheet({
         merchantDisplayName: 'Bridge Contracts',
         paymentIntentClientSecret: 'pi_bridge_secret_contracts',
@@ -384,12 +390,19 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
             _customPaymentMethod,
             _billingDetails,
             resultHandler
-          ) => resultHandler(toJs(result)),
+          ) => {
+            const appResult = toJs(result);
+            if (appResult && typeof appResult === 'object') {
+              delete appResult.requestId;
+            }
+            resultHandler(appResult);
+          },
         },
       });
       mockListeners.onCustomPaymentMethodConfirmHandlerCallback({
         customPaymentMethod: {},
         billingDetails: null,
+        requestId,
       });
       return { mock: native.customPaymentMethodResultCallback, args: [result] };
     },
