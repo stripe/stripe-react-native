@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Unreleased
+
+**Fixes**
+
+* [Fixed] Android: PaymentSheet's custom flow and CustomerSheet no longer occasionally return the error `Failed to process payment option image: Already resumed` instead of the payment option.
+
 ## 0.88.1 - 2026-12-22
 
 **Fixes**

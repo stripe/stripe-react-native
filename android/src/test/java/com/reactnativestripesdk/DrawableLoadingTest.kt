@@ -5,21 +5,69 @@ import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class DrawableLoadingTest {
   /**
+   * Holds each caller that reads [isActive] until a second caller has read it too.
+   */
+  private class ActiveCheckGate<T>(
+    private val continuation: CancellableContinuation<T>,
+  ) : CancellableContinuation<T> by continuation {
+    private val bothChecked = CountDownLatch(2)
+
+    override val isActive: Boolean
+      get() {
+        val active = continuation.isActive
+        bothChecked.countDown()
+        bothChecked.await(5, TimeUnit.SECONDS)
+        return active
+      }
+  }
+
+  /**
+   * Finishes loading on another thread while invalidateSelf() runs on the waiting thread.
+   */
+  private class ConcurrentlyLoadedDrawable : MockAsyncDrawable() {
+    override fun invalidateSelf() {
+      val callback = checkNotNull(callback)
+      gateActiveCheck(callback)
+      setLoaded()
+
+      val otherThread = CompletableFuture.runAsync { callback.invalidateDrawable(this) }
+      callback.invalidateDrawable(this)
+      otherThread.join()
+    }
+
+    // The callback has no hook between its isActive check and its resume, so wrap the continuation it captured.
+    @Suppress("UNCHECKED_CAST")
+    private fun gateActiveCheck(callback: Callback) {
+      val field =
+        callback.javaClass.declaredFields.single {
+          CancellableContinuation::class.java.isAssignableFrom(it.type)
+        }
+      field.isAccessible = true
+      field.set(callback, ActiveCheckGate(field.get(callback) as CancellableContinuation<Drawable>))
+    }
+  }
+
+  /**
    * Mock drawable that simulates DelegateDrawable's async loading behavior
    */
-  class MockAsyncDrawable : Drawable() {
+  open class MockAsyncDrawable : Drawable() {
     private var loaded = false
     private var width = 1
     private var height = 1
@@ -30,10 +78,14 @@ class DrawableLoadingTest {
 
     suspend fun simulateLoading(delayMs: Long = 100) {
       delay(delayMs)
+      setLoaded()
+      invalidateSelf() // Trigger callback
+    }
+
+    protected fun setLoaded() {
       width = 150
       height = 100
       loaded = true
-      invalidateSelf() // Trigger callback
     }
 
     override fun draw(canvas: Canvas) {
@@ -85,6 +137,16 @@ class DrawableLoadingTest {
       assertTrue("Drawable should be loaded after waiting", result.intrinsicHeight > 1)
       assertTrue("Width should be 150", result.intrinsicWidth == 150)
       assertTrue("Height should be 100", result.intrinsicHeight == 100)
+    }
+
+  @Test
+  fun `waitForDrawableToLoad resumes once when two threads report the drawable as loaded`() =
+    runTest {
+      val drawable = ConcurrentlyLoadedDrawable()
+
+      val result = waitForDrawableToLoad(drawable, timeoutMs = 3000)
+
+      assertSame(drawable, result)
     }
 
   @Test

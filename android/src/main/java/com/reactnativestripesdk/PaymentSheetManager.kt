@@ -709,13 +709,15 @@ suspend fun waitForDrawableToLoad(
   // Use callback to be notified when drawable finishes loading
   return withTimeoutOrNull(timeoutMs) {
     suspendCancellableCoroutine { continuation ->
+      // The drawable can finish loading on another thread while invalidateSelf() below runs on this one.
+      val didResume = AtomicBoolean(false)
       val callback =
         object : Drawable.Callback {
           override fun invalidateDrawable(who: Drawable) {
             // Drawable has changed/loaded - check if it's ready now
             if (who.intrinsicWidth > 1 && who.intrinsicHeight > 1) {
               who.callback = null // Remove callback
-              if (continuation.isActive) {
+              if (continuation.isActive && didResume.compareAndSet(false, true)) {
                 continuation.resume(who)
               }
             }
