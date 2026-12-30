@@ -15,11 +15,13 @@
   "react-native": "src/index",
   "source": "src/index",
   "scripts": {
-    "test": "node scripts/build-core-if-stale.mjs && node scripts/core-entry-does-not-load-ts.mjs && jest",
+    "test": "nx run-many -t build --projects=\"packages/*\" && yarn nx:test",
+    "nx:test": "node scripts/core-entry-does-not-load-ts.mjs && jest",
     "typecheck": "tsc --noEmit",
     "typescript": "yarn typecheck",
     "lint": "eslint \"**/*.{js,ts,tsx}\" --ignore-pattern \"docs/api-reference/*\" --ignore-pattern \"packages/*\" --ignore-pattern \"tooling/*\" --ignore-pattern \"examples/*\" --ignore-path .gitignore",
-    "build": "yarn workspace @stripe/react-native-core build && bob build && rm -rf lib/*/package.json",
+    "build": "nx run @stripe/stripe-react-native:build",
+    "nx:build": "bob build && rm -rf lib/*/package.json",
     "pack": "yarn pack",
     "prepare": "yarn build && husky",
     "propose": "./scripts/propose.rb",
@@ -326,7 +328,21 @@
       "lint",
       "test",
       "pack"
-    ]
+    ],
+    "targets": {
+      "build": {
+        "executor": "nx:run-script",
+        "options": {
+          "script": "nx:build"
+        }
+      },
+      "test": {
+        "executor": "nx:run-script",
+        "options": {
+          "script": "nx:test"
+        }
+      }
+    }
   },
   "packageManager": "yarn@4.14.1"
 }

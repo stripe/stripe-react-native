@@ -10,9 +10,18 @@ function readScript(name) {
 }
 
 function pack(args, destination) {
+  // npm 10 runs `prepare` even with --ignore-scripts, which would rebuild lib
+  // while other tests read it. `true` as the script shell makes it do nothing.
   const result = spawnSync(
     'npm',
-    ['pack', '--ignore-scripts', '--pack-destination', destination, ...args],
+    [
+      'pack',
+      '--ignore-scripts',
+      '--script-shell=true',
+      '--pack-destination',
+      destination,
+      ...args,
+    ],
     { cwd: root, encoding: 'utf8' }
   );
   expect(result.status).toBe(0);

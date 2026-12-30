@@ -110,6 +110,8 @@ yarn nx reset                                     # clear the local cache
 
 Each package defines whichever of these scripts apply to it in its own `package.json`; Nx skips packages that lack a target. Packages run shared tools from the root with `yarn run -T <tool>`.
 
+A package's `build` script is the only one that writes its `lib/`. To make a package build after another one, list the other package in its `dependencies`. Do not build it from a script. At the root, `yarn build` and `yarn test` ask Nx to build the packages first, so Nx itself runs the root's `nx:build` and `nx:test` scripts instead.
+
 Shared dependency versions live in the `catalog` section of `.yarnrc.yml`. Reference them from a `package.json` with `"<name>": "catalog:"` instead of repeating a version range.
 
 Packages import each other by package name and public entry point only. ESLint rejects relative imports that cross a package boundary (`import/no-relative-packages`), and, inside workspace packages, imports of another package's `src` or `lib` paths.
@@ -235,7 +237,7 @@ React Native versions before 0.80 still require the event-emitter compatibility 
 | Script | Description |
 |--------|-------------|
 | `yarn bootstrap` | Install all dependencies and pods (after the first `yarn install`) |
-| `yarn build` | Build the legacy package into `lib/` |
+| `yarn build` | Build the legacy package and the packages it depends on into their `lib/` |
 | `yarn nx run-many -t build typecheck lint test` | Build, type-check, lint, and test every workspace package |
 | `yarn test` | Run TypeScript unit tests (Jest) |
 | `yarn test:unit:ios` | Run iOS native unit tests (xcodebuild) |
