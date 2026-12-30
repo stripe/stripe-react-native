@@ -189,7 +189,7 @@ fun emitOnCustomerSessionProviderSetupIntentClientSecret() {
 
 #### 2c. Implement iOS Emitter
 
-**File:** `ios/StripeSdkEmitter.swift`
+**File:** `packages/payments/ios/StripeSdkEmitter.swift`
 
 ```swift
 @objc public protocol StripeSdkEmitter {
@@ -359,7 +359,7 @@ public func clientSecretProviderSetupIntentClientSecretCallback(
 - [ ] Event emission added in iOS native code
 - [ ] Event type defined in `src/events.ts`
 - [ ] Android emitter implemented in `EventEmitterCompat.kt`
-- [ ] iOS emitter declared in `StripeSdkEmitter.swift`
+- [ ] iOS emitter methods declared in `packages/payments/ios/StripeSdkEmitter.swift` (`ios/StripeSdkEmitter.swift` keeps the typealias)
 - [ ] TypeScript callback spec added to `NativeStripeSdkModule.ts`
 - [ ] iOS bridge method added to `StripeSdk.mm`
 - [ ] JavaScript event listener implemented in component
