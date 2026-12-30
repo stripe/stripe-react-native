@@ -1,0 +1,5 @@
+{
+  "forbidden": ["InternalOnlyAPI", "DashboardOnly"],
+  "reason": "Shipping iOS sources must not import stripe-ios through InternalOnlyAPI or DashboardOnly. stripe-react-native#2787 moved the bridge to @_spi(ReactNativeSDK); new code must use that SPI and must not be listed here. Entries only shrink: remove one when its import changes, and the package checks fail if an entry no longer matches the source.",
+  "sites": []
+}
