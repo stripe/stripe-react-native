@@ -5,10 +5,12 @@ import android.app.Application
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.ViewGroup
 import com.facebook.react.ReactActivity
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.module.annotations.ReactModule
 import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.utils.DefaultActivityLifecycleCallbacks
@@ -23,6 +25,7 @@ class StripePaymentsModule(
 
   var cardFieldView: CardFieldView? = null
   var cardFormView: CardFormView? = null
+  var composeCompatView: StripeAbstractComposeView.CompatView? = null
 
   override fun invalidate() {
     application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
@@ -101,6 +104,25 @@ class StripePaymentsModule(
   private fun preventActivityRecreation() {
     application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
     application.registerActivityLifecycleCallbacks(activityLifecycleCallbacks)
+  }
+
+  fun setupComposeCompatView() {
+    val install = {
+      composeCompatView = composeCompatView ?: StripeAbstractComposeView.CompatView(
+        context = reactApplicationContext
+      ).also {
+        reactApplicationContext.currentActivity?.findViewById<ViewGroup>(android.R.id.content)?.addView(
+          it,
+        )
+      }
+    }
+    // View attach copies owners from this dummy view on the UI thread. UiThreadUtil
+    // always posts, so install immediately when already on the UI thread.
+    if (UiThreadUtil.isOnUiThread()) {
+      install()
+    } else {
+      UiThreadUtil.runOnUiThread(install)
+    }
   }
 
   companion object {

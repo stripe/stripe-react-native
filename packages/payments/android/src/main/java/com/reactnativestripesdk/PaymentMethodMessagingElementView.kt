@@ -259,7 +259,7 @@ open class PaymentMethodMessagingElementView(
   }
 }
 
-internal class PaymentMethodMessagingElementConfigureEvent(
+class PaymentMethodMessagingElementConfigureEvent(
   surfaceId: Int,
   viewId: Int,
   private val payload: WritableMap,

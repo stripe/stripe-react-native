@@ -161,6 +161,7 @@ for (const name of [
   'NativeCardFormCommands',
   'NativeAuBECSDebitForm',
   'NativeStripeContainer',
+  'NativePaymentMethodMessagingElement',
   'PaymentIntent',
 ]) {
   if (payments[name] === undefined) {

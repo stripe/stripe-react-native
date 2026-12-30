@@ -1,5 +1,6 @@
 @testable import stripe_react_native
 @_spi(PaymentMethodMessagingElementPreview) @_spi(ReactNativeSDK) import StripePaymentSheet
+@testable import StripeReactNativePayments
 import XCTest
 
 class PaymentMethodMessagingElementConfigTests: XCTestCase {

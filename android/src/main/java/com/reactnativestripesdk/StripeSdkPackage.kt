@@ -67,7 +67,6 @@ class StripeSdkPackage : BaseReactPackage() {
       NavigationBarManager(),
       ConnectInlineHostManager(),
       ConnectContentInsetViewManager(),
-      PaymentMethodMessagingElementViewManager(),
     )
 
   private fun getOnrampModuleClass(): Class<out NativeModule?>? {

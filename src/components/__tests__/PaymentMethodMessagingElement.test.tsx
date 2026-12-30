@@ -5,23 +5,26 @@ import { PaymentMethodMessagingElement } from '../PaymentMethodMessagingElement'
 
 let mockInitialConfigureResult: Record<string, unknown> | null = null;
 
-jest.mock('../../specs/NativePaymentMethodMessagingElement', () => {
+jest.mock('@stripe/react-native-payments', () => {
   const MockReact = require('react');
   const { View } = require('react-native');
 
-  return function MockPaymentMethodMessagingElement(
-    props: Record<string, unknown>
-  ) {
-    if (mockInitialConfigureResult != null) {
-      const result = mockInitialConfigureResult;
-      mockInitialConfigureResult = null;
-      const onConfigureResult = props.onConfigureResult as
-        | ((mockPayload: unknown) => void)
-        | undefined;
-      onConfigureResult?.({ nativeEvent: { result } });
-    }
+  return {
+    NativePaymentMethodMessagingElement:
+      function MockPaymentMethodMessagingElement(
+        props: Record<string, unknown>
+      ) {
+        if (mockInitialConfigureResult != null) {
+          const result = mockInitialConfigureResult;
+          mockInitialConfigureResult = null;
+          const onConfigureResult = props.onConfigureResult as
+            | ((mockPayload: unknown) => void)
+            | undefined;
+          onConfigureResult?.({ nativeEvent: { result } });
+        }
 
-    return MockReact.createElement(View, props);
+        return MockReact.createElement(View, props);
+      },
   };
 });
 

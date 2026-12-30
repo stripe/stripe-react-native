@@ -102,7 +102,7 @@ abstract class StripeAbstractComposeView(
 
         // Setup context from dummy compose view (now safe since we're attached to window).
         // Create that dummy view here when root initialise has not run.
-        (context as? ReactContext)?.getNativeModule(StripeSdkModule::class.java)?.let { module ->
+        (context as? ReactContext)?.getNativeModule(StripePaymentsModule::class.java)?.let { module ->
           module.setupComposeCompatView()
           module.composeCompatView?.let {
             cv.setParentCompositionContext(it.findViewTreeCompositionContext())

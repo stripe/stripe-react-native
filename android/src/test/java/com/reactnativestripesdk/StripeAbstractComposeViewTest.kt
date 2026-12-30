@@ -97,16 +97,19 @@ class StripeAbstractComposeViewTest {
 
     val app = RuntimeEnvironment.getApplication()
     lateinit var module: StripeSdkModule
+    lateinit var paymentsModule: StripePaymentsModule
     val bridgeContext =
       object : BridgeReactContext(app) {
         override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? =
-          if (nativeModuleInterface.isInstance(module)) {
-            nativeModuleInterface.cast(module)
-          } else {
-            null
+          when {
+            nativeModuleInterface.isInstance(module) -> nativeModuleInterface.cast(module)
+            nativeModuleInterface.isInstance(paymentsModule) ->
+              nativeModuleInterface.cast(paymentsModule)
+            else -> null
           }
       }
     module = StripeSdkModule(bridgeContext)
+    paymentsModule = StripePaymentsModule(bridgeContext)
     bridgeContext.onHostResume(host)
 
     val themed =

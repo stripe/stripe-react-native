@@ -10,6 +10,7 @@ import com.facebook.react.uimanager.ViewManager
 import com.reactnativestripesdk.AuBECSDebitFormViewManager
 import com.reactnativestripesdk.CardFieldViewManager
 import com.reactnativestripesdk.CardFormViewManager
+import com.reactnativestripesdk.PaymentMethodMessagingElementViewManager
 import com.reactnativestripesdk.StripeContainerManager
 import com.reactnativestripesdk.StripePaymentsModule
 
@@ -49,6 +50,7 @@ class StripePaymentsPackage : BaseReactPackage() {
       AuBECSDebitFormViewManager(),
       StripeContainerManager(),
       CardFormViewManager(),
+      PaymentMethodMessagingElementViewManager(),
     )
 
   override fun getReactModuleInfoProvider(): ReactModuleInfoProvider {

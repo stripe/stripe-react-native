@@ -60,15 +60,15 @@ internal class PaymentMethodMessagingElementConfig {
             if let light = lightHex, let dark = darkHex {
                 return UIColor { traitCollection in
                     return traitCollection.userInterfaceStyle == .dark
-                        ? UIColor(hexString: dark)
-                        : UIColor(hexString: light)
+                        ? StripeHexColor.make(dark)
+                        : StripeHexColor.make(light)
                 }
             }
         }
 
         // Check if it's a plain string
         if let colorString = params[key] as? String {
-            return UIColor(hexString: colorString)
+            return StripeHexColor.make(colorString)
         }
 
         return nil
