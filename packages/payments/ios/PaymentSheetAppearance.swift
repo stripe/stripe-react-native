@@ -6,8 +6,8 @@
 //
 import StripePaymentSheet
 
-internal class PaymentSheetAppearance {
-    class func buildAppearanceFromParams(userParams: NSDictionary?) throws -> PaymentSheet.Appearance {
+public class PaymentSheetAppearance {
+    public class func buildAppearanceFromParams(userParams: NSDictionary?) throws -> PaymentSheet.Appearance {
         var appearance = PaymentSheet.Appearance()
         guard let userParams = userParams else { return appearance }
 
@@ -166,8 +166,8 @@ internal class PaymentSheetAppearance {
             throw PaymentSheetAppearanceError.unexpectedHexStringLength(darkHexString)
         }
 
-        let lightColor = UIColor(hexString: lightHexString)
-        let darkColor = UIColor(hexString: darkHexString)
+        let lightColor = StripeHexColor.make(lightHexString)
+        let darkColor = StripeHexColor.make(darkHexString)
 
         if #available(iOS 13.0, *) {
             return UIColor.init { traits in
@@ -337,14 +337,10 @@ internal class PaymentSheetAppearance {
             dynamicProvider: { traitCollection in
                 if traitCollection.userInterfaceStyle == .dark,
                    let darkHex = hexDict[PaymentSheetAppearanceKeys.DARK] {
-                    return .init(
-                        hexString: darkHex
-                    )
+                    return StripeHexColor.make(darkHex)
                 }
                 if let lightHex = hexDict[PaymentSheetAppearanceKeys.LIGHT] {
-                    return .init(
-                        hexString: lightHex
-                    )
+                    return StripeHexColor.make(lightHex)
                 }
                 return defaultColor
             })
@@ -362,7 +358,7 @@ internal class PaymentSheetAppearance {
 
         // Check if it's a plain string
         if let colorString = params[key] as? String {
-            return UIColor(hexString: colorString)
+            return StripeHexColor.make(colorString)
         }
 
         // Fall back to default if no color provided
@@ -477,4 +473,25 @@ private struct PaymentSheetAppearanceKeys {
     static let ROW_STYLE_FLAT_WITH_DISCLOSURE = "flatWithDisclosure"
 
     static let FORM_INSETS = "formInsetValues"
+}
+
+// Copies root UIColor(hexString:) until that helper leaves the root pod.
+enum StripeHexColor {
+    static func make(_ hexString: String) -> UIColor {
+        let hex = hexString.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        var int = UInt64()
+        Scanner(string: hex).scanHexInt64(&int)
+        let a, r, g, b: UInt64
+        switch hex.count {
+        case 3:
+            (a, r, g, b) = (255, (int >> 8) * 17, (int >> 4 & 0xF) * 17, (int & 0xF) * 17)
+        case 6:
+            (a, r, g, b) = (255, int >> 16, int >> 8 & 0xFF, int & 0xFF)
+        case 8:
+            (a, r, g, b) = (int >> 24, int >> 16 & 0xFF, int >> 8 & 0xFF, int & 0xFF)
+        default:
+            (a, r, g, b) = (255, 0, 0, 0)
+        }
+        return UIColor(red: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: CGFloat(a) / 255)
+    }
 }

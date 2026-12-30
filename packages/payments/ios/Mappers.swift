@@ -1,23 +1,17 @@
 import Contacts
 import PassKit
-import Stripe
 import StripePayments
-#if canImport(StripeCryptoOnramp)
-@_spi(CryptoOnrampAlpha) import StripeCryptoOnramp
-@_spi(CryptoOnrampAlpha) import StripePaymentSheet
-#else
 import StripePaymentSheet
-#endif
 
-class Mappers {
-    class func createResult(_ key: String, _ value: NSDictionary?, additionalFields: [String: Any]? = nil) -> NSDictionary {
+public class Mappers {
+    public class func createResult(_ key: String, _ value: NSDictionary?, additionalFields: [String: Any]? = nil) -> NSDictionary {
         let result = NSMutableDictionary()
         result[key] = value ?? NSNull()
         additionalFields?.forEach { (a, b) in result[a] = b }
         return result
     }
 
-    class func mapToPKContactField(field: String) -> PKContactField {
+    public class func mapToPKContactField(field: String) -> PKContactField {
         switch field {
         case "emailAddress": return PKContactField.emailAddress
         case "name": return PKContactField.name
@@ -28,7 +22,7 @@ class Mappers {
         }
     }
 
-    class func mapFromBankAccountHolderType(_ type: STPBankAccountHolderType?) -> String? {
+    public class func mapFromBankAccountHolderType(_ type: STPBankAccountHolderType?) -> String? {
         if let type = type {
             switch type {
             case STPBankAccountHolderType.company: return "Company"
@@ -39,7 +33,7 @@ class Mappers {
         return nil
     }
 
-    class func mapToBankAccountHolderType(_ type: String?) -> STPBankAccountHolderType {
+    public class func mapToBankAccountHolderType(_ type: String?) -> STPBankAccountHolderType {
         switch type {
         case "Company": return STPBankAccountHolderType.company
         case "Individual": return STPBankAccountHolderType.individual
@@ -47,7 +41,7 @@ class Mappers {
         }
     }
 
-    class func mapFromBankAccountStatus(_ status: STPBankAccountStatus?) -> String? {
+    public class func mapFromBankAccountStatus(_ status: STPBankAccountStatus?) -> String? {
         if let status = status {
             switch status {
             case STPBankAccountStatus.errored: return "Errored"
@@ -61,7 +55,7 @@ class Mappers {
         return nil
     }
 
-    class func mapFromBankAccount(_ bankAccount: STPBankAccount?) -> NSDictionary? {
+    public class func mapFromBankAccount(_ bankAccount: STPBankAccount?) -> NSDictionary? {
         guard let bankAccount = bankAccount else {
             return nil
         }
@@ -81,7 +75,7 @@ class Mappers {
         return result
     }
 
-    class func mapFromCard(_ card: STPCard?) -> NSDictionary? {
+    public class func mapFromCard(_ card: STPCard?) -> NSDictionary? {
         if card == nil {
             return nil
         }
@@ -100,7 +94,7 @@ class Mappers {
         return cardMap
     }
 
-    class func mapFromAddress(address: STPAddress?) -> NSDictionary {
+    public class func mapFromAddress(address: STPAddress?) -> NSDictionary {
         let result: NSDictionary = [
             "city": address?.city ?? NSNull(),
             "postalCode": address?.postalCode ?? NSNull(),
@@ -113,7 +107,7 @@ class Mappers {
         return result
     }
 
-    class func mapToAddress(address: NSDictionary?) -> STPAddress {
+    public class func mapToAddress(address: NSDictionary?) -> STPAddress {
         let result = STPAddress()
         result.city = address?["city"] as? String
         result.country = address?["country"] as? String
@@ -125,7 +119,7 @@ class Mappers {
         return result
     }
 
-    class func mapFromFunding(_ funding: STPCardFundingType?) -> String? {
+    public class func mapFromFunding(_ funding: STPCardFundingType?) -> String? {
         if let funding = funding {
             switch funding {
             case STPCardFundingType.credit: return "Credit"
@@ -139,7 +133,7 @@ class Mappers {
         return nil
     }
 
-    class func mapFromTokenType(_ type: STPTokenType?) -> String? {
+    public class func mapFromTokenType(_ type: STPTokenType?) -> String? {
         if let type = type {
             switch type {
             case STPTokenType.PII: return "Pii"
@@ -153,7 +147,7 @@ class Mappers {
         return nil
     }
 
-    class func mapFromToken(token: STPToken) -> NSDictionary {
+    public class func mapFromToken(token: STPToken) -> NSDictionary {
         let tokenMap: NSDictionary = [
             "id": token.tokenId,
             "bankAccount": mapFromBankAccount(token.bankAccount) ?? NSNull(),
@@ -166,7 +160,7 @@ class Mappers {
         return tokenMap
     }
 
-    class func mapToShippingMethods(shippingMethods: NSArray?) -> [PKShippingMethod] {
+    public class func mapToShippingMethods(shippingMethods: NSArray?) -> [PKShippingMethod] {
         var shippingMethodsList: [PKShippingMethod] = []
 
         if let methods = shippingMethods as? [[String: Any]] {
@@ -190,7 +184,7 @@ class Mappers {
         return shippingMethodsList
     }
 
-    class func mapFromShippingMethod(shippingMethod: PKShippingMethod) -> NSDictionary {
+    public class func mapFromShippingMethod(shippingMethod: PKShippingMethod) -> NSDictionary {
         let method: NSMutableDictionary = [
             "detail": shippingMethod.detail ?? "",
             "identifier": shippingMethod.identifier ?? "",
@@ -213,7 +207,7 @@ class Mappers {
         return method
     }
 
-    class func mapFromShippingContact(shippingContact: PKContact) -> NSDictionary {
+    public class func mapFromShippingContact(shippingContact: PKContact) -> NSDictionary {
         let name: NSDictionary = [
             "familyName": shippingContact.name?.familyName ?? "",
             "namePrefix": shippingContact.name?.namePrefix ?? "",
@@ -241,7 +235,7 @@ class Mappers {
         return contact
     }
 
-    class func mapAddressFields(_ addressFields: [String]) -> [String] {
+    public class func mapAddressFields(_ addressFields: [String]) -> [String] {
         return addressFields.map {
             if $0 == "street" {
                 return CNPostalAddressStreetKey
@@ -264,7 +258,7 @@ class Mappers {
         }
     }
 
-    class func mapIntentStatus(status: STPPaymentIntentStatus?) -> String {
+    public class func mapIntentStatus(status: STPPaymentIntentStatus?) -> String {
         if let status = status {
             switch status {
             case STPPaymentIntentStatus.succeeded: return "Succeeded"
@@ -280,7 +274,7 @@ class Mappers {
         return "Unknown"
     }
 
-    class func mapPaymentMethodType(type: STPPaymentMethodType) -> String {
+    public class func mapPaymentMethodType(type: STPPaymentMethodType) -> String {
         switch type {
         case STPPaymentMethodType.card: return "Card"
         case STPPaymentMethodType.alipay: return "Alipay"
@@ -313,7 +307,7 @@ class Mappers {
         }
     }
 
-    class func mapToPaymentMethodType(type: String?) -> STPPaymentMethodType? {
+    public class func mapToPaymentMethodType(type: String?) -> STPPaymentMethodType? {
         if let type = type {
             switch type {
             case "Card": return STPPaymentMethodType.card
@@ -349,7 +343,7 @@ class Mappers {
         return nil
     }
 
-    class func mapCaptureMethod(_ captureMethod: STPPaymentIntentCaptureMethod?) -> String {
+    public class func mapCaptureMethod(_ captureMethod: STPPaymentIntentCaptureMethod?) -> String {
         if let captureMethod = captureMethod {
             switch captureMethod {
             case STPPaymentIntentCaptureMethod.automatic: return "Automatic"
@@ -360,7 +354,7 @@ class Mappers {
         return "Unknown"
     }
 
-    class func mapConfirmationMethod(_ confirmationMethod: STPPaymentIntentConfirmationMethod?) -> String {
+    public class func mapConfirmationMethod(_ confirmationMethod: STPPaymentIntentConfirmationMethod?) -> String {
         if let confirmationMethod = confirmationMethod {
             switch confirmationMethod {
             case STPPaymentIntentConfirmationMethod.automatic: return "Automatic"
@@ -371,7 +365,7 @@ class Mappers {
         return "Unknown"
     }
 
-    class func mapIntentShipping(_ shipping: STPPaymentIntentShippingDetails) -> NSDictionary {
+    public class func mapIntentShipping(_ shipping: STPPaymentIntentShippingDetails) -> NSDictionary {
         var addressDetails = NSDictionary()
         if let address = shipping.address {
             addressDetails = [
@@ -393,7 +387,7 @@ class Mappers {
         return shippingDetails
     }
 
-    class func mapFromPaymentIntent (paymentIntent: STPPaymentIntent) -> NSDictionary {
+    public class func mapFromPaymentIntent (paymentIntent: STPPaymentIntent) -> NSDictionary {
         let intent: NSMutableDictionary = [
             "id": paymentIntent.stripeId,
             "currency": paymentIntent.currency,
@@ -437,7 +431,7 @@ class Mappers {
         return intent
     }
 
-    class func mapNextAction(nextAction: STPIntentAction?) -> NSDictionary? {
+    public class func mapNextAction(nextAction: STPIntentAction?) -> NSDictionary? {
         if let it = nextAction {
             switch it.type {
             case .verifyWithMicrodeposits:
@@ -496,7 +490,7 @@ class Mappers {
         }
     }
 
-    class func mapFromPaymentIntentLastPaymentErrorType(_ errorType: STPPaymentIntentLastPaymentErrorType?) -> String? {
+    public class func mapFromPaymentIntentLastPaymentErrorType(_ errorType: STPPaymentIntentLastPaymentErrorType?) -> String? {
         if let errorType = errorType {
             switch errorType {
             case STPPaymentIntentLastPaymentErrorType.apiConnection: return "api_connection_error"
@@ -513,7 +507,7 @@ class Mappers {
         return nil
     }
 
-    class func mapFromSetupIntentLastPaymentErrorType(_ errorType: STPSetupIntentLastSetupErrorType?) -> String? {
+    public class func mapFromSetupIntentLastPaymentErrorType(_ errorType: STPSetupIntentLastSetupErrorType?) -> String? {
         if let errorType = errorType {
             switch errorType {
             case STPSetupIntentLastSetupErrorType.apiConnection: return "api_connection_error"
@@ -530,7 +524,7 @@ class Mappers {
         return nil
     }
 
-    class func mapToBillingDetails(billingDetails: NSDictionary?) -> STPPaymentMethodBillingDetails? {
+    public class func mapToBillingDetails(billingDetails: NSDictionary?) -> STPPaymentMethodBillingDetails? {
         guard let billingDetails = billingDetails else {
             return nil
         }
@@ -555,7 +549,7 @@ class Mappers {
         return billing
     }
 
-    class func mapToShippingDetails(shippingDetails: NSDictionary?) -> STPPaymentIntentShippingDetailsParams? {
+    public class func mapToShippingDetails(shippingDetails: NSDictionary?) -> STPPaymentIntentShippingDetailsParams? {
         guard let shippingDetails = shippingDetails else {
             return nil
         }
@@ -576,7 +570,7 @@ class Mappers {
         return shipping
     }
 
-    class func mapFromBillingDetails(billingDetails: STPPaymentMethodBillingDetails?) -> NSDictionary {
+    public class func mapFromBillingDetails(billingDetails: STPPaymentMethodBillingDetails?) -> NSDictionary {
         let email: Any = billingDetails?.email ?? NSNull()
         let phone: Any = billingDetails?.phone ?? NSNull()
         let name: Any = billingDetails?.name ?? NSNull()
@@ -607,7 +601,7 @@ class Mappers {
         return billing
     }
 
-    class func mapFromCardBrand(_ brand: STPCardBrand?) -> String? {
+    public class func mapFromCardBrand(_ brand: STPCardBrand?) -> String? {
         if let brand = brand {
             switch brand {
             case STPCardBrand.visa: return "Visa"
@@ -624,7 +618,7 @@ class Mappers {
         return nil
     }
 
-    class func mapToCardBrand(_ brand: String?) -> STPCardBrand {
+    public class func mapToCardBrand(_ brand: String?) -> STPCardBrand {
         if let brand = brand {
             switch brand {
             case "Visa": return STPCardBrand.visa
@@ -641,7 +635,7 @@ class Mappers {
         return STPCardBrand.unknown
     }
 
-    class func mapFromPaymentMethod(_ paymentMethod: STPPaymentMethod?) -> NSDictionary? {
+    public class func mapFromPaymentMethod(_ paymentMethod: STPPaymentMethod?) -> NSDictionary? {
         guard let paymentMethod = paymentMethod else {
             return nil
         }
@@ -709,7 +703,7 @@ class Mappers {
         return method
     }
 
-    class func mapFromConfirmationToken(_ confirmationToken: STPConfirmationToken?) -> NSDictionary? {
+    public class func mapFromConfirmationToken(_ confirmationToken: STPConfirmationToken?) -> NSDictionary? {
         guard let confirmationToken = confirmationToken else {
             return nil
         }
@@ -761,7 +755,7 @@ class Mappers {
         return token
     }
 
-    class func mapFromAllowRedisplay(allowRedisplay: STPPaymentMethodAllowRedisplay?) -> String? {
+    public class func mapFromAllowRedisplay(allowRedisplay: STPPaymentMethodAllowRedisplay?) -> String? {
         guard let allowRedisplay = allowRedisplay else {
             return nil
         }
@@ -773,7 +767,7 @@ class Mappers {
         }
     }
 
-    class func mapFromSetupFutureUsage(setupFutureUsage: STPPaymentIntentSetupFutureUsage?) -> String? {
+    public class func mapFromSetupFutureUsage(setupFutureUsage: STPPaymentIntentSetupFutureUsage?) -> String? {
         guard let setupFutureUsage = setupFutureUsage else {
             return nil
         }
@@ -785,14 +779,14 @@ class Mappers {
         }
     }
 
-    class func convertDateToUnixTimestampSeconds(date: Date?) -> NSNumber? {
+    public class func convertDateToUnixTimestampSeconds(date: Date?) -> NSNumber? {
         guard let date = date else {
             return nil
         }
         return NSNumber(value: date.timeIntervalSince1970)
     }
 
-    class func mapIntentStatus(status: STPSetupIntentStatus?) -> String {
+    public class func mapIntentStatus(status: STPSetupIntentStatus?) -> String {
         if let status = status {
             switch status {
             case STPSetupIntentStatus.succeeded: return "Succeeded"
@@ -808,7 +802,7 @@ class Mappers {
         return "Unknown"
     }
 
-    class func mapFromSetupIntentUsage(usage: STPSetupIntentUsage?) -> String {
+    public class func mapFromSetupIntentUsage(usage: STPSetupIntentUsage?) -> String {
         if let usage = usage {
             switch usage {
             case STPSetupIntentUsage.none: return "None"
@@ -821,7 +815,7 @@ class Mappers {
         return "Unknown"
     }
 
-    class func mapToPaymentIntentFutureUsage(usage: String?) -> STPPaymentIntentSetupFutureUsage {
+    public class func mapToPaymentIntentFutureUsage(usage: String?) -> STPPaymentIntentSetupFutureUsage {
         if let usage = usage {
             switch usage {
             case "None": return STPPaymentIntentSetupFutureUsage.none
@@ -834,7 +828,7 @@ class Mappers {
         return STPPaymentIntentSetupFutureUsage.unknown
     }
 
-    class func mapFromSetupIntent(setupIntent: STPSetupIntent) -> NSDictionary {
+    public class func mapFromSetupIntent(setupIntent: STPSetupIntent) -> NSDictionary {
         let intent: NSMutableDictionary = [
             "id": setupIntent.stripeID,
             "clientSecret": setupIntent.clientSecret,
@@ -872,7 +866,7 @@ class Mappers {
     }
 
     @available(iOS 13.0, *)
-    class func mapToUserInterfaceStyle(_ style: String?) -> PaymentSheet.UserInterfaceStyle {
+    public class func mapToUserInterfaceStyle(_ style: String?) -> PaymentSheet.UserInterfaceStyle {
         switch style {
         case "alwaysDark": return PaymentSheet.UserInterfaceStyle.alwaysDark
         case "alwaysLight": return PaymentSheet.UserInterfaceStyle.alwaysLight
@@ -880,15 +874,11 @@ class Mappers {
         }
     }
 
-    class func mapToReturnURL(urlScheme: String) -> String {
+    public class func mapToReturnURL(urlScheme: String) -> String {
         return urlScheme + "://safepay"
     }
 
-    class func mapToFinancialConnectionsReturnURL(urlScheme: String) -> String {
-        return urlScheme + "://financial_connections_redirect"
-    }
-
-    class func convertDateToUnixTimestampMilliseconds(date: Date?) -> String? {
+    public class func convertDateToUnixTimestampMilliseconds(date: Date?) -> String? {
         if let date = date {
             let value = date.timeIntervalSince1970 * 1000.0
             return String(format: "%.0f", value)
@@ -896,7 +886,7 @@ class Mappers {
         return nil
     }
 
-    class func mapFromCardValidationState(state: STPCardValidationState?) -> String {
+    public class func mapFromCardValidationState(state: STPCardValidationState?) -> String {
         if let state = state {
             switch state {
             case STPCardValidationState.valid: return "Valid"
@@ -908,7 +898,7 @@ class Mappers {
         return "Unknown"
     }
 
-    class func mapToPKAddPassButtonStyle(style: String?) -> PKAddPassButtonStyle {
+    public class func mapToPKAddPassButtonStyle(style: String?) -> PKAddPassButtonStyle {
         if let style = style {
             if style == "onDarkBackground" {
                 return .blackOutline
@@ -917,7 +907,7 @@ class Mappers {
         return .black
     }
 
-    class func mapFromUSBankAccountHolderType(type: STPPaymentMethodUSBankAccountHolderType?) -> String {
+    public class func mapFromUSBankAccountHolderType(type: STPPaymentMethodUSBankAccountHolderType?) -> String {
         if let type = type {
             switch type {
             case STPPaymentMethodUSBankAccountHolderType.company: return "Company"
@@ -928,7 +918,7 @@ class Mappers {
         return "Unknown"
     }
 
-    class func mapToUSBankAccountHolderType(type: String?) -> STPPaymentMethodUSBankAccountHolderType {
+    public class func mapToUSBankAccountHolderType(type: String?) -> STPPaymentMethodUSBankAccountHolderType {
         switch type {
         case "Company": return STPPaymentMethodUSBankAccountHolderType.company
         case "Individual": return STPPaymentMethodUSBankAccountHolderType.individual
@@ -936,7 +926,7 @@ class Mappers {
         }
     }
 
-    class func mapFromUSBankAccountType(type: STPPaymentMethodUSBankAccountType?) -> String {
+    public class func mapFromUSBankAccountType(type: STPPaymentMethodUSBankAccountType?) -> String {
         if let type = type {
             switch type {
             case STPPaymentMethodUSBankAccountType.savings: return "Savings"
@@ -947,7 +937,7 @@ class Mappers {
         return "Unknown"
     }
 
-    class func mapToUSBankAccountType(type: String?) -> STPPaymentMethodUSBankAccountType {
+    public class func mapToUSBankAccountType(type: String?) -> STPPaymentMethodUSBankAccountType {
         switch type {
         case "Savings": return STPPaymentMethodUSBankAccountType.savings
         case "Checking": return STPPaymentMethodUSBankAccountType.checking
@@ -955,7 +945,7 @@ class Mappers {
         }
     }
 
-    class func intToCardBrand(int: Int) -> STPCardBrand? {
+    public class func intToCardBrand(int: Int) -> STPCardBrand? {
         switch int {
         case 0:
             return STPCardBrand.JCB
@@ -980,438 +970,4 @@ class Mappers {
         }
     }
 
-    class func financialConnectionsEventToMap(_ event: FinancialConnectionsEvent) -> [String: Any] {
-        var metadata: [String: Any] = [:]
-
-        if let manualEntry = event.metadata.manualEntry {
-            metadata["manualEntry"] = manualEntry
-        }
-
-        if let institutionName = event.metadata.institutionName {
-            metadata["institutionName"] = institutionName
-        }
-
-        if let errorCode = event.metadata.errorCode {
-            metadata["errorCode"] = errorCode.rawValue
-        }
-
-        let mappedEvent: [String: Any] = [
-            "name": event.name.rawValue,
-            "financialConnectionsSessionId": event.financialConnectionsSessionId,
-            "metadata": metadata,
-        ]
-
-        return mappedEvent
-    }
-
-#if canImport(StripeCryptoOnramp)
-    class func mapFromFulfillKYCRequirementsResult(_ result: FulfillKYCRequirementsResult) -> NSDictionary {
-        switch result {
-        case .submitted:
-            return ["status": "Submitted"]
-        case .pendingVerification:
-            return ["status": "PendingVerification"]
-        case .notRequired:
-            return ["status": "NotRequired"]
-        case .canceled:
-            return Errors.createError(ErrorType.Canceled, "KYC collection was canceled")
-        }
-    }
-
-    class func mapFromPartnerTermsResult(_ result: PartnerTermsResult) -> NSDictionary {
-        switch result {
-        case .accepted:
-            return ["status": "Accepted"]
-        case .notRequired:
-            return ["status": "NotRequired"]
-        case .canceled:
-            return Errors.createError(ErrorType.Canceled, "Partner terms were canceled")
-        }
-    }
-
-    struct OnrampConfiguration {
-        let appearance: LinkAppearance
-        let cryptoCustomerId: String?
-        let countryHint: String?
-        let linkCardBrandAcceptance: PaymentSheet.CardBrandAcceptance
-    }
-
-    class func mapToOnrampConfiguration(_ params: NSDictionary) -> OnrampConfiguration {
-        let appearance: LinkAppearance = if let appearanceParams = params["appearance"] as? [String: Any?] {
-            mapToLinkAppearance(appearanceParams)
-        } else {
-            LinkAppearance()
-        }
-
-        return OnrampConfiguration(
-            appearance: appearance,
-            cryptoCustomerId: params["cryptoCustomerId"] as? String,
-            countryHint: params["countryHint"] as? String,
-            linkCardBrandAcceptance: StripeSdkImpl.computeCardBrandAcceptance(params: params, key: "linkCardBrandAcceptance")
-        )
-    }
-
-    class func mapToLinkAppearance(_ params: [String: Any?]) -> LinkAppearance {
-        let darkColors = params["darkColors"] as? [String: Any?]
-        let lightColors = params["lightColors"] as? [String: Any?]
-
-        let darkPrimaryHex = darkColors?["primary"] as? String
-        let lightPrimaryHex = lightColors?["primary"] as? String
-        let darkSelectedBorderHex = darkColors?["borderSelected"] as? String
-        let lightSelectedBorderHex = lightColors?["borderSelected"] as? String
-        let darkContentOnPrimaryHex = darkColors?["contentOnPrimary"] as? String
-        let lightContentOnPrimaryHex = lightColors?["contentOnPrimary"] as? String
-
-        let darkPrimary = darkPrimaryHex.flatMap { UIColor(hexString: $0) }
-        let lightPrimary = lightPrimaryHex.flatMap { UIColor(hexString: $0) }
-
-        let darkSelectedBorder = darkSelectedBorderHex.flatMap { UIColor(hexString: $0) }
-        let lightSelectedBorder = lightSelectedBorderHex.flatMap { UIColor(hexString: $0) }
-
-        let darkContentOnPrimary = darkContentOnPrimaryHex.flatMap { UIColor(hexString: $0) }
-        let lightContentOnPrimary = lightContentOnPrimaryHex.flatMap { UIColor(hexString: $0) }
-
-        let primary: UIColor? = if let darkPrimary, let lightPrimary {
-            UIColor { trait in
-                trait.userInterfaceStyle == .dark ? darkPrimary : lightPrimary
-            }
-        } else {
-            darkPrimary ?? lightPrimary
-        }
-
-        let selectedBorder: UIColor? = if let darkSelectedBorder, let lightSelectedBorder {
-            UIColor { trait in
-                trait.userInterfaceStyle == .dark ? darkSelectedBorder : lightSelectedBorder
-            }
-        } else {
-            darkSelectedBorder ?? lightSelectedBorder
-        }
-
-        let contentOnPrimary: UIColor? = if let darkContentOnPrimary, let lightContentOnPrimary {
-            UIColor { trait in
-                trait.userInterfaceStyle == .dark ? darkContentOnPrimary : lightContentOnPrimary
-            }
-        } else {
-            darkContentOnPrimary ?? lightContentOnPrimary
-        }
-
-        let colors: LinkAppearance.Colors? = if primary != nil || selectedBorder != nil || contentOnPrimary != nil {
-            .init(primary: primary, contentOnPrimary: contentOnPrimary, selectedBorder: selectedBorder)
-        } else {
-            nil
-        }
-
-        let primaryButtonConfiguration: LinkAppearance.PrimaryButtonConfiguration? = if let primaryButton = params["primaryButton"] as? [String: CGFloat] {
-            .init(
-                cornerRadius: primaryButton["cornerRadius"],
-                height: primaryButton["height"]
-            )
-        } else {
-            nil
-        }
-
-        let style: PaymentSheet.UserInterfaceStyle = switch params["style"] as? String ?? "" {
-        case "ALWAYS_LIGHT": .alwaysLight
-        case "ALWAYS_DARK": .alwaysDark
-        default: .automatic
-        }
-
-        return LinkAppearance(
-            colors: colors,
-            primaryButton: primaryButtonConfiguration,
-            style: style,
-            reduceLinkBranding: true
-        )
-    }
-
-    class func mapToKycAddress(_ params: [String: Any]) -> Address {
-        return Address(
-            city: normalizedString(params["city"]),
-            country: normalizedString(params["country"]),
-            line1: normalizedString(params["line1"]),
-            line2: normalizedString(params["line2"]),
-            postalCode: normalizedString(params["postalCode"]),
-            state: normalizedString(params["state"])
-        )
-    }
-
-    class func mapToKycInfo(_ params: [String: Any]) throws -> KycInfo {
-        let address = try mapOptionalKycAddress(params["address"])
-        let dateOfBirth = try mapOptionalDateOfBirth(params["dateOfBirth"])
-        let nationalities = try mapOptionalNormalizedStringArray(
-            params["nationalities"],
-            field: "nationalities"
-        )
-
-        return KycInfo(
-            firstName: normalizedString(params["firstName"]),
-            lastName: normalizedString(params["lastName"]),
-            idNumber: normalizedString(params["idNumber"]),
-            idType: IdType(rawValue: params["idType"] as? String ?? "") ?? .socialSecurityNumber,
-            address: address,
-            dateOfBirth: dateOfBirth,
-            birthCountry: normalizedString(params["birthCountry"]),
-            birthCity: normalizedString(params["birthCity"]),
-            nationalities: nationalities
-        )
-    }
-
-    class func mapFromKycInfo(_ kycInfo: KycInfo) -> [String: Any] {
-        var result: [String: Any] = [:]
-
-        if let email = kycInfo.email {
-            result["email"] = email
-        }
-        if let phone = kycInfo.phone {
-            result["phone"] = phone
-        }
-        if let rawPhone = kycInfo.rawPhone {
-            result["rawPhone"] = rawPhone
-        }
-
-        if let firstName = kycInfo.firstName {
-            result["firstName"] = firstName
-        }
-
-        if let lastName = kycInfo.lastName {
-            result["lastName"] = lastName
-        }
-
-        if let idNumber = kycInfo.idNumber {
-            result["idNumber"] = idNumber
-        }
-
-        result["idType"] = kycInfo.idType.rawValue
-
-        if let address = kycInfo.address {
-            result["address"] = mapFromKycAddress(address)
-        }
-
-        if let dateOfBirth = kycInfo.dateOfBirth {
-            result["dateOfBirth"] = mapFromDateOfBirth(dateOfBirth)
-        }
-
-        if let birthCountry = kycInfo.birthCountry {
-            result["birthCountry"] = birthCountry
-        }
-
-        if let birthCity = kycInfo.birthCity {
-            result["birthCity"] = birthCity
-        }
-
-        if let nationalities = kycInfo.nationalities {
-            result["nationalities"] = nationalities
-        }
-
-        return result
-    }
-
-    class func mapFromKycAddress(_ address: Address) -> [String: Any] {
-        var result: [String: Any] = [:]
-
-        if let city = address.city {
-            result["city"] = city
-        }
-
-        if let country = address.country {
-            result["country"] = country
-        }
-
-        if let line1 = address.line1 {
-            result["line1"] = line1
-        }
-
-        if let line2 = address.line2 {
-            result["line2"] = line2
-        }
-
-        if let postalCode = address.postalCode {
-            result["postalCode"] = postalCode
-        }
-
-        if let state = address.state {
-            result["state"] = state
-        }
-
-        return result
-    }
-
-    class func mapFromDateOfBirth(_ dateOfBirth: KycInfo.DateOfBirth) -> [String: Int] {
-        [
-            "day": dateOfBirth.day,
-            "month": dateOfBirth.month,
-            "year": dateOfBirth.year,
-        ]
-    }
-
-    class func mapToComplianceIdentifier(_ params: [String: Any]) throws -> ComplianceIdentifier {
-        guard let type = normalizedString(params["type"]) else {
-            throw ComplianceIdentifierError.invalidField("type")
-        }
-
-        guard let value = normalizedString(params["value"]) else {
-            throw ComplianceIdentifierError.invalidField("value")
-        }
-
-        return ComplianceIdentifier(type: ComplianceIdentifierType(rawValue: type), value: value)
-    }
-
-    class func mapFromComplianceIdentifierRequirements(_ requirements: ComplianceIdentifierRequirements) -> [String: Any] {
-        [
-            "identifiers": requirements.identifiers.map(mapFromComplianceIdentifierRequirement),
-            "alternatives": requirements.alternatives.map(mapFromComplianceIdentifierAlternativeGroup),
-            "carfTinRequired": requirements.carfTinRequired,
-        ]
-    }
-
-    class func mapFromSubmitIdentifiersResult(_ result: SubmitIdentifiersResult) -> [String: Any] {
-        [
-            "completed": result.completed,
-            "identifiers": result.identifiers.map(mapFromComplianceIdentifierRequirement),
-            "alternatives": result.alternatives.map(mapFromComplianceIdentifierAlternativeGroup),
-            "carfTinRequired": result.carfTinRequired,
-            "invalidIdentifiers": result.invalidIdentifiers.map(\.rawValue),
-        ]
-    }
-
-    class func mapFromWalletOwnershipChallenge(_ challenge: WalletOwnershipChallenge) -> [String: Any] {
-        [
-            "challengeId": challenge.challengeId,
-            "walletAddress": challenge.walletAddress,
-            "network": challenge.network.rawValue,
-            "message": challenge.message,
-            "expiresAt": challenge.expiresAt,
-        ]
-    }
-
-    class func mapFromCryptoConsumerWallet(_ wallet: CryptoConsumerWallet) -> [String: Any] {
-        [
-            "id": wallet.id,
-            "walletAddress": wallet.walletAddress,
-            "network": wallet.network.rawValue,
-            "verifiedOwnership": wallet.verifiedOwnership,
-        ]
-    }
-
-    private class func mapFromComplianceIdentifierRequirement(_ requirement: ComplianceIdentifierRequirement) -> [String: String] {
-        [
-            "type": requirement.type.rawValue,
-            "regulation": requirement.regulation.rawValue,
-        ]
-    }
-
-    private class func mapFromComplianceIdentifierAlternativeGroup(_ group: ComplianceIdentifierAlternativeGroup) -> [String: [String]] {
-        [
-            "originalMissingIdentifiers": group.originalMissingIdentifiers.map(\.rawValue),
-            "alternativeMissingIdentifiers": group.alternativeMissingIdentifiers.map(\.rawValue),
-        ]
-    }
-
-    private class func mapOptionalKycAddress(_ value: Any?) throws -> Address? {
-        guard let value else {
-            return nil
-        }
-
-        guard let addressParams = value as? [String: Any] else {
-            throw KycInfoError.invalidField("address")
-        }
-
-        return mapToKycAddress(addressParams)
-    }
-
-    private class func mapOptionalDateOfBirth(_ value: Any?) throws -> KycInfo.DateOfBirth? {
-        guard let value else {
-            return nil
-        }
-
-        guard let dateOfBirthParams = value as? [String: Any] else {
-            throw KycInfoError.invalidField("dateOfBirth")
-        }
-
-        guard
-            let day = intValue(dateOfBirthParams["day"]),
-            let month = intValue(dateOfBirthParams["month"]),
-            let year = intValue(dateOfBirthParams["year"])
-        else {
-            throw KycInfoError.invalidField("dateOfBirth")
-        }
-
-        return KycInfo.DateOfBirth(day: day, month: month, year: year)
-    }
-
-    private class func intValue(_ value: Any?) -> Int? {
-        if let intValue = value as? Int {
-            return intValue
-        }
-
-        if let number = value as? NSNumber {
-            return number.intValue
-        }
-
-        return nil
-    }
-
-    private class func mapOptionalNormalizedStringArray(
-        _ value: Any?,
-        field: String
-    ) throws -> [String]? {
-        guard let value else {
-            return nil
-        }
-
-        guard let values = value as? [Any] else {
-            throw KycInfoError.invalidField(field)
-        }
-
-        let normalizedValues = try values.map { value in
-            guard let normalizedValue = normalizedString(value) else {
-                throw KycInfoError.invalidField(field)
-            }
-
-            return normalizedValue
-        }
-
-        return normalizedValues.isEmpty ? nil : normalizedValues
-    }
-
-    private class func normalizedString(_ value: Any?) -> String? {
-        guard let stringValue = value as? String else {
-            return nil
-        }
-
-        let trimmed = stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    class func paymentMethodDisplayDataToMap(_ paymentMethodDisplayData: PaymentMethodDisplayData) -> [String: String] {
-        let type = switch paymentMethodDisplayData.paymentMethodType {
-        case .card:
-            "Card"
-        case .bankAccount:
-            "BankAccount"
-        case .applePay:
-            "ApplePay"
-        }
-
-        var result = [
-            "icon": "data:image/png;base64," + (paymentMethodDisplayData.icon.pngData()?.base64EncodedString(options: []) ?? ""),
-            "label": paymentMethodDisplayData.label,
-            "type": type,
-        ]
-
-        if let sublabel = paymentMethodDisplayData.sublabel {
-            result["sublabel"] = sublabel
-        }
-
-        return result
-    }
-
-    enum KycInfoError: Swift.Error {
-        case invalidField(String)
-    }
-
-    enum ComplianceIdentifierError: Swift.Error {
-        case invalidField(String)
-    }
-#endif
 }

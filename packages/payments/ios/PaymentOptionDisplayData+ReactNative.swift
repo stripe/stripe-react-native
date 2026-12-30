@@ -10,7 +10,7 @@ import StripePaymentSheet
 
 extension EmbeddedPaymentElement.PaymentOptionDisplayData {
     /// Convert `PaymentOptionDisplayData` into a dictionary compatible with React Native bridge.
-    func toDictionary() -> [String: Any] {
+    public func toDictionary() -> [String: Any] {
         // Convert UIImage to Base64
         let imageBase64: String = {
             guard let data = image.pngData() else { return "" }

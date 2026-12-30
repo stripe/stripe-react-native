@@ -1,6 +1,8 @@
 import PassKit
 @testable import stripe_react_native
 @_spi(ExperimentalAllowsRemovalOfLastSavedPaymentMethodAPI) @_spi(ReactNativeSDK) @_spi(CardFundingFilteringPrivatePreview) import StripePaymentSheet
+import StripeReactNativeCore
+@testable import StripeReactNativePayments
 import XCTest
 
 private final class IntentErrorEmitter: NSObject, StripeSdkEmitter {
@@ -979,7 +981,7 @@ class PaymentSheetUtilsTests: XCTestCase {
     }
 
     func test_initPaymentSheet_invalidIntentConfiguration_resolvesFailed() {
-        let sdk = StripeSdkImpl()
+        let sdk = stripe_react_native.StripeSdkImpl()
         let params: NSDictionary = ["intentConfiguration": [:]]
         var resolved: Any?
         sdk.initPaymentSheet(params: params, resolver: { resolved = $0 }, rejecter: { _, _, _ in
@@ -989,7 +991,7 @@ class PaymentSheetUtilsTests: XCTestCase {
     }
 
     func test_createEmbeddedPaymentElement_invalidIntent_emitsLoadingFailed() {
-        let sdk = StripeSdkImpl()
+        let sdk = stripe_react_native.StripeSdkImpl()
         let emitter = IntentErrorEmitter()
         sdk.emitter = emitter
         var resolved: Any? = "unset"
@@ -1009,7 +1011,7 @@ class PaymentSheetUtilsTests: XCTestCase {
     }
 
     func test_updateEmbeddedPaymentElement_invalidIntent_resolvesFailed() {
-        let sdk = StripeSdkImpl()
+        let sdk = stripe_react_native.StripeSdkImpl()
         var resolved: Any?
         sdk.updateEmbeddedPaymentElement(intentConfig: [:], resolve: { resolved = $0 }, reject: { _, _, _ in
             XCTFail("updateEmbeddedPaymentElement should resolve the intent error")
