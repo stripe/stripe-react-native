@@ -12,11 +12,14 @@ import com.reactnativestripesdk.utils.mapToAddress
 import com.reactnativestripesdk.utils.mapToBillingDetails
 import com.reactnativestripesdk.utils.mapToPaymentMethodType
 import com.reactnativestripesdk.utils.mapToPreferredNetworks
+import com.reactnativestripesdk.utils.parseCustomPaymentMethods
+import com.reactnativestripesdk.utils.readableArrayOf
 import com.reactnativestripesdk.utils.readableMapOf
 import com.stripe.android.model.CardBrand
 import com.stripe.android.model.PaymentIntent
 import com.stripe.android.model.PaymentMethod
 import com.stripe.android.model.StripeIntent
+import com.stripe.android.paymentsheet.PaymentSheet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -156,6 +159,199 @@ class PaymentMappersTest {
   fun mapToPreferredNetworks_OnlyInvalidIndices_ReturnsEmptyList() {
     val result = mapToPreferredNetworks(listOf(99, -1, 100))
     assertTrue(result.isEmpty())
+  }
+
+  @Test
+  fun parseCustomPaymentMethods_NullConfig_ReturnsEmptyList() {
+    val result = parseCustomPaymentMethods(null)
+    assertTrue(result.isEmpty())
+  }
+
+  @Test
+  fun parseCustomPaymentMethods_EmptyMap_ReturnsEmptyList() {
+    val params = readableMapOf()
+    val result = parseCustomPaymentMethods(params)
+    assertTrue(result.isEmpty())
+  }
+
+  @Test
+  fun parseCustomPaymentMethods_NoCustomPaymentMethodsKey_ReturnsEmptyList() {
+    val params =
+      readableMapOf(
+        "someOtherKey" to "value",
+      )
+    val result = parseCustomPaymentMethods(params)
+    assertTrue(result.isEmpty())
+  }
+
+  @Test
+  fun parseCustomPaymentMethods_EmptyArray_ReturnsEmptyList() {
+    val params =
+      readableMapOf(
+        "customPaymentMethods" to readableArrayOf(),
+      )
+    val result = parseCustomPaymentMethods(params)
+    assertTrue(result.isEmpty())
+  }
+
+  @Test
+  fun parseCustomPaymentMethods_SingleValidMethod_ReturnsSingleItem() {
+    val params =
+      readableMapOf(
+        "customPaymentMethods" to
+          readableArrayOf(
+            readableMapOf(
+              "id" to "cpmt_test123",
+            ),
+          ),
+      )
+
+    val result = parseCustomPaymentMethods(params)
+    assertEquals(1, result.size)
+    assertEquals("cpmt_test123", result[0].id)
+  }
+
+  @Test
+  fun parseCustomPaymentMethods_WithSubtitle_ReturnsWithSubtitle() {
+    val params =
+      readableMapOf(
+        "customPaymentMethods" to
+          readableArrayOf(
+            readableMapOf(
+              "id" to "cpmt_test123",
+              "subtitle" to "Pay later with installments",
+            ),
+          ),
+      )
+
+    val result = parseCustomPaymentMethods(params)
+    assertEquals(1, result.size)
+    assertEquals(
+      PaymentSheet.CustomPaymentMethod("cpmt_test123", "Pay later with installments", false),
+      result[0],
+    )
+  }
+
+  @Test
+  fun parseCustomPaymentMethods_WithDisableBillingDetailCollectionTrue_ReturnsValidObject() {
+    val params =
+      readableMapOf(
+        "customPaymentMethods" to
+          readableArrayOf(
+            readableMapOf(
+              "id" to "cpmt_test123",
+              "disableBillingDetailCollection" to true,
+            ),
+          ),
+      )
+
+    val result = parseCustomPaymentMethods(params)
+    assertEquals(1, result.size)
+    assertEquals(
+      PaymentSheet.CustomPaymentMethod("cpmt_test123", null as String?, true),
+      result[0],
+    )
+  }
+
+  @Test
+  fun parseCustomPaymentMethods_WithDisableBillingDetailCollectionFalse_ReturnsValidObject() {
+    val params =
+      readableMapOf(
+        "customPaymentMethods" to
+          readableArrayOf(
+            readableMapOf(
+              "id" to "cpmt_test123",
+              "disableBillingDetailCollection" to false,
+            ),
+          ),
+      )
+
+    val result = parseCustomPaymentMethods(params)
+    assertEquals(1, result.size)
+    assertEquals(
+      PaymentSheet.CustomPaymentMethod("cpmt_test123", null as String?, false),
+      result[0],
+    )
+  }
+
+  @Test
+  fun parseCustomPaymentMethods_MultipleValidMethods_ReturnsAll() {
+    val params =
+      readableMapOf(
+        "customPaymentMethods" to
+          readableArrayOf(
+            readableMapOf(
+              "id" to "cpmt_test1",
+              "subtitle" to "Method 1",
+            ),
+            readableMapOf(
+              "id" to "cpmt_test2",
+              "subtitle" to "Method 2",
+              "disableBillingDetailCollection" to true,
+            ),
+            readableMapOf(
+              "id" to "cpmt_test3",
+            ),
+          ),
+      )
+
+    val result = parseCustomPaymentMethods(params)
+    assertEquals(3, result.size)
+    assertEquals(
+      PaymentSheet.CustomPaymentMethod("cpmt_test1", "Method 1", false),
+      result[0],
+    )
+    assertEquals(
+      PaymentSheet.CustomPaymentMethod("cpmt_test2", "Method 2", true),
+      result[1],
+    )
+    assertEquals("cpmt_test3", result[2].id)
+  }
+
+  @Test
+  fun parseCustomPaymentMethods_MissingIdField_SkipsThatMethod() {
+    val params =
+      readableMapOf(
+        "customPaymentMethods" to
+          readableArrayOf(
+            readableMapOf(
+              "id" to "cpmt_valid",
+            ),
+            readableMapOf(
+              "subtitle" to "No ID here",
+            ),
+            readableMapOf(
+              "id" to "cpmt_valid2",
+            ),
+          ),
+      )
+
+    val result = parseCustomPaymentMethods(params)
+    // Only methods with id should be included
+    assertEquals(2, result.size)
+    assertEquals("cpmt_valid", result[0].id)
+    assertEquals("cpmt_valid2", result[1].id)
+  }
+
+  @Test
+  fun parseCustomPaymentMethods_NullIdField_SkipsThatMethod() {
+    val params =
+      readableMapOf(
+        "customPaymentMethods" to
+          readableArrayOf(
+            readableMapOf(
+              "id" to "cpmt_valid",
+            ),
+            readableMapOf(
+              "id" to null,
+              "subtitle" to "Null ID",
+            ),
+          ),
+      )
+
+    val result = parseCustomPaymentMethods(params)
+    assertEquals(1, result.size)
+    assertEquals("cpmt_valid", result[0].id)
   }
 }
 
