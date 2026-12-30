@@ -14,7 +14,9 @@
           "default",
           "{workspaceRoot}/package.json",
           "{workspaceRoot}/packages/*/package.json",
-          "{workspaceRoot}/packages/*/src/**/*"
+          "{workspaceRoot}/packages/*/src/**/*",
+          "{workspaceRoot}/ios/**/*",
+          "{workspaceRoot}/packages/*/ios/**/*"
         ]
       }
     }
