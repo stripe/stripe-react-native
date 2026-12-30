@@ -1,5 +1,21 @@
 # Migration Guide
 
+## Platform floor
+
+Android `minSdkVersion` 24, iOS 15.0, and the React Native new architecture are required. This SDK depends on `stripe-android` 24.3.0. Android `compileSdkVersion` must be 37 or higher. [Migrating to 1.0](docs/migration-1.0.md) restates those floors and the settings to update.
+
+Update your app's `android/build.gradle`:
+
+```groovy
+android {
+    compileSdkVersion 37
+
+    defaultConfig {
+        minSdkVersion 24
+    }
+}
+```
+
 ## Migrating from versions < 0.86.0
 SDK v0.86.0 introduces breaking changes organized into two categories:
 
@@ -78,13 +94,13 @@ See [Stripe iOS SDK resolution](https://github.com/stripe/stripe-react-native#io
 
 ### Android SDK 36 requirement (stripe-android 23.x)
 
-Recent versions of `@stripe/stripe-react-native` depend on `stripe-android 23.x`, which requires:
+SDK v0.78.0 depended on `stripe-android 23.x`, which required:
 
 - `compileSdkVersion` 36
 - `targetSdkVersion` 36
 - `minSdkVersion` 23
 
-Update your app's `android/build.gradle`:
+Update your app's `android/build.gradle` for that release:
 
 ```groovy
 android {
@@ -99,7 +115,7 @@ android {
 
 If you cannot upgrade to Android SDK 36, pin to an older `@stripe/stripe-react-native` version that uses `stripe-android` 22.x or earlier.
 
-This is an Android-specific build requirement and does not affect iOS.
+This is an Android-specific build requirement and does not affect iOS. Current releases require the [platform floor](#platform-floor) above.
 
 ## Migrating from versions < 0.29.0
 
