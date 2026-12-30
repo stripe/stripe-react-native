@@ -1,4 +1,7 @@
 import type NativeStripePaymentsModuleType from './specs/NativeStripePaymentsModule';
+import * as PaymentIntent from './types/paymentIntent';
+
+export { PaymentIntent };
 
 // The spec calls TurboModuleRegistry.getEnforcing at module scope. A direct
 // re-export would run that for every import of this entry, before tests can
