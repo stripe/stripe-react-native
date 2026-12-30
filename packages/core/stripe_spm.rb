@@ -52,12 +52,16 @@
 #        `Identity` package trait it needs when the Onramp subspec is
 #        installed (`spm_dependency` silently ignores subspec declarations;
 #        see `link_onramp_product`). That link stays on the umbrella.
-#      - points the umbrella's linker at stripe_spm_link.sh so the umbrella
-#        re-exports core's dynamic StripePayments product instead of also
-#        absorbing StripePayments.o, StripeCore.o, and Stripe3DS2.o (see
-#        `use_single_stripe_payments_image!`). Those three objects are the
-#        dynamic product. Linking them into both binaries gives the process
-#        two STPAPIClient.shared singletons.
+#      - points stripe_spm_link.sh at each pod target whose link line
+#        contains the dynamic StripePayments product, and at the payments
+#        pod when StripePaymentSheet, StripePaymentsUI, and StripeApplePay
+#        compile StripePayments.o, StripeCore.o, and Stripe3DS2.o into that
+#        binary (see `use_single_stripe_payments_image!`). Those three
+#        objects are the dynamic product. Linking them into a second binary
+#        gives the process two STPAPIClient.shared singletons. React Native
+#        attaches StripePayments to stripe-react-native-core. The umbrella
+#        declares only StripeFinancialConnections and StripeIssuing, so its
+#        link line does not include the product.
 #
 #    `run_podfile_post_integrate_hooks` (the user-project stage):
 #      - maintains a build phase on the app target that embeds SPM-built
@@ -69,8 +73,11 @@
 #        one bundle per CFBundleIdentifier. Xcode can leave both
 #        StripePayments.framework and StripePayments_-HASH_PackageProduct.framework
 #        in PackageFrameworks, and both use stripe-ios-spm.StripePayments.
-#        Installing both fails with a duplicate bundle identifier. The pods
-#        link the PackageProduct image, so that is the one that is embedded.
+#        Installing both fails with a duplicate bundle identifier.
+#        StripePaymentsUI and StripePaymentSheet load
+#        StripePayments.framework when that module is a dynamic library, so
+#        that image is the one that is embedded. When only the PackageProduct
+#        image is dynamic, that is the one that is embedded.
 #        An already-embedded framework is removed only when it is the other
 #        image of a CFBundleIdentifier this phase is about to embed. Pod
 #        frameworks such as StripeReactNativeCore.framework stay; CocoaPods
@@ -157,8 +164,11 @@ module StripeSPM
   # install.
   MINIMUM_COCOAPODS_VERSION = '1.10'.freeze
 
-  # The Swift package products the Core subspec needs. This list must be kept in sync
-  # with the CocoaPods fallback dependencies in stripe-react-native.podspec.
+  # The Swift package products the Core subspec needs. The umbrella sources
+  # still import these products, so they stay on the umbrella even though the
+  # payments pod also declares StripePaymentSheet, StripePaymentsUI, and
+  # StripeApplePay. This list must be kept in sync with the CocoaPods fallback
+  # dependencies in stripe-react-native.podspec.
   CORE_PRODUCTS = %w[
     Stripe
     StripePaymentSheet
@@ -205,13 +215,13 @@ module StripeSPM
   # target, or from Xcode emitting the target framework beside the product,
   # and that bundle uses the same identifier. CocoaPods' embed phase does not
   # copy either one. This script does, and installd rejects the app when both
-  # are in Frameworks. The core and umbrella pods link the PackageProduct
-  # binary, so that image is the one that stays. Any other image of that
-  # identifier is left out of the copy set. A copy already in the app is
-  # removed only when its CFBundleIdentifier is one of those chosen
-  # identifiers and its basename is not the chosen image. That drops
-  # StripePayments.framework when StripePayments_-HASH_PackageProduct.framework
-  # is the image being embedded. It leaves StripeReactNativeCore.framework,
+  # are in Frameworks. StripePaymentsUI and StripePaymentSheet load
+  # StripePayments.framework when that module is dynamic, so that image is
+  # the one that stays. When only the PackageProduct image is dynamic, that
+  # image stays. Any other image of that identifier is left out of the copy
+  # set. A copy already in the app is removed only when its
+  # CFBundleIdentifier is one of those chosen identifiers and its basename
+  # is not the chosen image. It leaves StripeReactNativeCore.framework,
   # which "[CP] Embed Pods Frameworks" already copied and whose identifier is
   # not an SPM product this script selects.
   #
@@ -220,8 +230,11 @@ module StripeSPM
   #   - Uses file(1) to skip statically linked frameworks: those are already
   #     linked into their consumers, and embedding a static framework in the
   #     bundle can fail App Store validation.
-  #   - Keeps one framework per CFBundleIdentifier, preferring a
-  #     *_PackageProduct.framework when both images exist.
+  #   - Keeps one framework per CFBundleIdentifier. For StripePayments,
+  #     prefers StripePayments.framework when that module is dynamic,
+  #     because StripePaymentsUI and StripePaymentSheet load that install
+  #     name. Otherwise prefers *_PackageProduct.framework when both
+  #     images exist.
   #   - Strips Headers/PrivateHeaders/Modules, which don't belong in a shipped
   #     app bundle.
   #   - Re-signs with --preserve-metadata so the frameworks pick up the app's
@@ -274,11 +287,15 @@ module StripeSPM
       printf '%s\t%s\t%s\n' "$ID" "$NAME" "$FRAMEWORK" >> "$work/rows"
     done < "$work/candidates"
     : > "$work/product_ids"
+    payments_module=""
     while IFS="$(printf '\t')" read -r ID NAME _PATH; do
       [ -n "$ID" ] || continue
       case "$NAME" in
         *_PackageProduct)
           printf '%s\n' "$ID" >> "$work/product_ids"
+          ;;
+        StripePayments)
+          payments_module="$ID"
           ;;
       esac
     done < "$work/rows"
@@ -287,7 +304,12 @@ module StripeSPM
     : > "$work/chosen_ids"
     while IFS="$(printf '\t')" read -r ID NAME FRAMEWORK; do
       [ -n "$FRAMEWORK" ] || continue
-      if grep -Fxq "$ID" "$work/product_ids"; then
+      if [ -n "$payments_module" ] && [ "$ID" = "$payments_module" ]; then
+        case "$NAME" in
+          StripePayments) ;;
+          *) continue ;;
+        esac
+      elif grep -Fxq "$ID" "$work/product_ids"; then
         case "$NAME" in
           *_PackageProduct) ;;
           *) continue ;;
@@ -437,10 +459,10 @@ module StripeSPM
 
       verify_dynamic_linkage!(core_target)
       package = find_package_reference!(installer)
+      use_single_stripe_payments_image!(installer)
       return if umbrella_target.nil?
 
       link_onramp_product(installer, umbrella_target, package)
-      use_single_stripe_payments_image!(installer)
     end
 
     # User-project stage. Called by the post_integrate hook at the bottom of
@@ -672,23 +694,42 @@ module StripeSPM
       native_target.package_product_dependencies << product
     end
 
-    # Core links StripePayments as a dynamic package product (StripePayments.o,
-    # StripeCore.o, and Stripe3DS2.o). The umbrella's other products are static,
-    # and Xcode also copies those three objects into the umbrella binary. The
-    # SDK writes STPAPIClient.shared in the dynamic product. Tests and umbrella
-    # code read the copy defined in the umbrella. stripe_spm_link.sh drops the
-    # three objects from the umbrella link when that product is already on the
-    # link line, and re-exports the product so clients of the umbrella bind the
-    # same singleton. CORE_PRODUCTS stays as it is. The script no-ops when the
-    # dynamic product is absent, so a static-only link is unchanged.
+    # React Native's spm.rb attaches each product to the pod target whose name
+    # is the spec name. StripePayments therefore lands on stripe-react-native-core,
+    # and that target's link line is the one that contains
+    # StripePayments_-*_PackageProduct. stripe_spm_link.sh re-exports that token
+    # when it is already an argument. It also drops StripePayments.o, StripeCore.o,
+    # and Stripe3DS2.o from a link file list when the token is absent, so the
+    # payments binary does not keep a second image. A file list with none of
+    # those objects is forwarded unchanged, unless it already lists an object
+    # the wrapper reexports. StripeApplePay and StripePaymentSheet are
+    # automatic: the wrapper keeps -reexport_framework when Name.framework is
+    # on a -F path. When Xcode emits a hashed PackageProduct framework, it
+    # re-exports that framework and does not link Name.o. Otherwise it
+    # reexports Name.o from that directory or from the products directory
+    # that contains it, and drops that path from the link file list so the
+    # linker sees it once. The umbrella declares
+    # StripeFinancialConnections and StripeIssuing only and is not pointed at
+    # the wrapper.
+    #
+    # StripePaymentSheet, StripePaymentsUI, and StripeApplePay are static and
+    # depend on StripePayments, StripeCore, and Stripe3DS2. Linking them compiles
+    # those same objects into the payments binary, so that target gets the
+    # wrapper too.
     def use_single_stripe_payments_image!(installer)
-      native = installer.pods_project.targets.find { |target| target.name == POD_NAME }
-      return if native.nil? || !native.respond_to?(:build_configurations)
-
       script = File.expand_path('stripe_spm_link.sh', __dir__)
-      native.build_configurations.each do |config|
-        config.build_settings['LD'] = script
-        config.build_settings['LDPLUSPLUS'] = script
+      watched = %w[StripePayments StripePaymentSheet StripePaymentsUI StripeApplePay]
+      installer.pods_project.targets.each do |native|
+        next unless native.respond_to?(:package_product_dependencies)
+        next unless native.respond_to?(:build_configurations)
+
+        product_names = native.package_product_dependencies.map(&:product_name)
+        next if (product_names & watched).empty?
+
+        native.build_configurations.each do |config|
+          config.build_settings['LD'] = script
+          config.build_settings['LDPLUSPLUS'] = script
+        end
       end
     end
 

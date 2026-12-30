@@ -41,10 +41,28 @@ Dir.mktmpdir('stripe-spm-embed') do |work|
   File.write(File.join(work, 'embed.sh'), script)
   _out, err, status = Open3.capture3(env, 'bash', File.join(work, 'embed.sh'))
   abort err unless status.success?
+  chosen = File.join(dest_root, 'Frameworks', 'StripePayments.framework')
+  rejected = File.join(dest_root, 'Frameworks', 'StripePayments_demo_PackageProduct.framework')
+  abort 'StripePayments.framework was not embedded' unless File.directory?(chosen)
+  abort 'PackageProduct framework was embedded beside StripePayments.framework' if File.directory?(rejected)
+end
+
+Dir.mktmpdir('stripe-spm-embed-product') do |work|
+  search = File.join(work, 'PackageFrameworks')
+  dest_root = File.join(work, 'Build')
+  framework(search, 'StripePayments_demo_PackageProduct.framework', 'com.stripe.payments')
+  env = {
+    'TARGET_BUILD_DIR' => dest_root,
+    'FRAMEWORKS_FOLDER_PATH' => 'Frameworks',
+    'BUILT_PRODUCTS_DIR' => work,
+    'OBJROOT' => File.join(work, 'missing'),
+    'PLATFORM_NAME' => 'iphonesimulator'
+  }
+  File.write(File.join(work, 'embed.sh'), script)
+  _out, err, status = Open3.capture3(env, 'bash', File.join(work, 'embed.sh'))
+  abort err unless status.success?
   chosen = File.join(dest_root, 'Frameworks', 'StripePayments_demo_PackageProduct.framework')
-  rejected = File.join(dest_root, 'Frameworks', 'StripePayments.framework')
   abort 'PackageProduct framework was not embedded' unless File.directory?(chosen)
-  abort 'non-product framework was embedded' if File.directory?(rejected)
 end
 
 load spm
@@ -73,7 +91,8 @@ StripeSPM.activate!('27.0.0')
 
 Target = Struct.new(:pod_name)
 BuildConfig = Struct.new(:build_settings)
-UmbrellaNativeTarget = Struct.new(:name, :build_configurations)
+FakeProduct = Struct.new(:product_name)
+UmbrellaNativeTarget = Struct.new(:name, :build_configurations, :package_product_dependencies)
 PodsProject = Struct.new(:targets)
 Installer = Struct.new(:pod_targets, :pods_project)
 $embed_calls = []
@@ -94,9 +113,12 @@ class << StripeSPM
 end
 
 def installer_with(*pod_names)
+  products = []
+  products << FakeProduct.new('StripePayments') if pod_names.include?('stripe-react-native')
   native = UmbrellaNativeTarget.new(
     'stripe-react-native',
-    [BuildConfig.new({})]
+    [BuildConfig.new({})],
+    products
   )
   Installer.new(
     pod_names.map { |name| Target.new(name) },

@@ -13,10 +13,12 @@ mkdir -p "$toolchain/usr/bin"
 cat > "$toolchain/usr/bin/clang++" << 'EOF'
 #!/bin/bash
 printf '%s\n' "$@" > "$CLANG_LOG"
+prev=""
 for arg in "$@"; do
-  if [[ -f "$arg" ]]; then
+  if [[ "$prev" == "-filelist" && -f "$arg" ]]; then
     cp "$arg" "$CLANG_LOG.filelist"
   fi
+  prev="$arg"
 done
 EOF
 chmod 755 "$toolchain/usr/bin/clang++"
@@ -51,5 +53,113 @@ expected=$(printf '%s\n' -o "$work/out" "$work/libFoo.a")
 if [ "$got" != "$expected" ]; then
   echo "product-absent link was rewritten" >&2
   printf 'got:\n%s\nexpected:\n%s\n' "$got" "$expected" >&2
+  exit 1
+fi
+
+: > "$CLANG_LOG"
+"$link" -filelist "$work/inputs" "$work/StripePayments.framework/StripePayments"
+grep -q -- '-reexport_library' "$CLANG_LOG"
+grep -q -- "$work/StripePayments.framework/StripePayments" "$CLANG_LOG"
+grep -q '/tmp/Keep.o' "$CLANG_LOG.filelist"
+if grep -q -E '/tmp/Stripe(Payments|Core|3DS2)\.o' "$CLANG_LOG.filelist"; then
+  echo "StripePayments.framework link kept a Stripe object" >&2
+  exit 1
+fi
+
+: > "$CLANG_LOG"
+"$link" -filelist "$work/inputs" \
+  "$work/StripePayments.framework/StripePayments" \
+  "$work/StripeCore.framework/StripeCore" \
+  "$work/Stripe3DS2.framework/Stripe3DS2"
+grep -q -- "$work/StripeCore.framework/StripeCore" "$CLANG_LOG"
+grep -q -- "$work/Stripe3DS2.framework/Stripe3DS2" "$CLANG_LOG"
+reexport_count=$(grep -c -- '-reexport_library' "$CLANG_LOG" || true)
+if [[ "$reexport_count" -lt 3 ]]; then
+  echo "StripeCore and Stripe3DS2 were not re-exported with StripePayments" >&2
+  cat "$CLANG_LOG" >&2
+  exit 1
+fi
+
+mkdir -p "$work/PackageFrameworks/StripePayments_-demo_PackageProduct.framework"
+: > "$work/PackageFrameworks/StripePayments_-demo_PackageProduct.framework/StripePayments_-demo_PackageProduct"
+: > "$CLANG_LOG"
+"$link" -F "$work/PackageFrameworks" -filelist "$work/inputs" \
+  "$work/StripePayments.framework/StripePayments"
+grep -q -- "$work/StripePayments.framework/StripePayments" "$CLANG_LOG"
+if grep -q -- "$work/PackageFrameworks/StripePayments_-demo_PackageProduct.framework/StripePayments_-demo_PackageProduct" "$CLANG_LOG"; then
+  echo "StripePayments.framework was rewritten to the PackageProduct image" >&2
+  cat "$CLANG_LOG" >&2
+  exit 1
+fi
+
+# Hashed StripePaymentSheet PackageProduct is the dynamic image. Do not fall
+# back to StripePaymentSheet.o, which would compile a second copy.
+mkdir -p "$work/PackageFrameworks/StripePaymentSheet_-demo_PackageProduct.framework"
+: > "$work/PackageFrameworks/StripePaymentSheet_-demo_PackageProduct.framework/StripePaymentSheet_-demo_PackageProduct"
+: > "$work/StripePaymentSheet.o"
+: > "$CLANG_LOG"
+"$link" -F "$work/PackageFrameworks" \
+  -Wl,-reexport_framework,StripePaymentSheet \
+  "$work/PackageFrameworks/StripePaymentSheet_-demo_PackageProduct.framework/StripePaymentSheet_-demo_PackageProduct"
+if ! grep -q -- 'StripePaymentSheet_-demo_PackageProduct' "$CLANG_LOG"; then
+  echo "hashed PaymentSheet framework was not re-exported" >&2
+  cat "$CLANG_LOG" >&2
+  exit 1
+fi
+if grep -q -- "$work/StripePaymentSheet.o" "$CLANG_LOG"; then
+  echo "hashed PaymentSheet framework fell back to StripePaymentSheet.o" >&2
+  cat "$CLANG_LOG" >&2
+  exit 1
+fi
+if grep -q -- '-Wl,-reexport_framework,StripePaymentSheet$' "$CLANG_LOG"; then
+  echo "hashed PaymentSheet framework kept the unhashed reexport name" >&2
+  cat "$CLANG_LOG" >&2
+  exit 1
+fi
+
+printf '%s\n' \
+  "/tmp/Keep.o" \
+  "$work/StripePaymentSheet.o" > "$work/paymentsheet-inputs"
+: > "$CLANG_LOG"
+"$link" -filelist "$work/paymentsheet-inputs" \
+  "$work/PackageFrameworks/StripePaymentSheet_-demo_PackageProduct.framework/StripePaymentSheet_-demo_PackageProduct"
+grep -q '/tmp/Keep.o' "$CLANG_LOG.filelist"
+if grep -q 'StripePaymentSheet.o' "$CLANG_LOG.filelist"; then
+  echo "dynamic PaymentSheet link kept StripePaymentSheet.o" >&2
+  cat "$CLANG_LOG.filelist" >&2
+  exit 1
+fi
+grep -q -- '-reexport_library' "$CLANG_LOG"
+grep -q -- 'StripePaymentSheet_-demo_PackageProduct' "$CLANG_LOG"
+
+# Umbrella links StripeReactNativePayments, which already re-exports PaymentSheet.
+mkdir -p "$work/StripeReactNativePayments.framework"
+: > "$work/StripeReactNativePayments.framework/StripeReactNativePayments"
+printf '%s\n' \
+  "/tmp/Keep.o" \
+  "$work/StripePaymentSheet.o" \
+  "$work/StripePaymentsUI.o" \
+  "$work/StripeApplePay.o" > "$work/umbrella-inputs"
+: > "$CLANG_LOG"
+"$link" -filelist "$work/umbrella-inputs" \
+  "$work/StripeReactNativePayments.framework/StripeReactNativePayments"
+grep -q '/tmp/Keep.o' "$CLANG_LOG.filelist"
+if grep -q -E 'Stripe(PaymentSheet|PaymentsUI|ApplePay)\.o' "$CLANG_LOG.filelist"; then
+  echo "umbrella link kept a payment product object" >&2
+  cat "$CLANG_LOG.filelist" >&2
+  exit 1
+fi
+
+printf '%s\n' \
+  "/tmp/Keep.o" \
+  "$work/StripeFinancialConnectionsLite.o" > "$work/fclite-inputs"
+: > "$work/StripeFinancialConnectionsLite.o"
+: > "$CLANG_LOG"
+"$link" -filelist "$work/fclite-inputs" \
+  "$work/PackageFrameworks/StripePaymentSheet_-demo_PackageProduct.framework/StripePaymentSheet_-demo_PackageProduct"
+grep -q '/tmp/Keep.o' "$CLANG_LOG.filelist"
+if grep -q 'StripeFinancialConnectionsLite.o' "$CLANG_LOG.filelist"; then
+  echo "dynamic PaymentSheet link kept StripeFinancialConnectionsLite.o" >&2
+  cat "$CLANG_LOG.filelist" >&2
   exit 1
 fi
