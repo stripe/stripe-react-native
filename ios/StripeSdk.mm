@@ -1,6 +1,7 @@
 #import "StripeSdk.h"
 #import "StripeSwiftInterop.h"
 #import <StripeReactNativeCore/StripeReactNativeCore-Swift.h>
+#import <StripeReactNativePayments/StripeReactNativePayments-Swift.h>
 
 @interface StripePaymentsModule () <StripeSdkEmitter>
 @end

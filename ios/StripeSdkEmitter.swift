@@ -1,32 +1,9 @@
 import Foundation
+import StripeReactNativePayments
 
-@objc public protocol StripeSdkEmitter {
-    func emitCheckoutServerUpdateRequested(_ value: [String: Any])
-    func emitOnConfirmHandlerCallback(_ value: [String: Any])
-    func emitOnConfirmationTokenHandlerCallback(_ value: [String: Any])
-    func emitOnFinancialConnectionsEvent(_ value: [String: Any])
-    func emitOnOrderTrackingCallback()
-    func emitOnCustomerAdapterFetchPaymentMethodsCallback()
-    func emitOnCustomerAdapterAttachPaymentMethodCallback(_ value: [String: Any])
-    func emitOnCustomerAdapterDetachPaymentMethodCallback(_ value: [String: Any])
-    func emitOnCustomerAdapterSetSelectedPaymentOptionCallback(_ value: [String: Any])
-    func emitOnCustomerAdapterFetchSelectedPaymentOptionCallback()
-    func emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback()
-    func emitOnCustomerSessionProviderSetupIntentClientSecret()
-    func emitOnCustomerSessionProviderCustomerSessionClientSecret(_ value: [String: Any])
-    func emitEmbeddedPaymentElementDidUpdateHeight(_ value: [String: Any])
-    func emitEmbeddedPaymentElementWillPresent()
-    func emitEmbeddedPaymentElementDidUpdatePaymentOption(_ value: [String: Any])
-    func emitEmbeddedPaymentElementFormSheetConfirmComplete(_ value: [String: Any])
-    func emitEmbeddedPaymentElementRowSelectionImmediateAction()
-    func emitEmbeddedPaymentElementLoadingFailed(_ value: [String: Any])
-    func emitOnCustomPaymentMethodConfirmHandlerCallback(_ value: [String: Any])
-    func emitPaymentMethodMessagingElementDidUpdateHeight(_ value: [String: Any])
-    func emitPaymentMethodMessagingElementConfigureResult(_ value: [String: Any])
-    func emitCheckoutControllerDidUpdate(_ value: [String: Any])
-    func emitCheckoutControllerDidSelectPaymentOption(_ value: [String: Any])
-    func emitCheckoutExpressCheckoutDidComplete(_ value: [String: Any])
-}
+// Root names the protocol that lives in the payments pod.
+// A typealias keeps that name in this module without a second ObjC protocol.
+public typealias StripeSdkEmitter = StripeReactNativePayments.StripeSdkEmitter
 
 @objc public protocol StripeOnrampSdkEmitter {
     func emitOnCheckoutClientSecretRequested(_ value: [String: Any])
