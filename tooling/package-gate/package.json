@@ -1,0 +1,22 @@
+{
+  "name": "@stripe/package-gate",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Private workspace for checks on what each npm package publishes. Never published.",
+  "scripts": {
+    "lint": "yarn run -T eslint --ignore-path ../../.gitignore --parser-options=ecmaVersion:2022 --parser-options=sourceType:module --no-error-on-unmatched-pattern \"**/*.{js,mjs,ts,tsx}\"",
+    "test": "node --test \"scripts/__tests__/*.test.mjs\""
+  },
+  "nx": {
+    "targets": {
+      "test": {
+        "inputs": [
+          "default",
+          "{workspaceRoot}/package.json",
+          "{workspaceRoot}/packages/*/package.json",
+          "{workspaceRoot}/packages/*/src/**/*"
+        ]
+      }
+    }
+  }
+}
