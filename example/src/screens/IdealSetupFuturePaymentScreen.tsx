@@ -7,6 +7,7 @@ import Button from '../components/Button';
 import { colors } from '../colors';
 import PaymentScreen from '../components/PaymentScreen';
 import type { BillingDetails } from '@stripe/stripe-react-native';
+import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
 
 export default function IdealSetupFuturePaymentScreen() {
   const [email, setEmail] = useState('');
@@ -31,13 +32,17 @@ export default function IdealSetupFuturePaymentScreen() {
       name: 'John Doe',
     };
 
-    const { error, setupIntent } = await confirmSetupIntent(clientSecret, {
-      paymentMethodType: 'Ideal',
-      paymentMethodData: {
-        billingDetails,
-        bankName,
+    const { error, setupIntent } = await confirmSetupIntent(
+      clientSecret,
+      {
+        paymentMethodType: 'Ideal',
+        paymentMethodData: {
+          billingDetails,
+          bankName,
+        },
       },
-    });
+      { returnURL: CONFIRM_RETURN_URL }
+    );
 
     if (error) {
       Alert.alert(`Error code: ${error.code}`, error.message);

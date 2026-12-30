@@ -1498,7 +1498,9 @@ export const confirmLinkControllerSetupIntent: (clientSecret: string) => Promise
 type ConfirmOptions = PaymentMethod.ConfirmOptions;
 
 // @public (undocumented)
-type ConfirmOptions_2 = CreateOptions;
+type ConfirmOptions_2 = CreateOptions & {
+    returnURL?: string;
+};
 
 // @public (undocumented)
 type ConfirmOptions_3 = ConfirmOptions;
@@ -2569,12 +2571,6 @@ type ImmediateCartSummaryItem_2 = {
     amount: string;
 };
 
-// @public (undocumented)
-export interface InitialiseParams extends InitStripeParams {
-    // (undocumented)
-    appInfo: AppInfo;
-}
-
 // @public
 export const initLinkController: (params: LinkController.Configuration) => Promise<LinkController.InitResult>;
 
@@ -2596,24 +2592,6 @@ type InitResult = {
 } | {
     error: StripeError<LinkControllerError>;
 };
-
-// @public (undocumented)
-export const initStripe: (params: InitStripeParams) => Promise<void>;
-
-// @public (undocumented)
-export interface InitStripeParams {
-    merchantIdentifier?: string;
-    // (undocumented)
-    publishableKey: string;
-    // (undocumented)
-    setReturnUrlSchemeOnAndroid?: boolean;
-    // (undocumented)
-    stripeAccountId?: string;
-    // (undocumented)
-    threeDSecureParams?: ThreeDSecure.ConfigurationParams;
-    // (undocumented)
-    urlScheme?: string;
-}
 
 // @public (undocumented)
 export type IntentConfiguration = {
@@ -4268,14 +4246,6 @@ export interface StripeError<T> {
     type?: ErrorType;
 }
 
-// @public
-export function StripeProvider(input: StripeProviderProps): React_2.JSX.Element;
-
-// @public
-export type StripeProviderProps = InitStripeParams & {
-    children: React_2.ReactElement | React_2.ReactElement[];
-};
-
 // @public (undocumented)
 interface Styles {
     // (undocumented)
@@ -4838,8 +4808,8 @@ interface WeChatPayParams_2 {
 // src/connect/connectTypes.ts:218:3 - (ae-forgotten-export) The symbol "CssFontSource" needs to be exported by the entry point index.d.ts
 // src/connect/connectTypes.ts:218:3 - (ae-forgotten-export) The symbol "CustomFontSource" needs to be exported by the entry point index.d.ts
 // src/types/PaymentIntent.ts:282:5 - (ae-forgotten-export) The symbol "MetaData" needs to be exported by the entry point index.d.ts
-// src/types/PaymentMethod.ts:70:9 - (ae-forgotten-export) The symbol "MetaData_2" needs to be exported by the entry point index.d.ts
-// src/types/PaymentMethod.ts:307:3 - (ae-forgotten-export) The symbol "UserInterfaceStyle" needs to be exported by the entry point index.d.ts
+// src/types/PaymentMethod.ts:78:9 - (ae-forgotten-export) The symbol "MetaData_2" needs to be exported by the entry point index.d.ts
+// src/types/PaymentMethod.ts:315:3 - (ae-forgotten-export) The symbol "UserInterfaceStyle" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

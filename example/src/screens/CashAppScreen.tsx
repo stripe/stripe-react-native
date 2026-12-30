@@ -8,6 +8,7 @@ import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent, createSetupIntent } from '../api/backend';
 import { colors } from '../colors';
+import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
 
 export default function CashAppScreen() {
   const [email, setEmail] = useState('');
@@ -35,9 +36,13 @@ export default function CashAppScreen() {
       return;
     }
 
-    const { error, paymentIntent } = await confirmPayment(clientSecret, {
-      paymentMethodType: 'CashApp',
-    });
+    const { error, paymentIntent } = await confirmPayment(
+      clientSecret,
+      {
+        paymentMethodType: 'CashApp',
+      },
+      { returnURL: CONFIRM_RETURN_URL }
+    );
 
     if (error) {
       Alert.alert(`Error code: ${error.code}`, error.message);
@@ -60,9 +65,13 @@ export default function CashAppScreen() {
       return;
     }
 
-    const { error, setupIntent } = await confirmSetupIntent(clientSecret, {
-      paymentMethodType: 'CashApp',
-    });
+    const { error, setupIntent } = await confirmSetupIntent(
+      clientSecret,
+      {
+        paymentMethodType: 'CashApp',
+      },
+      { returnURL: CONFIRM_RETURN_URL }
+    );
 
     if (error) {
       Alert.alert(`Error code: ${error.code}`, error.message);

@@ -8,6 +8,7 @@ import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent, createSetupIntent } from '../api/backend';
 import { colors } from '../colors';
+import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
 
 export default function BilliePaymentScreen() {
   const [email, setEmail] = useState('');
@@ -36,17 +37,21 @@ export default function BilliePaymentScreen() {
       return;
     }
 
-    const { error, paymentIntent } = await confirmPayment(clientSecret, {
-      paymentMethodType: 'Billie',
-      paymentMethodData: {
-        billingDetails: {
-          email: 'stripe@test.com',
-          address: {
-            country: 'US',
+    const { error, paymentIntent } = await confirmPayment(
+      clientSecret,
+      {
+        paymentMethodType: 'Billie',
+        paymentMethodData: {
+          billingDetails: {
+            email: 'stripe@test.com',
+            address: {
+              country: 'US',
+            },
           },
         },
       },
-    });
+      { returnURL: CONFIRM_RETURN_URL }
+    );
 
     if (error) {
       Alert.alert(`Error code: ${error.code}`, error.message);
@@ -68,36 +73,40 @@ export default function BilliePaymentScreen() {
       return;
     }
 
-    const { error, setupIntent } = await confirmSetupIntent(clientSecret, {
-      paymentMethodType: 'Billie',
-      paymentMethodData: {
-        mandateData: {
-          customerAcceptance: {
-            online: {
-              ipAddress: '1.1.1.1',
-              userAgent: 'my-agent',
+    const { error, setupIntent } = await confirmSetupIntent(
+      clientSecret,
+      {
+        paymentMethodType: 'Billie',
+        paymentMethodData: {
+          mandateData: {
+            customerAcceptance: {
+              online: {
+                ipAddress: '1.1.1.1',
+                userAgent: 'my-agent',
+              },
+            },
+          },
+          shippingDetails: {
+            address: {
+              city: 'Houston',
+              country: 'US',
+              line1: '1459  Circle Drive',
+              state: 'Texas',
+              postalCode: '77063',
+            },
+            email: 'myemail@s.com',
+            name: 'John Doe',
+          },
+          billingDetails: {
+            email: 'stripe@test.com',
+            address: {
+              country: 'US',
             },
           },
         },
-        shippingDetails: {
-          address: {
-            city: 'Houston',
-            country: 'US',
-            line1: '1459  Circle Drive',
-            state: 'Texas',
-            postalCode: '77063',
-          },
-          email: 'myemail@s.com',
-          name: 'John Doe',
-        },
-        billingDetails: {
-          email: 'stripe@test.com',
-          address: {
-            country: 'US',
-          },
-        },
       },
-    });
+      { returnURL: CONFIRM_RETURN_URL }
+    );
 
     if (error) {
       Alert.alert(`Error code: ${error.code}`, error.message);

@@ -199,20 +199,6 @@ export type ApplePayResult =
       error: StripeError<ApplePayError>;
     };
 
-export interface InitStripeParams {
-  publishableKey: string;
-  stripeAccountId?: string;
-  threeDSecureParams?: ThreeDSecure.ConfigurationParams;
-  /** iOS only. */
-  merchantIdentifier?: string;
-  urlScheme?: string;
-  setReturnUrlSchemeOnAndroid?: boolean;
-}
-
-export interface InitialiseParams extends InitStripeParams {
-  appInfo: AppInfo;
-}
-
 export type GooglePayInitResult =
   | {
       error?: undefined;

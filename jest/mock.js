@@ -3,7 +3,6 @@
 const React = require('react');
 
 const mockFunctions = {
-  initStripe: jest.fn(async () => ({})),
   createPaymentMethod: jest.fn(async () => ({
     paymentMethod: {},
     error: null,
@@ -366,7 +365,6 @@ module.exports = {
   ...StripeConstants,
   ...EmbeddedPaymentElementMocks,
   StripeContainer: () => 'StripeContainer',
-  StripeProvider: () => 'StripeProvider',
   CardField: () => 'CardField',
   CardForm: () => 'CardForm',
   ApplePayButton: () => 'ApplePayButton',

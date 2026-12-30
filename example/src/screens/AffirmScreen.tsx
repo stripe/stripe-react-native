@@ -9,6 +9,7 @@ import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent } from '../api/backend';
 import { colors } from '../colors';
+import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
 
 export default function AffirmScreen() {
   const [email, setEmail] = useState('');
@@ -57,13 +58,17 @@ export default function AffirmScreen() {
       name: 'John Doe',
     };
 
-    const { error, paymentIntent } = await confirmPayment(clientSecret, {
-      paymentMethodType: 'Affirm',
-      paymentMethodData: {
-        billingDetails,
-        shippingDetails,
+    const { error, paymentIntent } = await confirmPayment(
+      clientSecret,
+      {
+        paymentMethodType: 'Affirm',
+        paymentMethodData: {
+          billingDetails,
+          shippingDetails,
+        },
       },
-    });
+      { returnURL: CONFIRM_RETURN_URL }
+    );
 
     if (error) {
       Alert.alert(`Error code: ${error.code}`, error.message);

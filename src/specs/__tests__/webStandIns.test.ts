@@ -132,19 +132,17 @@ describe('web call-time error styles', () => {
     jest.resetModules();
   });
 
-  it('initStripe throws StripeWebUnsupportedError', async () => {
+  it('isPlatformPaySupported throws StripeWebUnsupportedError', async () => {
     jest.doMock('../../specs/NativeStripeSdkModule', () =>
       jest.requireActual('../../specs/NativeStripeSdkModule.web')
     );
     jest.doMock('../../specs/NativeOnrampSdkModule', () =>
       jest.requireActual('../../specs/NativeOnrampSdkModule.web')
     );
-    const { initStripe } = jest.requireActual(
-      '../../components/StripeProvider'
-    );
+    const { isPlatformPaySupported } = jest.requireActual('../../functions');
     try {
-      await initStripe({ publishableKey: 'pk_test' });
-      throw new Error('expected initStripe to reject');
+      await isPlatformPaySupported();
+      throw new Error('expected isPlatformPaySupported to reject');
     } catch (error) {
       expectWebUnsupported(error);
     }
