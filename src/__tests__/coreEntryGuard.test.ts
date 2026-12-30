@@ -307,7 +307,7 @@ describe('core entry guard', () => {
     );
   });
 
-  it('collects packages/core/__tests__/errors.test.ts and ignores other packages tests', () => {
+  it('collects packages/core/__tests__ and packages/payments/__tests__ and ignores other packages tests', () => {
     const listed = listedTests();
     expect(listed.status).toBe(0);
     const files = listed.stdout.split('\n').filter(Boolean);
@@ -327,6 +327,7 @@ describe('core entry guard', () => {
         path.join(root, 'packages/core/__tests__/nativeModule.test.ts'),
         path.join(root, 'packages/core/__tests__/publicTypes.test.ts'),
         path.join(root, 'packages/core/__tests__/stripeClient.test.tsx'),
+        path.join(root, 'packages/payments/__tests__/withPayments.test.ts'),
       ].sort()
     );
 
@@ -348,6 +349,9 @@ describe('core entry guard', () => {
     ).toBe(true);
     expect(
       isIgnored(path.join(root, 'packages/payments/__tests__/example.test.ts'))
+    ).toBe(false);
+    expect(
+      isIgnored(path.join(root, 'packages/payments/src/example.test.ts'))
     ).toBe(true);
   }, 20000);
 
