@@ -1,14 +1,30 @@
 package com.reactnativestripesdk
 
+import android.app.Activity
+import android.app.Application
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import com.facebook.react.ReactActivity
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.module.annotations.ReactModule
+import com.reactnativestripe.core.StripeClientHolder
+import com.reactnativestripesdk.utils.DefaultActivityLifecycleCallbacks
 
 @ReactModule(name = StripePaymentsModule.NAME)
 class StripePaymentsModule(
   reactContext: ReactApplicationContext,
 ) : com.reactnativestripe.payments.NativeStripePaymentsModuleSpec(reactContext) {
+
+  private val application = reactContext.applicationContext as Application
+  private var boundClientGeneration = -1
+
+  override fun invalidate() {
+    application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
+    super.invalidate()
+  }
 
   override fun addListener(eventType: String?) {
     // noop, iOS only
@@ -22,6 +38,66 @@ class StripePaymentsModule(
   override fun handleURLCallback(url: String, promise: Promise) {
     // Spec method; no URL handler is registered.
     promise.resolve(false)
+  }
+
+  private var isRecreatingReactActivity = false
+  private val activityLifecycleCallbacks =
+    object : DefaultActivityLifecycleCallbacks() {
+      override fun onActivityCreated(
+        activity: Activity,
+        savedInstanceState: Bundle?,
+      ) {
+        // Only set flag when ReactActivity is actually being recreated (savedInstanceState != null)
+        // savedInstanceState != null means this is a recreation, not first creation
+        if (activity is ReactActivity && savedInstanceState != null) {
+          isRecreatingReactActivity = true
+        }
+
+        val isStripeActivity = activity.javaClass.name.startsWith("com.stripe.android")
+        val shouldFinish = isRecreatingReactActivity && isStripeActivity
+
+        if (shouldFinish) {
+          activity.finish()
+        }
+
+        // Reset flag after finishing Stripe activities
+        if (isRecreatingReactActivity && shouldFinish) {
+          Handler(Looper.getMainLooper()).post {
+            isRecreatingReactActivity = false
+          }
+        }
+      }
+    }
+
+  @Synchronized
+  fun bindInstalledClient() {
+    // A repeated bind for the same client still means initialization finished, so a
+    // host recreation observed before this call must not dismiss the next Stripe UI.
+    isRecreatingReactActivity = false
+    val snapshot = StripeClientHolder.snapshot()
+    if (snapshot.cleared) {
+      return
+    }
+    if (boundClientGeneration == snapshot.generation) {
+      return
+    }
+    boundClientGeneration = snapshot.generation
+    // Keep the generation check and registration together so two first binds
+    // cannot both register the callback.
+    preventActivityRecreation()
+  }
+
+  /**
+   * React native apps do not properly handle activity re-creation so make
+   * sure to dismiss any stripe ui when that happens to make sure apps stay
+   * in a consistent state.
+   *
+   * Note that because of some restrictions on some system ui like google
+   * pay this might not always work.
+   */
+  private fun preventActivityRecreation() {
+    application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
+    application.registerActivityLifecycleCallbacks(activityLifecycleCallbacks)
   }
 
   companion object {
