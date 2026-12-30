@@ -2976,7 +2976,7 @@ __metadata:
   resolution: "@stripe/react-native-core@workspace:packages/core"
   peerDependencies:
     react: "*"
-    react-native: ">=0.82.0"
+    react-native: ">=0.87.0"
   languageName: unknown
   linkType: soft
 
@@ -3011,7 +3011,7 @@ __metadata:
     "@stripe/react-native-core": "npm:0.0.0"
   peerDependencies:
     react: "*"
-    react-native: ">=0.82.0"
+    react-native: ">=0.87.0"
   languageName: unknown
   linkType: soft
 
