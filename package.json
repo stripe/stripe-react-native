@@ -15,11 +15,12 @@
   "react-native": "src/index",
   "source": "src/index",
   "scripts": {
-    "test": "nx run-many -t build --projects=\"packages/*\" && yarn nx:test",
+    "test": "nx run-many -t build --projects=\"packages/*\" && yarn workspace @stripe/package-gate test && yarn nx:test",
     "nx:test": "node scripts/core-entry-does-not-load-ts.mjs && jest",
     "typecheck": "tsc --noEmit",
     "typescript": "yarn typecheck",
-    "lint": "eslint \"**/*.{js,ts,tsx}\" --ignore-pattern \"docs/api-reference/*\" --ignore-pattern \"packages/*\" --ignore-pattern \"tooling/*\" --ignore-pattern \"examples/*\" --ignore-path .gitignore",
+    "lint": "yarn workspace @stripe/package-gate lint && yarn nx:lint",
+    "nx:lint": "eslint \"**/*.{js,ts,tsx}\" --ignore-pattern \"docs/api-reference/*\" --ignore-pattern \"packages/*\" --ignore-pattern \"tooling/*\" --ignore-pattern \"examples/*\" --ignore-path .gitignore",
     "build": "nx run @stripe/stripe-react-native:build",
     "nx:build": "bob build && rm -rf lib/*/package.json",
     "pack": "yarn pack",
@@ -327,6 +328,12 @@
         "executor": "nx:run-script",
         "options": {
           "script": "nx:build"
+        }
+      },
+      "lint": {
+        "executor": "nx:run-script",
+        "options": {
+          "script": "nx:lint"
         }
       },
       "test": {

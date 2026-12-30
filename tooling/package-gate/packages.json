@@ -1,0 +1,70 @@
+{
+  "packages": {
+    "@stripe/stripe-react-native": {
+      "dir": ".",
+      "status": "ready",
+      "iosSources": ["ios"],
+      "requiredFiles": [
+        "stripe-react-native.podspec",
+        "app.plugin.js",
+        "android/build.gradle",
+        "jest/mock.js"
+      ],
+      "subpaths": []
+    },
+    "@stripe/react-native-core": {
+      "dir": "packages/core",
+      "status": "ready",
+      "iosSources": ["packages/core/ios"],
+      "requiredFiles": [
+        "stripe-react-native-core.podspec",
+        "stripe_spm.rb",
+        "stripe_spm_link.sh",
+        "android/build.gradle"
+      ],
+      "subpaths": []
+    },
+    "@stripe/react-native-payments": {
+      "dir": "packages/payments",
+      "status": "ready",
+      "iosSources": ["packages/payments/ios"],
+      "requiredFiles": [
+        "stripe-react-native-payments.podspec",
+        "app.plugin.js",
+        "android/build.gradle"
+      ],
+      "subpaths": []
+    },
+    "@stripe/react-native-financial-connections": {
+      "dir": "packages/financial-connections",
+      "status": "shell",
+      "iosSources": ["packages/financial-connections/ios"],
+      "requiredFiles": [],
+      "subpaths": []
+    },
+    "@stripe/react-native-connect": {
+      "dir": "packages/connect",
+      "status": "shell",
+      "iosSources": ["packages/connect/ios"],
+      "requiredFiles": [],
+      "subpaths": []
+    },
+    "@stripe/react-native-issuing": {
+      "dir": "packages/issuing",
+      "status": "shell",
+      "iosSources": ["packages/issuing/ios"],
+      "requiredFiles": [],
+      "subpaths": []
+    },
+    "@stripe/react-native-onramp": {
+      "dir": "packages/onramp",
+      "status": "shell",
+      "iosSources": ["packages/onramp/ios"],
+      "requiredFiles": [],
+      "subpaths": []
+    }
+  },
+  "notGated": {
+    "@stripe/bridge-contracts": "Shared test fixtures; never published."
+  }
+}
