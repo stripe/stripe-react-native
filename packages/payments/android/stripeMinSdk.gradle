@@ -1,0 +1,12 @@
+def libraryProperties = new Properties()
+def libraryPropertiesFile = new File(buildscript.sourceFile.parentFile, "gradle.properties")
+libraryPropertiesFile.withInputStream { stream -> libraryProperties.load(stream) }
+def libraryMinSdk = Integer.parseInt(libraryProperties.getProperty("StripeSdk_minSdkVersion"))
+
+// The library's own minSdk is StripeSdk_minSdkVersion. The app's
+// rootProject.ext.minSdkVersion is left alone; the manifest merger rejects an
+// app below this floor, including a non-numeric ext value this script never
+// parses.
+ext.bindStripeMinSdk = { defaultConfig ->
+  defaultConfig.minSdkVersion(libraryMinSdk)
+}

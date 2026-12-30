@@ -38,6 +38,7 @@ tasks.register("checkFloor") {
     def libraries = [
       new File(repoRoot.toString(), "android/build.gradle"),
       new File(repoRoot.toString(), "packages/core/android/build.gradle"),
+      new File(repoRoot.toString(), "packages/payments/android/build.gradle"),
     ]
     libraries.each { buildFile ->
       def text = buildFile.getText("UTF-8")
