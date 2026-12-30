@@ -15,6 +15,7 @@
           "default",
           "{workspaceRoot}/src/specs/**/*",
           "{workspaceRoot}/packages/core/src/specs/**/*",
+          "{workspaceRoot}/packages/payments/src/specs/**/*",
           "{workspaceRoot}/src/types/**/*"
         ]
       },

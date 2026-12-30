@@ -5,6 +5,7 @@ import React
 @_spi(STP) @_spi(InternalOnlyAPI) import StripePayments
 @_spi(CardFundingFilteringPrivatePreview) import StripePaymentSheet
 import StripeReactNativeCore
+@testable import StripeReactNativePayments
 
 /// Confirm, Payment Sheet, and Embedded Payment Element runners.
 extension BridgeRunners {
@@ -35,7 +36,7 @@ extension BridgeRunners {
                 }
             }
             return try withFailingStripeAPI {
-                let sdk = StripeSdkImpl()
+                let sdk = stripe_react_native.StripeSdkImpl()
                 let resolution = Resolution()
                 sdk.verifyMicrodeposits(
                     isPaymentIntent: isPaymentIntent,
@@ -88,7 +89,7 @@ extension BridgeRunners {
                 }
             }
             return try withFailingStripeAPI {
-                let sdk = StripeSdkImpl()
+                let sdk = stripe_react_native.StripeSdkImpl()
                 let resolution = Resolution()
                 sdk.collectBankAccount(
                     isPaymentIntent: isPaymentIntent,
@@ -108,7 +109,7 @@ extension BridgeRunners {
         "StripeSdk.presentPaymentSheet": { fixture in
             let options = try require(fixture.dictionary("options"), "options")
             let resolution = Resolution()
-            StripeSdkImpl().presentPaymentSheet(options: options, resolver: resolution.resolve, rejecter: resolution.reject)
+            stripe_react_native.StripeSdkImpl().presentPaymentSheet(options: options, resolver: resolution.resolve, rejecter: resolution.reject)
             return BridgeObservation(roots: ["result": resolution.wait().result])
         },
         "StripeSdk.intentCreationCallback": { fixture in
@@ -189,7 +190,7 @@ extension BridgeRunners {
     private static func confirmPayment(_ fixture: BridgeFixture) throws -> BridgeObservation {
         try withSavedHolder {
             // Confirm uses options.returnURL when it isn't empty, else urlScheme://safepay.
-            let sdk = StripeSdkImpl()
+            let sdk = stripe_react_native.StripeSdkImpl()
             installHolderValues(urlScheme: "bridgecontracts", merchantIdentifier: StripeClientHolder.merchantIdentifier)
             let params = fixture.dictionary("params")
             let (missingTypeError, type) = sdk.getPaymentMethodType(params: params)
@@ -210,7 +211,7 @@ extension BridgeRunners {
         try withSavedHolder {
             let params = try require(fixture.dictionary("params"), "params")
             // Confirm uses options.returnURL when it isn't empty, else urlScheme://safepay.
-            let sdk = StripeSdkImpl()
+            let sdk = stripe_react_native.StripeSdkImpl()
             installHolderValues(urlScheme: "bridgecontracts", merchantIdentifier: StripeClientHolder.merchantIdentifier)
             let (error, confirmParams) = sdk.createSetupIntentParams(
                 setupIntentClientSecret: try require(fixture.string("paymentIntentClientSecret"), "paymentIntentClientSecret"),
@@ -225,7 +226,7 @@ extension BridgeRunners {
         }
     }
 
-    private static func intentConfiguration(_ sdk: StripeSdkImpl, _ params: NSDictionary?) -> Any? {
+    private static func intentConfiguration(_ sdk: stripe_react_native.StripeSdkImpl, _ params: NSDictionary?) -> Any? {
         guard let params else { return nil }
         switch sdk.buildIntentConfiguration(intentConfigurationParams: params) {
         case .success(let intentConfiguration): return intentConfiguration
@@ -234,7 +235,7 @@ extension BridgeRunners {
     }
 
     private static func initPaymentSheet(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let sdk = StripeSdkImpl()
+        let sdk = stripe_react_native.StripeSdkImpl()
         let params = try require(fixture.dictionary("params"), "params")
         let (_, configuration) = sdk.buildPaymentSheetConfiguration(params: params)
         let resolution = Resolution()
@@ -285,7 +286,7 @@ extension BridgeRunners {
     ]
 
     private static func createEmbeddedPaymentElement(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let sdk = StripeSdkImpl()
+        let sdk = stripe_react_native.StripeSdkImpl()
         let configurationParams = try require(fixture.dictionary("configuration"), "configuration")
         let intentConfigParams = try require(fixture.dictionary("intentConfig"), "intentConfig")
         let (_, configuration) = sdk.buildEmbeddedPaymentElementConfiguration(params: configurationParams)
@@ -310,7 +311,7 @@ extension BridgeRunners {
     }
 
     private static func updateEmbeddedPaymentElement(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let sdk = StripeSdkImpl()
+        let sdk = stripe_react_native.StripeSdkImpl()
         let intentConfig = try require(fixture.dictionary("intentConfig"), "intentConfig")
         let resolution = Resolution()
         sdk.updateEmbeddedPaymentElement(intentConfig: intentConfig, resolve: resolution.resolve, reject: resolution.reject)

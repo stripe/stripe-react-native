@@ -14,15 +14,6 @@ NSArray<NSString *> *convertStringVectorToNSArray(const std::vector<std::string>
   return result;
 }
 
-NSArray<NSNumber *> *convertIntVectorToNSArray(const std::vector<int> &values)
-{
-  NSMutableArray<NSNumber *> *result = [[NSMutableArray alloc] initWithCapacity:values.size()];
-  for (int value : values) {
-    [result addObject:@(value)];
-  }
-  return result;
-}
-
 NSDictionary *_Nullable convertFollyDynamicToNSDictionaryOrNil(const folly::dynamic &dyn)
 {
   switch (dyn.type()) {

@@ -11,7 +11,11 @@ import {
   StyleProp,
   ViewStyle,
 } from 'react-native';
-import NativeCardForm, { Commands } from '../specs/NativeCardForm';
+import {
+  NativeCardForm,
+  NativeCardFormCommands as Commands,
+  type NativeCardFormFocusChangeEvent as FocusChangeEvent,
+} from '@stripe/react-native-payments';
 import {
   currentlyFocusedInput,
   focusInput,
@@ -128,7 +132,7 @@ export const CardForm = forwardRef<CardFormView.Methods, Props>(
     }));
 
     const onFocusHandler = useCallback(
-      (event: CardFormView.OnFocusChangeEvent) => {
+      (event: NativeSyntheticEvent<FocusChangeEvent>) => {
         const { focusedField } = event.nativeEvent;
         if (focusedField) {
           focusInput(inputRef.current);

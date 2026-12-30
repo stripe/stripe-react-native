@@ -12,6 +12,12 @@
       "modules": {
         "NativeStripeCoreSdkModule.ts": "StripeCoreSdk"
       }
+    },
+    {
+      "specs": "packages/payments/src/specs",
+      "modules": {
+        "NativeStripePaymentsModule.ts": "StripePayments"
+      }
     }
   ]
 }

@@ -8,6 +8,7 @@ import StripeFinancialConnections
 @_spi(ReactNativeSDK) import StripePayments
 @_spi(ReactNativeSDK) import StripePaymentsUI
 import StripeReactNativeCore
+import StripeReactNativePayments
 import UIKit
 #if canImport(StripeCryptoOnramp)
 @_spi(CryptoOnrampAlpha) import StripeCryptoOnramp
@@ -52,8 +53,12 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     @objc public weak var emitter: StripeSdkEmitter?
     @objc public weak var onrampEmitter: StripeOnrampSdkEmitter?
-    weak var cardFieldView: CardFieldView?
-    weak var cardFormView: CardFormView?
+    weak var cardFieldView: CardFieldView? {
+        StripeReactNativePayments.StripeSdkImpl.shared.cardFieldView
+    }
+    weak var cardFormView: CardFormView? {
+        StripeReactNativePayments.StripeSdkImpl.shared.cardFormView
+    }
 
     @MainActor var checkoutControllers: [String: NativeCheckoutControllerInstance] = [:]
     @MainActor var pendingCheckoutCreations: [String: Task<Void, Never>] = [:]

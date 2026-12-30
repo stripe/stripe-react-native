@@ -8,7 +8,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.net.toUri
@@ -105,8 +104,17 @@ class StripeSdkModule(
 
   private val application = reactContext.applicationContext as Application
 
-  var cardFieldView: CardFieldView? = null
-  var cardFormView: CardFormView? = null
+  val cardFieldView: CardFieldView?
+    get() = paymentsModuleOrNull()?.cardFieldView
+  val cardFormView: CardFormView?
+    get() = paymentsModuleOrNull()?.cardFormView
+
+  private fun paymentsModuleOrNull(): StripePaymentsModule? =
+    try {
+      reactApplicationContext.getNativeModule(StripePaymentsModule::class.java)
+    } catch (_: IllegalStateException) {
+      null
+    }
 
   private lateinit var stripe: Stripe
   private lateinit var publishableKey: String
@@ -138,7 +146,8 @@ class StripeSdkModule(
   internal var customPaymentMethodResultCallback = CompletableDeferred<ReadableMap>()
   internal var paymentSheetConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
 
-  internal var composeCompatView: StripeAbstractComposeView.CompatView? = null
+  internal val composeCompatView: StripeAbstractComposeView.CompatView?
+    get() = paymentsModuleOrNull()?.composeCompatView
 
   // Storage for pending stripe-connect:// deep link URLs to prevent Expo Router from receiving them
   private val pendingStripeConnectUrls = mutableListOf<String>()
@@ -2378,22 +2387,7 @@ class StripeSdkModule(
   }
 
   internal fun setupComposeCompatView() {
-    val install = {
-      composeCompatView = composeCompatView ?: StripeAbstractComposeView.CompatView(
-        context = reactApplicationContext
-      ).also {
-        reactApplicationContext.currentActivity?.findViewById<ViewGroup>(android.R.id.content)?.addView(
-          it,
-        )
-      }
-    }
-    // View attach copies owners from this dummy view on the UI thread. UiThreadUtil
-    // always posts, so install immediately when already on the UI thread.
-    if (UiThreadUtil.isOnUiThread()) {
-      install()
-    } else {
-      UiThreadUtil.runOnUiThread(install)
-    }
+    paymentsModuleOrNull()?.setupComposeCompatView()
   }
 
   companion object {

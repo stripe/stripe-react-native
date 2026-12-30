@@ -16,7 +16,7 @@
   "source": "src/index",
   "scripts": {
     "test": "nx run-many -t build --projects=\"packages/*\" && yarn workspace @stripe/package-gate test && yarn nx:test",
-    "nx:test": "node scripts/core-entry-does-not-load-ts.mjs && jest",
+    "nx:test": "node scripts/core-entry-does-not-load-ts.mjs && node scripts/payments-entry-does-not-load-ts.mjs && jest",
     "typecheck": "tsc --noEmit",
     "typescript": "yarn typecheck",
     "lint": "yarn workspace @stripe/package-gate lint && yarn nx:lint",
@@ -163,6 +163,7 @@
     ],
     "moduleNameMapper": {
       "^@stripe/react-native-core$": "<rootDir>/packages/core/src/index.ts",
+      "^@stripe/react-native-payments$": "<rootDir>/packages/payments/src/index.ts",
       "^.+/package\\.json$": "<rootDir>/package.json"
     }
   },

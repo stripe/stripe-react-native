@@ -7,6 +7,7 @@ import PassKit
 @_spi(PaymentMethodMessagingElementPreview) import StripePaymentSheet
 @testable import StripePaymentsUI
 import StripeReactNativeCore
+@testable import StripeReactNativePayments
 import UIKit
 
 /// Component runners set fixture props on the native view, as React does, then read back
@@ -157,7 +158,7 @@ extension BridgeRunners {
     /// Tapping the button hands its callbacks to the Apple Pay delegate; the delegate calls
     /// are what PassKit would make when the customer changes the shipping method or contact.
     private static func applePayButton(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let sdk = StripeSdkImpl.shared
+        let sdk = stripe_react_native.StripeSdkImpl.shared
         defer {
             sdk.shippingMethodUpdateJSCallback = nil
             sdk.shippingContactUpdateJSCallback = nil

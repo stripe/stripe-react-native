@@ -57,10 +57,6 @@ class StripeSdkPackage : BaseReactPackage() {
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
     listOf<ViewManager<*, *>>(
-      CardFieldViewManager(),
-      AuBECSDebitFormViewManager(),
-      StripeContainerManager(),
-      CardFormViewManager(),
       GooglePayButtonManager(),
       AddToWalletButtonManager(),
       AddressSheetViewManager(),
@@ -71,7 +67,6 @@ class StripeSdkPackage : BaseReactPackage() {
       NavigationBarManager(),
       ConnectInlineHostManager(),
       ConnectContentInsetViewManager(),
-      PaymentMethodMessagingElementViewManager(),
     )
 
   private fun getOnrampModuleClass(): Class<out NativeModule?>? {
