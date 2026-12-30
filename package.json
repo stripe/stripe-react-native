@@ -48,7 +48,7 @@
     "format:android:check": "cd android && ./gradlew detekt",
     "format:android:write": "cd android && ./gradlew detektFormat",
     "lint:android": "cd android && ./gradlew detekt",
-    "format:ios:check": "swiftlint ios packages/payments/ios --config .swiftlint.yml --strict",
+    "format:ios:check": "swiftlint ios packages/*/ios --config .swiftlint.yml --strict",
     "format:ios:write": "./scripts/format-changed-ios",
     "test:package-types": "attw --pack .",
     "prepublishOnly": "echo \"\\nPlease use ./scripts/publish instead\\n\" && exit 1",
