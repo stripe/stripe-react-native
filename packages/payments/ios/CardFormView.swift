@@ -1,12 +1,13 @@
 import Foundation
 import React
-import Stripe
+import StripePaymentsUI
 import UIKit
 
 @objc(CardFormView)
-public class CardFormView: UIView, STPCardFormViewDelegate {
+public class CardFormView: UIView {
 
     public var cardForm: STPCardFormView?
+    private let formDelegate = CardFormViewDelegate()
 
     public var cardParams: STPPaymentMethodCardParams?
 
@@ -37,7 +38,8 @@ public class CardFormView: UIView, STPCardFormViewDelegate {
             configuredCardStyleType = styleType
             let style = styleType == "borderless" ? STPCardFormViewStyle.borderless : STPCardFormViewStyle.standard
             let _cardForm = STPCardFormView(style: style)
-            _cardForm.delegate = self
+            formDelegate.owner = self
+            _cardForm.delegate = formDelegate
             self.cardForm = _cardForm
             self.addSubview(_cardForm)
 
@@ -59,7 +61,7 @@ public class CardFormView: UIView, STPCardFormViewDelegate {
         }
     }
 
-    public func cardFormView(_ form: STPCardFormView, didChangeToStateComplete complete: Bool) {
+    func cardFormView(_ form: STPCardFormView, didChangeToStateComplete complete: Bool) {
         if onFormComplete != nil {
             let brand = STPCardValidator.brand(forNumber: cardForm?.cardParams?.card?.number ?? "")
             var cardData: [String: Any?] = [
@@ -95,7 +97,7 @@ public class CardFormView: UIView, STPCardFormViewDelegate {
 
     func setStyles() {
         if let backgroundColor = cardStyle["backgroundColor"] as? String {
-            cardForm?.backgroundColor = UIColor(hexString: backgroundColor)
+            cardForm?.backgroundColor = StripeHexColor.make(backgroundColor)
         }
         /**
          The following reveals a bug in STPCardFormView where there's a extra space in the layer,
@@ -109,16 +111,16 @@ public class CardFormView: UIView, STPCardFormViewDelegate {
 
          */
         if let borderColor = cardStyle["borderColor"] as? String {
-            cardForm?.layer.borderColor = UIColor(hexString: borderColor).cgColor
+            cardForm?.layer.borderColor = StripeHexColor.make(borderColor).cgColor
         }
         if let borderRadius = cardStyle["borderRadius"] as? Int {
             cardForm?.layer.cornerRadius = CGFloat(borderRadius)
         }
         if let cursorColor = cardStyle["cursorColor"] as? String {
-            cardForm?.tintColor = UIColor(hexString: cursorColor)
+            cardForm?.tintColor = StripeHexColor.make(cursorColor)
         }
         // if let disabledBackgroundColor = cardStyle["disabledBackgroundColor"] as? String {
-        //     cardForm?.disabledBackgroundColor = UIColor(hexString: disabledBackgroundColor)
+        //     cardForm?.disabledBackgroundColor = StripeHexColor.make(disabledBackgroundColor)
         // }
     }
 
@@ -190,6 +192,7 @@ public class CardFormView: UIView, STPCardFormViewDelegate {
 
     override public init(frame: CGRect) {
         super.init(frame: frame)
+        formDelegate.owner = self
 
         StripeSdkImpl.shared.cardFormView = self
     }
@@ -204,5 +207,13 @@ public class CardFormView: UIView, STPCardFormViewDelegate {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+}
+
+private final class CardFormViewDelegate: NSObject, STPCardFormViewDelegate {
+    weak var owner: CardFormView?
+
+    func cardFormView(_ form: STPCardFormView, didChangeToStateComplete complete: Bool) {
+        owner?.cardFormView(form, didChangeToStateComplete: complete)
     }
 }

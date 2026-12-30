@@ -1,12 +1,13 @@
 import Foundation
 import React
-import Stripe
+import StripePaymentsUI
 import UIKit
 
 @objc(AuBECSDebitFormView)
-public class AuBECSDebitFormView: UIView, STPAUBECSDebitFormViewDelegate {
+public class AuBECSDebitFormView: UIView {
 
     var auBecsFormView: STPAUBECSDebitFormView?
+    private let formDelegate = AuBECSDebitFormViewDelegate()
     @objc public var onCompleteAction: RCTDirectEventBlock?
     @objc public var companyName: NSString?
 
@@ -23,7 +24,8 @@ public class AuBECSDebitFormView: UIView, STPAUBECSDebitFormViewDelegate {
 
             configuredCompanyName = name
             self.auBecsFormView = STPAUBECSDebitFormView(companyName: name)
-            self.auBecsFormView?.becsDebitFormDelegate = self
+            formDelegate.owner = self
+            self.auBecsFormView?.becsDebitFormDelegate = formDelegate
 
             if let auBecsFormView = self.auBecsFormView {
                 self.addSubview(auBecsFormView)
@@ -43,22 +45,22 @@ public class AuBECSDebitFormView: UIView, STPAUBECSDebitFormViewDelegate {
         auBecsFormView?.formFont = UIFont.systemFont(ofSize: CGFloat(30))
 
         if let textColor = formStyle["textColor"] as? String {
-            auBecsFormView?.formTextColor = UIColor(hexString: textColor)
+            auBecsFormView?.formTextColor = StripeHexColor.make(textColor)
         }
         if let fontSize = formStyle["fontSize"] as? Int {
             auBecsFormView?.formFont = UIFont.systemFont(ofSize: CGFloat(fontSize))
         }
         if let backgroundColor = formStyle["backgroundColor"] as? String {
-            auBecsFormView?.formBackgroundColor = UIColor(hexString: backgroundColor)
+            auBecsFormView?.formBackgroundColor = StripeHexColor.make(backgroundColor)
         }
         if let placeholderColor = formStyle["placeholderColor"] as? String {
-            auBecsFormView?.formPlaceholderColor = UIColor(hexString: placeholderColor)
+            auBecsFormView?.formPlaceholderColor = StripeHexColor.make(placeholderColor)
         }
         if let textErrorColor = formStyle["textErrorColor"] as? String {
-            auBecsFormView?.formTextErrorColor = UIColor(hexString: textErrorColor)
+            auBecsFormView?.formTextErrorColor = StripeHexColor.make(textErrorColor)
         }
         if let borderColor = formStyle["borderColor"] as? String {
-            auBecsFormView?.layer.borderColor = UIColor(hexString: borderColor).cgColor
+            auBecsFormView?.layer.borderColor = StripeHexColor.make(borderColor).cgColor
         }
         if let borderRadius = formStyle["borderRadius"] as? CGFloat {
             auBecsFormView?.layer.cornerRadius = borderRadius
@@ -68,7 +70,7 @@ public class AuBECSDebitFormView: UIView, STPAUBECSDebitFormViewDelegate {
         }
     }
 
-    public func auBECSDebitForm(_ form: STPAUBECSDebitFormView, didChangeToStateComplete complete: Bool) {
+    func auBECSDebitForm(_ form: STPAUBECSDebitFormView, didChangeToStateComplete complete: Bool) {
         onCompleteAction!([
             "accountNumber": form.paymentMethodParams?.auBECSDebit?.accountNumber ?? "",
             "bsbNumber": form.paymentMethodParams?.auBECSDebit?.bsbNumber ?? "",
@@ -79,6 +81,7 @@ public class AuBECSDebitFormView: UIView, STPAUBECSDebitFormViewDelegate {
 
     override public init(frame: CGRect) {
         super.init(frame: frame)
+        formDelegate.owner = self
     }
 
     override public func layoutSubviews() {
@@ -89,5 +92,13 @@ public class AuBECSDebitFormView: UIView, STPAUBECSDebitFormViewDelegate {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+}
+
+private final class AuBECSDebitFormViewDelegate: NSObject, STPAUBECSDebitFormViewDelegate {
+    weak var owner: AuBECSDebitFormView?
+
+    func auBECSDebitForm(_ form: STPAUBECSDebitFormView, didChangeToStateComplete complete: Bool) {
+        owner?.auBECSDebitForm(form, didChangeToStateComplete: complete)
     }
 }

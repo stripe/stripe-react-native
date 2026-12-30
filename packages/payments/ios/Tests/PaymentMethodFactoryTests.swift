@@ -1,5 +1,6 @@
-import Stripe
 @testable import stripe_react_native
+import StripePayments
+@testable import StripeReactNativePayments
 import XCTest
 
 class PaymentMethodFactoryTests: XCTestCase {

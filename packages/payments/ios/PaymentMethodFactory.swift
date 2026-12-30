@@ -1,7 +1,7 @@
 import Foundation
-import Stripe
+import StripePayments
 
-class PaymentMethodFactory {
+public class PaymentMethodFactory {
     var billingDetailsParams: STPPaymentMethodBillingDetails?
     var paymentMethodData: NSDictionary?
     var paymentMethodOptions: NSDictionary?
@@ -9,7 +9,7 @@ class PaymentMethodFactory {
     var cardFormView: CardFormView?
     var metadata: [String: String]?
 
-    init(paymentMethodData: NSDictionary?, options: NSDictionary, cardFieldView: CardFieldView?, cardFormView: CardFormView?) {
+    public init(paymentMethodData: NSDictionary?, options: NSDictionary, cardFieldView: CardFieldView?, cardFormView: CardFormView?) {
         self.paymentMethodData = paymentMethodData
         self.billingDetailsParams = Mappers.mapToBillingDetails(billingDetails: paymentMethodData?["billingDetails"] as? NSDictionary)
         self.paymentMethodOptions = options
@@ -18,7 +18,7 @@ class PaymentMethodFactory {
         self.metadata = paymentMethodData?["metadata"] as? [String: String]
     }
 
-    func createParams(paymentMethodType: STPPaymentMethodType) throws -> STPPaymentMethodParams? {
+    public func createParams(paymentMethodType: STPPaymentMethodType) throws -> STPPaymentMethodParams? {
         do {
             switch paymentMethodType {
             case STPPaymentMethodType.iDEAL:
@@ -77,7 +77,7 @@ class PaymentMethodFactory {
         }
     }
 
-    func createOptions(paymentMethodType: STPPaymentMethodType) throws -> STPConfirmPaymentMethodOptions? {
+    public func createOptions(paymentMethodType: STPPaymentMethodType) throws -> STPConfirmPaymentMethodOptions? {
         do {
             switch paymentMethodType {
             case STPPaymentMethodType.iDEAL:
@@ -416,7 +416,7 @@ class PaymentMethodFactory {
         return STPPaymentMethodParams(payByBank: params, billingDetails: billingDetailsParams, metadata: metadata)
     }
 
-    func createMandateData() -> STPMandateDataParams? {
+    public func createMandateData() -> STPMandateDataParams? {
         if let mandateParams = paymentMethodData?["mandateData"] as? NSDictionary {
             if let customerAcceptanceParams = mandateParams["customerAcceptance"] as? NSDictionary {
                 let mandate = STPMandateDataParams.init(customerAcceptance: STPMandateCustomerAcceptanceParams.init())

@@ -19,11 +19,11 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import { CardField } from '../../components/CardField';
-import NativeCardField from '../../specs/NativeCardField';
+import { NativeCardField } from '@stripe/react-native-payments';
 import { CardForm } from '../../components/CardForm';
-import NativeCardForm from '../../specs/NativeCardForm';
+import { NativeCardForm } from '@stripe/react-native-payments';
 import { AuBECSDebitForm } from '../../components/AuBECSDebitForm';
-import NativeAuBECSDebitForm from '../../specs/NativeAuBECSDebitForm';
+import { NativeAuBECSDebitForm } from '@stripe/react-native-payments';
 import { PaymentMethodMessagingElement } from '../../components/PaymentMethodMessagingElement';
 import NativePaymentMethodMessagingElement from '../../specs/NativePaymentMethodMessagingElement';
 import { AddressSheet } from '../../components/AddressSheet';

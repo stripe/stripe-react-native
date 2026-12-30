@@ -9,6 +9,9 @@ public class StripeSdkImpl: NSObject {
 
     @objc public static let shared = StripeSdkImpl()
 
+    public weak var cardFieldView: CardFieldView?
+    public weak var cardFormView: CardFormView?
+
     @objc public func invalidateCustomerSessionRequests() {}
 
     @objc public func invalidateCheckoutControllers() {}

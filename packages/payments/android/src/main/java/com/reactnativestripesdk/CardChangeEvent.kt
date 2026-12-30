@@ -4,7 +4,7 @@ import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.uimanager.events.Event
 
-internal class CardChangeEvent(
+class CardChangeEvent(
   surfaceId: Int,
   viewTag: Int,
   private val cardDetails: MutableMap<String, Any?>,

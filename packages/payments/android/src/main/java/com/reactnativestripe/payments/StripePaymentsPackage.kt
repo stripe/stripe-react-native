@@ -7,6 +7,10 @@ import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
 import com.facebook.react.uimanager.ViewManager
+import com.reactnativestripesdk.AuBECSDebitFormViewManager
+import com.reactnativestripesdk.CardFieldViewManager
+import com.reactnativestripesdk.CardFormViewManager
+import com.reactnativestripesdk.StripeContainerManager
 import com.reactnativestripesdk.StripePaymentsModule
 
 fun paymentsModule(
@@ -40,7 +44,12 @@ class StripePaymentsPackage : BaseReactPackage() {
   ): NativeModule? = paymentsModule(name, reactContext)
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
-    emptyList()
+    listOf(
+      CardFieldViewManager(),
+      AuBECSDebitFormViewManager(),
+      StripeContainerManager(),
+      CardFormViewManager(),
+    )
 
   override fun getReactModuleInfoProvider(): ReactModuleInfoProvider {
     val infos = paymentsModuleInfos()

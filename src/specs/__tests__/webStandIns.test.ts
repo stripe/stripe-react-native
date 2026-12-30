@@ -9,6 +9,10 @@ import {
 } from '../webUnsupported';
 
 const specsDir = path.join(__dirname, '..');
+const paymentsSpecsDir = path.join(
+  __dirname,
+  '../../../packages/payments/src/specs'
+);
 
 const expectWebUnsupported = (error: unknown) => {
   expect(error).toMatchObject({
@@ -27,11 +31,31 @@ const nativeSpecFiles = fs
       !name.endsWith('.web.ts')
   );
 
+const paymentsNativeSpecFiles = fs
+  .readdirSync(paymentsSpecsDir)
+  .filter(
+    (name) =>
+      name.startsWith('Native') &&
+      name.endsWith('.ts') &&
+      !name.endsWith('.web.ts') &&
+      name !== 'NativeStripePaymentsModule.ts'
+  );
+
 describe('Native spec web siblings', () => {
   it('requires a .web.ts stub for every Native*.ts spec', () => {
     const missing = nativeSpecFiles.filter(
       (name) =>
         !fs.existsSync(path.join(specsDir, name.replace(/\.ts$/, '.web.ts')))
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it('requires a .web.ts stub for every payments Native*.ts spec', () => {
+    const missing = paymentsNativeSpecFiles.filter(
+      (name) =>
+        !fs.existsSync(
+          path.join(paymentsSpecsDir, name.replace(/\.ts$/, '.web.ts'))
+        )
     );
     expect(missing).toEqual([]);
   });
@@ -121,6 +145,34 @@ describe('Native*.web.ts entries', () => {
     } else {
       it(`${webFile} default export is a component stub`, () => {
         const mod = require(`../${baseName}.web`);
+        expect(typeof mod.default).toBe('function');
+      });
+    }
+  });
+
+  paymentsNativeSpecFiles.forEach((specFile) => {
+    const webFile = specFile.replace(/\.ts$/, '.web.ts');
+    const baseName = specFile.replace(/\.ts$/, '');
+
+    it(`loads payments ${webFile}`, () => {
+      const mod = require(
+        `../../../packages/payments/src/specs/${baseName}.web`
+      );
+      expect(mod).toBeDefined();
+    });
+
+    if (commandSpecs.has(webFile)) {
+      it(`payments ${webFile} Commands throw on call`, () => {
+        const { Commands } = require(
+          `../../../packages/payments/src/specs/${baseName}.web`
+        );
+        expect(() => Commands.focus()).toThrow(/not supported on web/);
+      });
+    } else {
+      it(`payments ${webFile} default export is a component stub`, () => {
+        const mod = require(
+          `../../../packages/payments/src/specs/${baseName}.web`
+        );
         expect(typeof mod.default).toBe('function');
       });
     }

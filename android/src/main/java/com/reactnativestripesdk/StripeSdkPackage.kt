@@ -57,10 +57,6 @@ class StripeSdkPackage : BaseReactPackage() {
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
     listOf<ViewManager<*, *>>(
-      CardFieldViewManager(),
-      AuBECSDebitFormViewManager(),
-      StripeContainerManager(),
-      CardFormViewManager(),
       GooglePayButtonManager(),
       AddToWalletButtonManager(),
       AddressSheetViewManager(),

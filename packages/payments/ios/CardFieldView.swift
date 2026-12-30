@@ -1,15 +1,16 @@
 import Foundation
 import React
-import Stripe
+import StripePaymentsUI
 import UIKit
 
 @objc(CardFieldView)
-public class CardFieldView: UIView, STPPaymentCardTextFieldDelegate {
+public class CardFieldView: UIView {
     @objc public var onCardChange: RCTDirectEventBlock?
     @objc public var onFocusChange: RCTDirectEventBlock?
     @objc public var dangerouslyGetFullCardDetails: Bool = false
 
     private var cardField = STPPaymentCardTextField()
+    private let textFieldDelegate = CardFieldTextFieldDelegate()
 
     public var cardParams: STPPaymentMethodParams?
     public var cardPostalCode: String?
@@ -81,22 +82,22 @@ public class CardFieldView: UIView, STPPaymentCardTextFieldDelegate {
                 cardField.borderWidth = CGFloat(0)
             }
             if let backgroundColor = cardStyle["backgroundColor"] as? String {
-                cardField.backgroundColor = UIColor(hexString: backgroundColor)
+                cardField.backgroundColor = StripeHexColor.make(backgroundColor)
             }
             if let borderColor = cardStyle["borderColor"] as? String {
-                cardField.borderColor = UIColor(hexString: borderColor)
+                cardField.borderColor = StripeHexColor.make(borderColor)
             }
             if let borderRadius = cardStyle["borderRadius"] as? Int {
                 cardField.cornerRadius = CGFloat(borderRadius)
             }
             if let cursorColor = cardStyle["cursorColor"] as? String {
-                cardField.cursorColor = UIColor(hexString: cursorColor)
+                cardField.cursorColor = StripeHexColor.make(cursorColor)
             }
             if let textColor = cardStyle["textColor"] as? String {
-                cardField.textColor = UIColor(hexString: textColor)
+                cardField.textColor = StripeHexColor.make(textColor)
             }
             if let textErrorColor = cardStyle["textErrorColor"] as? String {
-                cardField.textErrorColor = UIColor(hexString: textErrorColor)
+                cardField.textErrorColor = StripeHexColor.make(textErrorColor)
             }
             let fontSize = cardStyle["fontSize"] as? Int ?? 14
 
@@ -108,14 +109,15 @@ public class CardFieldView: UIView, STPPaymentCardTextFieldDelegate {
                 }
             }
             if let placeholderColor = cardStyle["placeholderColor"] as? String {
-                cardField.placeholderColor = UIColor(hexString: placeholderColor)
+                cardField.placeholderColor = StripeHexColor.make(placeholderColor)
             }
         }
     }
 
     override public init(frame: CGRect) {
         super.init(frame: frame)
-        cardField.delegate = self
+        textFieldDelegate.owner = self
+        cardField.delegate = textFieldDelegate
 
         self.addSubview(cardField)
 
@@ -134,27 +136,27 @@ public class CardFieldView: UIView, STPPaymentCardTextFieldDelegate {
         cardField.clear()
     }
 
-    public func paymentCardTextFieldDidEndEditing(_ textField: STPPaymentCardTextField) {
+    func paymentCardTextFieldDidEndEditing(_ textField: STPPaymentCardTextField) {
         onFocusChange?(["focusedField": ""])
     }
 
-    public func paymentCardTextFieldDidBeginEditingNumber(_ textField: STPPaymentCardTextField) {
+    func paymentCardTextFieldDidBeginEditingNumber(_ textField: STPPaymentCardTextField) {
         onFocusChange?(["focusedField": "CardNumber"])
     }
 
-    public func paymentCardTextFieldDidBeginEditingCVC(_ textField: STPPaymentCardTextField) {
+    func paymentCardTextFieldDidBeginEditingCVC(_ textField: STPPaymentCardTextField) {
         onFocusChange?(["focusedField": "Cvc"])
     }
 
-    public func paymentCardTextFieldDidBeginEditingExpiration(_ textField: STPPaymentCardTextField) {
+    func paymentCardTextFieldDidBeginEditingExpiration(_ textField: STPPaymentCardTextField) {
         onFocusChange?(["focusedField": "ExpiryDate"])
     }
 
-    public func paymentCardTextFieldDidBeginEditingPostalCode(_ textField: STPPaymentCardTextField) {
+    func paymentCardTextFieldDidBeginEditingPostalCode(_ textField: STPPaymentCardTextField) {
         onFocusChange?(["focusedField": "PostalCode"])
     }
 
-    public func paymentCardTextFieldDidChange(_ textField: STPPaymentCardTextField) {
+    func paymentCardTextFieldDidChange(_ textField: STPPaymentCardTextField) {
         if onCardChange != nil {
             let brand = STPCardValidator.brand(forNumber: textField.cardNumber ?? "")
             let validExpiryDate = STPCardValidator.validationState(
@@ -197,5 +199,33 @@ public class CardFieldView: UIView, STPPaymentCardTextFieldDelegate {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+}
+
+private final class CardFieldTextFieldDelegate: NSObject, STPPaymentCardTextFieldDelegate {
+    weak var owner: CardFieldView?
+
+    func paymentCardTextFieldDidEndEditing(_ textField: STPPaymentCardTextField) {
+        owner?.paymentCardTextFieldDidEndEditing(textField)
+    }
+
+    func paymentCardTextFieldDidBeginEditingNumber(_ textField: STPPaymentCardTextField) {
+        owner?.paymentCardTextFieldDidBeginEditingNumber(textField)
+    }
+
+    func paymentCardTextFieldDidBeginEditingCVC(_ textField: STPPaymentCardTextField) {
+        owner?.paymentCardTextFieldDidBeginEditingCVC(textField)
+    }
+
+    func paymentCardTextFieldDidBeginEditingExpiration(_ textField: STPPaymentCardTextField) {
+        owner?.paymentCardTextFieldDidBeginEditingExpiration(textField)
+    }
+
+    func paymentCardTextFieldDidBeginEditingPostalCode(_ textField: STPPaymentCardTextField) {
+        owner?.paymentCardTextFieldDidBeginEditingPostalCode(textField)
+    }
+
+    func paymentCardTextFieldDidChange(_ textField: STPPaymentCardTextField) {
+        owner?.paymentCardTextFieldDidChange(textField)
     }
 }

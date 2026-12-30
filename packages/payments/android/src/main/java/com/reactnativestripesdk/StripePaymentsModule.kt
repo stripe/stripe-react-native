@@ -21,6 +21,9 @@ class StripePaymentsModule(
   private val application = reactContext.applicationContext as Application
   private var boundClientGeneration = -1
 
+  var cardFieldView: CardFieldView? = null
+  var cardFormView: CardFormView? = null
+
   override fun invalidate() {
     application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
     super.invalidate()

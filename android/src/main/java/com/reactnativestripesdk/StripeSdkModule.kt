@@ -105,8 +105,17 @@ class StripeSdkModule(
 
   private val application = reactContext.applicationContext as Application
 
-  var cardFieldView: CardFieldView? = null
-  var cardFormView: CardFormView? = null
+  val cardFieldView: CardFieldView?
+    get() = paymentsModuleOrNull()?.cardFieldView
+  val cardFormView: CardFormView?
+    get() = paymentsModuleOrNull()?.cardFormView
+
+  private fun paymentsModuleOrNull(): StripePaymentsModule? =
+    try {
+      reactApplicationContext.getNativeModule(StripePaymentsModule::class.java)
+    } catch (_: IllegalStateException) {
+      null
+    }
 
   private lateinit var stripe: Stripe
   private lateinit var publishableKey: String

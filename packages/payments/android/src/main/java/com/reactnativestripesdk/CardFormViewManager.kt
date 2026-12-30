@@ -93,8 +93,8 @@ class CardFormViewManager :
   }
 
   override fun createViewInstance(reactContext: ThemedReactContext): CardFormView {
-    val stripeSdkModule: StripeSdkModule? =
-      reactContext.getNativeModule(StripeSdkModule::class.java)
+    val stripeSdkModule: StripePaymentsModule? =
+      reactContext.getNativeModule(StripePaymentsModule::class.java)
     val view = CardFormView(reactContext)
 
     reactContextRef = reactContext
@@ -106,8 +106,8 @@ class CardFormViewManager :
   override fun onDropViewInstance(view: CardFormView) {
     super.onDropViewInstance(view)
 
-    val stripeSdkModule: StripeSdkModule? =
-      reactContextRef?.getNativeModule(StripeSdkModule::class.java)
+    val stripeSdkModule: StripePaymentsModule? =
+      reactContextRef?.getNativeModule(StripePaymentsModule::class.java)
     stripeSdkModule?.cardFormView = null
     reactContextRef = null
   }
