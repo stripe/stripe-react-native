@@ -34,10 +34,12 @@ If you're selling digital products or services within your app, (e.g. subscripti
 
 ## Installation
 
+Add both packages. `@stripe/stripe-react-native` depends on `@stripe/react-native-core`, but it does not re-export `createStripeClient` or `StripeClientProvider`. Import those from `@stripe/react-native-core`, and add that package to the app's dependencies.
+
 ```sh
-yarn add @stripe/stripe-react-native
+yarn add @stripe/stripe-react-native @stripe/react-native-core
 or
-npm install @stripe/stripe-react-native
+npm install @stripe/stripe-react-native @stripe/react-native-core
 ```
 
 ### Expo
@@ -47,7 +49,7 @@ npm install @stripe/stripe-react-native
 Each Expo SDK version requires a specific `stripe-react-native` version. See the [CHANGELOG](./CHANGELOG.md) for a mapping of versions. To install the correct version for your Expo SDK version run:
 
 ```sh
-expo install @stripe/stripe-react-native
+expo install @stripe/stripe-react-native @stripe/react-native-core
 ```
 
 Next, add:
@@ -170,18 +172,23 @@ The Stripe SDK automatically localizes the UI (PaymentSheet, CustomerSheet, etc.
 For a complete example, [visit our docs](https://docs.stripe.com/payments/accept-a-payment?platform=react-native).
 
 ```tsx
-// App.ts
-import { StripeProvider } from '@stripe/stripe-react-native';
+// App.tsx
+import {
+  createStripeClient,
+  StripeClientProvider,
+} from '@stripe/react-native-core';
+
+const client = createStripeClient({
+  publishableKey: 'pk_...',
+  iosMerchantIdentifier: 'merchant.identifier',
+  iosUrlScheme: 'your-url-scheme',
+});
 
 function App() {
   return (
-    <StripeProvider
-      publishableKey={publishableKey}
-      merchantIdentifier="merchant.identifier" // required for Apple Pay
-      urlScheme="your-url-scheme" // required for 3D Secure and bank redirects
-    >
+    <StripeClientProvider client={client}>
       <PaymentScreen />
-    </StripeProvider>
+    </StripeClientProvider>
   );
 }
 
@@ -223,58 +230,34 @@ export default function PaymentScreen() {
 }
 ```
 
-## Stripe initialization
+## Stripe client
 
-To initialize Stripe in your React Native app, use the `StripeProvider` component in the root component of your application, or use the `initStripe` method.
-
-`StripeProvider` can accept `urlScheme`, `publishableKey`, `stripeAccountId`, `threeDSecureParams` and `merchantIdentifier` as props. Only `publishableKey` is required.
+Create a client with `createStripeClient` and pass it to `StripeClientProvider`. Only `publishableKey` is required. `iosMerchantIdentifier` is the Apple Pay merchant id. `iosUrlScheme` is the iOS URL scheme. On iOS, `confirmPayment` and `confirmSetupIntent` use `returnURL` when it is not empty, and fall back to `iosUrlScheme://safepay` when `returnURL` is empty or missing and `iosUrlScheme` is set. Without `iosUrlScheme`, iOS sends no return URL. On Android, confirm uses `returnURL`.
 
 ```tsx
-import { StripeProvider } from '@stripe/stripe-react-native';
+import {
+  createStripeClient,
+  StripeClientProvider,
+} from '@stripe/react-native-core';
+
+const client = createStripeClient({
+  publishableKey: 'pk_...',
+  iosMerchantIdentifier: 'merchant.identifier',
+  iosUrlScheme: 'your-url-scheme',
+});
 
 function App() {
-  const [publishableKey, setPublishableKey] = useState('');
-
-  const fetchPublishableKey = async () => {
-    const key = await fetchKey(); // fetch key from your server here
-    setPublishableKey(key);
-  };
-
-  useEffect(() => {
-    fetchPublishableKey();
-  }, []);
-
   return (
-    <StripeProvider
-      publishableKey={publishableKey}
-      merchantIdentifier="merchant.identifier" // required for Apple Pay
-      urlScheme="your-url-scheme" // required for 3D Secure and bank redirects
-    >
-      // Your app code here
-    </StripeProvider>
+    <StripeClientProvider client={client}>
+      <PaymentScreen />
+    </StripeClientProvider>
   );
 }
 ```
 
-or
+`useStripeClient()` reads the client from the nearest provider. It returns `null` when there is no provider. `client.createRadarSession()` returns a Radar session id. It does not install its client.
 
-```tsx
-import { initStripe } from '@stripe/stripe-react-native';
-
-function App() {
-  // ...
-
-  useEffect(() => {
-    initStripe({
-      publishableKey: publishableKey,
-      merchantIdentifier: 'merchant.identifier',
-      urlScheme: 'your-url-scheme',
-    });
-  }, []);
-}
-```
-
-You can find more details about the `StripeProvider` component in the [API reference](https://stripe.dev/stripe-react-native/api-reference/index.html#StripeProvider).
+The root `StripeClientProvider` installs the process client, the one client native Stripe is configured with. Mounting or unmounting a root provider, or changing a root provider's client, installs the most recently mounted root that is still mounted, and replaces any earlier `installStripeClient` call. A nested provider never installs. `installStripeClient(client)` switches it; switching while a payment flow is in progress is the app's responsibility. Calls from this package use the process client. `client.createRadarSession()` does not install its client and runs on the process client. Set `threeDSecure` and `advancedFraudSignalsEnabled` as props on the root provider, or with `configureStripe`. See [Which client each API uses](docs/migration-1.0.md#which-client-each-api-uses).
 
 ## Testing
 
@@ -328,7 +311,7 @@ Follow these steps to resolve this:
 
 ### `TypeError: null is not an object (evaluating '_NativeStripeSdk.default.initialise')` on Android
 
-You might see error this whilst initializing the `StripeProvider` component with Expo. This is caused by using an older version of Expo before stripe-react-native was [officially supported](https://github.com/stripe/stripe-react-native/issues/3#issuecomment-846225534). Updating Expo Go from the stores (or locally on simulators installed with `expo install:client:[ios|android]`) should fix the problem.
+You might see this error while `StripeClientProvider` configures native Stripe with Expo. This is caused by using an older version of Expo before stripe-react-native was [officially supported](https://github.com/stripe/stripe-react-native/issues/3#issuecomment-846225534). Updating Expo Go from the stores (or locally on simulators installed with `expo install:client:[ios|android]`) should fix the problem.
 
 If you're still having troubles, please [open an issue](https://github.com/stripe/stripe-react-native/issues/new/choose) or jump in our [developer chat](https://stripe.com/go/developer-chat).
 

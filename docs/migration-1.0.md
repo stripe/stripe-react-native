@@ -1,0 +1,210 @@
+# Migrating to 1.0
+
+## @stripe/stripe-react-native
+
+The native SDK still ships in `@stripe/stripe-react-native`. `@stripe/react-native-core` holds the platform floor that package builds with.
+
+### Android SDK versions
+
+Android `minSdkVersion` 24 and `compileSdkVersion` 37 have been required since 0.86.0. Apps already on 0.86 or later already use these floors.
+
+```gradle
+android {
+    compileSdkVersion 37
+
+    defaultConfig {
+        minSdkVersion 24
+    }
+}
+```
+
+### iOS deployment target
+
+iOS 15.0 has been required since 0.85.1. Apps already on that release or later already use this floor.
+
+```ruby
+platform :ios, '15.0'
+```
+
+### React Native architecture
+
+The React Native new architecture has been required since 0.77.0. Apps already on that release or later already use this floor.
+
+```properties
+newArchEnabled=true
+```
+
+```ruby
+ENV['RCT_NEW_ARCH_ENABLED'] = '1'
+```
+
+The Android build fails when the new architecture is off. `newArchEnabled=true` or `react.newArchEnabled=true` turns it on. CocoaPods fails when `RCT_NEW_ARCH_ENABLED` is `0`.
+
+### `initStripe`
+
+Add `@stripe/react-native-core` to the app's dependencies. `@stripe/stripe-react-native` depends on that package, but it does not re-export `createStripeClient` or `StripeClientProvider`. Apps import those APIs from `@stripe/react-native-core`, so they must depend on it directly.
+
+```sh
+yarn add @stripe/react-native-core
+```
+
+Old: `initStripe({ publishableKey, stripeAccountId, merchantIdentifier, urlScheme, threeDSecureParams })`
+
+New: `createStripeClient`. The call is synchronous. It does not configure native Stripe. Mount the client with a root `StripeClientProvider`, or call `installStripeClient` when the app cannot mount a root provider. `InitStripeParams` and `InitialiseParams` are no longer exported from `@stripe/stripe-react-native`.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+
+const client = createStripeClient({
+  publishableKey: 'pk_...',
+  stripeAccountId: 'acct_...',
+  iosMerchantIdentifier: 'merchant.com.example',
+  iosUrlScheme: 'myapp',
+});
+```
+
+Mounting a root `StripeClientProvider` configures native Stripe for that client. `installStripeClient(client)` is the alternative for apps that cannot mount a root provider. `client.createRadarSession()` does not install its client. Install a client first with a root `StripeClientProvider` or `installStripeClient`. Native Stripe creates the session on the installed process client. The call does not change the installed client. It returns the Radar session id string. A failure throws `StripeError`. It does not return `{ error }`.
+
+### `merchantIdentifier`
+
+Old: `merchantIdentifier` on `initStripe` or `StripeProvider`.
+
+New: `iosMerchantIdentifier` on `createStripeClient`. Installing that client applies the value. `iosMerchantIdentifier` is not part of the client's identity: client comparisons use the publishable key and `stripeAccountId` only.
+
+### `urlScheme`
+
+Old: `urlScheme` on `initStripe` or `StripeProvider`.
+
+New: `iosUrlScheme` on `createStripeClient`. Installing that client applies the value. On iOS, `confirmPayment` and `confirmSetupIntent` use `returnURL` when it is not empty. When `returnURL` is empty or missing, iOS falls back to `iosUrlScheme://safepay` only if `iosUrlScheme` is set on the installed client; without `iosUrlScheme`, iOS sends no return URL. `iosUrlScheme` is not part of the client's identity: client comparisons use the publishable key and `stripeAccountId` only.
+
+### `threeDSecureParams`
+
+Old: `threeDSecureParams` on `initStripe` or `StripeProvider`.
+
+New: `threeDSecure` on the root `StripeClientProvider`, or `configureStripe({ threeDSecure })`. The fields are unchanged. `advancedFraudSignalsEnabled` moves the same way. `createStripeClient` does not accept either option, and installing a client does not change them. Native Stripe keeps the last values applied: removing a prop does not revert it. If native configuration fails, the root provider logs the error and tries again when a prop value changes or it installs another client. Both settings apply to the whole app. A nested `StripeClientProvider` ignores them and, in development builds, logs an error saying only the root provider applies them.
+
+```tsx
+import { configureStripe, StripeClientProvider } from '@stripe/react-native-core';
+
+function Root() {
+  return (
+    <StripeClientProvider client={client} threeDSecure={{ timeout: 5 }}>
+      <App />
+    </StripeClientProvider>
+  );
+}
+
+// Without a provider:
+await configureStripe({ threeDSecure: { timeout: 5 } });
+```
+
+### `StripeProvider`
+
+Old: `StripeProvider` with a publishable key prop.
+
+New: `StripeClientProvider` with a `client` from `createStripeClient`. `useStripeClient` reads that client. It returns `null` when there is no provider above the component.
+
+```tsx
+import {
+  createStripeClient,
+  StripeClientProvider,
+  useStripeClient,
+} from '@stripe/react-native-core';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+function App() {
+  return (
+    <StripeClientProvider client={client}>
+      <Screen />
+    </StripeClientProvider>
+  );
+}
+
+function Screen() {
+  const stripe = useStripeClient();
+  return stripe?.publishableKey ?? null;
+}
+```
+
+### The process client
+
+An app has one process client: the client native Stripe is configured with. The process client is the client last installed. A root `StripeClientProvider` installs, and so does `installStripeClient`. Mounting or unmounting a root provider, or changing a root provider's client, installs the most recently mounted root provider that is still mounted. This replaces any earlier `installStripeClient` call. When no root provider is left mounted, the process client does not change. A nested provider never installs. It changes only what `useStripeClient()` returns. A nested provider whose publishable key or `stripeAccountId` differs from the root client logs a warning in development builds. Imperative imports from `@stripe/stripe-react-native` still run on the process client. A root `StripeClientProvider` renders its children after native Stripe is configured for its client the first time. If that fails, it renders them and logs the error. `@stripe/stripe-react-native` calls run on the process client. The SDK never installs a client on its own for a single call. Switching the process client while a payment flow is in progress (by mounting or unmounting a root provider, or by calling `installStripeClient`) is the app's responsibility: a flow that uses the process client may finish on either client.
+
+`appInfo` is set by the SDK and is the same for every client in the process.
+
+Do not call `installStripeClient` for a single call. That changes the process client for every later call. Package code passes `resolveClientArgs(client)` on the bridge instead.
+
+Calls from `@stripe/stripe-react-native` use the process client. `client.createRadarSession()` also runs on the process client. It does not install the client it is called on.
+
+`OnrampSdk.configureOnramp` on Android fails with `stripeErrorCode: 'client_mismatch'` when the installed client has a `stripeAccountId`. Configure would replace the installed client with a client that has no `stripeAccountId`. Use a root client without a `stripeAccountId`.
+
+### Which client each API uses
+
+Native Stripe has one process client. `@stripe/stripe-react-native` APIs run on that client. `client.createRadarSession()` is the core call that takes a client on the native bridge: JavaScript passes `resolveClientArgs(client)`, and native creates the session on the installed process client. The call does not install that client.
+
+| API | Platform | What happens |
+| --- | --- | --- |
+| `StripeCoreSdk.createRadarSession` | ios | Runs on the installed process client. The passed client is not installed. |
+| `StripeCoreSdk.createRadarSession` | android | Runs on the installed process client. The passed client is not installed. |
+
+A later change that routes another API through a call client will add that API to this table.
+
+### Preview native APIs this release uses
+
+This release uses native preview / SPI surfaces that the pinned SDKs already expose:
+
+- Checkout session / controller paths: Android `@CheckoutSessionPreview`.
+- iOS `@_spi(ReactNativeSDK)` for core and payments bridge APIs that Stripe has opened for React Native.
+- iOS `@_spi(PaymentMethodMessagingElementPreview)` for the Payment Method Messaging element.
+- iOS `@_spi(CryptoOnrampAlpha)` for Crypto Onramp.
+
+These can change in a native SDK update. This list matches stripe-ios 27.2.0 and stripe-android 24.3.0.
+
+### `resetPaymentSheetCustomer`
+
+`resetPaymentSheetCustomer()` takes no client. It clears the saved Link login for every client in the app, because native Stripe stores that login once per app. Call it when the user logs out of your app, for example on a shared device.
+
+### Errors
+
+Old: a failed call from `@stripe/stripe-react-native` resolves `{ error: { code, message } }`.
+
+New: `@stripe/react-native-core` throws `StripeError`. The codes stay `Canceled`, `Failed`, `Timeout`, and `Unknown`. Branch on `error.code`. A missing native message uses one message for that code on iOS and Android:
+
+- `Canceled`: `The operation was canceled`
+- `Failed`: `The operation failed`
+- `Timeout`: `The operation timed out`
+- `Unknown`: `The operation failed for an unknown reason`
+
+A native code outside `Canceled`, `Failed`, `Timeout`, and `Unknown` becomes `Unknown`. The native message is kept. On web, `client.createRadarSession()` throws `StripeWebUnsupportedError` with code `WebUnsupported`. Catch that class on its own.
+
+A native message that is already set is kept. `localizedMessage`, `declineCode`, `stripeErrorCode`, and `type` are kept with it. `stripeErrorFromNative` is the mapper other packages call. `client.createRadarSession()` resolves to the session id, or throws `FailedError` with `Missing Radar session id`.
+
+```tsx
+import { CanceledError } from '@stripe/react-native-core';
+
+try {
+  const sessionId = await client.createRadarSession();
+} catch (error) {
+  if (error instanceof CanceledError) {
+    return;
+  }
+  throw error;
+}
+```
+
+Payment and sheet methods on `@stripe/stripe-react-native` still resolve `{ error }`.
+
+`nativeErrorCode` is `<NSError domain>:<code>` on iOS and the exception class name on Android. `cause` is the value native returned.
+
+`API_VERSIONS`, `SYSTEM_INFO`, and `handleURLCallback` are exported from `@stripe/react-native-core`. `handleURLCallback` is iOS only. `@stripe/stripe-react-native` still exports `handleURLCallback` as well.
+
+### `setReturnUrlSchemeOnAndroid`
+
+Old: `setReturnUrlSchemeOnAndroid: true` with `urlScheme` on `initStripe`. In 0.88 that made Android confirm send `urlScheme://safepay`.
+
+New: pass `returnURL` on the payment or UI call that needs a return URL. There is no process-wide Android return scheme, and `setReturnUrlSchemeOnAndroid` is removed. On Android, confirm sends `returnURL` when it is not empty, and sends no return URL when `returnURL` is empty or missing. Without a `returnURL`, Android opens the payment page in the browser instead of inside the app. If the app does nothing, Android redirects that relied on `setReturnUrlSchemeOnAndroid` stop working. On iOS, `confirmPayment` and `confirmSetupIntent` use `returnURL` when it is not empty. When `returnURL` is empty or missing, iOS falls back to `iosUrlScheme://safepay` only if `iosUrlScheme` is set on the installed client; without `iosUrlScheme`, iOS sends no return URL.
+
+```tsx
+confirmPayment(secret, params, { returnURL: 'myapp://safepay' });
+```

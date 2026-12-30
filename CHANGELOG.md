@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## Unreleased
+
+**Breaking changes**
+
+* [Removed] `initStripe` and `StripeProvider` are removed; create a client with `createStripeClient` and mount `StripeClientProvider` from `@stripe/react-native-core`, and set `threeDSecure` and `advancedFraudSignalsEnabled` on the root provider or with `configureStripe`.
+* [Removed] `InitStripeParams` and `InitialiseParams` are no longer exported from `@stripe/stripe-react-native`.
+* [Removed] `setReturnUrlSchemeOnAndroid` is removed, so Android confirm no longer sends `urlScheme://safepay` and, unless the app passes `returnURL`, sends no return URL and opens the payment page in the browser instead of inside the app.
+* [Changed] `OnrampSdk.configureOnramp` on Android fails with `stripeErrorCode: 'client_mismatch'` when the installed client has a `stripeAccountId`.
+
+**Changes**
+
+* [Added] `@stripe/react-native-core` provides `createStripeClient`, `StripeClientProvider`, and the other client APIs that apps import directly.
+* [Added] `@stripe/react-native-core`: `resolveClientArgs(client)` returns the publishable key and account to pass to a native call without installing the client.
+* [Changed] Calls from `@stripe/stripe-react-native` use the installed client ([the process client](docs/migration-1.0.md#the-process-client)).
+* [Added] `confirmPayment` and `confirmSetupIntent` accept `returnURL` on both platforms; iOS sends `iosUrlScheme://safepay` when `returnURL` is empty or missing and `iosUrlScheme` is set, and sends no return URL when `iosUrlScheme` is unset.
+
+**Fixes**
+
+* [Fixed] Android: Address Sheet uses the publishable key of the Stripe client installed when the sheet opens.
+
 ## 0.88.1 - 2026-12-22
 
 **Fixes**
