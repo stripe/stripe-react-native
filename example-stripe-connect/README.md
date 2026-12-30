@@ -26,6 +26,8 @@ This is an Expo application demonstrating Stripe Connect embedded components usi
 
 ### Installation
 
+Run `yarn install` at the repository root first. The app resolves `@stripe/react-native-core` from the root workspace install.
+
 1. Install dependencies:
 ```bash
 npm install
@@ -186,7 +188,7 @@ Each preset can customize colors, button styles, border radius, typography, spac
 
 ### Tech Stack
 - **Framework**: Expo (React Native)
-- **SDK**: `@stripe/stripe-react-native` (linked locally)
+- **SDK**: `@stripe/stripe-react-native` (linked locally) and `@stripe/react-native-core` (from the root workspace)
 - **Navigation**: Expo Router (file-based routing with native tabs)
 - **State Management**: React Context + TanStack React Query
 - **Persistence**: AsyncStorage
@@ -236,7 +238,7 @@ For detailed API documentation including request/response schemas and examples, 
 
 ### Key Components
 
-#### StripeProvider
+#### StripeClientProvider
 Root provider that initializes the Stripe SDK with the publishable key fetched from the backend.
 
 #### ConnectComponentsProvider
@@ -300,8 +302,8 @@ When the app launches for the first time (no saved settings):
 
 ## Platform Support
 
-- **iOS**: Requires iOS 13+, supports tablets, includes camera usage description for identity verification
-- **Android**: API 21+, edge-to-edge enabled, predictive back gestures disabled
+- **iOS**: Requires iOS 15+, supports tablets, includes camera usage description for identity verification
+- **Android**: API 24+, edge-to-edge enabled, predictive back gestures disabled
 - **New Architecture**: Fully enabled (`newArchEnabled: true`)
 
 ## Dependencies
@@ -311,6 +313,7 @@ When the app launches for the first time (no saved settings):
 - `react` 19.3.0
 - `react-native` 0.88.1
 - `@stripe/stripe-react-native` (linked from parent directory)
+- `@stripe/react-native-core` (resolved from the root workspace install)
 
 ### Navigation & Routing
 - `expo-router` ^6.0.15
