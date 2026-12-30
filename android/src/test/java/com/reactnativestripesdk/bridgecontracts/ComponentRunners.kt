@@ -23,6 +23,7 @@ import com.facebook.react.uimanager.events.Event
 import com.facebook.react.uimanager.events.EventDispatcher
 import com.google.android.gms.tapandpay.TapAndPayClient
 import com.google.android.material.shape.MaterialShapeDrawable
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.AuBECSDebitFormView
 import com.reactnativestripesdk.AuBECSDebitFormViewManager
 import com.reactnativestripesdk.CardChangeEvent
@@ -41,6 +42,7 @@ import com.reactnativestripesdk.pushprovisioning.AddToWalletButtonManager
 import com.reactnativestripesdk.pushprovisioning.AddToWalletButtonView
 import com.reactnativestripesdk.pushprovisioning.AddToWalletCompleteEvent
 import com.reactnativestripesdk.pushprovisioning.TapAndPayProxy
+import com.reactnativestripesdk.setHolderFields
 import com.reactnativestripesdk.withInstalledClient
 import com.stripe.android.PaymentConfiguration
 import com.stripe.android.model.PaymentMethod
@@ -321,18 +323,25 @@ internal object ComponentRunners {
     )
   }
 
-  /** Showing the sheet before initStripe is the error a unit test can reach without presenting UI. */
+  /** Showing the sheet before a client is installed is the error a unit test can reach without presenting UI. */
   private fun addressSheetErrorWithoutPublishableKey(): Any? {
     val dispatcher = mock(EventDispatcher::class.java)
     val activity = Robolectric.buildActivity(FragmentActivity::class.java).get()
     val view = AddressSheetView(recordingContext(dispatcher, activity))
     val savedKey = com.reactnativestripesdk.addresssheet.AddressLauncherManager.publishableKey
+    val savedHolder = StripeClientHolder.installed()
     com.reactnativestripesdk.addresssheet.AddressLauncherManager.publishableKey = null
+    setHolderFields(stripe = null, publishableKey = null, stripeAccountId = null)
     try {
       view.setVisible(true)
       shadowOf(Looper.getMainLooper()).idle()
     } finally {
       com.reactnativestripesdk.addresssheet.AddressLauncherManager.publishableKey = savedKey
+      setHolderFields(
+        stripe = savedHolder.stripe,
+        publishableKey = savedHolder.publishableKey,
+        stripeAccountId = savedHolder.stripeAccountId,
+      )
     }
     return lastEventData<AddressSheetEvent>(dispatcher)
   }

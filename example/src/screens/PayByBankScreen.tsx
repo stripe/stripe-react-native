@@ -35,6 +35,10 @@ export default function PayByBankScreen() {
       email,
     };
 
+    // For Pay by Bank, leave the Android return URL unset so stripe-android's
+    // DefaultReturnUrl and StripeBrowserProxyReturnActivity can relay the Custom Tab
+    // result back to PaymentLauncher. Setting this routes `urlScheme://safepay`
+    // directly to the React Native activity and bypasses that relay.
     const { error, paymentIntent } = await confirmPayment(clientSecret, {
       paymentMethodType: 'PayByBank',
       paymentMethodData: {

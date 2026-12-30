@@ -53,7 +53,15 @@ export type CreateOptions = {
   setupFutureUsage?: FutureUsage;
 };
 
-export type ConfirmOptions = CreateOptions;
+export type ConfirmOptions = CreateOptions & {
+  /**
+   * Return URL for redirect-based payment methods.
+   * When this is present and not empty, both platforms send it. When it is
+   * absent or empty, iOS still sends `urlScheme://safepay` from the scheme
+   * stored at initialise, and Android sends no return URL.
+   */
+  returnURL?: string;
+};
 
 export type ShippingDetails = BillingDetails;
 

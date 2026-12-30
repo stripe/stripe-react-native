@@ -204,45 +204,6 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         ]
     }
 
-    @objc(initialise:resolver:rejecter:)
-    public func initialise(params: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-        let publishableKey = params["publishableKey"] as! String
-        let appInfo = params["appInfo"] as! NSDictionary
-        let stripeAccountId = params["stripeAccountId"] as? String
-        let params3ds = params["threeDSecureParams"] as? NSDictionary
-        let urlScheme = params["urlScheme"] as? String
-        let merchantIdentifier = params["merchantIdentifier"] as? String
-
-        if let params3ds = params3ds {
-            configure3dSecure(params3ds)
-        }
-
-        let wrote = StripeClientHolder.installProcess(
-            .init(publishableKey: publishableKey, stripeAccountId: stripeAccountId),
-            urlScheme: urlScheme,
-            merchantIdentifier: merchantIdentifier,
-            owner: self
-        )
-        if !wrote {
-            resolve(Errors.createError(ErrorType.Failed, "This Stripe runtime is no longer valid."))
-            return
-        }
-
-        if STPAPIClient.shared.publishableKeyIsUserKey {
-            STPAPIClient.shared.userKeyLiveMode = UserDefaults.standard.object(forKey: "stripe_userKeyLiveMode") as? Bool ?? true
-        }
-
-        let name = appInfo["name"] as? String ?? ""
-        let partnerId = appInfo["partnerId"] as? String ?? ""
-        let version = appInfo["version"] as? String ?? ""
-        let url = appInfo["url"] as? String ?? ""
-
-        STPAPIClient.shared.appInfo = STPAppInfo(name: name, partnerId: partnerId, version: version, url: url)
-        ReactNativeAnalytics.isNewArchitecture = Self.isNewArchitecture
-        ReactNativeAnalytics.reactNativeVersion = Self.reactNativeVersion
-        resolve(NSNull())
-    }
-
     @objc(initPaymentSheet:resolver:rejecter:)
     public func initPaymentSheet(params: NSDictionary,
                                  resolver resolve: @escaping RCTPromiseResolveBlock,
@@ -1032,7 +993,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         if let setupFutureUsage = options["setupFutureUsage"] as? String {
             paymentIntentParams.setupFutureUsage = Mappers.mapToPaymentIntentFutureUsage(usage: setupFutureUsage)
         }
-        if let urlScheme = urlScheme {
+        if let returnURL = options["returnURL"] as? String, !returnURL.isEmpty {
+            paymentIntentParams.returnURL = returnURL
+        } else if let urlScheme = urlScheme {
             paymentIntentParams.returnURL = Mappers.mapToReturnURL(urlScheme: urlScheme)
         }
         paymentIntentParams.shipping = Mappers.mapToShippingDetails(shippingDetails: paymentMethodData?["shippingDetails"] as? NSDictionary)
@@ -1071,7 +1034,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             }
         }()
 
-        if let urlScheme = urlScheme {
+        if let returnURL = options["returnURL"] as? String, !returnURL.isEmpty {
+            setupIntentParams.returnURL = returnURL
+        } else if let urlScheme = urlScheme {
             setupIntentParams.returnURL = Mappers.mapToReturnURL(urlScheme: urlScheme)
         }
 

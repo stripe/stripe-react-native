@@ -188,7 +188,7 @@ extension BridgeRunners {
 
     private static func confirmPayment(_ fixture: BridgeFixture) throws -> BridgeObservation {
         try withSavedHolder {
-            // initStripe stores the urlScheme the return URL is built from.
+            // Confirm uses options.returnURL when it isn't empty, else urlScheme://safepay.
             let sdk = StripeSdkImpl()
             installHolderValues(urlScheme: "bridgecontracts", merchantIdentifier: StripeClientHolder.merchantIdentifier)
             let params = fixture.dictionary("params")
@@ -209,7 +209,7 @@ extension BridgeRunners {
     private static func confirmSetupIntent(_ fixture: BridgeFixture) throws -> BridgeObservation {
         try withSavedHolder {
             let params = try require(fixture.dictionary("params"), "params")
-            // initStripe stores the urlScheme the return URL is built from.
+            // Confirm uses options.returnURL when it isn't empty, else urlScheme://safepay.
             let sdk = StripeSdkImpl()
             installHolderValues(urlScheme: "bridgecontracts", merchantIdentifier: StripeClientHolder.merchantIdentifier)
             let (error, confirmParams) = sdk.createSetupIntentParams(

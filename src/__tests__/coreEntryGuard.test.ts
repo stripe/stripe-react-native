@@ -358,6 +358,7 @@ describe('core entry guard', () => {
       [
         path.join(root, 'packages/core/__tests__/constants.test.ts'),
         coreErrorsTest,
+        path.join(root, 'packages/core/__tests__/nativeModule.test.ts'),
         path.join(root, 'packages/core/__tests__/publicTypes.test.ts'),
         path.join(root, 'packages/core/__tests__/stripeClient.test.tsx'),
       ].sort()

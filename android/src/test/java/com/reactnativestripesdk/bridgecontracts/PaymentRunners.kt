@@ -167,9 +167,10 @@ internal object PaymentRunners {
     }
 
   /**
-   * Confirms through a module initialised with a urlScheme Android may use for return URLs. The
-   * api root is the confirm params the module hands its PaymentLauncherManager, which settles the
-   * promise with the missing-activity error before PaymentLauncher would send them.
+   * Confirms through a module initialised with a urlScheme. Android confirm reads
+   * `options.returnURL` and sends none when that option is absent or empty. The api root is the confirm
+   * params the module hands its PaymentLauncherManager, which settles the promise with the
+   * missing-activity error before PaymentLauncher would send them.
    */
   private fun confirmedParams(
     field: String,
@@ -180,14 +181,14 @@ internal object PaymentRunners {
     try {
       val params = BridgeRunners.initialiseParams()
       params.putString("urlScheme", "bridgecontracts")
-      params.putBoolean("setReturnUrlSchemeOnAndroid", true)
       module.initialise(params, FakePromise())
       call(module, promise)
       shadowOf(Looper.getMainLooper()).idle()
       val launcher = BridgeAssert.child(module, "paymentLauncherManager")
       val confirmed = BridgeAssert.child(launcher, field) as? ConfirmStripeIntentParams
+      val api = (confirmed?.toParamMap() as? Map<String, Any?>)?.let { HashMap(it) }
       return BridgeObservation(
-        roots = mapOf("api" to confirmed?.toParamMap(), "result" to BridgeRunners.settledValue(promise)),
+        roots = mapOf("api" to api, "result" to BridgeRunners.settledValue(promise)),
       )
     } finally {
       module.invalidate()

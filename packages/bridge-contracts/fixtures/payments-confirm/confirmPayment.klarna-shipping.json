@@ -8,7 +8,9 @@
       "paymentMethodData": {
         "billingDetails": {
           "email": "jenny@example.com",
-          "address": { "country": "DE" }
+          "address": {
+            "country": "DE"
+          }
         },
         "shippingDetails": {
           "name": "Jenny Rosen",
@@ -21,7 +23,9 @@
         }
       }
     },
-    "options": {}
+    "options": {
+      "returnURL": "bridgecontracts://stripe-redirect"
+    }
   },
   "expect": {
     "shared": {
@@ -34,7 +38,7 @@
       "api.shipping.address.city": "Berlin",
       "api.shipping.address.postal_code": "10117",
       "api.shipping.address.country": "DE",
-      "api.return_url": "bridgecontracts://safepay"
+      "api.return_url": "bridgecontracts://stripe-redirect"
     }
   }
 }

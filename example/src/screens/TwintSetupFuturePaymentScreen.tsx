@@ -8,6 +8,7 @@ import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createSetupIntent } from '../api/backend';
 import { colors } from '../colors';
+import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
 
 export default function TwintSetupFuturePaymentScreen() {
   const [email, setEmail] = useState('');
@@ -30,20 +31,24 @@ export default function TwintSetupFuturePaymentScreen() {
       email,
     };
 
-    const { error, setupIntent } = await confirmSetupIntent(clientSecret, {
-      paymentMethodType: 'Twint',
-      paymentMethodData: {
-        billingDetails,
-        mandateData: {
-          customerAcceptance: {
-            online: {
-              ipAddress: '0.0.0.0',
-              userAgent: 'React Native Stripe Example',
+    const { error, setupIntent } = await confirmSetupIntent(
+      clientSecret,
+      {
+        paymentMethodType: 'Twint',
+        paymentMethodData: {
+          billingDetails,
+          mandateData: {
+            customerAcceptance: {
+              online: {
+                ipAddress: '0.0.0.0',
+                userAgent: 'React Native Stripe Example',
+              },
             },
           },
         },
       },
-    });
+      { returnURL: CONFIRM_RETURN_URL }
+    );
 
     if (error) {
       Alert.alert(`Error code: ${error.code}`, error.message);

@@ -27,6 +27,7 @@ export default function PaymentMethodMessagingElementScreen() {
   const [config, setConfig] = useState({
     amount: price,
     currency: 'usd',
+    country: 'US',
     locale: locale,
     paymentMethodTypes: paymentMethodTypes,
   });
@@ -43,6 +44,7 @@ export default function PaymentMethodMessagingElementScreen() {
     setConfig({
       amount: price,
       currency: 'usd',
+      country: 'US',
       locale: locale,
       paymentMethodTypes: paymentMethodTypes,
     });

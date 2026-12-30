@@ -6,7 +6,9 @@
     "params": {
       "paymentMethodType": "USBankAccount"
     },
-    "options": {}
+    "options": {
+      "returnURL": "bridgecontracts://stripe-redirect"
+    }
   },
   "expect": {
     "shared": {
@@ -14,7 +16,7 @@
       "api.payment_method_data": null,
       "api.mandate_data.customer_acceptance.type": "online",
       "api.mandate_data.customer_acceptance.online.infer_from_client": true,
-      "api.return_url": "bridgecontracts://safepay"
+      "api.return_url": "bridgecontracts://stripe-redirect"
     }
   }
 }

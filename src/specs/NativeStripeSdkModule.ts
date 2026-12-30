@@ -20,7 +20,6 @@ import type {
   FinancialConnections,
   HandleNextActionForSetupResult,
   HandleNextActionResult,
-  InitialiseParams,
   InitPaymentSheetResult,
   IsCardInWalletResult,
   LinkController,
@@ -44,6 +43,7 @@ import type {
 } from '../types/EmbeddedPaymentElement';
 import type { IntentConfiguration } from '../types/PaymentSheet';
 import type { CheckoutElements } from '../types/CheckoutElements';
+import type { InitialiseParams } from './InitialiseParams';
 import type { UnsafeObject } from './utils';
 
 type CustomerSheetInitResult = UnsafeObject<{

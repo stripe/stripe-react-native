@@ -473,19 +473,26 @@ class EmbeddedPaymentElementView(
     config: EmbeddedPaymentElement.Configuration,
     intentConfig: PaymentSheet.IntentConfiguration,
   ) {
+    bindInstalledClient()
     events.trySend(Event.Configure(config, intentConfig))
   }
 
   fun update(intentConfig: PaymentSheet.IntentConfiguration) {
+    bindInstalledClient()
     events.trySend(Event.Update(intentConfig))
   }
 
   fun confirm() {
+    bindInstalledClient()
     events.trySend(Event.Confirm)
   }
 
   fun clearPaymentOption() {
     events.trySend(Event.ClearPaymentOption)
+  }
+
+  private fun bindInstalledClient() {
+    reactContext.getNativeModule(StripeSdkModule::class.java)?.bindInstalledClient()
   }
 
   private fun requireStripeSdkModule() = requireNotNull(reactContext.getNativeModule(StripeSdkModule::class.java))

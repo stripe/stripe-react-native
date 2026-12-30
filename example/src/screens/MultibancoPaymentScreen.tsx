@@ -5,6 +5,7 @@ import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent } from '../api/backend';
 import { colors } from '../colors';
+import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
 
 type MultibancoVoucherDetails = {
   voucherURL?: string;
@@ -49,15 +50,19 @@ export default function MultibancoPaymentScreen() {
       return;
     }
 
-    const { error, paymentIntent } = await confirmPayment(clientSecret, {
-      paymentMethodType: 'Multibanco',
-      paymentMethodData: {
-        billingDetails: {
-          name: 'John Doe',
-          email,
+    const { error, paymentIntent } = await confirmPayment(
+      clientSecret,
+      {
+        paymentMethodType: 'Multibanco',
+        paymentMethodData: {
+          billingDetails: {
+            name: 'John Doe',
+            email,
+          },
         },
       },
-    });
+      { returnURL: CONFIRM_RETURN_URL }
+    );
 
     if (error) {
       Alert.alert(`Error code: ${error.code}`, error.message);

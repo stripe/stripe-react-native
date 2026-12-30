@@ -9,6 +9,7 @@ import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent, createSetupIntent } from '../api/backend';
 import { colors } from '../colors';
+import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
 
 export default function PayPalScreen() {
   const [email, setEmail] = useState('');
@@ -41,12 +42,16 @@ export default function PayPalScreen() {
       email,
     };
 
-    const { error, paymentIntent } = await confirmPayment(clientSecret, {
-      paymentMethodType: 'PayPal',
-      paymentMethodData: {
-        billingDetails,
+    const { error, paymentIntent } = await confirmPayment(
+      clientSecret,
+      {
+        paymentMethodType: 'PayPal',
+        paymentMethodData: {
+          billingDetails,
+        },
       },
-    });
+      { returnURL: CONFIRM_RETURN_URL }
+    );
 
     if (error) {
       Alert.alert(`Error code: ${error.code}`, error.message);
@@ -84,7 +89,7 @@ export default function PayPalScreen() {
           },
         },
       },
-      { setupFutureUsage: 'OffSession' }
+      { setupFutureUsage: 'OffSession', returnURL: CONFIRM_RETURN_URL }
     );
 
     if (error) {

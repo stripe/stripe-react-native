@@ -8,6 +8,7 @@ import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createSetupIntent } from '../api/backend';
 import { colors } from '../colors';
+import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
 
 export default function BancontactSetupFuturePaymentScreen() {
   const [email, setEmail] = useState('');
@@ -30,12 +31,16 @@ export default function BancontactSetupFuturePaymentScreen() {
       email,
     };
 
-    const { error, setupIntent } = await confirmSetupIntent(clientSecret, {
-      paymentMethodType: 'Bancontact',
-      paymentMethodData: {
-        billingDetails,
+    const { error, setupIntent } = await confirmSetupIntent(
+      clientSecret,
+      {
+        paymentMethodType: 'Bancontact',
+        paymentMethodData: {
+          billingDetails,
+        },
       },
-    });
+      { returnURL: CONFIRM_RETURN_URL }
+    );
 
     if (error) {
       Alert.alert(`Error code: ${error.code}`, error.message);

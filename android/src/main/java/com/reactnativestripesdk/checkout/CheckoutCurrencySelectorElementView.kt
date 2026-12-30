@@ -54,6 +54,7 @@ class CheckoutCurrencySelectorElementView(
     if (!isAttachedToWindow || element != null) return
     val id = controllerId ?: return
     val module = reactContext.getNativeModule(StripeSdkModule::class.java) ?: return
+    module.bindInstalledClient()
     val instance = module.checkoutControllers[id] ?: return
     val activity = reactContext.currentActivity as? ComponentActivity ?: return
     element = instance.currencySelectorElement(activity)

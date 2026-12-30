@@ -23,6 +23,7 @@ import com.facebook.react.bridge.WritableMap
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.views.imagehelper.ResourceDrawableIdHelper
+import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.utils.createError
 import org.json.JSONObject
 
@@ -50,6 +51,9 @@ class AddToWalletButtonView(
 
     cardDetails?.getString("description")?.let { cardDescription ->
       ephemeralKey?.let { ephemeralKey ->
+        if (context.hasActiveReactInstance()) {
+          context.getNativeModule(StripeSdkModule::class.java)?.bindInstalledClient()
+        }
         PushProvisioningProxy.invoke(
           context.reactApplicationContext,
           this,

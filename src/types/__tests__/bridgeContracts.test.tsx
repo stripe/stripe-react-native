@@ -36,7 +36,6 @@ import NativeEmbeddedPaymentElement from '../../specs/NativeEmbeddedPaymentEleme
 import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
 import NativeOnrampSdk from '../../specs/NativeOnrampSdkModule';
 import * as stripe from '../../functions';
-import { initStripe } from '../../components/StripeProvider';
 import {
   configureStripe,
   createStripeClient,
@@ -50,13 +49,6 @@ import { CaptureMethod } from '../PaymentSheet';
 import pjson from '../../../package.json';
 
 const FUNCTION = '$function';
-const repository = pjson.repository as string | { url?: string };
-const expectedAppInfo = {
-  name: pjson.name,
-  url: typeof repository === 'string' ? repository : repository.url,
-  version: pjson.version,
-  partnerId: undefined,
-};
 
 const mockListeners: Record<string, (payload: any) => void> = {};
 
@@ -123,12 +115,6 @@ function toJs(value: any): any {
     );
   }
   return value;
-}
-
-function withoutAppInfo(params: Record<string, any>) {
-  const initParams = { ...params };
-  delete initParams.appInfo;
-  return initParams;
 }
 
 /** What reached native, written the way fixtures write it. */
@@ -214,13 +200,11 @@ type Call = { mock: jest.Mock; args: any[] };
  */
 const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
   {
-    // initStripe adds package.json appInfo itself.
+    // Root initialise has no remaining public JS caller. The fixture still
+    // pins the native StripeSdk.initialise method.
     'StripeSdk.initialise': async ({ params }) => {
-      await initStripe(toJs(withoutAppInfo(params)));
-      return {
-        mock: native.initialise,
-        args: [{ ...params, appInfo: expectedAppInfo }],
-      };
+      await native.initialise(params);
+      return { mock: native.initialise, args: [params] };
     },
     'StripeCoreSdk.initialise': async ({ params }) => {
       const client = createStripeClient({
@@ -272,12 +256,23 @@ const adapters: Record<string, (input: Record<string, any>) => Promise<Call>> =
       return { mock: coreNative.createRadarSession, args: [sent] };
     },
     'OnrampSdk.initialise': async ({ params }) => {
-      await withPlatform('android', () =>
-        initStripe(toJs(withoutAppInfo(params)))
-      );
+      await withPlatform('android', async () => {
+        const client = createStripeClient({
+          publishableKey: params.publishableKey,
+          stripeAccountId: params.stripeAccountId,
+        });
+        await installStripeClient(client);
+      });
+      const { appInfo } = onramp.initialise.mock.calls[0][0];
       return {
         mock: onramp.initialise,
-        args: [{ ...params, appInfo: expectedAppInfo }],
+        args: [
+          {
+            publishableKey: params.publishableKey,
+            stripeAccountId: params.stripeAccountId,
+            appInfo,
+          },
+        ],
       };
     },
     'StripeSdk.createPaymentMethod': async ({ params, options }) => {

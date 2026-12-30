@@ -3,11 +3,18 @@ package com.reactnativestripesdk
 import android.app.Activity
 import android.os.Bundle
 import android.os.Looper
+import android.view.ContextThemeWrapper
 import android.view.View
 import com.facebook.react.ReactActivity
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
+import com.facebook.react.bridge.NativeModule
+import com.facebook.react.uimanager.ThemedReactContext
 import com.google.common.truth.Truth.assertThat
+import com.reactnativestripe.core.StripeClientHolder
+import com.reactnativestripesdk.addresssheet.AddressSheetView
+import com.reactnativestripesdk.pushprovisioning.AddToWalletButtonView
+import com.reactnativestripesdk.pushprovisioning.PushProvisioningProxy
 import com.stripe.android.Stripe
 import com.stripe.android.testing.FakeStripeActivity
 import kotlinx.coroutines.test.runTest
@@ -20,6 +27,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.LooperMode
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @LooperMode(LooperMode.Mode.PAUSED)
@@ -98,6 +108,168 @@ class StripeSdkModuleLifecycleTest {
     stripeActivity.finishCalls.expectNoEvents()
   }
 
+  @Test
+  fun scopedPaymentSheetInitRegistersTheRecreationCallback() = runScenario {
+    val fixture = newModule()
+    assertThat(fixture.context.currentActivity).isNull()
+    fixture.installScopedClient()
+    fixture.initPaymentSheet()
+
+    val stripeActivity = stripeActivity()
+    dispatchActivityCreated(reactActivity(), Bundle())
+    dispatchActivityCreated(stripeActivity)
+
+    stripeActivity.finishCalls.awaitItem()
+  }
+
+  @Test
+  fun repeatingScopedPaymentSheetInitKeepsASingleRegistration() = runScenario {
+    val fixture = newModule()
+    fixture.installScopedClient()
+    fixture.initPaymentSheet()
+    fixture.initPaymentSheet()
+
+    val stripeActivity = stripeActivity()
+    dispatchActivityCreated(reactActivity(), Bundle())
+    dispatchActivityCreated(stripeActivity)
+
+    stripeActivity.finishCalls.awaitItem()
+  }
+
+  @Test
+  fun concurrentFirstBindsKeepASingleRegistration() = runScenario {
+    val fixture = newModule()
+    fixture.installScopedClient()
+    fixture.bindInstalledClientConcurrently()
+    shadowOf(Looper.getMainLooper()).idle()
+
+    val stripeActivity = stripeActivity()
+    dispatchActivityCreated(reactActivity(), Bundle())
+    dispatchActivityCreated(stripeActivity)
+
+    stripeActivity.finishCalls.awaitItem()
+
+    fixture.module.invalidate()
+    val leftoverStripeActivity = stripeActivity()
+    dispatchActivityCreated(reactActivity(), Bundle())
+    dispatchActivityCreated(leftoverStripeActivity)
+
+    leftoverStripeActivity.finishCalls.expectNoEvents()
+  }
+
+  @Test
+  fun invalidatingAfterScopedPaymentSheetInitUnregistersTheCallback() = runScenario {
+    val fixture = newModule()
+    fixture.installScopedClient()
+    fixture.initPaymentSheet()
+
+    fixture.module.invalidate()
+    val stripeActivity = stripeActivity()
+    dispatchActivityCreated(reactActivity(), Bundle())
+    dispatchActivityCreated(stripeActivity)
+
+    stripeActivity.finishCalls.expectNoEvents()
+  }
+
+  @Test
+  fun rootInitialiseThenScopedBindKeepsASingleRegistration() = runScenario {
+    val fixture = newModule()
+    fixture.initialize()
+    fixture.installScopedClient()
+    fixture.initPaymentSheet()
+
+    val stripeActivity = stripeActivity()
+    dispatchActivityCreated(reactActivity(), Bundle())
+    dispatchActivityCreated(stripeActivity)
+
+    stripeActivity.finishCalls.awaitItem()
+  }
+
+  @Test
+  fun scopedCreateCheckoutRegistersTheRecreationCallback() = runScenario {
+    val fixture = newModule()
+    assertThat(fixture.context.currentActivity).isNull()
+    fixture.installScopedClient()
+    fixture.createCheckout()
+
+    val stripeActivity = stripeActivity()
+    dispatchActivityCreated(reactActivity(), Bundle())
+    dispatchActivityCreated(stripeActivity)
+
+    stripeActivity.finishCalls.awaitItem()
+  }
+
+  @Test
+  fun scopedEmbeddedPaymentElementRegistersTheRecreationCallback() = runScenario {
+    val fixture = newModule()
+    assertThat(fixture.context.currentActivity).isNull()
+    fixture.installScopedClient()
+    fixture.configureEmbeddedPaymentElement()
+
+    val stripeActivity = stripeActivity()
+    dispatchActivityCreated(reactActivity(), Bundle())
+    dispatchActivityCreated(stripeActivity)
+
+    stripeActivity.finishCalls.awaitItem()
+  }
+
+  @Test
+  fun scopedAddressSheetRegistersTheRecreationCallback() = runScenario {
+    val fixture = newModule()
+    assertThat(fixture.context.currentActivity).isNull()
+    fixture.installScopedClient()
+    fixture.showAddressSheet()
+
+    val stripeActivity = stripeActivity()
+    dispatchActivityCreated(reactActivity(), Bundle())
+    dispatchActivityCreated(stripeActivity)
+
+    stripeActivity.finishCalls.awaitItem()
+  }
+
+  @Test
+  fun scopedAddToWalletClickRegistersTheRecreationCallback() = runScenario {
+    val fixture = newModule()
+    assertThat(fixture.context.currentActivity).isNull()
+    fixture.installScopedClient()
+    fixture.clickAddToWallet()
+
+    val stripeActivity = stripeActivity()
+    dispatchActivityCreated(reactActivity(), Bundle())
+    dispatchActivityCreated(stripeActivity)
+
+    stripeActivity.finishCalls.awaitItem()
+  }
+
+  @Test
+  fun scopedOnrampPresentRegistersTheRecreationCallback() = runScenario {
+    val fixture = newModule()
+    assertThat(fixture.context.currentActivity).isNull()
+    fixture.installScopedClient()
+    fixture.presentOnramp()
+
+    val stripeActivity = stripeActivity()
+    dispatchActivityCreated(reactActivity(), Bundle())
+    dispatchActivityCreated(stripeActivity)
+
+    stripeActivity.finishCalls.awaitItem()
+  }
+
+  @Test
+  fun presentingPaymentSheetAfterRecreationKeepsTheStripeActivityOpen() = runScenario {
+    val fixture = newModule()
+    fixture.installScopedClient()
+    fixture.initPaymentSheet()
+
+    dispatchActivityCreated(reactActivity(), Bundle())
+    fixture.presentPaymentSheet()
+
+    val stripeActivity = stripeActivity()
+    dispatchActivityCreated(stripeActivity)
+
+    stripeActivity.finishCalls.expectNoEvents()
+  }
+
   private fun runScenario(block: suspend Scenario.() -> Unit) = runTest {
     val scenario = Scenario()
     val advancedFraudSignalsEnabled = Stripe.advancedFraudSignalsEnabled
@@ -120,8 +292,20 @@ class StripeSdkModuleLifecycleTest {
     private val stripeActivities = mutableListOf<FakeStripeActivity>()
 
     fun newModule(host: ReactActivity? = null): ModuleFixture {
-      val context = BridgeReactContext(application)
-      return ModuleFixture(context, StripeSdkModule(context)).also {
+      lateinit var module: StripeSdkModule
+      val context =
+        object : BridgeReactContext(application) {
+          override fun hasActiveReactInstance(): Boolean = true
+
+          override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? =
+            if (nativeModuleInterface.isInstance(module)) {
+              nativeModuleInterface.cast(module)
+            } else {
+              null
+            }
+        }
+      module = StripeSdkModule(context)
+      return ModuleFixture(context, module).also {
         fixtures.add(it)
         host?.let(context::onHostResume)
       }
@@ -141,12 +325,17 @@ class StripeSdkModuleLifecycleTest {
     }
 
     fun destroy() {
-      fixtures.forEach { it.module.invalidate() }
+      fixtures.forEach { fixture ->
+        fixture.onrampModules.forEach { it.invalidate() }
+        fixture.module.invalidate()
+      }
       shadowOf(Looper.getMainLooper()).idle()
       fixtures.forEach {
         it.clearHost()
         it.context.destroy()
       }
+      PushProvisioningProxy.resetForTests()
+      StripeClientHolder.clear()
     }
 
     fun ensureAllEventsConsumed() {
@@ -158,6 +347,8 @@ class StripeSdkModuleLifecycleTest {
     val context: BridgeReactContext,
     val module: StripeSdkModule,
   ) {
+    val onrampModules = mutableListOf<OnrampSdkModule>()
+
     suspend fun initialize() {
       val promise = FakePromise()
       module.initialise(
@@ -166,6 +357,116 @@ class StripeSdkModuleLifecycleTest {
       )
       assertThat(promise.resolveCalls.awaitItem().value).isNull()
       promise.ensureAllEventsConsumed()
+    }
+
+    fun installScopedClient() {
+      val application = RuntimeEnvironment.getApplication()
+      StripeClientHolder.install(
+        application,
+        Stripe(application, "pk_test_lifecycle"),
+        "pk_test_lifecycle",
+        null,
+      )
+    }
+
+    fun initPaymentSheet() {
+      module.initPaymentSheet(
+        JavaOnlyMap.of("merchantDisplayName", "Lifecycle"),
+        FakePromise(),
+      )
+      shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    fun bindInstalledClientConcurrently() {
+      val workers = 8
+      val start = CyclicBarrier(workers)
+      val pool = Executors.newFixedThreadPool(workers)
+      try {
+        val futures =
+          List(workers) {
+            pool.submit {
+              start.await(5, TimeUnit.SECONDS)
+              module.bindInstalledClient()
+            }
+          }
+        futures.forEach { it.get(5, TimeUnit.SECONDS) }
+      } finally {
+        pool.shutdownNow()
+      }
+    }
+
+    fun presentPaymentSheet() {
+      module.presentPaymentSheet(JavaOnlyMap(), FakePromise())
+      shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    fun createCheckout() {
+      module.createCheckout(
+        JavaOnlyMap.of("clientSecret", "cs_test_lifecycle"),
+        "lifecycle-checkout",
+        FakePromise(),
+      )
+      shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    fun configureEmbeddedPaymentElement() {
+      val manager = EmbeddedPaymentElementViewManager()
+      val view = EmbeddedPaymentElementView(themedContext())
+      view.configure(
+        manager.parseElementConfiguration(
+          JavaOnlyMap.of("merchantDisplayName", "Lifecycle"),
+          view.context,
+        ),
+        manager.parseIntentConfiguration(
+          JavaOnlyMap.of(
+            "mode",
+            JavaOnlyMap.of(
+              "type",
+              "payment",
+              "amount",
+              1000,
+              "currencyCode",
+              "usd",
+            ),
+          ),
+        ),
+      )
+    }
+
+    fun showAddressSheet() {
+      AddressSheetView(themedContext()).setVisible(true)
+      shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    fun clickAddToWallet() {
+      val view = AddToWalletButtonView(themedContext())
+      view.setCardDetails(JavaOnlyMap.of("description", "Visa 4242"))
+      view.setEphemeralKey(
+        JavaOnlyMap.of(
+          "id",
+          "eph_test",
+          "object",
+          "ephemeral_key",
+          "secret",
+          "ek_test",
+        ),
+      )
+      view.performClick()
+      shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    fun presentOnramp() {
+      val onramp = OnrampSdkModule(context)
+      onrampModules.add(onramp)
+      onramp.presentUserAttestation(FakePromise())
+      shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun themedContext(): ThemedReactContext {
+      val application = RuntimeEnvironment.getApplication()
+      val themed =
+        ContextThemeWrapper(application, com.google.android.material.R.style.Theme_MaterialComponents_Light)
+      return ThemedReactContext(context, themed, null, -1)
     }
 
     fun clearHost() {

@@ -4,14 +4,16 @@
   "input": {
     "paymentIntentClientSecret": "pi_bridge_secret_contracts",
     "params": null,
-    "options": {}
+    "options": {
+      "returnURL": "bridgecontracts://stripe-redirect"
+    }
   },
   "expect": {
     "shared": {
       "api.client_secret": "pi_bridge_secret_contracts",
       "api.payment_method_data": null,
       "api.payment_method": null,
-      "api.return_url": "bridgecontracts://safepay"
+      "api.return_url": "bridgecontracts://stripe-redirect"
     }
   }
 }

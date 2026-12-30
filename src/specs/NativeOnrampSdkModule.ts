@@ -1,5 +1,6 @@
 import { type TurboModule, TurboModuleRegistry } from 'react-native';
-import type { Address, InitialiseParams, Onramp } from '../types';
+import type { Address, Onramp } from '../types';
+import type { InitialiseParams } from './InitialiseParams';
 import type { UnsafeObject } from './utils';
 
 export interface Spec extends TurboModule {

@@ -374,6 +374,9 @@ class OnrampSdkModule(
     promise: Promise,
     present: (OnrampCoordinator.Presenter) -> Unit,
   ) {
+    if (reactApplicationContext.hasActiveReactInstance()) {
+      reactApplicationContext.getNativeModule(StripeSdkModule::class.java)?.bindInstalledClient()
+    }
     rnScope.launch {
       val presenter = getOnrampPresenter(promise) ?: return@launch
       if (presenterActivity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != true) {
