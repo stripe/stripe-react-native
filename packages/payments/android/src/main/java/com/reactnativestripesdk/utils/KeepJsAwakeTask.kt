@@ -12,7 +12,7 @@ import com.facebook.react.jstasks.HeadlessJsTaskContext
  * to run JS while UI is presented. This starts a HeadlessJsTask to prevent React Native from
  * pausing timers.
  */
-internal class KeepJsAwakeTask(
+class KeepJsAwakeTask(
   private val context: ReactApplicationContext,
 ) {
   private var taskId: Int? = null

@@ -9,7 +9,7 @@ import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.ReadableType
 
-internal fun Configuration.isDarkTheme(): Boolean =
+fun Configuration.isDarkTheme(): Boolean =
   (uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
 fun View.showSoftKeyboard() {

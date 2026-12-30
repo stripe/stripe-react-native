@@ -4,7 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 
-internal open class DefaultActivityLifecycleCallbacks : Application.ActivityLifecycleCallbacks {
+open class DefaultActivityLifecycleCallbacks : Application.ActivityLifecycleCallbacks {
   override fun onActivityCreated(
     activity: Activity,
     savedInstanceState: Bundle?,
