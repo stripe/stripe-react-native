@@ -6,6 +6,7 @@ import {
   StripeWebUnsupportedError,
   TimeoutError,
   UnknownError,
+  type StripeErrorPayload,
 } from '../src';
 
 const MESSAGES = {
@@ -288,6 +289,7 @@ describe('stripeErrorFromNative', () => {
       expect.objectContaining({
         code: 'Failed',
         message: 'native down',
+        stripeErrorCode: undefined,
       })
     );
     expect(thrownError.cause).toBe(thrown);
@@ -356,6 +358,50 @@ describe('stripeErrorFromNative', () => {
       '@stripe/react-native-core: createRadarSession is not supported on web. The Stripe React Native SDK supports iOS and Android only.'
     );
     expect(web).not.toBeInstanceOf(StripeError);
+  });
+
+  it('keeps stripeErrorCode from a rejected Error userInfo', () => {
+    const rejected = new Error('card declined');
+    Object.assign(rejected, {
+      code: 'Failed',
+      userInfo: {
+        stripeErrorCode: 'card_declined',
+        localizedMessage: 'Shown to the customer',
+      },
+    });
+    const error = stripeErrorFromNative(rejected);
+    expect(error).toBeInstanceOf(FailedError);
+    expect(fields(error)).toEqual({
+      name: 'FailedError',
+      code: 'Failed',
+      message: 'card declined',
+      localizedMessage: 'Shown to the customer',
+      declineCode: undefined,
+      stripeErrorCode: 'card_declined',
+      type: undefined,
+    });
+  });
+
+  it('lets fields on a rejected Error override the same fields on userInfo', () => {
+    const rejected = new Error('card declined');
+    Object.assign(rejected, {
+      code: 'Failed',
+      localizedMessage: 'From the Error',
+      userInfo: {
+        localizedMessage: 'From userInfo',
+      },
+    });
+    const error = stripeErrorFromNative(rejected);
+    expect(error).toBeInstanceOf(FailedError);
+    expect(fields(error)).toEqual({
+      name: 'FailedError',
+      code: 'Failed',
+      message: 'card declined',
+      localizedMessage: 'From the Error',
+      declineCode: undefined,
+      stripeErrorCode: undefined,
+      type: undefined,
+    });
   });
 
   it('keeps every Stripe API error type', () => {
@@ -446,5 +492,29 @@ describe('StripeWebUnsupportedError', () => {
     expect(web).not.toBeInstanceOf(StripeError);
     expect(web.name).toBe('StripeWebUnsupportedError');
     expect(web.code).toBe('WebUnsupported');
+  });
+});
+
+describe('StripeErrorPayload', () => {
+  it('keeps the native payload as data and maps those fields onto the class', () => {
+    const payload: StripeErrorPayload = {
+      code: 'Failed',
+      message: 'card declined',
+      localizedMessage: 'Card was declined',
+      declineCode: null,
+      stripeErrorCode: 'card_declined',
+      type: 'card_error',
+    };
+
+    expect(payload).not.toBeInstanceOf(StripeError);
+    expect(fields(stripeErrorFromNative(payload))).toEqual({
+      name: 'FailedError',
+      code: 'Failed',
+      message: 'card declined',
+      localizedMessage: 'Card was declined',
+      declineCode: undefined,
+      stripeErrorCode: 'card_declined',
+      type: 'card_error',
+    });
   });
 });

@@ -1,14 +1,14 @@
-import Stripe
 @_spi(ReactNativeSDK) import StripeCore
+import StripePayments
 
-enum ErrorType {
-    static let Failed = "Failed"
-    static let Canceled = "Canceled"
-    static let Unknown = "Unknown"
-    static let Timeout = "Timeout"
+public enum ErrorType {
+    public static let Failed = "Failed"
+    public static let Canceled = "Canceled"
+    public static let Unknown = "Unknown"
+    public static let Timeout = "Timeout"
 }
 
-class Errors {
+public class Errors {
     static internal let isPIClientSecretValidRegex: NSRegularExpression? = try? NSRegularExpression(
         pattern: "^pi_[^_]+_secret_[^_]+$", options: [])
 
@@ -19,26 +19,26 @@ class Errors {
     static internal let isEKClientSecretValidRegex: NSRegularExpression? = try? NSRegularExpression(
         pattern: "^(ek_|uk_)[^_](.)+$", options: [])
 
-    class func isPIClientSecretValid(clientSecret: String) -> Bool {
+    public class func isPIClientSecretValid(clientSecret: String) -> Bool {
         return (Errors.isPIClientSecretValidRegex?.numberOfMatches(
                     in: clientSecret,
                     options: .anchored,
                     range: NSRange(location: 0, length: clientSecret.count))) == 1
     }
-    class func isSetiClientSecretValid(clientSecret: String) -> Bool {
+    public class func isSetiClientSecretValid(clientSecret: String) -> Bool {
         return (Errors.isSetiClientSecretValidRegex?.numberOfMatches(
                     in: clientSecret,
                     options: .anchored,
                     range: NSRange(location: 0, length: clientSecret.count))) == 1
     }
-    class func isEKClientSecretValid(clientSecret: String) -> Bool {
+    public class func isEKClientSecretValid(clientSecret: String) -> Bool {
         return (Errors.isEKClientSecretValidRegex?.numberOfMatches(
                     in: clientSecret,
                     options: .anchored,
                     range: NSRange(location: 0, length: clientSecret.count))) == 1
     }
 
-    class func createError (_ code: String, _ message: String?) -> NSDictionary {
+    public class func createError (_ code: String, _ message: String?) -> NSDictionary {
         let value: NSDictionary = [
             "code": code,
             "message": message ?? NSNull(),
@@ -51,7 +51,7 @@ class Errors {
         return ["error": value]
     }
 
-    class func createError (_ code: String, _ error: NSError?) -> NSDictionary {
+    public class func createError (_ code: String, _ error: NSError?) -> NSDictionary {
         let rootError = getRootError(error)
 
         let value: NSDictionary = [
@@ -65,7 +65,7 @@ class Errors {
 
         return ["error": value]
     }
-    class func createError (_ code: String, _ error: STPSetupIntentLastSetupError?) -> NSDictionary {
+    public class func createError (_ code: String, _ error: STPSetupIntentLastSetupError?) -> NSDictionary {
         let value: NSDictionary = [
             "code": code,
             "message": error?.message ?? NSNull(),
@@ -78,7 +78,7 @@ class Errors {
         return ["error": value]
     }
 
-    class func createError (_ code: String, _ error: STPPaymentIntentLastPaymentError?) -> NSDictionary {
+    public class func createError (_ code: String, _ error: STPPaymentIntentLastPaymentError?) -> NSDictionary {
         let value: NSDictionary = [
             "code": code,
             "message": error?.message ?? NSNull(),
@@ -91,7 +91,7 @@ class Errors {
         return ["error": value]
     }
 
-    class func createError(_ code: String, _ error: Error) -> NSDictionary {
+    public class func createError(_ code: String, _ error: Error) -> NSDictionary {
         if let stripeError = error as? StripeError {
             return createError(code, NSError.stp_error(from: stripeError))
         }
@@ -107,5 +107,5 @@ class Errors {
         return error
     }
 
-    static let MISSING_INIT_ERROR = Errors.createError(ErrorType.Failed, "Stripe has not been initialized. Initialize Stripe in your app with the StripeProvider component or the initStripe method.")
+    public static let MISSING_INIT_ERROR = Errors.createError(ErrorType.Failed, "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.")
 }
