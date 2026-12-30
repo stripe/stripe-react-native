@@ -6,7 +6,7 @@ import StripeReactNativePayments
 @_spi(CryptoOnrampAlpha) import StripePaymentSheet
 #endif
 
-extension StripeReactNativePayments.Mappers {
+extension Mappers {
     class func mapToFinancialConnectionsReturnURL(urlScheme: String) -> String {
         return urlScheme + "://financial_connections_redirect"
     }

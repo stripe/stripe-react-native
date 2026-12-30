@@ -127,7 +127,6 @@ dependencies {
     implementation coreProject
   }
   api "com.stripe:stripe-android:${stripeVersion}"
-  implementation("com.stripe:financial-connections:${stripeVersion}")
   implementation "com.stripe:stripe-ui-core:${stripeVersion}"
   api "com.stripe:payment-method-messaging:${stripeVersion}"
   implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.3.1"
