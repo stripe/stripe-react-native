@@ -3001,6 +3001,11 @@ __metadata:
 "@stripe/react-native-payments@npm:0.0.0, @stripe/react-native-payments@workspace:packages/payments":
   version: 0.0.0-use.local
   resolution: "@stripe/react-native-payments@workspace:packages/payments"
+  dependencies:
+    "@stripe/react-native-core": "npm:0.0.0"
+  peerDependencies:
+    react: "*"
+    react-native: ">=0.82.0"
   languageName: unknown
   linkType: soft
 
