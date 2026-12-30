@@ -4,12 +4,9 @@ import android.annotation.SuppressLint
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
-import com.facebook.react.bridge.ReadableType
 import com.facebook.react.bridge.WritableArray
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.bridge.WritableNativeMap
-import com.stripe.android.financialconnections.FinancialConnectionsPreCollectedConsent
-import com.stripe.android.financialconnections.analytics.FinancialConnectionsEvent
 import com.stripe.android.model.Address
 import com.stripe.android.model.BankAccount
 import com.stripe.android.model.BankAccountTokenParams
@@ -632,26 +629,6 @@ fun getValOr(
     if (it.hasKey(key)) it.getString(key) else default
   } ?: default
 
-fun mapToPreCollectedConsent(params: ReadableMap): Result<FinancialConnectionsPreCollectedConsent?> {
-  val consentMap = params.getMap("preCollectedConsent") ?: return Result.success(null)
-  val consent = consentMap.getString("consent")
-  val hasNumericCollectedAt =
-    consentMap.hasKey("collectedAt") && consentMap.getType("collectedAt") == ReadableType.Number
-  if (consent.isNullOrEmpty() || !hasNumericCollectedAt) {
-    return Result.failure(
-      IllegalArgumentException(
-        "preCollectedConsent must include a non-empty consent string and a numeric collectedAt timestamp.",
-      ),
-    )
-  }
-  return Result.success(
-    FinancialConnectionsPreCollectedConsent(
-      consent = consent,
-      collectedAt = consentMap.getDouble("collectedAt").toLong(),
-    ),
-  )
-}
-
 fun mapToAddress(
   addressMap: ReadableMap?,
   cardAddress: Address?,
@@ -834,26 +811,6 @@ fun mapToPreferredNetworks(networksAsInts: List<Int>?): List<CardBrand> {
 
   return networksAsInts.mapNotNull { intToCardBrand[it] }
 }
-
-fun mapFromFinancialConnectionsEvent(event: FinancialConnectionsEvent): WritableMap =
-  Arguments.createMap().apply {
-    putString("name", event.name.value)
-    putString("financialConnectionsSessionId", event.financialConnectionsSessionId)
-
-    // We require keys to use pascal case, but the original map uses snake case.
-    val tweakedMap =
-      buildMap {
-        put("institutionName", event.metadata.institutionName)
-        put("manualEntry", event.metadata.manualEntry)
-        put("errorCode", mapFinancialConnectionsEventErrorCode(event.metadata.errorCode))
-      }
-
-    putMap("metadata", tweakedMap.toReadableMap())
-  }
-
-fun mapFinancialConnectionsEventErrorCode(
-  errorCode: FinancialConnectionsEvent.ErrorCode?
-): String? = errorCode?.value
 
 private fun List<Any?>.toWritableArray(): WritableArray {
   val writableArray = Arguments.createArray()
