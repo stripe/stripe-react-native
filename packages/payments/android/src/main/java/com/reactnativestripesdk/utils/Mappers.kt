@@ -29,9 +29,9 @@ import com.stripe.android.model.Token
 import com.stripe.android.paymentsheet.PaymentSheet
 import java.lang.IllegalArgumentException
 
-internal fun createEmptyResult(): WritableMap = WritableNativeMap()
+fun createEmptyResult(): WritableMap = WritableNativeMap()
 
-internal fun createResult(
+fun createResult(
   key: String,
   value: WritableMap,
   additionalFields: Map<String, Any>? = null,
@@ -42,7 +42,7 @@ internal fun createResult(
   return map
 }
 
-internal fun createCanAddCardResult(
+fun createCanAddCardResult(
   canAddCard: Boolean,
   status: String? = null,
   token: WritableMap? = null,
@@ -105,7 +105,7 @@ internal fun mapIntentShipping(shipping: PaymentIntent.Shipping): WritableMap {
   return map
 }
 
-internal fun mapCardBrand(brand: CardBrand?): String =
+fun mapCardBrand(brand: CardBrand?): String =
   when (brand) {
     CardBrand.AmericanExpress -> "AmericanExpress"
     CardBrand.DinersClub -> "DinersClub"
@@ -151,7 +151,7 @@ internal fun mapPaymentMethodType(type: PaymentMethod.Type?): String =
     else -> "Unknown"
   }
 
-internal fun mapToPaymentMethodType(type: String?): PaymentMethod.Type? =
+fun mapToPaymentMethodType(type: String?): PaymentMethod.Type? =
   when (type) {
     "Card" -> PaymentMethod.Type.Card
     "Ideal" -> PaymentMethod.Type.Ideal
@@ -243,7 +243,7 @@ internal fun mapFromBankAccountType(type: BankAccount.Type?): String =
     else -> "Unknown"
   }
 
-internal fun mapToBankAccountType(type: String?): BankAccountTokenParams.Type =
+fun mapToBankAccountType(type: String?): BankAccountTokenParams.Type =
   when (type) {
     "Company" -> BankAccountTokenParams.Type.Company
     "Individual" -> BankAccountTokenParams.Type.Individual
@@ -283,7 +283,7 @@ internal fun mapFromBankAccount(bankAccount: BankAccount?): WritableMap? {
   return bankAccountMap
 }
 
-internal fun mapToUSBankAccountHolderType(type: String?): PaymentMethod.USBankAccount.USBankAccountHolderType =
+fun mapToUSBankAccountHolderType(type: String?): PaymentMethod.USBankAccount.USBankAccountHolderType =
   when (type) {
     "Company" -> PaymentMethod.USBankAccount.USBankAccountHolderType.COMPANY
     "Individual" -> PaymentMethod.USBankAccount.USBankAccountHolderType.INDIVIDUAL
@@ -297,7 +297,7 @@ internal fun mapFromUSBankAccountHolderType(type: PaymentMethod.USBankAccount.US
     else -> "Unknown"
   }
 
-internal fun mapToUSBankAccountType(type: String?): PaymentMethod.USBankAccount.USBankAccountType =
+fun mapToUSBankAccountType(type: String?): PaymentMethod.USBankAccount.USBankAccountType =
   when (type) {
     "Savings" -> PaymentMethod.USBankAccount.USBankAccountType.SAVINGS
     "Checking" -> PaymentMethod.USBankAccount.USBankAccountType.CHECKING
@@ -345,7 +345,7 @@ internal fun mapFromCard(card: Card?): WritableMap? {
   return cardMap
 }
 
-internal fun mapFromToken(token: Token): WritableMap {
+fun mapFromToken(token: Token): WritableMap {
   val tokenMap: WritableMap = Arguments.createMap()
   tokenMap.putString("id", token.id)
   tokenMap.putString("created", token.created.time.toString())
@@ -363,7 +363,7 @@ private fun mapFromStringList(list: Collection<String>?): WritableArray? =
     Arguments.createArray().also { arr -> networks.forEach { arr.pushString(it) } }
   }
 
-internal fun mapFromPaymentMethod(paymentMethod: PaymentMethod): WritableMap {
+fun mapFromPaymentMethod(paymentMethod: PaymentMethod): WritableMap {
   val pm: WritableMap = Arguments.createMap()
 
   pm.putString("id", paymentMethod.id)
@@ -460,7 +460,7 @@ internal fun mapFromPaymentMethod(paymentMethod: PaymentMethod): WritableMap {
   return pm
 }
 
-internal fun mapFromPaymentIntentResult(paymentIntent: PaymentIntent): WritableMap {
+fun mapFromPaymentIntentResult(paymentIntent: PaymentIntent): WritableMap {
   val map: WritableMap = Arguments.createMap()
   map.putString("id", paymentIntent.id)
   map.putString("clientSecret", paymentIntent.clientSecret)
@@ -632,7 +632,7 @@ fun getValOr(
     if (it.hasKey(key)) it.getString(key) else default
   } ?: default
 
-internal fun mapToPreCollectedConsent(params: ReadableMap): Result<FinancialConnectionsPreCollectedConsent?> {
+fun mapToPreCollectedConsent(params: ReadableMap): Result<FinancialConnectionsPreCollectedConsent?> {
   val consentMap = params.getMap("preCollectedConsent") ?: return Result.success(null)
   val consent = consentMap.getString("consent")
   val hasNumericCollectedAt =
@@ -652,7 +652,7 @@ internal fun mapToPreCollectedConsent(params: ReadableMap): Result<FinancialConn
   )
 }
 
-internal fun mapToAddress(
+fun mapToAddress(
   addressMap: ReadableMap?,
   cardAddress: Address?,
 ): Address {
@@ -680,7 +680,7 @@ internal fun mapToAddress(
   return address.build()
 }
 
-internal fun mapToPaymentSheetAddress(addressMap: ReadableMap?): PaymentSheet.Address? {
+fun mapToPaymentSheetAddress(addressMap: ReadableMap?): PaymentSheet.Address? {
   if (addressMap == null) {
     return null
   }
@@ -695,7 +695,7 @@ internal fun mapToPaymentSheetAddress(addressMap: ReadableMap?): PaymentSheet.Ad
   )
 }
 
-internal fun mapToBillingDetails(
+fun mapToBillingDetails(
   billingDetails: ReadableMap?,
   cardAddress: Address?,
 ): PaymentMethod.BillingDetails? {
@@ -716,12 +716,12 @@ internal fun mapToBillingDetails(
   return paymentMethodBillingDetailsBuilder.build()
 }
 
-internal fun mapToMetadata(metadata: ReadableMap?): Map<String, String>? =
+fun mapToMetadata(metadata: ReadableMap?): Map<String, String>? =
   metadata?.toHashMap()?.mapValues {
     it.value.toString()
   }
 
-internal fun mapToShippingDetails(shippingDetails: ReadableMap?): ConfirmPaymentIntentParams.Shipping? {
+fun mapToShippingDetails(shippingDetails: ReadableMap?): ConfirmPaymentIntentParams.Shipping? {
   if (shippingDetails == null) {
     return null
   }
@@ -736,7 +736,7 @@ internal fun mapToShippingDetails(shippingDetails: ReadableMap?): ConfirmPayment
 
 private fun convertToUnixTimestamp(timestamp: Long): String = (timestamp * SECONDS_TO_MILLIS).toString()
 
-internal fun mapFromSetupIntentResult(setupIntent: SetupIntent): WritableMap {
+fun mapFromSetupIntentResult(setupIntent: SetupIntent): WritableMap {
   val map: WritableMap = Arguments.createMap()
   val paymentMethodTypes: WritableArray = Arguments.createArray()
   map.putString("id", setupIntent.id)
@@ -791,7 +791,7 @@ fun mapToPaymentIntentFutureUsage(type: String?): ConfirmPaymentIntentParams.Set
     else -> null
   }
 
-internal fun mapFromShippingContact(googlePayResult: GooglePayResult): WritableMap {
+fun mapFromShippingContact(googlePayResult: GooglePayResult): WritableMap {
   val map = Arguments.createMap()
   map.putString("emailAddress", googlePayResult.email)
   val name = Arguments.createMap()
@@ -814,7 +814,7 @@ internal fun mapFromShippingContact(googlePayResult: GooglePayResult): WritableM
   return map
 }
 
-internal fun mapToPreferredNetworks(networksAsInts: List<Int>?): List<CardBrand> {
+fun mapToPreferredNetworks(networksAsInts: List<Int>?): List<CardBrand> {
   if (networksAsInts == null) {
     return emptyList()
   }
@@ -835,7 +835,7 @@ internal fun mapToPreferredNetworks(networksAsInts: List<Int>?): List<CardBrand>
   return networksAsInts.mapNotNull { intToCardBrand[it] }
 }
 
-internal fun mapFromFinancialConnectionsEvent(event: FinancialConnectionsEvent): WritableMap =
+fun mapFromFinancialConnectionsEvent(event: FinancialConnectionsEvent): WritableMap =
   Arguments.createMap().apply {
     putString("name", event.name.value)
     putString("financialConnectionsSessionId", event.financialConnectionsSessionId)
@@ -851,7 +851,7 @@ internal fun mapFromFinancialConnectionsEvent(event: FinancialConnectionsEvent):
     putMap("metadata", tweakedMap.toReadableMap())
   }
 
-internal fun mapFinancialConnectionsEventErrorCode(
+fun mapFinancialConnectionsEventErrorCode(
   errorCode: FinancialConnectionsEvent.ErrorCode?
 ): String? = errorCode?.value
 
@@ -896,7 +896,7 @@ private fun Map<String, Any?>.toReadableMap(): ReadableMap {
 }
 
 @SuppressLint("RestrictedApi")
-internal fun parseCustomPaymentMethods(
+fun parseCustomPaymentMethods(
   customPaymentMethodConfig: ReadableMap?
 ): List<PaymentSheet.CustomPaymentMethod> {
   if (customPaymentMethodConfig == null) {
@@ -930,7 +930,7 @@ internal fun parseCustomPaymentMethods(
 }
 
 @SuppressLint("RestrictedApi")
-internal fun mapFromCustomPaymentMethod(
+fun mapFromCustomPaymentMethod(
   customPaymentMethod: PaymentSheet.CustomPaymentMethod,
   billingDetails: PaymentMethod.BillingDetails,
 ): WritableMap =
@@ -945,7 +945,7 @@ internal fun mapFromCustomPaymentMethod(
   }
 
 @SuppressLint("RestrictedApi")
-internal fun mapFromConfirmationToken(confirmationToken: ConfirmationToken): WritableMap {
+fun mapFromConfirmationToken(confirmationToken: ConfirmationToken): WritableMap {
   val token: WritableMap = Arguments.createMap()
 
   token.putString("id", confirmationToken.id)

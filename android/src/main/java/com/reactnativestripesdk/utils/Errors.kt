@@ -51,10 +51,6 @@ enum class GooglePayErrorType {
   Canceled,
 }
 
-class PaymentSheetAppearanceException(
-  message: String,
-) : Exception(message)
-
 class PaymentSheetException(
   message: String,
 ) : Exception(message)

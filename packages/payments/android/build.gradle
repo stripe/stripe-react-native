@@ -92,6 +92,9 @@ android {
   testOptions {
     unitTests.includeAndroidResources = true
     unitTests.all { Test test ->
+      def outputRoot = rootProject.layout.buildDirectory.get().asFile
+      test.reports.junitXml.outputLocation.set(new File(outputRoot, "test-results/payments-${test.name}"))
+      test.reports.html.outputLocation.set(new File(outputRoot, "reports/tests/payments-${test.name}"))
       test.jacoco.includeNoLocationClasses = true
       test.jacoco.excludes = ['jdk.internal.*']
       def bridgeContractFixtures = file("${projectDir}/../../../packages/bridge-contracts/fixtures")
@@ -104,6 +107,8 @@ android {
   }
 
   sourceSets.test {
+    // robolectric.properties in the shared test resources names this shadow.
+    java.srcDir "${projectDir}/../../../android/src/test/java/com/facebook/testutils"
     resources.srcDir "${projectDir}/../../../android/src/test/resources"
     res.srcDir "${projectDir}/../../../android/src/test/res"
   }
@@ -122,6 +127,7 @@ dependencies {
     implementation coreProject
   }
   api "com.stripe:stripe-android:${stripeVersion}"
+  implementation("com.stripe:financial-connections:${stripeVersion}")
   implementation "com.stripe:stripe-ui-core:${stripeVersion}"
   api "com.stripe:payment-method-messaging:${stripeVersion}"
   implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.3.1"

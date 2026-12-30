@@ -174,7 +174,7 @@ type Events = {
 
 #### 2b. Implement Android Emitter
 
-**File:** `android/src/main/java/com/reactnativestripesdk/EventEmitterCompat.kt`
+**File:** `packages/payments/android/src/main/java/com/reactnativestripesdk/EventEmitterCompat.kt`
 
 ```kotlin
 fun emitOnCustomerSessionProviderSetupIntentClientSecret(value: ReadableMap? = null) {

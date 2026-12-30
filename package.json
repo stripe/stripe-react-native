@@ -39,7 +39,7 @@
     "test:e2e:ios": "bash ./scripts/run-maestro-tests ios",
     "test:e2e:android": "bash ./scripts/run-maestro-tests android",
     "test:unit:ios": "xcodebuild test -workspace example/ios/example.xcworkspace -destination 'platform=iOS Simulator,name=iPhone 16 Pro Max' -scheme ReactTestApp -only-testing:ReactTestAppTests",
-    "test:unit:android": "cd example/android && ./gradlew :stripe_stripe-react-native:testDebugUnitTest",
+    "test:unit:android": "cd example/android && ./gradlew :stripe_stripe-react-native:testDebugUnitTest :stripe_react-native-payments:testDebugUnitTest",
     "test:ios:fixtures": "bash scripts/test/run-ios-fixtures.sh",
     "test:android:fixtures": "bash scripts/test/run-gradle-fixtures.sh",
     "test-ios": "maestro test -e APP_ID=com.stripe.react.native",

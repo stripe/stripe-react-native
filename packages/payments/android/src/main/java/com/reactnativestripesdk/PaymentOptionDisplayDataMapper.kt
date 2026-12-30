@@ -1,6 +1,10 @@
 package com.reactnativestripesdk
 
-import androidx.compose.ui.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.Drawable
+import android.util.Base64
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -9,6 +13,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.drawable.DrawableCompat
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
 import com.reactnativestripesdk.utils.mapFromPaymentSheetBillingDetails
@@ -17,6 +23,7 @@ import com.stripe.android.paymentelement.EmbeddedPaymentElement
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import androidx.compose.ui.graphics.Color as ComposeColor
 
 /**
  * Serialize Stripe's PaymentOptionDisplayData into a WritableMap
@@ -165,7 +172,7 @@ private fun getHtmlTagsForSpanStyle(spanStyle: SpanStyle): List<Pair<String, Str
     tags.add("<i>" to "</i>")
   }
 
-  spanStyle.color.takeIf { it != Color.Unspecified }?.let { color ->
+  spanStyle.color.takeIf { it != ComposeColor.Unspecified }?.let { color ->
     val hexColor = String.format("#%06X", RGB_MASK and color.toArgb())
     tags.add("<font color=\"$hexColor\">" to "</font>")
   }
@@ -184,7 +191,7 @@ private fun getHtmlTagsForSpanStyle(spanStyle: SpanStyle): List<Pair<String, Str
     }
   }
 
-  spanStyle.background.takeIf { it != Color.Unspecified }?.let { bgColor ->
+  spanStyle.background.takeIf { it != ComposeColor.Unspecified }?.let { bgColor ->
     val hexBgColor = String.format("#%06X", RGB_MASK and bgColor.toArgb())
     tags.add("<span style=\"background-color: $hexBgColor;\">" to "</span>")
   }
@@ -218,6 +225,37 @@ private data class TagInfo(
   val closeTag: String,
 )
 
+private fun getBitmapFromDrawable(drawable: Drawable): Bitmap? {
+  val drawableCompat = DrawableCompat.wrap(drawable).mutate()
+  val width =
+    if (drawableCompat.intrinsicWidth > 0) {
+      drawableCompat.intrinsicWidth
+    } else {
+      drawableCompat.bounds.width()
+    }
+  val height =
+    if (drawableCompat.intrinsicHeight > 0) {
+      drawableCompat.intrinsicHeight
+    } else {
+      drawableCompat.bounds.height()
+    }
+  if (width <= 0 || height <= 0) return null
+  val bitmap = createBitmap(width, height, Bitmap.Config.ARGB_8888)
+  bitmap.eraseColor(Color.TRANSPARENT)
+  val canvas = Canvas(bitmap)
+  drawableCompat.setBounds(0, 0, canvas.width, canvas.height)
+  drawableCompat.draw(canvas)
+  return bitmap
+}
+
+private fun getBase64FromBitmap(bitmap: Bitmap?): String? {
+  if (bitmap == null) return null
+  val stream = java.io.ByteArrayOutputStream()
+  bitmap.compress(Bitmap.CompressFormat.PNG, BITMAP_COMPRESS_QUALITY, stream)
+  return Base64.encodeToString(stream.toByteArray(), Base64.DEFAULT)
+}
+
 private const val IMAGE_LOAD_TIMEOUT_MS = 5_000L
 private const val RGB_MASK = 0xFFFFFF
 private const val DEFAULT_FONT_SIZE_SP = 16f
+private const val BITMAP_COMPRESS_QUALITY = 100

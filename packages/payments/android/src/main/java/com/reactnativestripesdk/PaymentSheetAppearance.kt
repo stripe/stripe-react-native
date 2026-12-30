@@ -535,7 +535,7 @@ private fun dynamicColorFromParams(
 }
 
 @Throws(PaymentSheetAppearanceException::class)
-internal fun getFontResId(
+fun getFontResId(
   map: ReadableMap?,
   key: String,
   context: Context,
