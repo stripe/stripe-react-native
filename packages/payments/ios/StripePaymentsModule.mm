@@ -43,4 +43,18 @@ RCT_EXTERN void RCTRegisterModule(Class);
   return @[];
 }
 
+RCT_EXPORT_METHOD(handleURLCallback:(nonnull NSString *)url
+                  resolve:(nonnull RCTPromiseResolveBlock)resolve
+                  reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  (void)url;
+  resolve(@NO);
+}
+
+- (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
+    (const facebook::react::ObjCTurboModule::InitParams &)params
+{
+  return std::make_shared<facebook::react::NativeStripePaymentsModuleSpecJSI>(params);
+}
+
 @end

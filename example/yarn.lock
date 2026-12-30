@@ -2138,6 +2138,12 @@ __metadata:
   languageName: node
   linkType: soft
 
+"@stripe/react-native-payments@link:../packages/payments::locator=%40stripe%2Fstripe-react-native-example%40workspace%3A.":
+  version: 0.0.0-use.local
+  resolution: "@stripe/react-native-payments@link:../packages/payments::locator=%40stripe%2Fstripe-react-native-example%40workspace%3A."
+  languageName: node
+  linkType: soft
+
 "@stripe/stripe-react-native-example@workspace:.":
   version: 0.0.0-use.local
   resolution: "@stripe/stripe-react-native-example@workspace:."
@@ -2158,6 +2164,7 @@ __metadata:
     "@react-navigation/native-stack": "npm:^7.8.1"
     "@rnx-kit/metro-config": "npm:^2.0.1"
     "@stripe/react-native-core": "link:../packages/core"
+    "@stripe/react-native-payments": "link:../packages/payments"
     "@stripe/stripe-react-native": "link:../"
     "@types/react": "npm:^19.2.0"
     patch-package: "npm:^8.0.0"
