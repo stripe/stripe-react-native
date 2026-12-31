@@ -2,7 +2,6 @@ package com.reactnativestripesdk
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredHeight
@@ -36,7 +35,6 @@ import com.stripe.android.paymentsheet.CreateIntentResult
 import com.stripe.android.paymentsheet.PaymentSheet
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.launch
 
@@ -87,24 +85,11 @@ class EmbeddedPaymentElementView(
           customPaymentMethod: PaymentSheet.CustomPaymentMethod,
           billingDetails: PaymentMethod.BillingDetails,
           ->
-          // Launch a transparent Activity to ensure React Native UI can appear on top of the Stripe proxy activity.
-          try {
-            val intent =
-              Intent(reactContext, CustomPaymentMethodActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
-              }
-            reactContext.startActivity(intent)
-          } catch (e: Exception) {
-            Log.e("StripeReactNative", "Failed to start CustomPaymentMethodActivity", e)
-          }
-
           val stripeSdkModule =
             try {
               requireStripeSdkModule()
             } catch (ex: IllegalArgumentException) {
               Log.e("StripeReactNative", "StripeSdkModule not found for CPM callback", ex)
-              CustomPaymentMethodActivity.finishCurrent()
               return@remember
             }
 
@@ -115,8 +100,8 @@ class EmbeddedPaymentElementView(
           // Run on coroutine scope.
           coroutineScope.launch {
             try {
-              // Give the CustomPaymentMethodActivity a moment to fully initialize
-              delay(CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS)
+              // Launch a transparent Activity to ensure React Native UI can appear on top of the Stripe proxy activity.
+              CustomPaymentMethodActivity.startAndAwaitResume(reactContext.reactApplicationContext)
 
               // Emit event so JS can show the Alert and eventually respond via `customPaymentMethodResultCallback`.
               stripeSdkModule.eventEmitter.emitOnCustomPaymentMethodConfirmHandlerCallback(
@@ -489,8 +474,4 @@ class EmbeddedPaymentElementView(
   }
 
   private fun requireStripeSdkModule() = requireNotNull(reactContext.getNativeModule(StripeSdkModule::class.java))
-
-  private companion object {
-    const val CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS = 100L
-  }
 }

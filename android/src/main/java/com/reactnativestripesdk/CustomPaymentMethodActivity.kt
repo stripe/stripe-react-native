@@ -1,8 +1,14 @@
 package com.reactnativestripesdk
 
+import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import android.view.MotionEvent
 import com.facebook.react.ReactActivity
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.common.LifecycleState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.ref.WeakReference
 
 /**
@@ -66,6 +72,43 @@ class CustomPaymentMethodActivity : ReactActivity() {
   companion object {
     @Volatile
     private var currentActivityRef: WeakReference<CustomPaymentMethodActivity>? = null
+
+    private const val RESUME_TIMEOUT_MS = 5_000L
+    private const val RESUME_POLL_INTERVAL_MS = 10L
+
+    /**
+     * Starts the activity and waits until React Native uses it as the current activity. Before
+     * that, an `Alert` from JavaScript would open on the app's own activity, behind Stripe's UI.
+     * Returns anyway if the activity can't start or doesn't resume in time.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    internal suspend fun startAndAwaitResume(context: ReactApplicationContext) {
+      try {
+        val intent =
+          Intent(context, CustomPaymentMethodActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+          }
+        context.startActivity(intent)
+      } catch (e: Exception) {
+        Log.e("StripeReactNative", "Failed to start CustomPaymentMethodActivity", e)
+        return
+      }
+
+      withTimeoutOrNull(RESUME_TIMEOUT_MS) {
+        while (!isResumedIn(context)) {
+          delay(RESUME_POLL_INTERVAL_MS)
+        }
+      }
+    }
+
+    private fun isResumedIn(context: ReactApplicationContext): Boolean {
+      val activity = context.currentActivity
+      // An activity from an earlier confirmation can still be current while it finishes.
+      return activity is CustomPaymentMethodActivity &&
+        !activity.isFinishing &&
+        context.lifecycleState == LifecycleState.RESUMED
+    }
 
     fun finishCurrent() {
       currentActivityRef?.get()?.let { activity ->
