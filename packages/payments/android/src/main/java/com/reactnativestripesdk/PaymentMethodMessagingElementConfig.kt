@@ -3,9 +3,11 @@
 package com.reactnativestripesdk
 
 import android.content.Context
+import android.util.Log
 import androidx.core.graphics.toColorInt
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.ReadableType
+import com.reactnativestripe.payments.BuildConfig
 import com.reactnativestripesdk.utils.PaymentMethodMessagingElementAppearanceException
 import com.reactnativestripesdk.utils.PaymentMethodMessagingElementConfigurationException
 import com.reactnativestripesdk.utils.getDoubleOrNull
@@ -30,8 +32,12 @@ fun parseElementConfiguration(map: ReadableMap): PaymentMethodMessagingElement.C
   val countryCode = map.getString("country")
   val stringPaymentMethodTypes = map.getStringList("paymentMethodTypes")
   val paymentMethodTypes =
-    stringPaymentMethodTypes?.mapNotNull {
-      PaymentMethod.Type.fromCode(it)
+    stringPaymentMethodTypes?.mapNotNull { code ->
+      val type = PaymentMethod.Type.fromCode(code)
+      if (type == null && BuildConfig.DEBUG) {
+        Log.w(TAG, "Dropping unknown paymentMethodTypes entry \"$code\".")
+      }
+      type
     }
 
   val config = PaymentMethodMessagingElement.Configuration()
@@ -158,6 +164,7 @@ private fun colorFromHex(hexString: String?): Int? =
     }
   }
 
+private const val TAG = "PaymentMethodMessagingElement"
 private const val DEFAULT_FONT_SIZE = 16.0
 private const val HEX_COLOR_LENGTH_RGB_SHORT = 3
 private const val HEX_COLOR_LENGTH_RGB = 6
