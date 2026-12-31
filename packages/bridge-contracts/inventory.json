@@ -51,6 +51,21 @@
   "StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback": {
     "family": "customer-sheet"
   },
+  "StripePayments.initCustomerSheet": { "family": "customer-sheet" },
+  "StripePayments.initCustomerSheet#result": { "family": "customer-sheet" },
+  "StripePayments.presentCustomerSheet": { "family": "customer-sheet" },
+  "StripePayments.customerAdapterFetchPaymentMethodsCallback": {
+    "family": "customer-sheet"
+  },
+  "StripePayments.customerAdapterAttachPaymentMethodCallback": {
+    "family": "customer-sheet"
+  },
+  "StripePayments.customerAdapterDetachPaymentMethodCallback": {
+    "family": "customer-sheet"
+  },
+  "StripePayments.clientSecretProviderCustomerSessionClientSecretCallback": {
+    "family": "customer-sheet"
+  },
 
   "StripeSdk.isPlatformPaySupported": { "family": "platform-pay" },
   "StripeSdk.createPlatformPayPaymentMethod": { "family": "platform-pay" },

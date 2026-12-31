@@ -11,87 +11,17 @@ import StripeReactNativeCore
 extension BridgeRunners {
     static let customerSheetAndPlatformPayRunners: [String: Runner] = [
         "StripeSdk.initCustomerSheet": initCustomerSheet,
-        "StripeSdk.presentCustomerSheet": { fixture in
-            let params = try require(fixture.dictionary("params"), "params")
-            // The styles land on the host app's presenter, so they are put back afterwards.
-            let presenter = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
-            let saved = (presenter.modalPresentationStyle, presenter.modalTransitionStyle)
-            defer { (presenter.modalPresentationStyle, presenter.modalTransitionStyle) = saved }
-            return withPublishableKey {
-                let resolution = Resolution()
-                let sdk = StripeReactNativePayments.StripeSdkImpl()
-                var scheduledWithoutSheet = 0
-                sdk.scheduleOnMain = { _, _ in scheduledWithoutSheet += 1 }
-                sdk.presentCustomerSheet(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
-                let result = resolution.wait().result
-                let styled = sdk.customerSheetViewController
-                var timeout = presentedSheetTimeout(params)
-                timeout["withoutSheet"] = scheduledWithoutSheet
-                return BridgeObservation(roots: [
-                    "result": result,
-                    "presenter": [
-                        "presentationStyle": styled.flatMap { presentationStyleNames[$0.modalPresentationStyle] } as Any,
-                        "animationStyle": styled.flatMap { transitionStyleNames[$0.modalTransitionStyle] } as Any,
-                    ] as NSDictionary,
-                    "timeout": timeout as NSDictionary,
-                ])
-            }
-        },
-        "StripeSdk.customerAdapterFetchPaymentMethodsCallback": { fixture in
-            let paymentMethods = try require(fixture.array("paymentMethods") as? [NSDictionary], "paymentMethods")
-            let sdk = StripeReactNativePayments.StripeSdkImpl()
-            var delivered: [STPPaymentMethod]?
-            // A non-empty list stands for an adapter call that is waiting for it.
-            if !paymentMethods.isEmpty {
-                sdk.fetchPaymentMethodsCallback = { delivered = $0 }
-            }
-            let resolution = Resolution()
-            sdk.customerAdapterFetchPaymentMethodsCallback(
-                paymentMethods: paymentMethods,
-                resolver: resolution.resolve,
-                rejecter: resolution.reject
-            )
-            return BridgeObservation(
-                roots: ["result": resolution.result, "delivered": delivered.map { $0 as NSArray }],
-                aliases: ["delivered.0.id": "delivered.0.stripeId"]
-            )
-        },
-        "StripeSdk.customerAdapterAttachPaymentMethodCallback": { fixture in
-            let paymentMethod = try require(fixture.dictionary("paymentMethod"), "paymentMethod")
-            let sdk = StripeReactNativePayments.StripeSdkImpl()
-            var delivered = false
-            sdk.attachPaymentMethodCallback = { delivered = true }
-            let resolution = Resolution()
-            sdk.customerAdapterAttachPaymentMethodCallback(
-                unusedPaymentMethod: paymentMethod,
-                resolver: resolution.resolve,
-                rejecter: resolution.reject
-            )
-            return BridgeObservation(roots: ["result": resolution.result, "delivered": delivered])
-        },
-        "StripeSdk.customerAdapterDetachPaymentMethodCallback": { fixture in
-            let paymentMethod = try require(fixture.dictionary("paymentMethod"), "paymentMethod")
-            let sdk = StripeReactNativePayments.StripeSdkImpl()
-            var delivered = false
-            sdk.detachPaymentMethodCallback = { delivered = true }
-            let resolution = Resolution()
-            sdk.customerAdapterDetachPaymentMethodCallback(
-                unusedPaymentMethod: paymentMethod,
-                resolver: resolution.resolve,
-                rejecter: resolution.reject
-            )
-            return BridgeObservation(roots: ["result": resolution.result, "delivered": delivered])
-        },
-        "StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback": { fixture in
-            let answer = try require(fixture.dictionary("customerSessionClientSecret"), "customerSessionClientSecret")
-            let resolution = Resolution()
-            StripeReactNativePayments.StripeSdkImpl().clientSecretProviderCustomerSessionClientSecretCallback(
-                customerSessionClientSecretDict: answer,
-                resolver: resolution.resolve,
-                rejecter: resolution.reject
-            )
-            return BridgeObservation(roots: ["result": resolution.wait().result])
-        },
+        "StripePayments.initCustomerSheet": initCustomerSheet,
+        "StripeSdk.presentCustomerSheet": presentCustomerSheet,
+        "StripePayments.presentCustomerSheet": presentCustomerSheet,
+        "StripeSdk.customerAdapterFetchPaymentMethodsCallback": fetchPaymentMethodsCallback,
+        "StripePayments.customerAdapterFetchPaymentMethodsCallback": fetchPaymentMethodsCallback,
+        "StripeSdk.customerAdapterAttachPaymentMethodCallback": attachPaymentMethodCallback,
+        "StripePayments.customerAdapterAttachPaymentMethodCallback": attachPaymentMethodCallback,
+        "StripeSdk.customerAdapterDetachPaymentMethodCallback": detachPaymentMethodCallback,
+        "StripePayments.customerAdapterDetachPaymentMethodCallback": detachPaymentMethodCallback,
+        "StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback": customerSessionClientSecretCallback,
+        "StripePayments.clientSecretProviderCustomerSessionClientSecretCallback": customerSessionClientSecretCallback,
         "StripeSdk.isPlatformPaySupported": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
             return moduleResult { sdk, resolution in
@@ -127,6 +57,92 @@ extension BridgeRunners {
             StripeAPI.defaultPublishableKey = saved.2
         }
         return try run()
+    }
+
+    private static func presentCustomerSheet(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let params = try require(fixture.dictionary("params"), "params")
+        // The styles land on the host app's presenter, so they are put back afterwards.
+        let presenter = StripeReactNativePayments.findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
+        let saved = (presenter.modalPresentationStyle, presenter.modalTransitionStyle)
+        defer { (presenter.modalPresentationStyle, presenter.modalTransitionStyle) = saved }
+        return withPublishableKey {
+            let resolution = Resolution()
+            let sdk = StripeReactNativePayments.StripeSdkImpl()
+            var scheduledWithoutSheet = 0
+            sdk.scheduleOnMain = { _, _ in scheduledWithoutSheet += 1 }
+            sdk.presentCustomerSheet(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
+            let result = resolution.wait().result
+            let styled = sdk.customerSheetViewController
+            var timeout = presentedSheetTimeout(params)
+            timeout["withoutSheet"] = scheduledWithoutSheet
+            return BridgeObservation(roots: [
+                "result": result,
+                "presenter": [
+                    "presentationStyle": styled.flatMap { presentationStyleNames[$0.modalPresentationStyle] } as Any,
+                    "animationStyle": styled.flatMap { transitionStyleNames[$0.modalTransitionStyle] } as Any,
+                ] as NSDictionary,
+                "timeout": timeout as NSDictionary,
+            ])
+        }
+    }
+
+    private static func fetchPaymentMethodsCallback(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let paymentMethods = try require(fixture.array("paymentMethods") as? [NSDictionary], "paymentMethods")
+        let sdk = StripeReactNativePayments.StripeSdkImpl()
+        var delivered: [STPPaymentMethod]?
+        // A non-empty list stands for an adapter call that is waiting for it.
+        if !paymentMethods.isEmpty {
+            sdk.fetchPaymentMethodsCallback = { delivered = $0 }
+        }
+        let resolution = Resolution()
+        sdk.customerAdapterFetchPaymentMethodsCallback(
+            paymentMethods: paymentMethods,
+            resolver: resolution.resolve,
+            rejecter: resolution.reject
+        )
+        return BridgeObservation(
+            roots: ["result": resolution.result, "delivered": delivered.map { $0 as NSArray }],
+            aliases: ["delivered.0.id": "delivered.0.stripeId"]
+        )
+    }
+
+    private static func attachPaymentMethodCallback(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let paymentMethod = try require(fixture.dictionary("paymentMethod"), "paymentMethod")
+        let sdk = StripeReactNativePayments.StripeSdkImpl()
+        var delivered = false
+        sdk.attachPaymentMethodCallback = { delivered = true }
+        let resolution = Resolution()
+        sdk.customerAdapterAttachPaymentMethodCallback(
+            unusedPaymentMethod: paymentMethod,
+            resolver: resolution.resolve,
+            rejecter: resolution.reject
+        )
+        return BridgeObservation(roots: ["result": resolution.result, "delivered": delivered])
+    }
+
+    private static func detachPaymentMethodCallback(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let paymentMethod = try require(fixture.dictionary("paymentMethod"), "paymentMethod")
+        let sdk = StripeReactNativePayments.StripeSdkImpl()
+        var delivered = false
+        sdk.detachPaymentMethodCallback = { delivered = true }
+        let resolution = Resolution()
+        sdk.customerAdapterDetachPaymentMethodCallback(
+            unusedPaymentMethod: paymentMethod,
+            resolver: resolution.resolve,
+            rejecter: resolution.reject
+        )
+        return BridgeObservation(roots: ["result": resolution.result, "delivered": delivered])
+    }
+
+    private static func customerSessionClientSecretCallback(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let answer = try require(fixture.dictionary("customerSessionClientSecret"), "customerSessionClientSecret")
+        let resolution = Resolution()
+        StripeReactNativePayments.StripeSdkImpl().clientSecretProviderCustomerSessionClientSecretCallback(
+            customerSessionClientSecretDict: answer,
+            resolver: resolution.resolve,
+            rejecter: resolution.reject
+        )
+        return BridgeObservation(roots: ["result": resolution.wait().result])
     }
 
     /// presentCustomerSheet with a sheet initialised: the delay the module schedules the timeout
@@ -227,7 +243,7 @@ extension BridgeRunners {
             client.appInfo = saved.2
             StripeAPI.defaultPublishableKey = saved.3
         }
-        let sdk = StripeSdkImpl()
+        let sdk = stripe_react_native.StripeSdkImpl()
         let resolution = Resolution()
         StripeSdkModule.shared.initialise(params: [
             "publishableKey": "pk_test_bridge_contracts",
@@ -242,7 +258,7 @@ extension BridgeRunners {
     }
 
     private static func updatePlatformPaySheet(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let sdk = StripeSdkImpl()
+        let sdk = stripe_react_native.StripeSdkImpl()
         let shippingMethods = fixture.array("shippingMethods") ?? []
         var update: PKPaymentRequestShippingMethodUpdate?
         // A fixture with shipping methods stands for a pending shipping-method change.

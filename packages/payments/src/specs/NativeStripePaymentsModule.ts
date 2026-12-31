@@ -7,6 +7,11 @@ import type {
   CreatePaymentMethodResult,
   CreateTokenForCVCUpdateResult,
   CreateTokenResult,
+  CustomerAdapter,
+  CustomerSheetError,
+  CustomerSheetInitParams,
+  CustomerSheetPresentParams,
+  CustomerSheetResult,
   HandleNextActionForSetupResult,
   HandleNextActionResult,
   InitPaymentSheetResult,
@@ -17,6 +22,7 @@ import type {
   RetrievePaymentIntentResult,
   RetrieveSetupIntentResult,
   SetupIntent,
+  StripeError,
   Token,
 } from '@stripe/stripe-react-native';
 import type { UnsafeObject } from './utils';
@@ -34,6 +40,10 @@ type CheckoutCreateOptions = Omit<
 type CheckoutCreateResult = UnsafeObject<{
   session: CheckoutElements.Session;
   isCurrencySelectorAvailable: boolean;
+}>;
+
+type CustomerSheetInitResult = UnsafeObject<{
+  error?: StripeError<CustomerSheetError>;
 }>;
 
 export interface Spec extends TurboModule {
@@ -146,6 +156,44 @@ export interface Spec extends TurboModule {
     controllerId: string,
     operationId: string,
     error: string | null
+  ): Promise<void>;
+
+  initCustomerSheet(
+    params: UnsafeObject<CustomerSheetInitParams>,
+    customerAdapterOverrides: UnsafeObject<{
+      [Property in keyof CustomerAdapter]: boolean;
+    }>
+  ): Promise<CustomerSheetInitResult>;
+  presentCustomerSheet(
+    params: UnsafeObject<CustomerSheetPresentParams>
+  ): Promise<CustomerSheetResult>;
+  retrieveCustomerSheetPaymentOptionSelection(): Promise<CustomerSheetResult>;
+  customerAdapterFetchPaymentMethodsCallback(
+    paymentMethods: ReadonlyArray<Object>
+  ): Promise<void>;
+  customerAdapterAttachPaymentMethodCallback(
+    paymentMethod: Object
+  ): Promise<void>;
+  customerAdapterDetachPaymentMethodCallback(
+    paymentMethod: Object
+  ): Promise<void>;
+  customerAdapterSetSelectedPaymentOptionCallback(): Promise<void>;
+  customerAdapterFetchSelectedPaymentOptionCallback(
+    paymentOption: string | null
+  ): Promise<void>;
+  customerAdapterSetupIntentClientSecretForCustomerAttachCallback(
+    clientSecret: string
+  ): Promise<void>;
+  clientSecretProviderSetupIntentClientSecretCallback(
+    setupIntentClientSecret: string
+  ): Promise<void>;
+  clientSecretProviderCustomerSessionClientSecretCallback(
+    customerSessionClientSecret: UnsafeObject<{
+      requestId: string;
+      customerId?: string;
+      clientSecret?: string;
+      error?: string;
+    }>
   ): Promise<void>;
 
   /** @PrivatePreview */

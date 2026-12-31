@@ -104,7 +104,7 @@ Create the native code that will request data from JavaScript.
 
 #### Android Implementation
 
-**File:** `android/src/main/java/com/reactnativestripesdk/ReactNativeCustomerSessionProvider.kt` (or similar)
+**File:** `packages/payments/android/src/main/java/com/reactnativestripesdk/customersheet/ReactNativeCustomerSessionProvider.kt` (or similar)
 
 ```kotlin
 internal var provideSetupIntentClientSecretCallback: CompletableDeferred<String>? = null
@@ -115,21 +115,21 @@ override suspend fun provideSetupIntentClientSecret(customerId: String): Result<
     provideSetupIntentClientSecretCallback = continuation
 
     // Emit the event to JavaScript
-    stripeSdkModule?.eventEmitter?.emitOnCustomerSessionProviderSetupIntentClientSecret()
+    stripePaymentsModule?.eventEmitter?.emitOnCustomerSessionProviderSetupIntentClientSecret()
   }
 }
 ```
 
 #### iOS Implementation
 
-**File:** `ios/StripeSdkImpl.swift`
+**File:** `packages/payments/ios/StripeSdkImpl.swift`
 
 ```swift
 // Store the continuation as a property
 var clientSecretProviderSetupIntentClientSecretCallback: ((String) -> Void)? = nil
 ```
 
-**File:** `ios/StripeSdkImpl+CustomerSheet.swift`
+**File:** `packages/payments/ios/StripeSdkImpl+CustomerSheet.swift`
 
 ```swift
 let intentConfiguration = CustomerSheet.IntentConfiguration(
@@ -234,7 +234,7 @@ RCT_EXPORT_METHOD(clientSecretProviderSetupIntentClientSecretCallback:(nonnull N
                   resolve:(nonnull RCTPromiseResolveBlock)resolve
                   reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared clientSecretProviderSetupIntentClientSecretCallback:setupIntentClientSecret
+  [StripePaymentsSdkImpl.shared clientSecretProviderSetupIntentClientSecretCallback:setupIntentClientSecret
                                                                    resolver:resolve
                                                                    rejecter:reject];
 }
@@ -302,7 +302,7 @@ Resume the async operation started in Step 1 with the data from JavaScript.
 
 #### Android Implementation
 
-**File:** `android/src/main/java/com/reactnativestripesdk/StripeSdkModule.kt`
+**File:** `packages/payments/android/src/main/java/com/reactnativestripesdk/StripePaymentsModule.kt`
 
 ```kotlin
 override fun clientSecretProviderSetupIntentClientSecretCallback(
@@ -326,7 +326,7 @@ override fun clientSecretProviderSetupIntentClientSecretCallback(
 
 #### iOS Implementation
 
-**File:** `ios/StripeSdkImpl+CustomerSheet.swift`
+**File:** `packages/payments/ios/StripeSdkImpl+CustomerSheet.swift`
 
 ```swift
 @objc(clientSecretProviderSetupIntentClientSecretCallback:resolver:rejecter:)
@@ -363,7 +363,7 @@ public func clientSecretProviderSetupIntentClientSecretCallback(
 - [ ] TypeScript callback spec added to `NativeStripeSdkModule.ts`
 - [ ] iOS bridge method added to `StripeSdk.mm`
 - [ ] JavaScript event listener implemented in component
-- [ ] Android callback completion implemented in `StripeSdkModule.kt`
+- [ ] Android callback completion implemented in `StripePaymentsModule.kt`
 - [ ] iOS callback completion implemented in Swift
 
 ### Testing & Documentation

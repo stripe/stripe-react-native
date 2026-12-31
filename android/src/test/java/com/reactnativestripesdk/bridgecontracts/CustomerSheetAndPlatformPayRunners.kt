@@ -2,7 +2,11 @@ package com.reactnativestripesdk.bridgecontracts
 
 import android.os.Looper
 import android.os.SystemClock
+import android.view.ViewGroup
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.NativeModule
@@ -50,27 +54,24 @@ internal object CustomerSheetAndPlatformPayRunners {
   val runners: Map<String, (BridgeFixture) -> BridgeObservation> =
     mapOf(
       "StripeSdk.initCustomerSheet" to ::initCustomerSheet,
-      "StripeSdk.presentCustomerSheet" to { fixture ->
-        val params = requireNotNull(fixture.map("params"))
-        val looper = shadowOf(Looper.getMainLooper())
-        var scheduledWithoutSheet = 0
-        val observation =
-          BridgeRunners.moduleResult { module, promise ->
-            idle()
-            val pendingBefore = looper.nextScheduledTaskTime
-            module.presentCustomerSheet(params, promise)
-            idle()
-            if (looper.nextScheduledTaskTime != pendingBefore) scheduledWithoutSheet = 1
-          }
-        BridgeObservation(
-          observation.roots +
-            ("timeout" to presentedSheetTimeout(params) + ("withoutSheet" to scheduledWithoutSheet)),
-          observation.aliases,
-        )
-      },
+      "StripePayments.initCustomerSheet" to ::initCustomerSheet,
+      "StripeSdk.presentCustomerSheet" to { fixture -> presentCustomerSheet(fixture, payments = false) },
+      "StripePayments.presentCustomerSheet" to { fixture -> presentCustomerSheet(fixture, payments = true) },
       "StripeSdk.customerAdapterFetchPaymentMethodsCallback" to ::fetchPaymentMethodsCallback,
+      "StripePayments.customerAdapterFetchPaymentMethodsCallback" to ::fetchPaymentMethodsCallback,
       "StripeSdk.customerAdapterAttachPaymentMethodCallback" to { fixture ->
-        adapterCallback { paymentsModule, adapter, promise ->
+        adapterCallback { module, _, adapter, promise ->
+          val deferred = CompletableDeferred<PaymentMethod>()
+          adapter.attachPaymentMethodCallback = deferred
+          module.customerAdapterAttachPaymentMethodCallback(
+            requireNotNull(fixture.map("paymentMethod")),
+            promise,
+          )
+          deferred
+        }
+      },
+      "StripePayments.customerAdapterAttachPaymentMethodCallback" to { fixture ->
+        adapterCallback { _, paymentsModule, adapter, promise ->
           val deferred = CompletableDeferred<PaymentMethod>()
           adapter.attachPaymentMethodCallback = deferred
           paymentsModule.customerAdapterAttachPaymentMethodCallback(
@@ -81,7 +82,18 @@ internal object CustomerSheetAndPlatformPayRunners {
         }
       },
       "StripeSdk.customerAdapterDetachPaymentMethodCallback" to { fixture ->
-        adapterCallback { paymentsModule, adapter, promise ->
+        adapterCallback { module, _, adapter, promise ->
+          val deferred = CompletableDeferred<PaymentMethod>()
+          adapter.detachPaymentMethodCallback = deferred
+          module.customerAdapterDetachPaymentMethodCallback(
+            requireNotNull(fixture.map("paymentMethod")),
+            promise,
+          )
+          deferred
+        }
+      },
+      "StripePayments.customerAdapterDetachPaymentMethodCallback" to { fixture ->
+        adapterCallback { _, paymentsModule, adapter, promise ->
           val deferred = CompletableDeferred<PaymentMethod>()
           adapter.detachPaymentMethodCallback = deferred
           paymentsModule.customerAdapterDetachPaymentMethodCallback(
@@ -93,6 +105,14 @@ internal object CustomerSheetAndPlatformPayRunners {
       },
       "StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback" to { fixture ->
         BridgeRunners.moduleResult { module, promise ->
+          module.clientSecretProviderCustomerSessionClientSecretCallback(
+            requireNotNull(fixture.map("customerSessionClientSecret")),
+            promise,
+          )
+        }
+      },
+      "StripePayments.clientSecretProviderCustomerSessionClientSecretCallback" to { fixture ->
+        BridgeRunners.paymentsModuleResult { module, promise ->
           module.clientSecretProviderCustomerSessionClientSecretCallback(
             requireNotNull(fixture.map("customerSessionClientSecret")),
             promise,
@@ -137,6 +157,38 @@ internal object CustomerSheetAndPlatformPayRunners {
   }
 
   private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+  private fun presentCustomerSheet(
+    fixture: BridgeFixture,
+    payments: Boolean,
+  ): BridgeObservation {
+    val params = requireNotNull(fixture.map("params"))
+    val looper = shadowOf(Looper.getMainLooper())
+    var scheduledWithoutSheet = 0
+    val observation =
+      if (payments) {
+        BridgeRunners.paymentsModuleResult { module, promise ->
+          idle()
+          val pendingBefore = looper.nextScheduledTaskTime
+          module.presentCustomerSheet(params, promise)
+          idle()
+          if (looper.nextScheduledTaskTime != pendingBefore) scheduledWithoutSheet = 1
+        }
+      } else {
+        BridgeRunners.moduleResult { module, promise ->
+          idle()
+          val pendingBefore = looper.nextScheduledTaskTime
+          module.presentCustomerSheet(params, promise)
+          idle()
+          if (looper.nextScheduledTaskTime != pendingBefore) scheduledWithoutSheet = 1
+        }
+      }
+    return BridgeObservation(
+      observation.roots +
+        ("timeout" to presentedSheetTimeout(params) + ("withoutSheet" to scheduledWithoutSheet)),
+      observation.aliases,
+    )
+  }
 
   /**
    * Confirms through the module with the runners' process client installed. The roots are what
@@ -243,7 +295,7 @@ internal object CustomerSheetAndPlatformPayRunners {
     }
   }
 
-  /** Initializes through the manager the module creates, with the runners' process client installed. */
+  /** Initializes through the module named by the fixture key, with the runners' process client installed. */
   private fun initCustomerSheet(fixture: BridgeFixture): BridgeObservation =
     withInstalledClient(BridgeRunners.PUBLISHABLE_KEY) { initCustomerSheetWithInstalledClient(fixture) }
 
@@ -252,34 +304,42 @@ internal object CustomerSheetAndPlatformPayRunners {
     val overrides = requireNotNull(fixture.map("customerAdapterOverrides"))
     val context = ModuleReactContext()
     val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    val activity = host.get()
+    val content = activity.findViewById<ViewGroup>(android.R.id.content)
+    listOf(activity.window.decorView, content).forEach { root ->
+      root.setViewTreeLifecycleOwner(activity)
+      root.setViewTreeSavedStateRegistryOwner(activity)
+      root.setViewTreeViewModelStoreOwner(activity)
+    }
     val promise = FakePromise()
-    context.onHostResume(host.get())
+    context.onHostResume(activity)
     val module = StripeSdkModule(context).also { context.module = it }
     val paymentsModule = StripePaymentsModule(context).also { context.paymentsModule = it }
-    val manager =
-      CustomerSheetManager(
-        context,
-        params,
-        overrides,
-        promise,
-      )
     try {
-      manager.create()
+      if (fixture.method.startsWith("StripePayments.")) {
+        paymentsModule.initCustomerSheet(params, overrides, promise)
+      } else {
+        module.initCustomerSheet(params, overrides, promise)
+      }
       idle()
+      val manager =
+        paymentsModule.javaClass.getDeclaredField("customerSheetManager").apply {
+          isAccessible = true
+        }.get(paymentsModule) as CustomerSheetManager?
       return BridgeObservation(
         roots =
           mapOf(
             "result" to BridgeRunners.settledValue(promise),
             "configuration" to runCatching { buildCustomerSheetConfiguration(params, context) }.getOrNull(),
-            "customerAdapter" to manager.customerAdapter,
-            "intentConfiguration" to manager.customerSessionProvider?.intentConfiguration,
+            "customerAdapter" to manager?.customerAdapter,
+            "intentConfiguration" to manager?.customerSessionProvider?.intentConfiguration,
           ),
       )
     } finally {
-      manager.destroy()
       idle()
       module.invalidate()
       paymentsModule.invalidate()
+      idle()
       context.onHostPause()
       context.onHostDestroy()
       host.pause().stop().destroy()
@@ -287,18 +347,19 @@ internal object CustomerSheetAndPlatformPayRunners {
   }
 
   /**
-   * Initializes CustomerSheet with an ephemeral key and every adapter override through
-   * StripeSdkModule, then lets [deliver] install the deferred the adapter would await.
+   * Builds a CustomerSheet manager with an ephemeral key and every adapter override,
+   * stores it on the payments module, then lets [deliver] install the deferred the
+   * adapter would await and call the module named by the fixture key.
    */
   private fun adapterCallback(
-    deliver: (StripePaymentsModule, ReactNativeCustomerAdapter, FakePromise) -> CompletableDeferred<*>,
+    deliver: (StripeSdkModule, StripePaymentsModule, ReactNativeCustomerAdapter, FakePromise) -> CompletableDeferred<*>,
   ): BridgeObservation =
     withInstalledClient(BridgeRunners.PUBLISHABLE_KEY) {
       adapterCallbackWithInstalledClient(deliver)
     }
 
   private fun adapterCallbackWithInstalledClient(
-    deliver: (StripePaymentsModule, ReactNativeCustomerAdapter, FakePromise) -> CompletableDeferred<*>,
+    deliver: (StripeSdkModule, StripePaymentsModule, ReactNativeCustomerAdapter, FakePromise) -> CompletableDeferred<*>,
   ): BridgeObservation {
     val context = ModuleReactContext()
     val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
@@ -331,7 +392,7 @@ internal object CustomerSheetAndPlatformPayRunners {
       }
       val adapter = requireNotNull(manager.customerAdapter) { "CustomerSheet did not build an adapter" }
       val promise = FakePromise()
-      val deferred = deliver(paymentsModule, adapter, promise)
+      val deferred = deliver(module, paymentsModule, adapter, promise)
       idle()
       return BridgeObservation(
         roots =
@@ -355,14 +416,24 @@ internal object CustomerSheetAndPlatformPayRunners {
   private fun fetchPaymentMethodsCallback(fixture: BridgeFixture): BridgeObservation {
     val paymentMethods = requireNotNull(fixture.array("paymentMethods"))
     if (paymentMethods.size() == 0) {
-      return BridgeRunners.moduleResult { module, promise ->
-        module.customerAdapterFetchPaymentMethodsCallback(paymentMethods, promise)
+      return if (fixture.method.startsWith("StripePayments.")) {
+        BridgeRunners.paymentsModuleResult { module, promise ->
+          module.customerAdapterFetchPaymentMethodsCallback(paymentMethods, promise)
+        }
+      } else {
+        BridgeRunners.moduleResult { module, promise ->
+          module.customerAdapterFetchPaymentMethodsCallback(paymentMethods, promise)
+        }
       }
     }
-    return adapterCallback { paymentsModule, adapter, promise ->
+    return adapterCallback { module, paymentsModule, adapter, promise ->
       val deferred = CompletableDeferred<List<PaymentMethod>>()
       adapter.fetchPaymentMethodsCallback = deferred
-      paymentsModule.customerAdapterFetchPaymentMethodsCallback(paymentMethods, promise)
+      if (fixture.method.startsWith("StripePayments.")) {
+        paymentsModule.customerAdapterFetchPaymentMethodsCallback(paymentMethods, promise)
+      } else {
+        module.customerAdapterFetchPaymentMethodsCallback(paymentMethods, promise)
+      }
       deferred
     }
   }

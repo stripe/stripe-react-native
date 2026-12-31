@@ -379,7 +379,7 @@ class StripePaymentsModule(
   }
 
   @ReactMethod
-  fun initCustomerSheet(
+  override fun initCustomerSheet(
     params: ReadableMap,
     customerAdapterOverrides: ReadableMap,
     promise: Promise,
@@ -396,7 +396,7 @@ class StripePaymentsModule(
   }
 
   @ReactMethod
-  fun presentCustomerSheet(
+  override fun presentCustomerSheet(
     params: ReadableMap,
     promise: Promise,
   ) {
@@ -408,14 +408,14 @@ class StripePaymentsModule(
   }
 
   @ReactMethod
-  fun retrieveCustomerSheetPaymentOptionSelection(promise: Promise) {
+  override fun retrieveCustomerSheetPaymentOptionSelection(promise: Promise) {
     customerSheetManager?.retrievePaymentOptionSelection(promise) ?: run {
       promise.resolve(CustomerSheetManager.createMissingInitError())
     }
   }
 
   @ReactMethod
-  fun customerAdapterFetchPaymentMethodsCallback(
+  override fun customerAdapterFetchPaymentMethodsCallback(
     paymentMethodJsonObjects: ReadableArray,
     promise: Promise,
   ) {
@@ -439,7 +439,7 @@ class StripePaymentsModule(
   }
 
   @ReactMethod
-  fun customerAdapterAttachPaymentMethodCallback(
+  override fun customerAdapterAttachPaymentMethodCallback(
     paymentMethodJson: ReadableMap,
     promise: Promise,
   ) {
@@ -478,7 +478,7 @@ class StripePaymentsModule(
   }
 
   @ReactMethod
-  fun customerAdapterDetachPaymentMethodCallback(
+  override fun customerAdapterDetachPaymentMethodCallback(
     paymentMethodJson: ReadableMap,
     promise: Promise,
   ) {
@@ -517,7 +517,7 @@ class StripePaymentsModule(
   }
 
   @ReactMethod
-  fun customerAdapterSetSelectedPaymentOptionCallback(promise: Promise) {
+  override fun customerAdapterSetSelectedPaymentOptionCallback(promise: Promise) {
     customerSheetManager?.let {
       it.customerAdapter?.setSelectedPaymentOptionCallback?.complete(Unit)
       promise.resolve(Arguments.createMap())
@@ -527,7 +527,7 @@ class StripePaymentsModule(
   }
 
   @ReactMethod
-  fun customerAdapterFetchSelectedPaymentOptionCallback(
+  override fun customerAdapterFetchSelectedPaymentOptionCallback(
     paymentOption: String?,
     promise: Promise,
   ) {
@@ -540,7 +540,7 @@ class StripePaymentsModule(
   }
 
   @ReactMethod
-  fun customerAdapterSetupIntentClientSecretForCustomerAttachCallback(
+  override fun customerAdapterSetupIntentClientSecretForCustomerAttachCallback(
     clientSecret: String,
     promise: Promise,
   ) {
@@ -553,7 +553,7 @@ class StripePaymentsModule(
   }
 
   @ReactMethod
-  fun clientSecretProviderSetupIntentClientSecretCallback(
+  override fun clientSecretProviderSetupIntentClientSecretCallback(
     setupIntentClientSecret: String,
     promise: Promise,
   ) {
@@ -566,7 +566,7 @@ class StripePaymentsModule(
   }
 
   @ReactMethod
-  fun clientSecretProviderCustomerSessionClientSecretCallback(
+  override fun clientSecretProviderCustomerSessionClientSecretCallback(
     customerSessionClientSecretJson: ReadableMap,
     promise: Promise,
   ) {
