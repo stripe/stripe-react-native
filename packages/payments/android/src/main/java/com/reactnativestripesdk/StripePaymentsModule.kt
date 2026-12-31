@@ -46,7 +46,10 @@ class StripePaymentsModule(
     promise.resolve(false)
   }
 
-  private var isRecreatingReactActivity = false
+  // Root StripeSdkModule reads and writes these so Address Sheet and the
+  // remaining root payment calls share one recreation flag and web-view guard.
+  var isRecreatingReactActivity = false
+  var isAuthWebViewActive = false
   private val activityLifecycleCallbacks =
     object : DefaultActivityLifecycleCallbacks() {
       override fun onActivityCreated(
@@ -60,7 +63,7 @@ class StripePaymentsModule(
         }
 
         val isStripeActivity = activity.javaClass.name.startsWith("com.stripe.android")
-        val shouldFinish = isRecreatingReactActivity && isStripeActivity
+        val shouldFinish = isRecreatingReactActivity && isStripeActivity && !isAuthWebViewActive
 
         if (shouldFinish) {
           activity.finish()

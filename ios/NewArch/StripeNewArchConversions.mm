@@ -1,18 +1,8 @@
 #import "StripeNewArchConversions.h"
 
 #import <Foundation/Foundation.h>
-#import <React/RCTConversions.h>
 
 namespace stripe::react {
-
-NSArray<NSString *> *convertStringVectorToNSArray(const std::vector<std::string> &values)
-{
-  NSMutableArray<NSString *> *result = [[NSMutableArray alloc] initWithCapacity:values.size()];
-  for (const auto &value : values) {
-    [result addObject:RCTNSStringFromString(value)];
-  }
-  return result;
-}
 
 NSDictionary *_Nullable convertFollyDynamicToNSDictionaryOrNil(const folly::dynamic &dyn)
 {

@@ -27,7 +27,7 @@ import { NativeAuBECSDebitForm } from '@stripe/react-native-payments';
 import { PaymentMethodMessagingElement } from '../../components/PaymentMethodMessagingElement';
 import { NativePaymentMethodMessagingElement } from '@stripe/react-native-payments';
 import { AddressSheet } from '../../components/AddressSheet';
-import NativeAddressSheet from '../../specs/NativeAddressSheet';
+import { NativeAddressSheet } from '@stripe/react-native-payments';
 import { PlatformPayButton } from '../../components/PlatformPayButton';
 import NativeApplePayButton from '../../specs/NativeApplePayButton';
 import { AddToWalletButton } from '../../components/AddToWalletButton';

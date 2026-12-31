@@ -26,7 +26,7 @@ class AddressLauncherManager(
   private var callback: ((error: WritableMap?, address: AddressDetails?) -> Unit),
 ) : StripeUIManager(context) {
   companion object {
-    internal var publishableKey: String? = null
+    var publishableKey: String? = null
   }
 
   private lateinit var addressLauncher: AddressLauncher

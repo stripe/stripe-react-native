@@ -7,7 +7,6 @@ import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
 import com.facebook.react.uimanager.ViewManager
-import com.reactnativestripesdk.addresssheet.AddressSheetViewManager
 import com.reactnativestripesdk.checkout.CheckoutCurrencySelectorElementViewManager
 import com.reactnativestripesdk.checkout.CheckoutExpressCheckoutElementViewManager
 import com.reactnativestripesdk.checkout.CheckoutPaymentElementViewManager
@@ -59,7 +58,6 @@ class StripeSdkPackage : BaseReactPackage() {
     listOf<ViewManager<*, *>>(
       GooglePayButtonManager(),
       AddToWalletButtonManager(),
-      AddressSheetViewManager(),
       EmbeddedPaymentElementViewManager(),
       CheckoutPaymentElementViewManager(),
       CheckoutCurrencySelectorElementViewManager(),

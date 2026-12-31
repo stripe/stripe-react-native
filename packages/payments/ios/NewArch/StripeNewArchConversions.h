@@ -23,6 +23,8 @@ namespace stripe::react {
 
 NSArray<NSNumber *> * convertIntVectorToNSArray(const std::vector<int> &);
 
+NSArray<NSString *> * convertStringVectorToNSArray(const std::vector<std::string> &);
+
 NSDictionary * _Nullable convertFollyDynamicToNSDictionaryOrNil(const folly::dynamic &dyn);
 
 NSDictionary * convertFollyDynamicToNSDictionary(const folly::dynamic &dyn);

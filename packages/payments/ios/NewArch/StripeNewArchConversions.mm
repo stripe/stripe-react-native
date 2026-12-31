@@ -1,6 +1,7 @@
 #import "StripeNewArchConversions.h"
 
 #import <Foundation/Foundation.h>
+#import <React/RCTConversions.h>
 
 namespace stripe::react {
 
@@ -9,6 +10,15 @@ NSArray<NSNumber *> *convertIntVectorToNSArray(const std::vector<int> &values)
   NSMutableArray<NSNumber *> *result = [[NSMutableArray alloc] initWithCapacity:values.size()];
   for (int value : values) {
     [result addObject:@(value)];
+  }
+  return result;
+}
+
+NSArray<NSString *> *convertStringVectorToNSArray(const std::vector<std::string> &values)
+{
+  NSMutableArray<NSString *> *result = [[NSMutableArray alloc] initWithCapacity:values.size()];
+  for (const auto &value : values) {
+    [result addObject:RCTNSStringFromString(value)];
   }
   return result;
 }

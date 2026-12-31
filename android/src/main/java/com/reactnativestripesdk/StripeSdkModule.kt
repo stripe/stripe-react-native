@@ -176,7 +176,7 @@ class StripeSdkModule(
   internal fun bindInstalledClient() {
     // A repeated bind for the same client still means initialization finished, so a
     // host recreation observed before this call must not dismiss the next Stripe UI.
-    isRecreatingReactActivity = false
+    clearHostRecreationFlag()
     val registeredCallbacks =
       synchronized(clientLock) {
         val snapshot = StripeClientHolder.snapshot()
@@ -2013,7 +2013,7 @@ class StripeSdkModule(
     promise: Promise,
   ) {
     bindInstalledClient()
-    isAuthWebViewActive = true
+    setAuthWebViewActive(true)
     // Discard URLs left over from before this session started.
     retrieveAndClearPendingUrls()
     synchronized(pendingUrlsLock) { pendingStripeConnectUrls.clear() }
@@ -2044,14 +2044,14 @@ class StripeSdkModule(
 
         // Fallback: Reset after timeout if JavaScript doesn't call authWebViewDeepLinkHandled
         Handler(Looper.getMainLooper()).postDelayed({
-          if (isAuthWebViewActive) {
-            isAuthWebViewActive = false
+          if (authWebViewIsActive()) {
+            setAuthWebViewActive(false)
           }
         }, AUTH_WEBVIEW_FALLBACK_TIMEOUT_MS)
 
         promise.resolve(null)
       } catch (e: Exception) {
-        isAuthWebViewActive = false
+        setAuthWebViewActive(false)
         promise.resolve(createError("Failed", e))
       }
     }
@@ -2173,7 +2173,7 @@ class StripeSdkModule(
     id: String,
     promise: Promise,
   ) {
-    isAuthWebViewActive = false
+    setAuthWebViewActive(false)
     promise.resolve(null)
   }
 
@@ -2296,8 +2296,6 @@ class StripeSdkModule(
     return null
   }
 
-  private var isRecreatingReactActivity = false
-  private var isAuthWebViewActive = false
   private val activityLifecycleCallbacks =
     object : DefaultActivityLifecycleCallbacks() {
       override fun onActivityCreated(
@@ -2307,21 +2305,21 @@ class StripeSdkModule(
         // Only set flag when ReactActivity is actually being recreated (savedInstanceState != null)
         // savedInstanceState != null means this is a recreation, not first creation
         if (activity is ReactActivity && savedInstanceState != null) {
-          isRecreatingReactActivity = true
+          markHostRecreation()
         }
 
         // Don't finish Stripe activities during auth webview flow to prevent dismissing the previous screen
         val isStripeActivity = activity.javaClass.name.startsWith("com.stripe.android")
-        val shouldFinish = isRecreatingReactActivity && isStripeActivity && !isAuthWebViewActive
+        val shouldFinish = hostIsRecreating() && isStripeActivity && !authWebViewIsActive()
 
         if (shouldFinish) {
           activity.finish()
         }
 
         // Reset flag after finishing Stripe activities
-        if (isRecreatingReactActivity && shouldFinish) {
+        if (hostIsRecreating() && shouldFinish) {
           Handler(Looper.getMainLooper()).post {
-            isRecreatingReactActivity = false
+            clearHostRecreationFlag()
           }
         }
       }
@@ -2387,10 +2385,28 @@ class StripeSdkModule(
    * pay this might not always work.
    */
   private fun preventActivityRecreation() {
-    isRecreatingReactActivity = false
+    clearHostRecreationFlag()
     application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
     application.registerActivityLifecycleCallbacks(activityLifecycleCallbacks)
   }
+
+  private fun clearHostRecreationFlag() {
+    paymentsModuleOrNull()?.isRecreatingReactActivity = false
+  }
+
+  private fun markHostRecreation() {
+    paymentsModuleOrNull()?.isRecreatingReactActivity = true
+  }
+
+  private fun hostIsRecreating(): Boolean =
+    paymentsModuleOrNull()?.isRecreatingReactActivity ?: false
+
+  private fun setAuthWebViewActive(active: Boolean) {
+    paymentsModuleOrNull()?.isAuthWebViewActive = active
+  }
+
+  private fun authWebViewIsActive(): Boolean =
+    paymentsModuleOrNull()?.isAuthWebViewActive ?: false
 
   internal fun setupComposeCompatView() {
     paymentsModuleOrNull()?.setupComposeCompatView()

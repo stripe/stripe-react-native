@@ -8,6 +8,7 @@
 import Foundation
 import React
 @_spi(ExperimentalAllowsRemovalOfLastSavedPaymentMethodAPI) @_spi(ReactNativeSDK) @_spi(CardFundingFilteringPrivatePreview) import StripePaymentSheet
+import StripeReactNativePayments
 
 extension StripeSdkImpl {
     internal func buildPaymentSheetConfiguration(
