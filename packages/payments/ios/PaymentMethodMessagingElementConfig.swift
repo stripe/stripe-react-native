@@ -79,10 +79,18 @@ internal class PaymentMethodMessagingElementConfig {
     ) -> (error: NSDictionary?, configuration: PaymentMethodMessagingElement.Configuration?) {
 
         // Parse required parameters
-        guard let amount = params["amount"] as? Int else {
+        guard let amountNumber = params["amount"] as? NSNumber else {
             let error: NSDictionary = [
                 "code": "InvalidConfiguration",
                 "message": "amount is required",
+            ]
+            return (error, nil)
+        }
+        let amountDouble = amountNumber.doubleValue
+        guard let amount = Int(exactly: amountDouble) else {
+            let error: NSDictionary = [
+                "code": "InvalidConfiguration",
+                "message": "amount must be an integer",
             ]
             return (error, nil)
         }
@@ -101,8 +109,15 @@ internal class PaymentMethodMessagingElementConfig {
 
         var paymentMethodTypes: [STPPaymentMethodType]?
         if let paymentMethodTypesArray = params["paymentMethodTypes"] as? [String] {
-            paymentMethodTypes = paymentMethodTypesArray.map {
-                STPPaymentMethodType.fromIdentifier($0)
+            paymentMethodTypes = paymentMethodTypesArray.compactMap { identifier in
+                let type = STPPaymentMethodType.fromIdentifier(identifier)
+                if type == .unknown {
+                    #if DEBUG
+                    NSLog("%@", "Dropping unknown paymentMethodTypes entry \"\(identifier)\".")
+                    #endif
+                    return nil
+                }
+                return type
             }
         }
 

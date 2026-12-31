@@ -1,6 +1,11 @@
 #import <XCTest/XCTest.h>
 #import <UIKit/UIKit.h>
 
+#import <React/RCTViewComponentView.h>
+#import <react/renderer/components/rnstripepayments/Props.h>
+
+using namespace facebook::react;
+
 /// Fabric component-view coverage without production test sinks.
 /// Pending-event enqueue/invalidate/flush behavior is unit-tested in
 /// `PMMEDirectEventQueueTests`. Direct configure failures, equal-prop
@@ -41,6 +46,37 @@
   XCTAssertNotEqualObjects(oldContainer, newContainer);
   XCTAssertNotNil([newContainer valueForKey:@"onConfigureResult"]);
   XCTAssertNotNil([newContainer valueForKey:@"onHeightChanged"]);
+}
+
+- (void)testPrepareForRecycleReappliesEqualAppearanceAndConfiguration
+{
+  Class componentViewClass = NSClassFromString(@"PaymentMethodMessagingElementViewComponentView");
+  RCTViewComponentView *componentView = [[componentViewClass alloc] initWithFrame:CGRectZero];
+  XCTAssertNotNil(componentView);
+
+  auto props = std::make_shared<PaymentMethodMessagingElementViewProps>();
+  props->appearance = folly::dynamic::object("style", "dark");
+  // Missing currency keeps create() on the synchronous failure path.
+  props->configuration = folly::dynamic::object("amount", 1000);
+  auto defaultProps = std::make_shared<const PaymentMethodMessagingElementViewProps>();
+
+  [componentView updateProps:props oldProps:defaultProps];
+
+  UIView *firstContainer = componentView.subviews.firstObject;
+  XCTAssertNotNil([firstContainer valueForKey:@"appearance"]);
+  XCTAssertNotNil([firstContainer valueForKey:@"configuration"]);
+
+  [componentView prepareForRecycle];
+
+  UIView *fresh = componentView.subviews.firstObject;
+  XCTAssertNotEqualObjects(firstContainer, fresh);
+  XCTAssertNil([fresh valueForKey:@"appearance"]);
+  XCTAssertNil([fresh valueForKey:@"configuration"]);
+
+  [componentView updateProps:props oldProps:props];
+
+  XCTAssertEqualObjects([fresh valueForKey:@"appearance"][@"style"], @"dark");
+  XCTAssertEqualObjects([fresh valueForKey:@"configuration"][@"amount"], @1000);
 }
 
 @end
