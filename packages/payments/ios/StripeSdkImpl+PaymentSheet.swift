@@ -641,7 +641,7 @@ extension StripeSdkImpl {
 
     // MARK: - Common Custom Payment Method Handler
 
-    static func createCustomPaymentMethodConfirmHandler(
+    public static func createCustomPaymentMethodConfirmHandler(
       sdkImpl: StripeSdkImpl?
     ) -> PaymentSheet.CustomPaymentMethodConfiguration.CustomPaymentMethodConfirmHandler {
       return { customPaymentMethod, billingDetails in

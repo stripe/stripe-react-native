@@ -164,6 +164,7 @@ class StripeSdkModuleLifecycleTest {
     fixture.initPaymentSheet()
 
     fixture.module.invalidate()
+    fixture.paymentsModule.invalidate()
     val stripeActivity = stripeActivity()
     dispatchActivityCreated(reactActivity(), Bundle())
     dispatchActivityCreated(stripeActivity)
@@ -172,7 +173,7 @@ class StripeSdkModuleLifecycleTest {
   }
 
   @Test
-  fun rootInitialiseThenScopedBindKeepsASingleRegistration() = runScenario {
+  fun rootInitialiseThenScopedBindRegistersEachModuleOnce() = runScenario {
     val fixture = newModule()
     fixture.initialize()
     fixture.installScopedClient()
@@ -182,6 +183,7 @@ class StripeSdkModuleLifecycleTest {
     dispatchActivityCreated(reactActivity(), Bundle())
     dispatchActivityCreated(stripeActivity)
 
+    stripeActivity.finishCalls.awaitItem()
     stripeActivity.finishCalls.awaitItem()
   }
 

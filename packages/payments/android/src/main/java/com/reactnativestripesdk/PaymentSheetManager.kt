@@ -89,8 +89,8 @@ class PaymentSheetManager(
   private lateinit var paymentSheetConfiguration: PaymentSheet.Configuration
   private var confirmPromise: Promise? = null
   private var paymentSheetTimedOut = false
-  var paymentSheetIntentCreationCallback = CompletableDeferred<ReadableMap>()
-  var paymentSheetConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
+  internal var paymentSheetIntentCreationCallback = CompletableDeferred<ReadableMap>()
+  internal var paymentSheetConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
   private var keepJsAwake: KeepJsAwakeTask? = null
   private var lastConfigureWasCustomFlow: Boolean? = null
   private var paymentSheetCallbackKind: CallbackKind? = null
@@ -576,7 +576,7 @@ class PaymentSheetManager(
   }
 
   companion object {
-    fun createMissingInitError(): WritableMap =
+    internal fun createMissingInitError(): WritableMap =
       createError(
         PaymentSheetErrorType.Failed.toString(),
         "No payment sheet has been initialized yet. You must call `initPaymentSheet` before `presentPaymentSheet`.",
@@ -730,7 +730,7 @@ fun getBase64FromBitmap(bitmap: Bitmap?): String? {
   ExperimentalAllowsRemovalOfLastSavedPaymentMethodApi::class,
   CardFundingFilteringPrivatePreview::class,
 )
-fun buildPaymentSheetConfiguration(
+internal fun buildPaymentSheetConfiguration(
   args: ReadableMap,
   context: Context,
 ): PaymentSheet.Configuration {

@@ -888,6 +888,13 @@ const movedHeadlessMethods = [
   'retrieveSetupIntent',
   'createToken',
   'createTokenForCVCUpdate',
+  'initPaymentSheet',
+  'presentPaymentSheet',
+  'confirmPaymentSheetPayment',
+  'resetPaymentSheetCustomer',
+  'intentCreationCallback',
+  'confirmationTokenCreationCallback',
+  'customPaymentMethodResultCallback',
 ];
 
 it('keeps the same argument counts on the payments spec as on the root spec for the moved methods', () => {

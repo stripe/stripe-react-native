@@ -1,5 +1,4 @@
 import Foundation
-@testable import stripe_react_native
 @_spi(ReactNativeSDK) import StripePaymentSheet
 @testable import StripeReactNativePayments
 import XCTest
@@ -7,7 +6,7 @@ import XCTest
 @MainActor
 final class CustomPaymentMethodCallbackTests: XCTestCase {
     func test_missingRequestIdResolvesAnErrorAndCompletesNothing() async throws {
-        let sdk = stripe_react_native.StripeSdkImpl()
+        let sdk = StripeSdkImpl()
         let pending = sdk.customPaymentMethodResults.begin("waiting")
         let error = bridgeError(sdk, result: ["status": "completed"])
         XCTAssertEqual(error?["code"] as? String, "Failed")
@@ -19,7 +18,7 @@ final class CustomPaymentMethodCallbackTests: XCTestCase {
     }
 
     func test_unknownRequestIdResolvesAnErrorAndCompletesNothing() async throws {
-        let sdk = stripe_react_native.StripeSdkImpl()
+        let sdk = StripeSdkImpl()
         let pending = sdk.customPaymentMethodResults.begin("waiting")
         let error = bridgeError(sdk, result: ["status": "completed", "requestId": "unknown"])
         XCTAssertEqual(error?["code"] as? String, "Failed")
@@ -30,7 +29,7 @@ final class CustomPaymentMethodCallbackTests: XCTestCase {
     }
 
     func test_customPaymentMethodCallbacksCompleteInReverseOrder() async throws {
-        let sdk = stripe_react_native.StripeSdkImpl()
+        let sdk = StripeSdkImpl()
         let first = sdk.customPaymentMethodResults.begin("first")
         let second = sdk.customPaymentMethodResults.begin("second")
 
@@ -44,7 +43,7 @@ final class CustomPaymentMethodCallbackTests: XCTestCase {
     }
 
     func test_confirmHandlerPutsRequestIdOnTheEmittedEvent() async throws {
-        let sdk = stripe_react_native.StripeSdkImpl()
+        let sdk = StripeSdkImpl()
         let emitter = CustomPaymentMethodConfirmEmitter()
         sdk.emitter = emitter
         let handler = StripeSdkImpl.createCustomPaymentMethodConfirmHandler(sdkImpl: sdk)
@@ -68,7 +67,7 @@ final class CustomPaymentMethodCallbackTests: XCTestCase {
     }
 
     func test_teardownWhileWaitingFailsThePendingRequest() async throws {
-        let sdk = stripe_react_native.StripeSdkImpl()
+        let sdk = StripeSdkImpl()
         let pending = sdk.customPaymentMethodResults.begin("waiting")
 
         sdk.invalidateCustomPaymentMethodResults()
@@ -81,7 +80,7 @@ final class CustomPaymentMethodCallbackTests: XCTestCase {
         }
     }
 
-    private func bridgeError(_ sdk: stripe_react_native.StripeSdkImpl, result: NSDictionary) -> NSDictionary? {
+    private func bridgeError(_ sdk: StripeSdkImpl, result: NSDictionary) -> NSDictionary? {
         var resolved: Any?
         sdk.customPaymentMethodResultCallback(
             result: result,

@@ -390,7 +390,7 @@ public class ApplePayUtils {
     }
 }
 
-public enum ApplePayUtilsError: Error, Equatable {
+enum ApplePayUtilsError: Error, Equatable {
     case invalidCartSummaryItemType(String)
     case missingParameter(String?, String)
     case invalidTimeInterval(String)
@@ -432,7 +432,7 @@ extension ApplePayUtilsError: LocalizedError {
 }
 
 extension PKPaymentRequest {
-    public func configureRequestType(requestParams: NSDictionary?) throws {
+    func configureRequestType(requestParams: NSDictionary?) throws {
         #if compiler(>=5.7)
         if #available(iOS 16.0, *) {
             if let requestParams = requestParams {

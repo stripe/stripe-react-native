@@ -9,8 +9,8 @@ import UIKit
 
 // The root target still compiles ios/StripeSdkImpl.swift as StripeSdkImpl.
 // This class uses a distinct ObjC name until that class leaves the root pod.
-// The StripeSdkEmitter protocol lives in this pod. StripePaymentsModule in ios/StripeSdk.mm still conforms to it. Root StripeSdkImpl holds emitter.
-// The root class still owns the invalidate methods.
+// The StripeSdkEmitter protocol lives in this pod. StripePaymentsModule in ios/StripeSdk.mm still conforms to it, and this class holds emitter.
+// This class implements invalidateCustomPaymentMethodResults. Root StripeSdkImpl forwards that invalidate.
 @objc(StripePaymentsSdkImpl)
 public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 

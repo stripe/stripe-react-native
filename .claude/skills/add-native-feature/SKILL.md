@@ -41,7 +41,7 @@ Extract the parameter from the bridge arguments and pass it to the native SDK.
 
 #### Android Implementation
 
-**File:** `android/src/main/java/com/reactnativestripesdk/PaymentSheetManager.kt` (or similar)
+**File:** `packages/payments/android/src/main/java/com/reactnativestripesdk/PaymentSheetManager.kt` (or similar)
 
 ```kotlin
 override fun onCreate() {
@@ -59,7 +59,7 @@ override fun onCreate() {
 
 #### iOS Implementation
 
-**File:** `ios/StripeSdkImpl+PaymentSheet.swift`
+**File:** `packages/payments/ios/StripeSdkImpl+PaymentSheet.swift`
 
 ```swift
 guard let intentConfiguration = params["intentConfiguration"] as? NSDictionary else {

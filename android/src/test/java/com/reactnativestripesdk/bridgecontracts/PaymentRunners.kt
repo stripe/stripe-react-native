@@ -1,8 +1,16 @@
 package com.reactnativestripesdk.bridgecontracts
 
+import android.content.Context
 import android.os.Looper
+import android.view.ViewGroup
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.facebook.react.bridge.BridgeReactContext
+import com.facebook.react.bridge.NativeModule
+import com.facebook.react.bridge.ReadableMap
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.EmbeddedPaymentElementViewManager
 import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.PaymentMethodCreateParamsException
@@ -11,7 +19,6 @@ import com.reactnativestripesdk.PaymentSheetManager
 import com.reactnativestripesdk.StripePaymentsModule
 import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.buildIntentConfiguration
-import com.reactnativestripesdk.buildPaymentSheetConfiguration
 import com.reactnativestripesdk.mapToRowSelectionBehaviorType
 import com.reactnativestripesdk.utils.mapToPaymentMethodType
 import com.stripe.android.PaymentConfiguration
@@ -20,10 +27,12 @@ import com.stripe.android.core.networking.StripeNetworkClient
 import com.stripe.android.core.networking.StripeRequest
 import com.stripe.android.core.networking.StripeResponse
 import com.stripe.android.model.ConfirmStripeIntentParams
+import com.stripe.android.paymentsheet.PaymentSheet
 import org.json.JSONObject
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
 
 /** Confirm, Payment Sheet, and Embedded Payment Element runners. */
@@ -49,8 +58,14 @@ internal object PaymentRunners {
       "StripeSdk.verifyMicrodeposits" to ::verifyMicrodeposits,
       "StripeSdk.collectBankAccount" to ::collectBankAccount,
       "StripeSdk.initPaymentSheet" to ::initPaymentSheet,
+      "StripePayments.initPaymentSheet" to ::initPaymentsPaymentSheet,
       "StripeSdk.presentPaymentSheet" to { fixture ->
         BridgeRunners.moduleResult { module, promise ->
+          module.presentPaymentSheet(requireNotNull(fixture.map("options")), promise)
+        }
+      },
+      "StripePayments.presentPaymentSheet" to { fixture ->
+        BridgeRunners.paymentsModuleResult { module, promise ->
           module.presentPaymentSheet(requireNotNull(fixture.map("options")), promise)
         }
       },
@@ -59,13 +74,28 @@ internal object PaymentRunners {
           module.intentCreationCallback(requireNotNull(fixture.map("result")), promise)
         }
       },
+      "StripePayments.intentCreationCallback" to { fixture ->
+        BridgeRunners.paymentsModuleResult { module, promise ->
+          module.intentCreationCallback(requireNotNull(fixture.map("result")), promise)
+        }
+      },
       "StripeSdk.confirmationTokenCreationCallback" to { fixture ->
         BridgeRunners.moduleResult { module, promise ->
           module.confirmationTokenCreationCallback(requireNotNull(fixture.map("result")), promise)
         }
       },
+      "StripePayments.confirmationTokenCreationCallback" to { fixture ->
+        BridgeRunners.paymentsModuleResult { module, promise ->
+          module.confirmationTokenCreationCallback(requireNotNull(fixture.map("result")), promise)
+        }
+      },
       "StripeSdk.customPaymentMethodResultCallback" to { fixture ->
         BridgeRunners.moduleResult { module, promise ->
+          module.customPaymentMethodResultCallback(fixture.map("result"), promise)
+        }
+      },
+      "StripePayments.customPaymentMethodResultCallback" to { fixture ->
+        BridgeRunners.paymentsModuleResult { module, promise ->
           module.customPaymentMethodResultCallback(fixture.map("result"), promise)
         }
       },
@@ -102,6 +132,68 @@ internal object PaymentRunners {
       )
     } finally {
       manager.destroy()
+      shadowOf(Looper.getMainLooper()).idle()
+      context.onHostPause()
+      context.onHostDestroy()
+      host.pause().stop().destroy()
+    }
+  }
+
+  private fun initPaymentsPaymentSheet(fixture: BridgeFixture): BridgeObservation {
+    val params = requireNotNull(fixture.map("params"))
+    lateinit var module: StripeSdkModule
+    lateinit var paymentsModule: StripePaymentsModule
+    val context =
+      object : BridgeReactContext(RuntimeEnvironment.getApplication()) {
+        override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? =
+          when {
+            nativeModuleInterface.isInstance(module) -> nativeModuleInterface.cast(module)
+            nativeModuleInterface.isInstance(paymentsModule) ->
+              nativeModuleInterface.cast(paymentsModule)
+            else -> null
+          }
+      }
+    module = StripeSdkModule(context)
+    paymentsModule = StripePaymentsModule(context)
+    val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    val activity = host.get()
+    val content = activity.findViewById<ViewGroup>(android.R.id.content)
+    listOf(activity.window.decorView, content).forEach { root ->
+      root.setViewTreeLifecycleOwner(activity)
+      root.setViewTreeSavedStateRegistryOwner(activity)
+      root.setViewTreeViewModelStoreOwner(activity)
+    }
+    val promise = FakePromise()
+    val application = RuntimeEnvironment.getApplication()
+    PaymentConfiguration.init(context, "pk_test_bridge_contracts")
+    StripeClientHolder.install(
+      application,
+      Stripe(application, "pk_test_bridge_contracts"),
+      "pk_test_bridge_contracts",
+      null,
+    )
+    context.onHostResume(activity)
+    try {
+      paymentsModule.initPaymentSheet(params, promise)
+      shadowOf(Looper.getMainLooper()).idle()
+      val manager = ReflectionHelpers.getField<PaymentSheetManager?>(paymentsModule, "paymentSheetManager")
+      return BridgeObservation(
+        roots =
+          mapOf(
+            "result" to with(BridgeRunners) { promise.resolvedValue() },
+            "sheet" to manager,
+            "configuration" to runCatching { buildPaymentSheetConfiguration(params, context) }.getOrNull(),
+            "intentConfiguration" to
+              runCatching { buildIntentConfiguration(params.getMap("intentConfiguration")) }.getOrNull(),
+          ),
+        aliases =
+          intentConfigurationAliases +
+            ("configuration.shippingDetails.phone" to "configuration.shippingDetails.phoneNumber"),
+      )
+    } finally {
+      paymentsModule.invalidate()
+      module.invalidate()
+      StripeClientHolder.clear()
       shadowOf(Looper.getMainLooper()).idle()
       context.onHostPause()
       context.onHostDestroy()
@@ -405,5 +497,22 @@ internal object PaymentRunners {
     } finally {
       module.invalidate()
     }
+  }
+
+  // Root tests cannot see the payments module's internal builder.
+  private fun buildPaymentSheetConfiguration(
+    params: ReadableMap,
+    context: Context,
+  ): PaymentSheet.Configuration {
+    val method =
+      Class
+        .forName("com.reactnativestripesdk.PaymentSheetManagerKt")
+        .getDeclaredMethod(
+          "buildPaymentSheetConfiguration",
+          ReadableMap::class.java,
+          Context::class.java,
+        )
+    method.isAccessible = true
+    return method.invoke(null, params, context) as PaymentSheet.Configuration
   }
 }

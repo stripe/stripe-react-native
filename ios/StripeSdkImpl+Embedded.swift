@@ -361,7 +361,7 @@ extension StripeSdkImpl {
 
           configuration.customPaymentMethodConfiguration = .init(
             customPaymentMethods: customMethods,
-            customPaymentMethodConfirmHandler: StripeSdkImpl.createCustomPaymentMethodConfirmHandler(sdkImpl: self)
+            customPaymentMethodConfirmHandler: StripeSdkImpl.createCustomPaymentMethodConfirmHandler()
           )
         }
       }

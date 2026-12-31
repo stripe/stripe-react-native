@@ -9,7 +9,7 @@ extension StripeSdkImpl {
         StripeReactNativePayments.StripeSdkImpl.computeCardBrandAcceptance(params: params, key: key)
     }
 
-    @_spi(CardFundingFilteringPrivatePreview) public static func computeAllowedCardFundingTypes(params: NSDictionary) -> PaymentSheet.CardFundingType? {
+    internal static func computeAllowedCardFundingTypes(params: NSDictionary) -> PaymentSheet.CardFundingType? {
         StripeReactNativePayments.StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
     }
 
@@ -41,35 +41,9 @@ extension StripeSdkImpl {
         StripeReactNativePayments.StripeSdkImpl.parseCustomPaymentMethods(from: config)
     }
 
-    static func createCustomPaymentMethodConfirmHandler(
-      sdkImpl: StripeSdkImpl?
-    ) -> PaymentSheet.CustomPaymentMethodConfiguration.CustomPaymentMethodConfirmHandler {
-      return { customPaymentMethod, billingDetails in
-        let customPaymentMethodDict: [String: Any] = [
-            "id": customPaymentMethod.id
-        ]
-
-        let billingDetailsDict = Mappers.mapFromBillingDetails(billingDetails: billingDetails)
-        let payload: [String: Any] = [
-          "customPaymentMethod": customPaymentMethodDict,
-          "billingDetails": billingDetailsDict,
-        ]
-
-        guard let sdkImpl else {
-          return .failed(error: ConfirmationError(errorMessage: "Internal error: no custom payment method callback"))
-        }
-
-        let requestId = UUID().uuidString
-        var requestPayload = payload
-        requestPayload["requestId"] = requestId
-        let pending = sdkImpl.customPaymentMethodResults.begin(requestId)
-        sdkImpl.emitter?.emitOnCustomPaymentMethodConfirmHandlerCallback(requestPayload)
-
-        do {
-          return try await pending.value()
-        } catch {
-          return .failed(error: ConfirmationError(errorMessage: error.localizedDescription))
-        }
-      }
+    static func createCustomPaymentMethodConfirmHandler() -> PaymentSheet.CustomPaymentMethodConfiguration.CustomPaymentMethodConfirmHandler {
+        StripeReactNativePayments.StripeSdkImpl.createCustomPaymentMethodConfirmHandler(
+            sdkImpl: StripeReactNativePayments.StripeSdkImpl.shared
+        )
     }
 }

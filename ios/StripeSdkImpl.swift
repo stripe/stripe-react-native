@@ -127,7 +127,6 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     var setSelectedPaymentOptionCallback: (() -> Void)?
     var fetchSelectedPaymentOptionCallback: ((CustomerPaymentOption?) -> Void)?
     var setupIntentClientSecretForCustomerAttachCallback: ((String) -> Void)?
-    let customPaymentMethodResults = CallbackRegistry<PaymentSheetResult>()
     var clientSecretProviderSetupIntentClientSecretCallback: ((String) -> Void)?
     @MainActor var customerSessionRequests: CustomerSessionRequestRegistry?
 
@@ -197,82 +196,8 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         ]
     }
 
-    @objc(initPaymentSheet:resolver:rejecter:)
-    public func initPaymentSheet(params: NSDictionary,
-                                 resolver resolve: @escaping RCTPromiseResolveBlock,
-                                 rejecter reject: @escaping RCTPromiseRejectBlock) {
-        StripeReactNativePayments.StripeSdkImpl.shared.initPaymentSheet(params: params, resolver: resolve, rejecter: reject)
-    }
-
-    @objc(intentCreationCallback:resolver:rejecter:)
-    @MainActor public func intentCreationCallback(result: NSDictionary,
-                                                  resolver resolve: @escaping RCTPromiseResolveBlock,
-                                                  rejecter reject: @escaping RCTPromiseRejectBlock) {
-        StripeReactNativePayments.StripeSdkImpl.shared.intentCreationCallback(result: result, resolver: resolve, rejecter: reject)
-    }
-
-    @objc(confirmationTokenCreationCallback:resolver:rejecter:)
-    @MainActor public func confirmationTokenCreationCallback(result: NSDictionary,
-                                                             resolver resolve: @escaping RCTPromiseResolveBlock,
-                                                             rejecter reject: @escaping RCTPromiseRejectBlock) {
-        StripeReactNativePayments.StripeSdkImpl.shared.confirmationTokenCreationCallback(result: result, resolver: resolve, rejecter: reject)
-    }
-
-    @objc(customPaymentMethodResultCallback:resolver:rejecter:)
-    @MainActor public func customPaymentMethodResultCallback(result: NSDictionary,
-                                                             resolver resolve: @escaping RCTPromiseResolveBlock,
-                                                             rejecter reject: @escaping RCTPromiseRejectBlock) {
-        guard let requestId = result["requestId"] as? String, !requestId.isEmpty else {
-            resolve(Errors.createError(ErrorType.Failed, "Internal error: no custom payment method callback"))
-            return
-        }
-
-        let status = result["status"] as? String ?? ""
-        let errorMessage = result["error"] as? String
-        let paymentResult: PaymentSheetResult
-        switch status {
-        case "completed":
-            paymentResult = .completed
-        case "canceled":
-            paymentResult = .canceled
-        case "failed":
-            let error = ConfirmationError.init(errorMessage: errorMessage ?? "An unknown error occurred.")
-            paymentResult = .failed(error: error)
-        default:
-            let error = ConfirmationError.init(errorMessage: "Unknown custom payment method result status")
-            paymentResult = .failed(error: error)
-        }
-
-        if customPaymentMethodResults.resolve(requestId, paymentResult) {
-            resolve(NSNull())
-            return
-        }
-
-        StripeReactNativePayments.StripeSdkImpl.shared.customPaymentMethodResultCallback(result: result, resolver: resolve, rejecter: reject)
-    }
-
     @objc public func invalidateCustomPaymentMethodResults() {
-        customPaymentMethodResults.failAll("Stripe SDK was invalidated.")
         StripeReactNativePayments.StripeSdkImpl.shared.invalidateCustomPaymentMethodResults()
-    }
-
-    @objc(confirmPaymentSheetPayment:rejecter:)
-    public func confirmPaymentSheetPayment(resolver resolve: @escaping RCTPromiseResolveBlock,
-                                           rejecter reject: @escaping RCTPromiseRejectBlock) {
-        StripeReactNativePayments.StripeSdkImpl.shared.confirmPaymentSheetPayment(resolver: resolve, rejecter: reject)
-    }
-
-    @objc(resetPaymentSheetCustomer:rejecter:)
-    public func resetPaymentSheetCustomer(resolver resolve: @escaping RCTPromiseResolveBlock,
-                                          rejecter reject: @escaping RCTPromiseRejectBlock) {
-        StripeReactNativePayments.StripeSdkImpl.shared.resetPaymentSheetCustomer(resolver: resolve, rejecter: reject)
-    }
-
-    @objc(presentPaymentSheet:resolver:rejecter:)
-    public func presentPaymentSheet(options: NSDictionary,
-                                    resolver resolve: @escaping RCTPromiseResolveBlock,
-                                    rejecter reject: @escaping RCTPromiseRejectBlock) {
-        StripeReactNativePayments.StripeSdkImpl.shared.presentPaymentSheet(options: options, resolver: resolve, rejecter: reject)
     }
 
     @objc(updatePlatformPaySheet:shippingMethods:errors:resolver:rejecter:)
@@ -1741,16 +1666,6 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     public func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
         StripeReactNativePayments.StripeSdkImpl.shared.presentationControllerDidDismiss(presentationController)
-    }
-
-    struct ConfirmationError: Error, LocalizedError {
-        private var errorMessage: String
-        init(errorMessage: String) {
-            self.errorMessage = errorMessage
-        }
-        public var errorDescription: String? {
-            return errorMessage
-        }
     }
 }
 
