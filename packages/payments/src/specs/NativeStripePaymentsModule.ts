@@ -36,6 +36,13 @@ import type {
 } from '@stripe/stripe-react-native';
 import type { UnsafeObject } from './utils';
 
+type NativeCallClient = {
+  publishableKey: string;
+  stripeAccountId?: string;
+  merchantIdentifier?: string;
+  urlScheme?: string;
+};
+
 type CheckoutCreateOptions = Omit<
   CheckoutElements.CreateOptions,
   'expressCheckoutElement'
@@ -58,7 +65,8 @@ type CustomerSheetInitResult = UnsafeObject<{
 export interface Spec extends TurboModule {
   createPaymentMethod(
     params: UnsafeObject<PaymentMethod.CreateParams>,
-    options: UnsafeObject<PaymentMethod.CreateOptions>
+    options: UnsafeObject<PaymentMethod.CreateOptions>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<CreatePaymentMethodResult>;
   handleNextAction(
     paymentIntentClientSecret: string,
@@ -79,10 +87,17 @@ export interface Spec extends TurboModule {
     options: UnsafeObject<SetupIntent.ConfirmOptions>
   ): Promise<ConfirmSetupIntentResult>;
   retrievePaymentIntent(
-    clientSecret: string
+    clientSecret: string,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<RetrievePaymentIntentResult>;
-  retrieveSetupIntent(clientSecret: string): Promise<RetrieveSetupIntentResult>;
-  createTokenForCVCUpdate(cvc: string): Promise<CreateTokenForCVCUpdateResult>;
+  retrieveSetupIntent(
+    clientSecret: string,
+    client?: UnsafeObject<NativeCallClient> | null
+  ): Promise<RetrieveSetupIntentResult>;
+  createTokenForCVCUpdate(
+    cvc: string,
+    client?: UnsafeObject<NativeCallClient> | null
+  ): Promise<CreateTokenForCVCUpdateResult>;
   handleURLCallback(url: string): Promise<boolean>;
   createToken(
     params: UnsafeObject<Token.CreateParams>

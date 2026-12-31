@@ -268,6 +268,34 @@ class StripePaymentsModule(
     return true
   }
 
+  /**
+   * A passed client gets its own `Stripe`, even when nothing is installed.
+   * A passed client with no publishable key resolves Failed.
+   * No client uses the installed `Stripe` after the missing-init check.
+   */
+  private fun stripeForCall(
+    client: ReadableMap?,
+    promise: Promise,
+  ): Stripe? {
+    if (client != null) {
+      val passed = CallStripeInstances.passedClientOrNull(client)
+      if (passed == null) {
+        promise.resolve(createError("Failed", "You must provide publishableKey"))
+        return null
+      }
+      return try {
+        CallStripeInstances.stripe(reactApplicationContext, passed)
+      } catch (e: IllegalArgumentException) {
+        promise.resolve(createError("Failed", e))
+        null
+      }
+    }
+    if (!bindClientOrResolveMissing(promise)) {
+      return null
+    }
+    return stripe
+  }
+
   private fun registerStripeUIManager(uiManager: StripeUIManager) {
     uiManager.create()
     stripeUIManagers.add(uiManager)
@@ -614,9 +642,12 @@ class StripePaymentsModule(
   override fun createPaymentMethod(
     data: ReadableMap,
     options: ReadableMap,
+    client: ReadableMap?,
     promise: Promise,
   ) {
-    bindInstalledClient()
+    if (client == null) {
+      bindInstalledClient()
+    }
     val paymentMethodType =
       getValOr(data, "paymentMethodType")?.let { mapToPaymentMethodType(it) } ?: run {
         promise.resolve(
@@ -632,11 +663,8 @@ class StripePaymentsModule(
       PaymentMethodCreateParamsFactory(paymentMethodData, options, cardFieldView, cardFormView)
     try {
       val paymentMethodCreateParams = factory.createPaymentMethodParams(paymentMethodType)
-      if (!hasClient()) {
-        promise.resolve(createMissingInitError())
-        return
-      }
-      stripe.createPaymentMethod(
+      val callStripe = stripeForCall(client, promise) ?: return
+      callStripe.createPaymentMethod(
         paymentMethodCreateParams,
         callback =
           object : ApiResultCallback<PaymentMethod> {
@@ -809,12 +837,11 @@ class StripePaymentsModule(
   @ReactMethod
   override fun createTokenForCVCUpdate(
     cvc: String,
+    client: ReadableMap?,
     promise: Promise,
   ) {
-    if (!bindClientOrResolveMissing(promise)) {
-      return
-    }
-    stripe.createCvcUpdateToken(
+    val callStripe = stripeForCall(client, promise) ?: return
+    callStripe.createCvcUpdateToken(
       cvc,
       callback =
         object : ApiResultCallback<Token> {
@@ -950,14 +977,13 @@ class StripePaymentsModule(
   @Suppress("TooGenericExceptionCaught")
   override fun retrievePaymentIntent(
     clientSecret: String,
+    client: ReadableMap?,
     promise: Promise,
   ) {
-    if (!bindClientOrResolveMissing(promise)) {
-      return
-    }
+    val callStripe = stripeForCall(client, promise) ?: return
     CoroutineScope(Dispatchers.IO).launch {
       try {
-        val paymentIntent = stripe.retrievePaymentIntentSynchronous(clientSecret)
+        val paymentIntent = callStripe.retrievePaymentIntentSynchronous(clientSecret)
         promise.resolve(createResult("paymentIntent", mapFromPaymentIntentResult(paymentIntent)))
       } catch (e: Exception) {
         promise.resolve(createError(RetrievePaymentIntentErrorType.Unknown.toString(), e))
@@ -969,14 +995,13 @@ class StripePaymentsModule(
   @Suppress("TooGenericExceptionCaught")
   override fun retrieveSetupIntent(
     clientSecret: String,
+    client: ReadableMap?,
     promise: Promise,
   ) {
-    if (!bindClientOrResolveMissing(promise)) {
-      return
-    }
+    val callStripe = stripeForCall(client, promise) ?: return
     CoroutineScope(Dispatchers.IO).launch {
       try {
-        val setupIntent = stripe.retrieveSetupIntentSynchronous(clientSecret)
+        val setupIntent = callStripe.retrieveSetupIntentSynchronous(clientSecret)
         promise.resolve(createResult("setupIntent", mapFromSetupIntentResult(setupIntent)))
       } catch (e: Exception) {
         promise.resolve(createError(RetrieveSetupIntentErrorType.Unknown.toString(), e))

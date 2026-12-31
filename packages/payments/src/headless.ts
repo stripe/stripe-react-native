@@ -1,6 +1,7 @@
 import { TurboModuleRegistry } from 'react-native';
 import {
   FailedError,
+  resolveClientArgs,
   stripeErrorFromNative,
   type StripeClient,
 } from '@stripe/react-native-core';
@@ -164,7 +165,7 @@ export async function handleNextActionForSetup(
 /**
  * Fetches the current PaymentIntent for a client secret.
  *
- * Pass the installed client. Native does not take a per-call client here yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first.
+ * Runs on the client passed in. The call does not install that client.
  *
  * @param client Stripe client instance.
  * @param clientSecret PaymentIntent client secret.
@@ -175,7 +176,7 @@ export async function retrievePaymentIntent(
   clientSecret: string
 ): Promise<PaymentIntent.Result> {
   const result = await invoke(
-    (sdk) => sdk.retrievePaymentIntent(clientSecret),
+    (sdk) => sdk.retrievePaymentIntent(clientSecret, resolveClientArgs(client)),
     client
   );
   return payload(result, 'paymentIntent', 'Missing PaymentIntent');
@@ -184,7 +185,7 @@ export async function retrievePaymentIntent(
 /**
  * Fetches the current SetupIntent for a client secret.
  *
- * Pass the installed client. Native does not take a per-call client here yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first.
+ * Runs on the client passed in. The call does not install that client.
  *
  * @param client Stripe client instance.
  * @param clientSecret SetupIntent client secret.
@@ -195,7 +196,7 @@ export async function retrieveSetupIntent(
   clientSecret: string
 ): Promise<SetupIntent.Result> {
   const result = await invoke(
-    (sdk) => sdk.retrieveSetupIntent(clientSecret),
+    (sdk) => sdk.retrieveSetupIntent(clientSecret, resolveClientArgs(client)),
     client
   );
   return payload(result, 'setupIntent', 'Missing SetupIntent');
@@ -204,7 +205,7 @@ export async function retrieveSetupIntent(
 /**
  * Creates a PaymentMethod from collected details. Does not confirm an intent.
  *
- * Pass the installed client. Native does not take a per-call client here yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first.
+ * Runs on the client passed in. The call does not install that client.
  *
  * @param client Stripe client instance.
  * @param params Payment method type and data. Card uses the focused CardField or CardForm on native.
@@ -226,7 +227,8 @@ export async function createPaymentMethod(
   options: PaymentMethod.CreateOptions = {}
 ): Promise<PaymentMethod.Result> {
   const result = await invoke(
-    (sdk) => sdk.createPaymentMethod(params, options),
+    (sdk) =>
+      sdk.createPaymentMethod(params, options, resolveClientArgs(client)),
     client
   );
   return payload(result, 'paymentMethod', 'Missing PaymentMethod');
@@ -235,7 +237,7 @@ export async function createPaymentMethod(
 /**
  * Creates a short-lived CVC token for updating a saved card.
  *
- * Pass the installed client. Native does not take a per-call client here yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first.
+ * Runs on the client passed in. The call does not install that client.
  *
  * @param client Stripe client instance.
  * @param cvc CVC string.
@@ -246,7 +248,7 @@ export async function createTokenForCVCUpdate(
   cvc: string
 ): Promise<string> {
   const result = await invoke(
-    (sdk) => sdk.createTokenForCVCUpdate(cvc),
+    (sdk) => sdk.createTokenForCVCUpdate(cvc, resolveClientArgs(client)),
     client
   );
   return payload(result, 'tokenId', 'Missing CVC update token');

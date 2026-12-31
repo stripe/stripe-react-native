@@ -1,0 +1,18 @@
+{
+  "method": "StripePayments.createTokenForCVCUpdate",
+  "description": "createTokenForCVCUpdate with a call client reaches native with that client and sends the request with that publishable key and account.",
+  "input": {
+    "cvc": "123",
+    "client": {
+      "publishableKey": "pk_test_bridge_call",
+      "stripeAccountId": "acct_bridge_call"
+    }
+  },
+  "expect": {
+    "shared": {
+      "result.error.code": "$present",
+      "callClient.publishableKey": "pk_test_bridge_call",
+      "callClient.stripeAccountId": "acct_bridge_call"
+    }
+  }
+}

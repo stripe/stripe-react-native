@@ -20,7 +20,9 @@ import com.reactnativestripesdk.StripePaymentsModule
 import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.buildIntentConfiguration
 import com.reactnativestripesdk.mapToRowSelectionBehaviorType
+import com.reactnativestripesdk.setHolderFields
 import com.reactnativestripesdk.utils.mapToPaymentMethodType
+import com.stripe.android.ApiResultCallback
 import com.stripe.android.PaymentConfiguration
 import com.stripe.android.Stripe
 import com.stripe.android.core.networking.StripeNetworkClient
@@ -28,7 +30,11 @@ import com.stripe.android.core.networking.StripeRequest
 import com.stripe.android.core.networking.StripeResponse
 import com.stripe.android.model.ConfirmStripeIntentParams
 import com.stripe.android.paymentsheet.PaymentSheet
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
+import org.mockito.Mockito.withSettings
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -37,6 +43,9 @@ import java.io.File
 
 /** Confirm, Payment Sheet, and Embedded Payment Element runners. */
 internal object PaymentRunners {
+  private const val PROCESS_KEY = "pk_test_bridge_process"
+  private const val PROCESS_ACCOUNT = "acct_bridge_process"
+
   val runners: Map<String, (BridgeFixture) -> BridgeObservation> =
     mapOf(
       "StripeSdk.createPaymentMethod" to ::createPaymentMethod,
@@ -55,6 +64,9 @@ internal object PaymentRunners {
           module.createToken(requireNotNull(fixture.map("params")), promise)
         }
       },
+      "StripePayments.retrievePaymentIntent" to ::retrievePaymentsPaymentIntent,
+      "StripePayments.retrieveSetupIntent" to ::retrievePaymentsSetupIntent,
+      "StripePayments.createTokenForCVCUpdate" to ::createPaymentsTokenForCVCUpdate,
       "StripeSdk.verifyMicrodeposits" to ::verifyMicrodeposits,
       "StripeSdk.collectBankAccount" to ::collectBankAccount,
       "StripeSdk.initPaymentSheet" to ::initPaymentSheet,
@@ -271,7 +283,7 @@ internal object PaymentRunners {
       BridgeObservation(roots = mapOf("api" to factory.createPaymentMethodParams(type).toParamMap()))
     } catch (_: PaymentMethodCreateParamsException) {
       BridgeRunners.paymentsModuleResult { module, promise ->
-        module.createPaymentMethod(params, options, promise)
+        module.createPaymentMethod(params, options, fixture.map("client"), promise)
       }
     }
   }
@@ -512,6 +524,160 @@ internal object PaymentRunners {
     } finally {
       module.invalidate()
     }
+  }
+
+  private fun retrievePaymentsPaymentIntent(fixture: BridgeFixture): BridgeObservation =
+    paymentsCallClientResult(fixture) { module, promise ->
+      module.retrievePaymentIntent(
+        requireNotNull(fixture.string("clientSecret")),
+        fixture.map("client"),
+        promise,
+      )
+    }
+
+  private fun retrievePaymentsSetupIntent(fixture: BridgeFixture): BridgeObservation =
+    paymentsCallClientResult(fixture) { module, promise ->
+      module.retrieveSetupIntent(
+        requireNotNull(fixture.string("clientSecret")),
+        fixture.map("client"),
+        promise,
+      )
+    }
+
+  private fun createPaymentsTokenForCVCUpdate(fixture: BridgeFixture): BridgeObservation =
+    paymentsCallClientResult(fixture) { module, promise ->
+      module.createTokenForCVCUpdate(
+        requireNotNull(fixture.string("cvc")),
+        fixture.map("client"),
+        promise,
+      )
+    }
+
+  private fun paymentsCallClientResult(
+    fixture: BridgeFixture,
+    call: (StripePaymentsModule, FakePromise) -> Unit,
+  ): BridgeObservation {
+    val client = requireNotNull(fixture.map("client"))
+    val publishableKey = requireNotNull(client.getString("publishableKey"))
+    val stripeAccountId = client.getString("stripeAccountId")
+    val callStripe = stubStripe("bridge-contracts stub")
+    val processStripe = stubStripe("bridge-contracts process stub")
+    val cache = callStripeCache()
+    val passed = callClient(publishableKey, stripeAccountId)
+    cache[passed] = callStripe
+    lateinit var module: StripeSdkModule
+    lateinit var paymentsModule: StripePaymentsModule
+    val context = paymentsBridgeContext({ module }, { paymentsModule })
+    val saved = StripeClientHolder.installed()
+    val savedGeneration = StripeClientHolder.snapshot().generation
+    val savedCleared = StripeClientHolder.snapshot().cleared
+    val savedConfiguration = runCatching { PaymentConfiguration.getInstance(context) }.getOrNull()
+    module = StripeSdkModule(context)
+    paymentsModule = StripePaymentsModule(context)
+    StripeClientHolder.install(context, processStripe, PROCESS_KEY, PROCESS_ACCOUNT)
+    val promise = FakePromise()
+    try {
+      call(paymentsModule, promise)
+      shadowOf(Looper.getMainLooper()).idle()
+      val result = runBlocking { promise.resolveCalls.awaitItem().value }
+      return BridgeObservation(
+        roots =
+          mapOf(
+            "result" to result,
+            "callClient" to usedCallClient(callStripe, processStripe, publishableKey, stripeAccountId),
+          ),
+      )
+    } finally {
+      cache.remove(passed)
+      setHolderFields(saved.stripe, saved.publishableKey, saved.stripeAccountId)
+      ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
+      if (savedConfiguration == null) {
+        PaymentConfiguration.clearInstance()
+      } else {
+        PaymentConfiguration.init(
+          context,
+          savedConfiguration.publishableKey,
+          savedConfiguration.stripeAccountId,
+        )
+      }
+      module.invalidate()
+      paymentsModule.invalidate()
+    }
+  }
+
+  private fun stubStripe(message: String): Stripe =
+    mock(
+      Stripe::class.java,
+      withSettings().defaultAnswer { invocation ->
+        invocation.arguments.filterIsInstance<ApiResultCallback<*>>().singleOrNull()
+          ?.onError(IllegalStateException(message))
+        null
+      },
+    )
+
+  private fun paymentsBridgeContext(
+    module: () -> StripeSdkModule,
+    paymentsModule: () -> StripePaymentsModule,
+  ): BridgeReactContext =
+    object : BridgeReactContext(RuntimeEnvironment.getApplication()) {
+      override fun <T : com.facebook.react.bridge.JavaScriptModule> getJSModule(
+        jsInterface: Class<T>,
+      ): T =
+        requireNotNull(
+          jsInterface.cast(
+            com.facebook.react.modules.core.DeviceEventManagerModule.RCTDeviceEventEmitter { _, _ -> },
+          ),
+        )
+
+      override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? =
+        when {
+          nativeModuleInterface.isInstance(module()) -> nativeModuleInterface.cast(module())
+          nativeModuleInterface.isInstance(paymentsModule()) ->
+            nativeModuleInterface.cast(paymentsModule())
+          else -> null
+        }
+    }
+
+  private fun usedCallClient(
+    callStripe: Stripe,
+    processStripe: Stripe,
+    publishableKey: String,
+    stripeAccountId: String?,
+  ): Map<String, String?> =
+    when {
+      mockingDetails(callStripe).invocations.isNotEmpty() ->
+        mapOf("publishableKey" to publishableKey, "stripeAccountId" to stripeAccountId)
+      mockingDetails(processStripe).invocations.isNotEmpty() ->
+        mapOf("publishableKey" to PROCESS_KEY, "stripeAccountId" to PROCESS_ACCOUNT)
+      else -> mapOf("publishableKey" to null, "stripeAccountId" to null)
+    }
+
+  // Root tests cannot see the payments module's internal cache type.
+  @Suppress("UNCHECKED_CAST")
+  private fun callStripeCache(): MutableMap<Any, Stripe> {
+    val cacheClass = Class.forName("com.reactnativestripesdk.CallStripeInstances")
+    val field = cacheClass.getDeclaredField("instances")
+    field.isAccessible = true
+    val owner =
+      runCatching { cacheClass.getField("INSTANCE").get(null) }.getOrNull()
+    val map =
+      if (java.lang.reflect.Modifier.isStatic(field.modifiers)) {
+        field.get(null)
+      } else {
+        field.get(owner)
+      }
+    return map as MutableMap<Any, Stripe>
+  }
+
+  private fun callClient(
+    publishableKey: String,
+    stripeAccountId: String?,
+  ): Any {
+    val type = Class.forName("com.reactnativestripesdk.CallStripeInstances\$CallClient")
+    val constructor = type.getDeclaredConstructor(String::class.java, String::class.java)
+    constructor.isAccessible = true
+    return constructor.newInstance(publishableKey, stripeAccountId)
   }
 
   // Root tests cannot see the payments module's internal builder.

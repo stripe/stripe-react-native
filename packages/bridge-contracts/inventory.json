@@ -13,6 +13,9 @@
   "StripePayments.confirmPayment": { "family": "payments-confirm" },
   "StripePayments.confirmSetupIntent": { "family": "payments-confirm" },
   "StripePayments.createToken": { "family": "payments-confirm" },
+  "StripePayments.retrievePaymentIntent": { "family": "payments-confirm" },
+  "StripePayments.retrieveSetupIntent": { "family": "payments-confirm" },
+  "StripePayments.createTokenForCVCUpdate": { "family": "payments-confirm" },
   "StripeSdk.verifyMicrodeposits": { "family": "payments-confirm" },
   "StripeSdk.collectBankAccount": { "family": "payments-confirm" },
 
