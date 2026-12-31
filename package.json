@@ -16,7 +16,7 @@
   "source": "src/index",
   "scripts": {
     "test": "nx run-many -t build --projects=\"packages/*\" && yarn workspace @stripe/package-gate test && yarn nx:test",
-    "nx:test": "node scripts/core-entry-does-not-load-ts.mjs && node scripts/payments-entry-does-not-load-ts.mjs && jest",
+    "nx:test": "node scripts/core-entry-does-not-load-ts.mjs && node scripts/payments-entry-does-not-load-ts.mjs && jest --coverage",
     "typecheck": "tsc --noEmit",
     "typescript": "yarn typecheck",
     "lint": "yarn workspace @stripe/package-gate lint && yarn nx:lint",
@@ -165,6 +165,17 @@
       "^@stripe/react-native-core$": "<rootDir>/packages/core/src/index.ts",
       "^@stripe/react-native-payments$": "<rootDir>/packages/payments/src/index.ts",
       "^.+/package\\.json$": "<rootDir>/package.json"
+    },
+    "collectCoverageFrom": [
+      "./packages/core/src/**/*.{ts,tsx}"
+    ],
+    "coverageThreshold": {
+      "./packages/core/src/": {
+        "lines": 95,
+        "statements": 95,
+        "functions": 90,
+        "branches": 90
+      }
     }
   },
   "eslintConfig": {
@@ -341,7 +352,8 @@
         "executor": "nx:run-script",
         "options": {
           "script": "nx:test"
-        }
+        },
+        "inputs": ["default", "^default"]
       }
     }
   },
