@@ -7,14 +7,13 @@
   "license": "MIT",
   "main": "lib/commonjs/index",
   "module": "lib/module/index",
-  "types": "types/index.d.ts",
+  "types": "lib/typescript/src/index.d.ts",
   "react-native": "src/index.ts",
   "source": "src/index.ts",
   "files": [
     "src",
     "src/specs",
     "lib",
-    "types",
     "android",
     "ios",
     "!android/build",
@@ -36,7 +35,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "yarn run -T bob build && rm -rf lib/*/package.json lib/typescript",
+    "build": "yarn run -T bob build && rm -rf lib/*/package.json",
     "lint": "yarn run -T eslint --ignore-path ../../.gitignore --ignore-pattern babel.config.js --no-error-on-unmatched-pattern \"**/*.{js,ts,tsx}\"",
     "test": "node ../../scripts/payments-entry-does-not-load-ts.mjs",
     "pack": "yarn pack"
@@ -86,7 +85,29 @@
         {
           "configFile": true
         }
+      ],
+      [
+        "typescript",
+        {
+          "project": "tsconfig.build.json",
+          "tsc": "../../node_modules/typescript/bin/tsc"
+        }
       ]
     ]
+  },
+  "nx": {
+    "targets": {
+      "build": {
+        "dependsOn": [
+          "^build",
+          "@stripe/stripe-react-native:build"
+        ],
+        "inputs": [
+          "production",
+          "^production",
+          { "dependentTasksOutputFiles": "**/*.d.ts", "transitive": true }
+        ]
+      }
+    }
   }
 }

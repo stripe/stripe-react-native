@@ -110,7 +110,7 @@ yarn nx reset                                     # clear the local cache
 
 Each package defines whichever of these scripts apply to it in its own `package.json`; Nx skips packages that lack a target. Packages run shared tools from the root with `yarn run -T <tool>`.
 
-A package's `build` script is the only one that writes its `lib/`. To make a package build after another one, list the other package in its `dependencies`. Do not build it from a script. At the root, `yarn build` and `yarn test` ask Nx to build the packages first, so Nx itself runs the root's `nx:build` and `nx:test` scripts instead.
+A package's `build` script is the only one that writes its `lib/`. To make a package build after another one, list the other package in its `dependencies`. Do not build it from a script. Payments and the root package are the exception: they set `dependsOn` because the root package already depends on payments. At the root, `yarn build` and `yarn test` ask Nx to build the packages first, so Nx itself runs the root's `nx:build` and `nx:test` scripts instead.
 
 Shared dependency versions live in the `catalog` section of `.yarnrc.yml`. Reference them from a `package.json` with `"<name>": "catalog:"` instead of repeating a version range.
 

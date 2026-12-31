@@ -21,7 +21,7 @@
     "typescript": "yarn typecheck",
     "lint": "yarn workspace @stripe/package-gate lint && yarn nx:lint",
     "nx:lint": "eslint \"**/*.{js,ts,tsx}\" --ignore-pattern \"docs/api-reference/*\" --ignore-pattern \"packages/*\" --ignore-pattern \"tooling/*\" --ignore-pattern \"examples/*\" --ignore-path .gitignore",
-    "build": "nx run @stripe/stripe-react-native:build",
+    "build": "nx run @stripe/react-native-payments:build",
     "nx:build": "bob build && rm -rf lib/*/package.json",
     "pack": "yarn pack",
     "prepare": "yarn build && husky",
@@ -340,7 +340,10 @@
         "executor": "nx:run-script",
         "options": {
           "script": "nx:build"
-        }
+        },
+        "dependsOn": [
+          "@stripe/react-native-core:build"
+        ]
       },
       "lint": {
         "executor": "nx:run-script",

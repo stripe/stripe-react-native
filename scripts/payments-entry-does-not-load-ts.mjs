@@ -63,40 +63,6 @@ Module._load = function (request, parent, isMain) {
   }
   return originalLoad.apply(this, arguments);
 };
-function exportedNames(filePath) {
-  const source = fs.readFileSync(filePath, 'utf8');
-  const names = new Set();
-  const exportBlocks = /export\s+(?:type\s+)?\{([^}]+)\}/g;
-  let match;
-  while ((match = exportBlocks.exec(source))) {
-    for (const part of match[1].split(',')) {
-      const trimmed = part.trim().replace(/^type\s+/, '');
-      if (!trimmed) {
-        continue;
-      }
-      const asMatch = trimmed.match(/\bas\s+(\w+)$/);
-      const name = asMatch ? asMatch[1] : trimmed.split(/\s+/)[0];
-      if (name && name !== 'default') {
-        names.add(name);
-      }
-    }
-  }
-  return names;
-}
-
-const sourceExports = exportedNames(path.join(paymentsDir, 'src/index.ts'));
-const typeExports = exportedNames(path.join(paymentsDir, 'types/index.d.ts'));
-const onlyInSource = [...sourceExports]
-  .filter((name) => !typeExports.has(name))
-  .sort();
-const onlyInTypes = [...typeExports]
-  .filter((name) => !sourceExports.has(name))
-  .sort();
-if (onlyInSource.length || onlyInTypes.length) {
-  throw new Error(
-    `packages/payments/src/index.ts and packages/payments/types/index.d.ts export different names. only in src: ${onlyInSource.join(', ') || '(none)'}; only in types: ${onlyInTypes.join(', ') || '(none)'}`
-  );
-}
 
 const pkg = JSON.parse(
   fs.readFileSync(path.join(paymentsDir, 'package.json'), 'utf8')
@@ -111,6 +77,11 @@ if (pkg['react-native'] !== 'src/index.ts') {
     `@stripe/react-native-payments react-native is ${pkg['react-native']}, expected src/index.ts`
   );
 }
+if (pkg.types !== 'lib/typescript/src/index.d.ts') {
+  throw new Error(
+    `@stripe/react-native-payments types is ${pkg.types}, expected lib/typescript/src/index.d.ts`
+  );
+}
 
 const expected = path.join(paymentsDir, 'lib/commonjs/index.js');
 if (!fs.existsSync(expected)) {
@@ -118,6 +89,13 @@ if (!fs.existsSync(expected)) {
     'Node resolves lib/commonjs. Build @stripe/react-native-payments with bob before this check.'
   );
 }
+const typesEntry = path.join(paymentsDir, 'lib/typescript/src/index.d.ts');
+if (!fs.existsSync(typesEntry)) {
+  throw new Error(
+    'TypeScript resolves lib/typescript. Build @stripe/react-native-payments with bob before this check.'
+  );
+}
+
 const resolved = fs.realpathSync(
   require.resolve('@stripe/react-native-payments', { paths: [root] })
 );
