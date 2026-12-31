@@ -13,6 +13,7 @@ import com.reactnativestripesdk.CardFormViewManager
 import com.reactnativestripesdk.PaymentMethodMessagingElementViewManager
 import com.reactnativestripesdk.StripeContainerManager
 import com.reactnativestripesdk.StripePaymentsModule
+import com.reactnativestripesdk.addresssheet.AddressSheetViewManager
 
 fun paymentsModule(
   name: String,
@@ -51,6 +52,7 @@ class StripePaymentsPackage : BaseReactPackage() {
       StripeContainerManager(),
       CardFormViewManager(),
       PaymentMethodMessagingElementViewManager(),
+      AddressSheetViewManager(),
     )
 
   override fun getReactModuleInfoProvider(): ReactModuleInfoProvider {
