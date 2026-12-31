@@ -53,6 +53,7 @@ import com.stripe.android.Stripe
 import com.stripe.android.checkout.CheckoutElementsController
 import com.stripe.android.checkout.CheckoutSessionPreview
 import com.stripe.android.core.reactnative.ReactNativeSdkInternal
+import com.stripe.android.link.LinkControllerPreview
 import com.stripe.android.model.BankAccountTokenParams
 import com.stripe.android.model.CardParams
 import com.stripe.android.model.ConfirmPaymentIntentParams
@@ -70,7 +71,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 @ReactModule(name = StripePaymentsModule.NAME)
-@OptIn(ReactNativeSdkInternal::class, CheckoutSessionPreview::class)
+@OptIn(ReactNativeSdkInternal::class, CheckoutSessionPreview::class, LinkControllerPreview::class)
 @Suppress("TooManyFunctions")
 class StripePaymentsModule(
   reactContext: ReactApplicationContext,
@@ -88,6 +89,7 @@ class StripePaymentsModule(
   private var paymentLauncherManager: PaymentLauncherManager? = null
   private var paymentSheetManager: PaymentSheetManager? = null
   private var customerSheetManager: CustomerSheetManager? = null
+  private var linkControllerManager: LinkControllerManager? = null
   val checkoutControllers = mutableMapOf<String, NativeCheckoutControllerInstance>()
   private val pendingCheckoutCreationScopes = mutableSetOf<CoroutineScope>()
 
@@ -120,6 +122,8 @@ class StripePaymentsModule(
       checkoutControllers.clear()
       controllers.forEach { it.destroy() }
     }
+    linkControllerManager?.destroy()
+    linkControllerManager = null
   }
 
   override fun addListener(eventType: String?) {
@@ -1398,6 +1402,57 @@ class StripePaymentsModule(
         }
       }
     }
+  }
+
+  // LinkController - Private Preview
+
+  @ReactMethod
+  fun initLinkController(
+    params: ReadableMap,
+    promise: Promise,
+  ) {
+    if (!bindClientOrResolveMissing(promise)) {
+      return
+    }
+    linkControllerManager?.destroy()
+    linkControllerManager = LinkControllerManager(
+      context = reactApplicationContext,
+      publishableKey = publishableKey,
+      stripeAccountId = stripeAccountId,
+    )
+    linkControllerManager?.configure(params, promise)
+  }
+
+  @ReactMethod
+  fun presentLinkController(promise: Promise) {
+    bindInstalledClient()
+    val manager = linkControllerManager
+    if (manager == null) {
+      promise.resolve(createError(ErrorType.Failed.toString(), LINK_CONTROLLER_NOT_INITIALIZED_ERROR))
+      return
+    }
+    UiThreadUtil.runOnUiThread {
+      manager.present(promise)
+    }
+  }
+
+  @ReactMethod
+  fun confirmLinkControllerSetupIntent(
+    params: ReadableMap,
+    promise: Promise,
+  ) {
+    bindInstalledClient()
+    val manager = linkControllerManager
+    if (manager == null) {
+      promise.resolve(createError(ErrorType.Failed.toString(), LINK_CONTROLLER_NOT_INITIALIZED_ERROR))
+      return
+    }
+    val clientSecret = params.getString("clientSecret")
+    if (clientSecret == null) {
+      promise.resolve(createError(ErrorType.Failed.toString(), "clientSecret is required."))
+      return
+    }
+    manager.confirmSetupIntent(clientSecret, promise)
   }
 
   companion object {

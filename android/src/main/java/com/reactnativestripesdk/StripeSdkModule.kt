@@ -95,7 +95,6 @@ class StripeSdkModule(
   private var financialConnectionsSheetManager: FinancialConnectionsSheetManager? = null
   private var googlePayLauncherManager: GooglePayLauncherManager? = null
   private var googlePayPaymentMethodLauncherManager: GooglePayPaymentMethodLauncherManager? = null
-  private var linkControllerManager: LinkControllerManager? = null
   internal val composeCompatView: StripeAbstractComposeView.CompatView?
     get() = paymentsModuleOrNull()?.composeCompatView
 
@@ -183,8 +182,6 @@ class StripeSdkModule(
       platformPayLauncher = null
       createPlatformPayPaymentMethodPromise = null
     }
-    linkControllerManager?.destroy()
-    linkControllerManager = null
   }
 
   private fun registerStripeUIManager(uiManager: StripeUIManager) {
@@ -1560,29 +1557,12 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
-    if (!bindClientOrResolveMissing(promise)) {
-      return
-    }
-    linkControllerManager?.destroy()
-    linkControllerManager = LinkControllerManager(
-      context = reactApplicationContext,
-      publishableKey = publishableKey,
-      stripeAccountId = stripeAccountId,
-    )
-    linkControllerManager?.configure(params, promise)
+    paymentsOrResolveMissing(promise)?.initLinkController(params, promise)
   }
 
   @ReactMethod
   override fun presentLinkController(promise: Promise) {
-    bindInstalledClient()
-    val manager = linkControllerManager
-    if (manager == null) {
-      promise.resolve(createError(ErrorType.Failed.toString(), LINK_CONTROLLER_NOT_INITIALIZED_ERROR))
-      return
-    }
-    UiThreadUtil.runOnUiThread {
-      manager.present(promise)
-    }
+    paymentsOrResolveMissing(promise)?.presentLinkController(promise)
   }
 
   @ReactMethod
@@ -1590,18 +1570,7 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
-    bindInstalledClient()
-    val manager = linkControllerManager
-    if (manager == null) {
-      promise.resolve(createError(ErrorType.Failed.toString(), LINK_CONTROLLER_NOT_INITIALIZED_ERROR))
-      return
-    }
-    val clientSecret = params.getString("clientSecret")
-    if (clientSecret == null) {
-      promise.resolve(createError(ErrorType.Failed.toString(), "clientSecret is required."))
-      return
-    }
-    manager.confirmSetupIntent(clientSecret, promise)
+    paymentsOrResolveMissing(promise)?.confirmLinkControllerSetupIntent(params, promise)
   }
 
   /**

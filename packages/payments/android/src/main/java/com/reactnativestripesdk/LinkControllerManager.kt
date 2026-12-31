@@ -28,7 +28,7 @@ internal const val LINK_CONTROLLER_NOT_INITIALIZED_ERROR =
  * @PrivatePreview
  */
 @OptIn(LinkControllerPreview::class)
-internal class LinkControllerManager(
+class LinkControllerManager(
     private val context: ReactApplicationContext,
     private val publishableKey: String,
     private val stripeAccountId: String?,

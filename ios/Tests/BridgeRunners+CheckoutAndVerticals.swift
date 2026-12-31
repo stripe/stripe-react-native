@@ -102,7 +102,7 @@ extension BridgeRunners {
             let params = try require(fixture.dictionary("params"), "params")
             // LinkController.create loads an elements session, so the module creates a recording
             // controller instead; the roots are what the module passes to create.
-            let sdk = stripe_react_native.StripeSdkImpl()
+            let sdk = StripeReactNativePayments.StripeSdkImpl()
             let controller = RecordingLinkController()
             var created: (appearance: LinkAppearance?, configuration: LinkConfiguration)?
             sdk.createLinkController = { appearance, configuration, completion in
@@ -118,10 +118,10 @@ extension BridgeRunners {
             ])
         },
         "StripeSdk.presentLinkController": { _ in
-            let observation = moduleResult { sdk, resolution in
+            let observation = paymentsModuleResult { sdk, resolution in
                 sdk.presentLinkController(resolution.resolve, rejecter: resolution.reject)
             }
-            let sdk = stripe_react_native.StripeSdkImpl()
+            let sdk = StripeReactNativePayments.StripeSdkImpl()
             sdk.linkController = RecordingLinkController()
             let presented = Resolution()
             sdk.presentLinkController(presented.resolve, rejecter: presented.reject)
@@ -131,13 +131,13 @@ extension BridgeRunners {
         },
         "StripeSdk.confirmLinkControllerSetupIntent": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
-            let observation = moduleResult { sdk, resolution in
+            let observation = paymentsModuleResult { sdk, resolution in
                 sdk.confirmLinkControllerSetupIntent(params, resolver: resolution.resolve, rejecter: resolution.reject)
             }
             // A configured controller needs the network, so a module holding a recording one
             // shows the client secret the module hands it.
             let controller = RecordingLinkController()
-            let sdk = stripe_react_native.StripeSdkImpl()
+            let sdk = StripeReactNativePayments.StripeSdkImpl()
             sdk.linkController = controller
             let confirmed = Resolution()
             sdk.confirmLinkControllerSetupIntent(params, resolver: confirmed.resolve, rejecter: confirmed.reject)
