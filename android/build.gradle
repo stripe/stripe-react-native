@@ -128,6 +128,8 @@ android {
     }
   }
 
+  sourceSets.test.java.srcDir "src/sharedTest/java"
+
   // When running tests on bitrise we need to make sure that the test artifacts are inside
   // the root project directory (in that case example/android), or it won't be picked up.
   testOptions {

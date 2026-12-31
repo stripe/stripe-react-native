@@ -4,6 +4,7 @@ import app.cash.turbine.Turbine
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.WritableMap
 
+@Suppress("TooManyFunctions")
 internal class FakePromise : Promise {
   val resolveCalls = Turbine<ResolveCall>()
   val rejectCalls = Turbine<RejectCall>()

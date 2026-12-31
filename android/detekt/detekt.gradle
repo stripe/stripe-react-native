@@ -27,6 +27,7 @@ tasks.register('detektFormat') {
 afterEvaluate {
     tasks.matching { it.name.startsWith('detekt') && it instanceof org.gradle.api.tasks.SourceTask }.configureEach {
         source fileTree("../packages") { include "*/android/src/**" }
+        source fileTree("src/sharedTest")
     }
 }
 

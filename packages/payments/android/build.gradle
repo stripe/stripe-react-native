@@ -109,6 +109,7 @@ android {
   sourceSets.test {
     // robolectric.properties in the shared test resources names this shadow.
     java.srcDir "${projectDir}/../../../android/src/test/java/com/facebook/testutils"
+    java.srcDir "${projectDir}/../../../android/src/sharedTest/java"
     resources.srcDir "${projectDir}/../../../android/src/test/resources"
     res.srcDir "${projectDir}/../../../android/src/test/res"
   }
