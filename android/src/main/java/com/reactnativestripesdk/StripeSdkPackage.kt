@@ -58,7 +58,6 @@ class StripeSdkPackage : BaseReactPackage() {
     listOf<ViewManager<*, *>>(
       GooglePayButtonManager(),
       AddToWalletButtonManager(),
-      EmbeddedPaymentElementViewManager(),
       CheckoutPaymentElementViewManager(),
       CheckoutCurrencySelectorElementViewManager(),
       CheckoutExpressCheckoutElementViewManager(),
