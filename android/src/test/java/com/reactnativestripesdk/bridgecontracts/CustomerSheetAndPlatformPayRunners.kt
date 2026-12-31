@@ -12,6 +12,7 @@ import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.GooglePayLauncherManager
 import com.reactnativestripesdk.GooglePayRequestHelper
 import com.reactnativestripesdk.ReactNativeCustomerAdapter
+import com.reactnativestripesdk.StripePaymentsModule
 import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.customersheet.CustomerSheetManager
 import com.reactnativestripesdk.customersheet.buildCustomerSheetConfiguration
@@ -34,12 +35,15 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.util.ReflectionHelpers
 import java.util.concurrent.TimeUnit
 
-/** ReactNativeCustomerAdapter looks StripeSdkModule up from its context, which needs a CatalystInstance. */
+/** ReactNativeCustomerAdapter looks StripePaymentsModule up from its context, which needs a CatalystInstance. */
 internal class ModuleReactContext : BridgeReactContext(RuntimeEnvironment.getApplication()) {
   var module: NativeModule? = null
+  var paymentsModule: NativeModule? = null
 
   override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? =
-    module?.takeIf { nativeModuleInterface.isInstance(it) }?.let { nativeModuleInterface.cast(it) }
+    sequenceOf(module, paymentsModule)
+      .firstOrNull { nativeModuleInterface.isInstance(it) }
+      ?.let { nativeModuleInterface.cast(it) }
 }
 
 internal object CustomerSheetAndPlatformPayRunners {
@@ -66,18 +70,24 @@ internal object CustomerSheetAndPlatformPayRunners {
       },
       "StripeSdk.customerAdapterFetchPaymentMethodsCallback" to ::fetchPaymentMethodsCallback,
       "StripeSdk.customerAdapterAttachPaymentMethodCallback" to { fixture ->
-        adapterCallback { module, adapter, promise ->
+        adapterCallback { paymentsModule, adapter, promise ->
           val deferred = CompletableDeferred<PaymentMethod>()
           adapter.attachPaymentMethodCallback = deferred
-          module.customerAdapterAttachPaymentMethodCallback(requireNotNull(fixture.map("paymentMethod")), promise)
+          paymentsModule.customerAdapterAttachPaymentMethodCallback(
+            requireNotNull(fixture.map("paymentMethod")),
+            promise,
+          )
           deferred
         }
       },
       "StripeSdk.customerAdapterDetachPaymentMethodCallback" to { fixture ->
-        adapterCallback { module, adapter, promise ->
+        adapterCallback { paymentsModule, adapter, promise ->
           val deferred = CompletableDeferred<PaymentMethod>()
           adapter.detachPaymentMethodCallback = deferred
-          module.customerAdapterDetachPaymentMethodCallback(requireNotNull(fixture.map("paymentMethod")), promise)
+          paymentsModule.customerAdapterDetachPaymentMethodCallback(
+            requireNotNull(fixture.map("paymentMethod")),
+            promise,
+          )
           deferred
         }
       },
@@ -183,12 +193,14 @@ internal object CustomerSheetAndPlatformPayRunners {
     val manager = CustomerSheetManager(context, JavaOnlyMap(), JavaOnlyMap(), FakePromise())
     val sheet = mock(CustomerSheet::class.java)
     manager.javaClass.getDeclaredField("customerSheet").apply { isAccessible = true }.set(manager, sheet)
-    val module = StripeSdkModule(context)
-    module.javaClass.getDeclaredField("customerSheetManager").apply { isAccessible = true }.set(module, manager)
+    val paymentsModule = StripePaymentsModule(context)
+    paymentsModule.javaClass.getDeclaredField("customerSheetManager").apply {
+      isAccessible = true
+    }.set(paymentsModule, manager)
     ReflectionHelpers.setField(StripeClientHolder, "generation", 0)
     ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
     try {
-      module.presentCustomerSheet(params, FakePromise())
+      paymentsModule.presentCustomerSheet(params, FakePromise())
       // Due tasks only. idle() would also run the timeout this post is about to queue.
       shadowOf(Looper.getMainLooper()).idleFor(0, TimeUnit.MILLISECONDS)
       val timeout = params.getDouble("timeout").toLong()
@@ -208,7 +220,7 @@ internal object CustomerSheetAndPlatformPayRunners {
       verify(sheet).present()
       return mapOf("scheduledMillis" to scheduledMillis)
     } finally {
-      module.invalidate()
+      paymentsModule.invalidate()
     }
   }
 
@@ -243,6 +255,7 @@ internal object CustomerSheetAndPlatformPayRunners {
     val promise = FakePromise()
     context.onHostResume(host.get())
     val module = StripeSdkModule(context).also { context.module = it }
+    val paymentsModule = StripePaymentsModule(context).also { context.paymentsModule = it }
     val manager =
       CustomerSheetManager(
         context,
@@ -266,6 +279,7 @@ internal object CustomerSheetAndPlatformPayRunners {
       manager.destroy()
       idle()
       module.invalidate()
+      paymentsModule.invalidate()
       context.onHostPause()
       context.onHostDestroy()
       host.pause().stop().destroy()
@@ -277,19 +291,20 @@ internal object CustomerSheetAndPlatformPayRunners {
    * StripeSdkModule, then lets [deliver] install the deferred the adapter would await.
    */
   private fun adapterCallback(
-    deliver: (StripeSdkModule, ReactNativeCustomerAdapter, FakePromise) -> CompletableDeferred<*>,
+    deliver: (StripePaymentsModule, ReactNativeCustomerAdapter, FakePromise) -> CompletableDeferred<*>,
   ): BridgeObservation =
     withInstalledClient(BridgeRunners.PUBLISHABLE_KEY) {
       adapterCallbackWithInstalledClient(deliver)
     }
 
   private fun adapterCallbackWithInstalledClient(
-    deliver: (StripeSdkModule, ReactNativeCustomerAdapter, FakePromise) -> CompletableDeferred<*>,
+    deliver: (StripePaymentsModule, ReactNativeCustomerAdapter, FakePromise) -> CompletableDeferred<*>,
   ): BridgeObservation {
     val context = ModuleReactContext()
     val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
     context.onHostResume(host.get())
     val module = StripeSdkModule(context).also { context.module = it }
+    val paymentsModule = StripePaymentsModule(context).also { context.paymentsModule = it }
     val overrides = JavaOnlyMap()
     for (name in ADAPTER_OVERRIDES) overrides.putBoolean(name, true)
     val manager =
@@ -309,14 +324,14 @@ internal object CustomerSheetAndPlatformPayRunners {
     try {
       manager.create()
       idle()
-      // StripeSdkModule.initCustomerSheet stores the manager here after its own init check.
-      StripeSdkModule::class.java.getDeclaredField("customerSheetManager").apply {
+      // StripePaymentsModule.initCustomerSheet stores the manager here after its own init check.
+      StripePaymentsModule::class.java.getDeclaredField("customerSheetManager").apply {
         isAccessible = true
-        set(module, manager)
+        set(paymentsModule, manager)
       }
       val adapter = requireNotNull(manager.customerAdapter) { "CustomerSheet did not build an adapter" }
       val promise = FakePromise()
-      val deferred = deliver(module, adapter, promise)
+      val deferred = deliver(paymentsModule, adapter, promise)
       idle()
       return BridgeObservation(
         roots =
@@ -330,6 +345,7 @@ internal object CustomerSheetAndPlatformPayRunners {
       manager.destroy()
       idle()
       module.invalidate()
+      paymentsModule.invalidate()
       context.onHostPause()
       context.onHostDestroy()
       host.pause().stop().destroy()
@@ -343,10 +359,10 @@ internal object CustomerSheetAndPlatformPayRunners {
         module.customerAdapterFetchPaymentMethodsCallback(paymentMethods, promise)
       }
     }
-    return adapterCallback { module, adapter, promise ->
+    return adapterCallback { paymentsModule, adapter, promise ->
       val deferred = CompletableDeferred<List<PaymentMethod>>()
       adapter.fetchPaymentMethodsCallback = deferred
-      module.customerAdapterFetchPaymentMethodsCallback(paymentMethods, promise)
+      paymentsModule.customerAdapterFetchPaymentMethodsCallback(paymentMethods, promise)
       deferred
     }
   }

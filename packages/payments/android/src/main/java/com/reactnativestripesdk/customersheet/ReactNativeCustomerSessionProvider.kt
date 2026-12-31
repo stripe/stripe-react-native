@@ -13,7 +13,7 @@ class ReactNativeCustomerSessionProvider(
   val context: ReactApplicationContext,
   val intentConfiguration: CustomerSheet.IntentConfiguration,
 ) : CustomerSheet.CustomerSessionProvider() {
-  private val stripeSdkModule = context.getNativeModule(StripeSdkModule::class.java)
+  private val stripePaymentsModule = context.getNativeModule(StripePaymentsModule::class.java)
 
   internal var provideSetupIntentClientSecretCallback: CompletableDeferred<String>? = null
   private val pendingCustomerSessions =
@@ -26,7 +26,7 @@ class ReactNativeCustomerSessionProvider(
   override suspend fun provideSetupIntentClientSecret(customerId: String): Result<String> {
     CompletableDeferred<String>().also {
       provideSetupIntentClientSecretCallback = it
-      stripeSdkModule?.eventEmitter?.emitOnCustomerSessionProviderSetupIntentClientSecret()
+      stripePaymentsModule?.eventEmitter?.emitOnCustomerSessionProviderSetupIntentClientSecret()
       val resultFromJavascript = it.await()
       return Result.success(resultFromJavascript)
     }
@@ -41,7 +41,7 @@ class ReactNativeCustomerSessionProvider(
         synchronized(pendingCustomerSessions) {
           if (isInvalidated) throw CancellationException("CustomerSheet was destroyed")
           pendingCustomerSessions[requestId] = deferred
-          val emitter = checkNotNull(stripeSdkModule?.eventEmitter) { "StripeSdk module is unavailable" }
+          val emitter = checkNotNull(stripePaymentsModule?.eventEmitter) { "StripePayments module is unavailable" }
           emitter.emitOnCustomerSessionProviderCustomerSessionClientSecret(
             Arguments.createMap().apply { putString("requestId", requestId) },
           )

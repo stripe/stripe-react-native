@@ -3,8 +3,8 @@
 //  stripe-react-native-Unit-Tests
 //
 
-@testable import stripe_react_native
 @_spi(ReactNativeSDK) import StripePaymentSheet
+@testable import StripeReactNativePayments
 import XCTest
 
 class CustomerSheetUtilsTests: XCTestCase {

@@ -6,6 +6,7 @@ import React
 @_spi(STP) import StripePayments
 @_spi(PrivateBetaCustomerSheet) @_spi(STP) import StripePaymentSheet
 import StripeReactNativeCore
+@testable import StripeReactNativePayments
 
 extension BridgeRunners {
     static let customerSheetAndPlatformPayRunners: [String: Runner] = [
@@ -18,7 +19,7 @@ extension BridgeRunners {
             defer { (presenter.modalPresentationStyle, presenter.modalTransitionStyle) = saved }
             return withPublishableKey {
                 let resolution = Resolution()
-                let sdk = StripeSdkImpl()
+                let sdk = StripeReactNativePayments.StripeSdkImpl()
                 var scheduledWithoutSheet = 0
                 sdk.scheduleOnMain = { _, _ in scheduledWithoutSheet += 1 }
                 sdk.presentCustomerSheet(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
@@ -38,7 +39,7 @@ extension BridgeRunners {
         },
         "StripeSdk.customerAdapterFetchPaymentMethodsCallback": { fixture in
             let paymentMethods = try require(fixture.array("paymentMethods") as? [NSDictionary], "paymentMethods")
-            let sdk = StripeSdkImpl()
+            let sdk = StripeReactNativePayments.StripeSdkImpl()
             var delivered: [STPPaymentMethod]?
             // A non-empty list stands for an adapter call that is waiting for it.
             if !paymentMethods.isEmpty {
@@ -57,7 +58,7 @@ extension BridgeRunners {
         },
         "StripeSdk.customerAdapterAttachPaymentMethodCallback": { fixture in
             let paymentMethod = try require(fixture.dictionary("paymentMethod"), "paymentMethod")
-            let sdk = StripeSdkImpl()
+            let sdk = StripeReactNativePayments.StripeSdkImpl()
             var delivered = false
             sdk.attachPaymentMethodCallback = { delivered = true }
             let resolution = Resolution()
@@ -70,7 +71,7 @@ extension BridgeRunners {
         },
         "StripeSdk.customerAdapterDetachPaymentMethodCallback": { fixture in
             let paymentMethod = try require(fixture.dictionary("paymentMethod"), "paymentMethod")
-            let sdk = StripeSdkImpl()
+            let sdk = StripeReactNativePayments.StripeSdkImpl()
             var delivered = false
             sdk.detachPaymentMethodCallback = { delivered = true }
             let resolution = Resolution()
@@ -83,13 +84,13 @@ extension BridgeRunners {
         },
         "StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback": { fixture in
             let answer = try require(fixture.dictionary("customerSessionClientSecret"), "customerSessionClientSecret")
-            return moduleResult { sdk, resolution in
-                sdk.clientSecretProviderCustomerSessionClientSecretCallback(
-                    customerSessionClientSecretDict: answer,
-                    resolver: resolution.resolve,
-                    rejecter: resolution.reject
-                )
-            }
+            let resolution = Resolution()
+            StripeReactNativePayments.StripeSdkImpl().clientSecretProviderCustomerSessionClientSecretCallback(
+                customerSessionClientSecretDict: answer,
+                resolver: resolution.resolve,
+                rejecter: resolution.reject
+            )
+            return BridgeObservation(roots: ["result": resolution.wait().result])
         },
         "StripeSdk.isPlatformPaySupported": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
@@ -133,7 +134,7 @@ extension BridgeRunners {
     /// through the failing API, and the runner waits for UIKit to finish dismissing it.
     private static func presentedSheetTimeout(_ params: NSDictionary) -> [String: Any] {
         withFailingStripeAPI {
-            let sdk = StripeSdkImpl()
+            let sdk = StripeReactNativePayments.StripeSdkImpl()
             sdk.customerSheet = CustomerSheet(
                 configuration: CustomerSheet.Configuration(),
                 customer: StripeCustomerAdapter(customerEphemeralKeyProvider: {
@@ -177,7 +178,7 @@ extension BridgeRunners {
     ]
 
     private static func initCustomerSheet(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let sdk = StripeSdkImpl()
+        let sdk = StripeReactNativePayments.StripeSdkImpl()
         let resolution = Resolution()
         sdk.initCustomerSheet(
             params: try require(fixture.dictionary("params"), "params"),

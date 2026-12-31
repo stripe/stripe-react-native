@@ -2,7 +2,7 @@ import Foundation
 @_spi(ReactNativeSDK) @_spi(CardFundingFilteringPrivatePreview) import StripePaymentSheet
 @_spi(CardFundingFilteringPrivatePreview) import StripeReactNativePayments
 
-// Root Embedded, Customer Sheet, and Link still call these helpers.
+// Root Embedded and Link still call these helpers.
 // The implementations moved with Payment Sheet.
 extension StripeSdkImpl {
     static func computeCardBrandAcceptance(params: NSDictionary, key: String = "cardBrandAcceptance") -> PaymentSheet.CardBrandAcceptance {

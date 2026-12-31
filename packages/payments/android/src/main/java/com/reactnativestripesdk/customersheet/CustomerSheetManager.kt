@@ -52,8 +52,8 @@ class CustomerSheetManager(
   private var initPromise: Promise,
 ) : StripeUIManager(context) {
   private var customerSheet: CustomerSheet? = null
-  internal var customerAdapter: ReactNativeCustomerAdapter? = null
-  internal var customerSessionProvider: ReactNativeCustomerSessionProvider? = null
+  var customerAdapter: ReactNativeCustomerAdapter? = null
+  var customerSessionProvider: ReactNativeCustomerSessionProvider? = null
   private var presentPromise: Promise? = null
   private var keepJsAwake: KeepJsAwakeTask? = null
 
@@ -407,7 +407,7 @@ class CustomerSheetManager(
 
 @Throws(PaymentSheetAppearanceException::class)
 @OptIn(ExperimentalAllowsRemovalOfLastSavedPaymentMethodApi::class)
-internal fun buildCustomerSheetConfiguration(
+fun buildCustomerSheetConfiguration(
   arguments: ReadableMap,
   context: Context,
 ): CustomerSheet.Configuration {
