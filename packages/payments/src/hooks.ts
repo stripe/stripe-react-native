@@ -36,7 +36,7 @@ export type HeadlessStatus = 'idle' | 'loading' | 'error';
  */
 export type HeadlessOptions = {
   /**
-   * Pass the installed client. Native does not take a per-call client here yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first.
+   * Confirm and next-action hooks need the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first. Create hooks run on the client passed in.
    * When omitted, the hook uses the client from `StripeClientProvider`.
    */
   client?: StripeClient;
@@ -312,7 +312,7 @@ export function useHandleNextActionForSetup(options?: HeadlessOptions): {
  * Creates a PaymentMethod from collected details and reports loading and error
  * state. Does not confirm an intent.
  *
- * Pass the installed client. Native does not take a per-call client here yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first.
+ * Runs on the client passed in, or the client from `StripeClientProvider`. The call does not install that client.
  *
  * @param options Optional client. When omitted, the hook uses `StripeClientProvider`. The returned function rejects if neither is available.
  * @returns Bound `createPaymentMethod`, plus `status` and `error`.
@@ -369,7 +369,7 @@ export function useCreatePaymentMethod(options?: HeadlessOptions): {
  * Creates a short-lived CVC token for updating a saved card, and reports
  * loading and error state.
  *
- * Pass the installed client. Native does not take a per-call client here yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first.
+ * Runs on the client passed in, or the client from `StripeClientProvider`. The call does not install that client.
  *
  * @param options Optional client. When omitted, the hook uses `StripeClientProvider`. The returned function rejects if neither is available.
  * @returns Bound `createTokenForCVCUpdate`, plus `status` and `error`.

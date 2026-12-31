@@ -146,7 +146,7 @@ RCT_EXPORT_METHOD(createPaymentMethod:(nonnull NSDictionary *)params
                               resolve:(nonnull RCTPromiseResolveBlock)resolve
                                reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripePaymentsSdkImpl.shared createPaymentMethod:params options:options resolver:resolve rejecter:reject];
+  [StripePaymentsSdkImpl.shared createPaymentMethod:params options:options client:nil resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(createCheckout:(nonnull NSDictionary *)params
@@ -185,7 +185,7 @@ RCT_EXPORT_METHOD(createTokenForCVCUpdate:(nonnull NSString *)cvc
                                   resolve:(nonnull RCTPromiseResolveBlock)resolve
                                    reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripePaymentsSdkImpl.shared createTokenForCVCUpdate:cvc resolver:resolve rejecter:reject];
+  [StripePaymentsSdkImpl.shared createTokenForCVCUpdate:cvc client:nil resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(customerAdapterAttachPaymentMethodCallback:(nonnull NSDictionary *)paymentMethod
@@ -460,14 +460,14 @@ RCT_EXPORT_METHOD(retrievePaymentIntent:(nonnull NSString *)clientSecret
                                 resolve:(nonnull RCTPromiseResolveBlock)resolve
                                  reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripePaymentsSdkImpl.shared retrievePaymentIntent:clientSecret resolver:resolve rejecter:reject];
+  [StripePaymentsSdkImpl.shared retrievePaymentIntent:clientSecret client:nil resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(retrieveSetupIntent:(nonnull NSString *)clientSecret
                               resolve:(nonnull RCTPromiseResolveBlock)resolve
                                reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripePaymentsSdkImpl.shared retrieveSetupIntent:clientSecret resolver:resolve rejecter:reject];
+  [StripePaymentsSdkImpl.shared retrieveSetupIntent:clientSecret client:nil resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(updatePlatformPaySheet:(nonnull NSArray *)summaryItems

@@ -10,7 +10,11 @@
         }
       }
     },
-    "options": {}
+    "options": {},
+    "client": {
+      "publishableKey": "pk_test_bridge_call",
+      "stripeAccountId": "acct_bridge_call"
+    }
   },
   "expect": {
     "shared": {

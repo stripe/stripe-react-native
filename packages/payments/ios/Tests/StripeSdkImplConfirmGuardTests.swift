@@ -135,6 +135,7 @@ final class StripeSdkImplConfirmGuardTests: XCTestCase {
         assertMissingInit { resolve, reject in
             sdk.retrievePaymentIntent(
                 clientSecret: "pi_secret",
+                client: nil,
                 resolver: resolve,
                 rejecter: reject
             )

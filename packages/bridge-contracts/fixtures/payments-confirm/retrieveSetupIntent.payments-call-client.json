@@ -1,0 +1,18 @@
+{
+  "method": "StripePayments.retrieveSetupIntent",
+  "description": "retrieveSetupIntent with a call client reaches native with that client and sends the request with that publishable key and account.",
+  "input": {
+    "clientSecret": "seti_bridge_secret_abc",
+    "client": {
+      "publishableKey": "pk_test_bridge_call",
+      "stripeAccountId": "acct_bridge_call"
+    }
+  },
+  "expect": {
+    "shared": {
+      "result.error.code": "$present",
+      "callClient.publishableKey": "pk_test_bridge_call",
+      "callClient.stripeAccountId": "acct_bridge_call"
+    }
+  }
+}

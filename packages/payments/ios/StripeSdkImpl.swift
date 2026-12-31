@@ -309,9 +309,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
-    @objc(createTokenForCVCUpdate:resolver:rejecter:)
-    public func createTokenForCVCUpdate(cvc: String?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-        if rejectIfNotInstalled(resolve) {
+    @objc(createTokenForCVCUpdate:client:resolver:rejecter:)
+    public func createTokenForCVCUpdate(cvc: String?, client: NSDictionary?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let apiClient = apiClientForCall(client, resolve: resolve) else {
             return
         }
         guard let cvc = cvc else {
@@ -319,7 +319,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             return
         }
 
-        STPAPIClient.shared.createToken(forCVCUpdate: cvc) { (token, error) in
+        apiClient.createToken(forCVCUpdate: cvc) { (token, error) in
             if error != nil || token == nil {
                 resolve(Errors.createError(ErrorType.Failed, error as? NSError))
             } else {
@@ -383,14 +383,15 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
-    @objc(createPaymentMethod:options:resolver:rejecter:)
+    @objc(createPaymentMethod:options:client:resolver:rejecter:)
     public func createPaymentMethod(
         params: NSDictionary,
         options: NSDictionary,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        if rejectIfNotInstalled(resolve) {
+        guard let apiClient = apiClientForCall(client, resolve: resolve) else {
             return
         }
         let type = Mappers.mapToPaymentMethodType(type: params["paymentMethodType"] as? String)
@@ -414,7 +415,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
 
         if let paymentMethodParams = paymentMethodParams {
-            STPAPIClient.shared.createPaymentMethod(with: paymentMethodParams) { paymentMethod, error in
+            apiClient.createPaymentMethod(with: paymentMethodParams) { paymentMethod, error in
                 if let createError = error {
                     resolve(Errors.createError(ErrorType.Failed, createError as NSError))
                 } else {
@@ -742,16 +743,17 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         return (err, setupIntentParams)
     }
 
-    @objc(retrievePaymentIntent:resolver:rejecter:)
+    @objc(retrievePaymentIntent:client:resolver:rejecter:)
     public func retrievePaymentIntent(
         clientSecret: String,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        if rejectIfNotInstalled(resolve) {
+        guard let apiClient = apiClientForCall(client, resolve: resolve) else {
             return
         }
-        STPAPIClient.shared.retrievePaymentIntent(withClientSecret: clientSecret) { (paymentIntent, error) in
+        apiClient.retrievePaymentIntent(withClientSecret: clientSecret) { (paymentIntent, error) in
             guard error == nil else {
                 if let lastPaymentError = paymentIntent?.lastPaymentError {
                     resolve(Errors.createError(ErrorType.Unknown, lastPaymentError))
@@ -769,16 +771,17 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
-    @objc(retrieveSetupIntent:resolver:rejecter:)
+    @objc(retrieveSetupIntent:client:resolver:rejecter:)
     public func retrieveSetupIntent(
         clientSecret: String,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        if rejectIfNotInstalled(resolve) {
+        guard let apiClient = apiClientForCall(client, resolve: resolve) else {
             return
         }
-        STPAPIClient.shared.retrieveSetupIntent(withClientSecret: clientSecret) { (setupIntent, error) in
+        apiClient.retrieveSetupIntent(withClientSecret: clientSecret) { (setupIntent, error) in
             guard error == nil else {
                 if let lastSetupError = setupIntent?.lastSetupError {
                     resolve(Errors.createError(ErrorType.Unknown, lastSetupError))
@@ -806,6 +809,24 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             return true
         }
         return false
+    }
+
+    /// A passed client gets its own `STPAPIClient`, even when nothing is installed.
+    /// A passed client with no publishable key resolves Failed.
+    /// No client uses `STPAPIClient.shared` after the missing-init check.
+    func apiClientForCall(_ client: NSDictionary?, resolve: RCTPromiseResolveBlock) -> STPAPIClient? {
+        if let client {
+            guard let publishableKey = client["publishableKey"] as? String, !publishableKey.isEmpty else {
+                resolve(Errors.createError(ErrorType.Failed, "You must provide publishableKey"))
+                return nil
+            }
+            let stripeAccountId = (client["stripeAccountId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            return CallAPIClients.client(publishableKey: publishableKey, stripeAccountId: stripeAccountId)
+        }
+        if rejectIfNotInstalled(resolve) {
+            return nil
+        }
+        return .shared
     }
 
     func claimPaymentHandler(_ resolve: @escaping RCTPromiseResolveBlock) -> Bool {

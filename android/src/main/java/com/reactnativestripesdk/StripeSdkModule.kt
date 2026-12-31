@@ -365,7 +365,7 @@ class StripeSdkModule(
     options: ReadableMap,
     promise: Promise,
   ) {
-    paymentsOrResolveMissing(promise)?.createPaymentMethod(data, options, promise)
+    paymentsOrResolveMissing(promise)?.createPaymentMethod(data, options, null, promise)
   }
 
   @ReactMethod
@@ -381,7 +381,7 @@ class StripeSdkModule(
     cvc: String,
     promise: Promise,
   ) {
-    paymentsOrResolveMissing(promise)?.createTokenForCVCUpdate(cvc, promise)
+    paymentsOrResolveMissing(promise)?.createTokenForCVCUpdate(cvc, null, promise)
   }
 
   @ReactMethod
@@ -434,7 +434,7 @@ class StripeSdkModule(
     clientSecret: String,
     promise: Promise,
   ) {
-    paymentsOrResolveMissing(promise)?.retrievePaymentIntent(clientSecret, promise)
+    paymentsOrResolveMissing(promise)?.retrievePaymentIntent(clientSecret, null, promise)
   }
 
   @ReactMethod
@@ -442,7 +442,7 @@ class StripeSdkModule(
     clientSecret: String,
     promise: Promise,
   ) {
-    paymentsOrResolveMissing(promise)?.retrieveSetupIntent(clientSecret, promise)
+    paymentsOrResolveMissing(promise)?.retrieveSetupIntent(clientSecret, null, promise)
   }
 
   @ReactMethod

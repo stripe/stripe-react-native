@@ -6,6 +6,7 @@ import {
   StripeWebUnsupportedError,
   TimeoutError,
   createStripeClient,
+  resolveClientArgs,
   type StripeClient,
 } from '@stripe/react-native-core';
 import {
@@ -132,6 +133,7 @@ describe('headless payment calls', () => {
       run: (stripe: StripeClient) => retrievePaymentIntent(stripe, 'pi_secret'),
       method: native.retrievePaymentIntent,
       fullArgs: ['pi_secret'],
+      sendsClient: true,
       success: { paymentIntent },
       payload: paymentIntent,
       missing: 'Missing PaymentIntent',
@@ -141,6 +143,7 @@ describe('headless payment calls', () => {
       run: (stripe: StripeClient) => retrieveSetupIntent(stripe, 'seti_secret'),
       method: native.retrieveSetupIntent,
       fullArgs: ['seti_secret'],
+      sendsClient: true,
       success: { setupIntent },
       payload: setupIntent,
       missing: 'Missing SetupIntent',
@@ -153,6 +156,7 @@ describe('headless payment calls', () => {
       method: native.createPaymentMethod,
       fullArgs: [cardParams, confirmOptions],
       omitArgs: [cardParams, {}],
+      sendsClient: true,
       success: { paymentMethod },
       payload: paymentMethod,
       missing: 'Missing PaymentMethod',
@@ -162,24 +166,26 @@ describe('headless payment calls', () => {
       run: (stripe: StripeClient) => createTokenForCVCUpdate(stripe, '123'),
       method: native.createTokenForCVCUpdate,
       fullArgs: ['123'],
+      sendsClient: true,
       success: { tokenId: 'tok_cvc' },
       payload: 'tok_cvc',
       missing: 'Missing CVC update token',
     },
   ] as const;
 
-  it.each(cases)(
-    '$name returns the native payload and does not send the client',
-    async (entry) => {
-      entry.method.mockResolvedValue(entry.success);
-      const stripe = client(`pk_${entry.name}`);
-      await expect(entry.run(stripe)).resolves.toBe(entry.payload);
-      expect(entry.method).toHaveBeenCalledWith(...entry.fullArgs);
-      expect(TurboModuleRegistry.getEnforcing).toHaveBeenCalledWith(
-        'StripePayments'
-      );
-    }
-  );
+  it.each(cases)('$name returns the native payload', async (entry) => {
+    entry.method.mockResolvedValue(entry.success);
+    const stripe = client(`pk_${entry.name}`);
+    await expect(entry.run(stripe)).resolves.toBe(entry.payload);
+    const expected =
+      'sendsClient' in entry && entry.sendsClient
+        ? [...entry.fullArgs, resolveClientArgs(stripe)]
+        : [...entry.fullArgs];
+    expect(entry.method).toHaveBeenCalledWith(...expected);
+    expect(TurboModuleRegistry.getEnforcing).toHaveBeenCalledWith(
+      'StripePayments'
+    );
+  });
 
   it.each(cases.filter((entry) => 'omit' in entry && entry.omit))(
     '$name sends empty options when they are omitted',
@@ -190,7 +196,11 @@ describe('headless payment calls', () => {
       entry.method.mockResolvedValue(entry.success);
       const stripe = client(`pk_omit_${entry.name}`);
       await expect(entry.omit(stripe)).resolves.toBe(entry.payload);
-      expect(entry.method).toHaveBeenCalledWith(...entry.omitArgs);
+      const expected =
+        'sendsClient' in entry && entry.sendsClient
+          ? [...entry.omitArgs, resolveClientArgs(stripe)]
+          : [...entry.omitArgs];
+      expect(entry.method).toHaveBeenCalledWith(...expected);
     }
   );
 

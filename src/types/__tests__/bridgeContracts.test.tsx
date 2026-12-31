@@ -934,13 +934,24 @@ const movedHeadlessMethods = [
 ];
 
 it('keeps the same argument counts on the payments spec as on the root spec for the moved methods', () => {
+  const perCallClientMethods = new Set([
+    'createPaymentMethod',
+    'retrievePaymentIntent',
+    'retrieveSetupIntent',
+    'createTokenForCVCUpdate',
+  ]);
   expect(
-    movedHeadlessMethods.filter(
-      (name) =>
-        specArities.StripePayments[name] === undefined ||
-        specArities.StripeSdk[name] === undefined ||
-        specArities.StripePayments[name] !== specArities.StripeSdk[name]
-    )
+    movedHeadlessMethods.filter((name) => {
+      const paymentsArity = specArities.StripePayments[name];
+      const rootArity = specArities.StripeSdk[name];
+      if (paymentsArity === undefined || rootArity === undefined) {
+        return true;
+      }
+      if (perCallClientMethods.has(name)) {
+        return paymentsArity !== rootArity + 1;
+      }
+      return paymentsArity !== rootArity;
+    })
   ).toEqual([]);
 });
 

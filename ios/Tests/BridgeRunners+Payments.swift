@@ -18,6 +18,9 @@ extension BridgeRunners {
         "StripePayments.confirmPayment": confirmPaymentsPayment,
         "StripePayments.confirmSetupIntent": confirmPaymentsSetupIntent,
         "StripePayments.createToken": createToken,
+        "StripePayments.retrievePaymentIntent": retrievePaymentsPaymentIntent,
+        "StripePayments.retrieveSetupIntent": retrievePaymentsSetupIntent,
+        "StripePayments.createTokenForCVCUpdate": createPaymentsTokenForCVCUpdate,
         "StripeSdk.verifyMicrodeposits": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
             let clientSecret = try require(fixture.string("clientSecret"), "clientSecret")
@@ -198,7 +201,7 @@ extension BridgeRunners {
             return BridgeObservation(roots: ["api": STPFormEncoder.dictionary(forObject: paymentMethodParams)])
         } catch is PaymentMethodError {
             return paymentsModuleResult { sdk, resolution in
-                sdk.createPaymentMethod(params: params, options: options, resolver: resolution.resolve, rejecter: resolution.reject)
+                sdk.createPaymentMethod(params: params, options: options, client: fixture.dictionary("client"), resolver: resolution.resolve, rejecter: resolution.reject)
             }
         }
     }
@@ -349,5 +352,81 @@ extension BridgeRunners {
             "result": resolution.wait().result,
             "intentConfiguration": intentConfiguration(sdk, intentConfig),
         ])
+    }
+
+    private static func retrievePaymentsPaymentIntent(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let clientSecret = try require(fixture.string("clientSecret"), "clientSecret")
+        return try paymentsCallClientResult(fixture) {
+            let resolution = Resolution()
+            StripeReactNativePayments.StripeSdkImpl().retrievePaymentIntent(
+                clientSecret: clientSecret,
+                client: fixture.dictionary("client"),
+                resolver: resolution.resolve,
+                rejecter: resolution.reject
+            )
+            return resolution.wait().result
+        }
+    }
+
+    private static func retrievePaymentsSetupIntent(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let clientSecret = try require(fixture.string("clientSecret"), "clientSecret")
+        return try paymentsCallClientResult(fixture) {
+            let resolution = Resolution()
+            StripeReactNativePayments.StripeSdkImpl().retrieveSetupIntent(
+                clientSecret: clientSecret,
+                client: fixture.dictionary("client"),
+                resolver: resolution.resolve,
+                rejecter: resolution.reject
+            )
+            return resolution.wait().result
+        }
+    }
+
+    private static func createPaymentsTokenForCVCUpdate(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let cvc = try require(fixture.string("cvc"), "cvc")
+        return try paymentsCallClientResult(fixture) {
+            let resolution = Resolution()
+            StripeReactNativePayments.StripeSdkImpl().createTokenForCVCUpdate(
+                cvc: cvc,
+                client: fixture.dictionary("client"),
+                resolver: resolution.resolve,
+                rejecter: resolution.reject
+            )
+            return resolution.wait().result
+        }
+    }
+
+    /// Runs a payments call with a client and reports the key and account on the request that left.
+    private static func paymentsCallClientResult(
+        _ fixture: BridgeFixture,
+        _ call: () -> Any
+    ) throws -> BridgeObservation {
+        try withFailingStripeAPI {
+            let client = try require(fixture.dictionary("client"), "client")
+            let publishableKey = try require(client["publishableKey"] as? String, "client.publishableKey")
+            let stripeAccountId = client["stripeAccountId"] as? String
+            // A dedicated call client does not use STPAPIClient.shared's stubbed session.
+            let apiClient = CallAPIClients.client(
+                publishableKey: publishableKey,
+                stripeAccountId: stripeAccountId
+            )
+            let saved = (apiClient.apiURL, apiClient.urlSession)
+            defer { (apiClient.apiURL, apiClient.urlSession) = saved }
+            apiClient.apiURL = STPAPIClient.shared.apiURL
+            apiClient.urlSession = STPAPIClient.shared.urlSession
+            let result = call()
+            waitForStubbedRequest(containing: "/")
+            let request = stubbedRequests.first
+            let authorization = request?.value(forHTTPHeaderField: "Authorization") ?? ""
+            let reportedKey =
+                authorization.hasPrefix("Bearer ") ? String(authorization.dropFirst("Bearer ".count)) : authorization
+            return BridgeObservation(roots: [
+                "result": result,
+                "callClient": [
+                    "publishableKey": reportedKey,
+                    "stripeAccountId": request?.value(forHTTPHeaderField: "Stripe-Account") as Any,
+                ] as NSDictionary,
+            ])
+        }
     }
 }

@@ -53,14 +53,14 @@ class StripePaymentsModuleHeadlessTest {
   @Test
   fun retrievePaymentIntent_withNothingInstalled_resolvesFailed() = runTest {
     assertNothingInstalledResolvesFailed { module, promise ->
-      module.retrievePaymentIntent("pi_secret", promise)
+      module.retrievePaymentIntent("pi_secret", null, promise)
     }
   }
 
   @Test
   fun retrieveSetupIntent_withNothingInstalled_resolvesFailed() = runTest {
     assertNothingInstalledResolvesFailed { module, promise ->
-      module.retrieveSetupIntent("seti_secret", promise)
+      module.retrieveSetupIntent("seti_secret", null, promise)
     }
   }
 
@@ -70,6 +70,7 @@ class StripePaymentsModuleHeadlessTest {
       module.createPaymentMethod(
         JavaOnlyMap.of("paymentMethodType", "Ideal"),
         JavaOnlyMap(),
+        null,
         promise,
       )
     }
@@ -78,7 +79,7 @@ class StripePaymentsModuleHeadlessTest {
   @Test
   fun createTokenForCVCUpdate_withNothingInstalled_resolvesFailed() = runTest {
     assertNothingInstalledResolvesFailed { module, promise ->
-      module.createTokenForCVCUpdate("123", promise)
+      module.createTokenForCVCUpdate("123", null, promise)
     }
   }
 

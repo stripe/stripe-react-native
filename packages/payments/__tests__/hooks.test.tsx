@@ -559,6 +559,28 @@ describe('headless payment hooks', () => {
       'seti_secret',
       null
     );
-    expect(native.createTokenForCVCUpdate).toHaveBeenCalledWith('123');
+    expect(native.createTokenForCVCUpdate).toHaveBeenCalledWith('123', {
+      publishableKey: 'pk_bound',
+    });
+  });
+
+  it('creates a payment method on the client passed to the hook', async () => {
+    native.createPaymentMethod.mockResolvedValue({ paymentMethod });
+    const stripe = client('pk_create_hook');
+    const { result } = renderHook(() =>
+      useCreatePaymentMethod({ client: stripe })
+    );
+    await act(async () => {
+      await expect(
+        result.current.createPaymentMethod(cardParams)
+      ).resolves.toBe(paymentMethod);
+    });
+    expect(native.createPaymentMethod).toHaveBeenCalledWith(
+      cardParams,
+      {},
+      {
+        publishableKey: 'pk_create_hook',
+      }
+    );
   });
 });
