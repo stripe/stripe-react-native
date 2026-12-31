@@ -113,7 +113,7 @@ class EmbeddedPaymentElementView(
                 }
               }
             }
-          requireStripeSdkModule().eventEmitter.emitEmbeddedPaymentElementFormSheetConfirmComplete(map)
+          requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementFormSheetConfirmComplete(map)
         }
       }
 
@@ -125,7 +125,7 @@ class EmbeddedPaymentElementView(
               createIntentCallback = { confirmationToken ->
                 val stripeSdkModule =
                   try {
-                    requireStripeSdkModule()
+                    requireStripePaymentsModule()
                   } catch (_: IllegalArgumentException) {
                     return@Builder CreateIntentResult.Failure(
                       cause =
@@ -173,7 +173,7 @@ class EmbeddedPaymentElementView(
               createIntentCallback = { paymentMethod, shouldSavePaymentMethod ->
                 val stripeSdkModule =
                   try {
-                    requireStripeSdkModule()
+                    requireStripePaymentsModule()
                   } catch (_: IllegalArgumentException) {
                     return@Builder CreateIntentResult.Failure(
                       cause =
@@ -221,7 +221,7 @@ class EmbeddedPaymentElementView(
               EmbeddedPaymentElement.RowSelectionBehavior.default()
             } else {
               EmbeddedPaymentElement.RowSelectionBehavior.immediateAction {
-                requireStripeSdkModule().eventEmitter.emitEmbeddedPaymentElementRowSelectionImmediateAction()
+                requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementRowSelectionImmediateAction()
               }
             },
           )
@@ -277,7 +277,7 @@ class EmbeddedPaymentElementView(
           Arguments.createMap().apply {
             putMap("paymentOption", optMap)
           }
-        requireStripeSdkModule().eventEmitter.emitEmbeddedPaymentElementDidUpdatePaymentOption(payload)
+        requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementDidUpdatePaymentOption(payload)
       }
     }
 
@@ -339,7 +339,7 @@ class EmbeddedPaymentElementView(
       Arguments.createMap().apply {
         putDouble("height", height.toDouble())
       }
-    requireStripeSdkModule().eventEmitter.emitEmbeddedPaymentElementDidUpdateHeight(params)
+    requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementDidUpdateHeight(params)
   }
 
   private fun handleConfigureResult(result: EmbeddedPaymentElement.ConfigureResult) {
@@ -352,7 +352,7 @@ class EmbeddedPaymentElementView(
           Arguments.createMap().apply {
             putString("message", msg)
           }
-        requireStripeSdkModule().eventEmitter.emitEmbeddedPaymentElementLoadingFailed(payload)
+        requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementLoadingFailed(payload)
       }
     }
   }
@@ -364,7 +364,7 @@ class EmbeddedPaymentElementView(
           Arguments.createMap().apply {
             putString("status", "succeeded")
           }
-        requireStripeSdkModule().eventEmitter.emitEmbeddedPaymentElementUpdateComplete(payload)
+        requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementUpdateComplete(payload)
       }
       is EmbeddedPaymentElement.ConfigureResult.Failed -> {
         emitUpdateFailed(result.error)
@@ -386,7 +386,7 @@ class EmbeddedPaymentElementView(
 
   private fun emitUpdateFailed(error: Throwable) {
     emitEmbeddedLoadingFailed(error)
-    requireStripeSdkModule().eventEmitter.emitEmbeddedPaymentElementUpdateComplete(null)
+    requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementUpdateComplete(null)
   }
 
   private fun emitEmbeddedLoadingFailed(error: Throwable) {
@@ -395,7 +395,7 @@ class EmbeddedPaymentElementView(
       Arguments.createMap().apply {
         putString("message", msg)
       }
-    requireStripeSdkModule().eventEmitter.emitEmbeddedPaymentElementLoadingFailed(payload)
+    requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementLoadingFailed(payload)
   }
 
   // APIs
@@ -421,7 +421,7 @@ class EmbeddedPaymentElementView(
     events.trySend(Event.ClearPaymentOption)
   }
 
-  internal fun confirmCustomPaymentMethod(
+  fun confirmCustomPaymentMethod(
     customPaymentMethod: PaymentSheet.CustomPaymentMethod,
     billingDetails: PaymentMethod.BillingDetails,
   ) {
@@ -439,9 +439,9 @@ class EmbeddedPaymentElementView(
 
     val stripeSdkModule =
       try {
-        requireStripeSdkModule()
+        requireStripePaymentsModule()
       } catch (ex: IllegalArgumentException) {
-        Log.e("StripeReactNative", "StripeSdkModule not found for CPM callback", ex)
+        Log.e("StripeReactNative", "StripePaymentsModule not found for CPM callback", ex)
         CustomPaymentMethodActivity.finishCurrent()
         return
       }
@@ -489,10 +489,11 @@ class EmbeddedPaymentElementView(
   }
 
   private fun bindInstalledClient() {
-    reactContext.getNativeModule(StripeSdkModule::class.java)?.bindInstalledClient()
+    reactContext.getNativeModule(StripePaymentsModule::class.java)?.bindInstalledClient()
   }
 
-  private fun requireStripeSdkModule() = requireNotNull(reactContext.getNativeModule(StripeSdkModule::class.java))
+  private fun requireStripePaymentsModule() =
+    requireNotNull(reactContext.getNativeModule(StripePaymentsModule::class.java))
 
   private companion object {
     const val CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS = 100L

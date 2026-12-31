@@ -118,7 +118,7 @@ class EmbeddedPaymentElementViewManager :
     ExperimentalAllowsRemovalOfLastSavedPaymentMethodApi::class,
     CardFundingFilteringPrivatePreview::class,
   )
-  internal fun parseElementConfiguration(
+  fun parseElementConfiguration(
     map: ReadableMap,
     context: Context,
   ): EmbeddedPaymentElement.Configuration {
@@ -181,7 +181,7 @@ class EmbeddedPaymentElementViewManager :
     return configurationBuilder.build()
   }
 
-  internal fun parseIntentConfiguration(map: ReadableMap): PaymentSheet.IntentConfiguration {
+  fun parseIntentConfiguration(map: ReadableMap): PaymentSheet.IntentConfiguration {
     val intentConfig = buildIntentConfiguration(map)
     return intentConfig ?: throw IllegalArgumentException("IntentConfiguration is null")
   }
@@ -212,7 +212,7 @@ class EmbeddedPaymentElementViewManager :
     }
   }
 
-  internal fun jsonToWritableMap(json: JSONObject): WritableMap {
+  fun jsonToWritableMap(json: JSONObject): WritableMap {
     val map = Arguments.createMap()
     val keys = json.keys()
     while (keys.hasNext()) {
@@ -251,7 +251,7 @@ class EmbeddedPaymentElementViewManager :
   }
 }
 
-internal fun mapToRowSelectionBehaviorType(map: ReadableMap?): RowSelectionBehaviorType {
+fun mapToRowSelectionBehaviorType(map: ReadableMap?): RowSelectionBehaviorType {
   val rowSelectionBehavior =
     map
       ?.getMap("rowSelectionBehavior")

@@ -27,10 +27,11 @@ import {
 
 import React from 'react';
 import { addListener } from '../events';
-import NativeEmbeddedPaymentElement, {
-  Commands,
-  NativeProps,
-} from '../specs/NativeEmbeddedPaymentElement';
+import {
+  NativeEmbeddedPaymentElement,
+  NativeEmbeddedPaymentElementCommands as Commands,
+  type NativeEmbeddedPaymentElementProps as NativeProps,
+} from '@stripe/react-native-payments';
 
 // -----------------------------------------------------------------------------
 // Types

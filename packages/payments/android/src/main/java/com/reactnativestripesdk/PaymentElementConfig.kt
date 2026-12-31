@@ -14,7 +14,7 @@ import com.stripe.android.paymentsheet.CardFundingFilteringPrivatePreview
 import com.stripe.android.paymentsheet.PaymentSheet
 
 @Throws(PaymentSheetException::class)
-internal fun buildIntentConfiguration(intentConfigurationParams: ReadableMap?): PaymentSheet.IntentConfiguration? {
+fun buildIntentConfiguration(intentConfigurationParams: ReadableMap?): PaymentSheet.IntentConfiguration? {
   if (intentConfigurationParams == null) {
     return null
   }
@@ -74,7 +74,7 @@ private fun buildIntentConfigurationMode(modeParams: ReadableMap): PaymentSheet.
       )
   }
 
-internal fun buildLinkConfig(params: ReadableMap?): PaymentSheet.LinkConfiguration {
+fun buildLinkConfig(params: ReadableMap?): PaymentSheet.LinkConfiguration {
   if (params == null) {
     return PaymentSheet.LinkConfiguration()
   }
@@ -93,7 +93,7 @@ private fun mapStringToLinkDisplay(value: String?): PaymentSheet.LinkConfigurati
     else -> PaymentSheet.LinkConfiguration.Display.Automatic
   }
 
-internal fun mapToTermsDisplay(params: ReadableMap?): Map<PaymentMethod.Type, PaymentSheet.TermsDisplay>? {
+fun mapToTermsDisplay(params: ReadableMap?): Map<PaymentMethod.Type, PaymentSheet.TermsDisplay>? {
   val termsDisplayMap = params?.getMap("termsDisplay") ?: return null
   val result = mutableMapOf<PaymentMethod.Type, PaymentSheet.TermsDisplay>()
   termsDisplayMap.forEachKey { code ->
@@ -123,7 +123,7 @@ private val mapIntToButtonType =
     1001 to PaymentSheet.GooglePayConfiguration.ButtonType.Plain,
   )
 
-internal fun buildGooglePayConfig(params: ReadableMap?): PaymentSheet.GooglePayConfiguration? {
+fun buildGooglePayConfig(params: ReadableMap?): PaymentSheet.GooglePayConfiguration? {
   if (params == null || params.isEmpty()) {
     return null
   }
@@ -153,7 +153,7 @@ internal fun buildGooglePayConfig(params: ReadableMap?): PaymentSheet.GooglePayC
 }
 
 @Throws(PaymentSheetException::class)
-internal fun buildCustomerConfiguration(map: ReadableMap?): PaymentSheet.CustomerConfiguration? {
+fun buildCustomerConfiguration(map: ReadableMap?): PaymentSheet.CustomerConfiguration? {
   val customerId = map?.getString("customerId").orEmpty()
   val customerEphemeralKeySecret = map?.getString("customerEphemeralKeySecret").orEmpty()
   val customerSessionClientSecret = map?.getString("customerSessionClientSecret").orEmpty()
@@ -178,7 +178,7 @@ internal fun buildCustomerConfiguration(map: ReadableMap?): PaymentSheet.Custome
   }
 }
 
-internal fun buildBillingDetails(map: ReadableMap?): PaymentSheet.BillingDetails? {
+fun buildBillingDetails(map: ReadableMap?): PaymentSheet.BillingDetails? {
   if (map == null) {
     return null
   }
@@ -200,7 +200,7 @@ internal fun buildBillingDetails(map: ReadableMap?): PaymentSheet.BillingDetails
   )
 }
 
-internal fun buildBillingDetailsCollectionConfiguration(
+fun buildBillingDetailsCollectionConfiguration(
   map: ReadableMap?
 ): PaymentSheet.BillingDetailsCollectionConfiguration =
   PaymentSheet.BillingDetailsCollectionConfiguration(
@@ -231,7 +231,7 @@ internal fun mapToAddressCollectionMode(
     else -> PaymentSheet.BillingDetailsCollectionConfiguration.AddressCollectionMode.Automatic
   }
 
-internal fun mapToCardBrandAcceptance(
+fun mapToCardBrandAcceptance(
   params: ReadableMap?,
   key: String = "cardBrandAcceptance",
 ): PaymentSheet.CardBrandAcceptance {
@@ -270,7 +270,7 @@ internal fun mapToCardBrandCategory(brand: String): PaymentSheet.CardBrandAccept
   }
 
 @OptIn(CardFundingFilteringPrivatePreview::class)
-internal fun mapToAllowedCardFundingTypes(params: ReadableMap?): List<PaymentSheet.CardFundingType>? {
+fun mapToAllowedCardFundingTypes(params: ReadableMap?): List<PaymentSheet.CardFundingType>? {
   val cardFundingFiltering = params?.getMap("cardFundingFiltering") ?: return null
   val allowedTypes = cardFundingFiltering.getStringList("allowedCardFundingTypes") ?: return null
 
@@ -284,4 +284,43 @@ internal fun mapToAllowedCardFundingTypes(params: ReadableMap?): List<PaymentShe
         else -> null
       }
     }.ifEmpty { null }
+}
+
+internal fun mapToSetupFutureUse(type: String?): PaymentSheet.IntentConfiguration.SetupFutureUse? =
+  when (type) {
+    "OffSession" -> PaymentSheet.IntentConfiguration.SetupFutureUse.OffSession
+    "OnSession" -> PaymentSheet.IntentConfiguration.SetupFutureUse.OnSession
+    "None" -> PaymentSheet.IntentConfiguration.SetupFutureUse.None
+    else -> null
+  }
+
+internal fun mapToCaptureMethod(type: String?): PaymentSheet.IntentConfiguration.CaptureMethod =
+  when (type) {
+    "Automatic" -> PaymentSheet.IntentConfiguration.CaptureMethod.Automatic
+    "Manual" -> PaymentSheet.IntentConfiguration.CaptureMethod.Manual
+    "AutomaticAsync" -> PaymentSheet.IntentConfiguration.CaptureMethod.AutomaticAsync
+    else -> PaymentSheet.IntentConfiguration.CaptureMethod.Automatic
+  }
+
+@OptIn(PaymentMethodOptionsSetupFutureUsagePreview::class)
+internal fun mapToPaymentMethodOptions(
+  options: ReadableMap?,
+): PaymentSheet.IntentConfiguration.Mode.Payment.PaymentMethodOptions? {
+  val sfuMap = options?.getMap("setupFutureUsageValues")
+  val paymentMethodToSfuMap =
+    mutableMapOf<PaymentMethod.Type, PaymentSheet.IntentConfiguration.SetupFutureUse>()
+  sfuMap?.forEachKey { code ->
+    val sfuValue = mapToSetupFutureUse(sfuMap.getString(code))
+    val paymentMethodType = PaymentMethod.Type.fromCode(code)
+    if (paymentMethodType != null && sfuValue != null) {
+      paymentMethodToSfuMap[paymentMethodType] = sfuValue
+    }
+  }
+  return if (paymentMethodToSfuMap.isNotEmpty()) {
+    PaymentSheet.IntentConfiguration.Mode.Payment.PaymentMethodOptions(
+      setupFutureUsageValues = paymentMethodToSfuMap,
+    )
+  } else {
+    null
+  }
 }

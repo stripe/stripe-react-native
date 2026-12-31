@@ -1,15 +1,15 @@
 #import "EmbeddedPaymentElementViewComponentView.h"
 
-#import <react/renderer/components/rnstripe/ComponentDescriptors.h>
-#import <react/renderer/components/rnstripe/EventEmitters.h>
-#import <react/renderer/components/rnstripe/Props.h>
-#import <react/renderer/components/rnstripe/RCTComponentViewHelpers.h>
+#import <react/renderer/components/rnstripepayments/ComponentDescriptors.h>
+#import <react/renderer/components/rnstripepayments/EventEmitters.h>
+#import <react/renderer/components/rnstripepayments/Props.h>
+#import <react/renderer/components/rnstripepayments/RCTComponentViewHelpers.h>
 
 #import <React/RCTConversions.h>
 #import <React/RCTFabricComponentsPlugins.h>
 
 #import "StripeNewArchConversions.h"
-#import "StripeSwiftInterop.h"
+#import "../StripeSwiftInterop.h"
 
 using namespace facebook::react;
 
@@ -53,8 +53,8 @@ using namespace facebook::react;
 // These commands are declared on the shared `NativeEmbeddedPaymentElement`
 // component spec because Android targets its mounted Compose view directly.
 // iOS does not handle EPE actions through this view: the view only hosts
-// `StripeSdkImpl.shared.embeddedInstance.view`, while create/update/confirm/
-// clear are routed through `StripeSdkImpl` module methods. The no-op methods
+// the payments `StripeSdkImpl.shared.embeddedInstance.view`, while create/update/confirm/
+// clear are routed through the root package's `StripeSdkImpl` module methods. The no-op methods
 // keep the generated Fabric command protocol satisfied on iOS.
 - (void)clearPaymentOption
 {

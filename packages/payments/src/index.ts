@@ -9,6 +9,11 @@ import {
   Commands as NativeCardFormCommands,
   type FocusChangeEvent as NativeCardFormFocusChangeEvent,
 } from './specs/NativeCardForm';
+import {
+  default as NativeEmbeddedPaymentElement,
+  Commands as NativeEmbeddedPaymentElementCommands,
+  type NativeProps as NativeEmbeddedPaymentElementProps,
+} from './specs/NativeEmbeddedPaymentElement';
 
 export { PaymentIntent };
 export { default as NativeAuBECSDebitForm } from './specs/NativeAuBECSDebitForm';
@@ -19,6 +24,11 @@ export {
   NativeCardField,
   NativeCardFieldCommands,
   type NativeCardFieldFocusChangeEvent,
+};
+export {
+  NativeEmbeddedPaymentElement,
+  NativeEmbeddedPaymentElementCommands,
+  type NativeEmbeddedPaymentElementProps,
 };
 export {
   NativeCardForm,

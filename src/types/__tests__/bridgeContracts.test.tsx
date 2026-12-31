@@ -32,7 +32,7 @@ import { PlatformPayButton } from '../../components/PlatformPayButton';
 import NativeApplePayButton from '../../specs/NativeApplePayButton';
 import { AddToWalletButton } from '../../components/AddToWalletButton';
 import NativeAddToWalletButton from '../../specs/NativeAddToWalletButton';
-import NativeEmbeddedPaymentElement from '../../specs/NativeEmbeddedPaymentElement';
+import { NativeEmbeddedPaymentElement } from '@stripe/react-native-payments';
 import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
 import NativeOnrampSdk from '../../specs/NativeOnrampSdkModule';
 import * as stripe from '../../functions';

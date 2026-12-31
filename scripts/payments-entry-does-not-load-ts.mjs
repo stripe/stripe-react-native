@@ -141,6 +141,8 @@ for (const name of [
   'NativeStripeContainer',
   'NativePaymentMethodMessagingElement',
   'NativeAddressSheet',
+  'NativeEmbeddedPaymentElement',
+  'NativeEmbeddedPaymentElementCommands',
   'PaymentIntent',
 ]) {
   if (payments[name] === undefined) {

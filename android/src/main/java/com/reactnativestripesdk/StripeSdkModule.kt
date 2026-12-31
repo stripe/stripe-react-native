@@ -141,9 +141,13 @@ class StripeSdkModule(
 
   @Volatile private var checkoutControllersInvalidated = false
 
-  internal var embeddedIntentCreationCallback = CompletableDeferred<ReadableMap>()
-  internal var embeddedConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
-  internal val customPaymentMethodResults = CallbackRegistry<ReadableMap>()
+  private val fallbackCustomPaymentMethodResults = CallbackRegistry<ReadableMap>()
+
+  internal val customPaymentMethodResults: CallbackRegistry<ReadableMap>
+    get() =
+      paymentsModuleOrNull()?.customPaymentMethodResults
+        ?: fallbackCustomPaymentMethodResults
+
   internal var paymentSheetConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
 
   internal val composeCompatView: StripeAbstractComposeView.CompatView?
@@ -419,7 +423,7 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
-    embeddedIntentCreationCallback.complete(params)
+    paymentsModuleOrNull()?.embeddedIntentCreationCallback?.complete(params)
     paymentSheetManager?.paymentSheetIntentCreationCallback?.complete(params)
     promise.resolve(null)
   }
@@ -446,7 +450,7 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
-    embeddedConfirmationTokenCreationCallback.complete(params)
+    paymentsModuleOrNull()?.embeddedConfirmationTokenCreationCallback?.complete(params)
     paymentSheetConfirmationTokenCreationCallback.complete(params)
     paymentSheetManager?.paymentSheetConfirmationTokenCreationCallback?.complete(params)
     promise.resolve(null)

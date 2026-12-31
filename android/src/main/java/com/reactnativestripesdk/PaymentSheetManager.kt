@@ -35,7 +35,6 @@ import com.reactnativestripesdk.utils.PromiseViewModel
 import com.reactnativestripesdk.utils.StripeUIManager
 import com.reactnativestripesdk.utils.createError
 import com.reactnativestripesdk.utils.createResult
-import com.reactnativestripesdk.utils.forEachKey
 import com.reactnativestripesdk.utils.getBooleanOr
 import com.reactnativestripesdk.utils.getIntegerList
 import com.reactnativestripesdk.utils.getStringList
@@ -50,7 +49,6 @@ import com.stripe.android.model.PaymentMethod
 import com.stripe.android.paymentelement.ConfirmCustomPaymentMethodCallback
 import com.stripe.android.paymentelement.CreateIntentWithConfirmationTokenCallback
 import com.stripe.android.paymentelement.CustomPaymentMethodResultHandler
-import com.stripe.android.paymentelement.PaymentMethodOptionsSetupFutureUsagePreview
 import com.stripe.android.paymentsheet.CardFundingFilteringPrivatePreview
 import com.stripe.android.paymentsheet.CreateIntentCallback
 import com.stripe.android.paymentsheet.CreateIntentResult
@@ -800,44 +798,6 @@ fun mapToPaymentMethodLayout(str: String?): PaymentSheet.PaymentMethodLayout =
     "Vertical" -> PaymentSheet.PaymentMethodLayout.Vertical
     else -> PaymentSheet.PaymentMethodLayout.Automatic
   }
-
-internal fun mapToSetupFutureUse(type: String?): PaymentSheet.IntentConfiguration.SetupFutureUse? =
-  when (type) {
-    "OffSession" -> PaymentSheet.IntentConfiguration.SetupFutureUse.OffSession
-    "OnSession" -> PaymentSheet.IntentConfiguration.SetupFutureUse.OnSession
-    "None" -> PaymentSheet.IntentConfiguration.SetupFutureUse.None
-    else -> null
-  }
-
-internal fun mapToCaptureMethod(type: String?): PaymentSheet.IntentConfiguration.CaptureMethod =
-  when (type) {
-    "Automatic" -> PaymentSheet.IntentConfiguration.CaptureMethod.Automatic
-    "Manual" -> PaymentSheet.IntentConfiguration.CaptureMethod.Manual
-    "AutomaticAsync" -> PaymentSheet.IntentConfiguration.CaptureMethod.AutomaticAsync
-    else -> PaymentSheet.IntentConfiguration.CaptureMethod.Automatic
-  }
-
-@OptIn(PaymentMethodOptionsSetupFutureUsagePreview::class)
-internal fun mapToPaymentMethodOptions(
-  options: ReadableMap?
-): PaymentSheet.IntentConfiguration.Mode.Payment.PaymentMethodOptions? {
-  val sfuMap = options?.getMap("setupFutureUsageValues")
-  val paymentMethodToSfuMap = mutableMapOf<PaymentMethod.Type, PaymentSheet.IntentConfiguration.SetupFutureUse>()
-  sfuMap?.forEachKey { code ->
-    val sfuValue = mapToSetupFutureUse(sfuMap.getString(code))
-    val paymentMethodType = PaymentMethod.Type.fromCode(code)
-    if (paymentMethodType != null && sfuValue != null) {
-      paymentMethodToSfuMap[paymentMethodType] = sfuValue
-    }
-  }
-  return if (paymentMethodToSfuMap.isNotEmpty()) {
-    PaymentSheet.IntentConfiguration.Mode.Payment.PaymentMethodOptions(
-      setupFutureUsageValues = paymentMethodToSfuMap,
-    )
-  } else {
-    null
-  }
-}
 
 internal fun handleFlowControllerConfigured(
   success: Boolean,

@@ -38,8 +38,8 @@ import java.util.concurrent.TimeUnit
 internal class ModuleReactContext : BridgeReactContext(RuntimeEnvironment.getApplication()) {
   var module: NativeModule? = null
 
-  @Suppress("UNCHECKED_CAST")
-  override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? = module as T?
+  override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? =
+    module?.takeIf { nativeModuleInterface.isInstance(it) }?.let { nativeModuleInterface.cast(it) }
 }
 
 internal object CustomerSheetAndPlatformPayRunners {

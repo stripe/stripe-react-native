@@ -219,7 +219,7 @@ class ReactNativeCustomerSessionProviderTest {
     val context: BridgeReactContext = object : BridgeReactContext(RuntimeEnvironment.getApplication()) {
       override fun hasActiveReactInstance(): Boolean = true
       override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? =
-        nativeModuleInterface.cast(module)
+        if (nativeModuleInterface.isInstance(module)) nativeModuleInterface.cast(module) else null
 
       override fun <T : JavaScriptModule> getJSModule(jsInterface: Class<T>): T =
         requireNotNull(jsInterface.cast(emitter))

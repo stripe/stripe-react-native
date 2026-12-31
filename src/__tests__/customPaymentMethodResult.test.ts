@@ -15,10 +15,9 @@ jest.mock('../specs/NativeStripeSdkModule', () => ({
     createEmbeddedPaymentElement: jest.fn(),
   },
 }));
-jest.mock('../specs/NativeEmbeddedPaymentElement', () => ({
-  __esModule: true,
-  default: {},
-  Commands: {},
+jest.mock('@stripe/react-native-payments', () => ({
+  NativeEmbeddedPaymentElement: {},
+  NativeEmbeddedPaymentElementCommands: {},
 }));
 
 const native = jest.mocked(NativeStripeSdk);
