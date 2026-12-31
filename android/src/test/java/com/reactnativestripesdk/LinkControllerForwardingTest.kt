@@ -42,13 +42,14 @@ class LinkControllerForwardingTest {
       paymentsModule = StripePaymentsModule(context)
       try {
         val promise = FakePromise()
-        module.initLinkController(JavaOnlyMap.of("email", "jenny@example.com"), promise)
+        module.initLinkController(JavaOnlyMap.of("merchantDisplayName", "Example Ltd."), promise)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         val result = promise.resolveCalls.asChannel().tryReceive().getOrNull()?.value as ReadableMap
         assertThat(result.getMap("error")?.getString("message"))
-          .isEqualTo("merchantDisplayName is required.")
+          .isEqualTo("Activity is not available. Retry this method.")
         assertThat(
           ReflectionHelpers.getField<LinkControllerManager?>(paymentsModule, "linkControllerManager"),
-        ).isNotNull()
+        ).isNull()
       } finally {
         module.invalidate()
         paymentsModule.invalidate()

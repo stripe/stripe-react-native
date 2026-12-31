@@ -34,20 +34,72 @@ extension StripeSdkImpl {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
+        runOnMain { [weak self] in
+            self?.startInitLinkController(params, resolver: resolve, rejecter: reject)
+        }
+    }
+
+    private func startInitLinkController(
+        _ params: NSDictionary,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
         let email = params["email"] as? String
         let phoneNumber = params["phoneNumber"] as? String
         let (configuration, appearance) = Self.buildLinkConfiguration(params)
 
+        // LinkController.create uses a completion handler. Start it now, and
+        // cancel this init if a newer one starts or the module is invalidated.
+        cancelLinkControllerInit?()
+        var cancelled = false
+        cancelLinkControllerInit = { cancelled = true }
         createLinkController(appearance, configuration) { [weak self] result in
-            switch result {
-            case .success(let controller):
-                self?.linkController = controller
-                self?.linkControllerEmail = email
-                self?.linkControllerPhone = phoneNumber
-                resolve([:])
-            case .failure(let error):
-                resolve(Errors.createError(ErrorType.Failed, error))
+            self?.runOnMain {
+                // A newer init owns the controller. Publishing this result would
+                // replace it, including email and phone captured for that newer init.
+                guard let self, !cancelled else {
+                    resolve(Errors.createError(ErrorType.Failed, "This Link controller was replaced before initialization finished."))
+                    return
+                }
+                switch result {
+                case .success(let controller):
+                    // A new controller replaces the current one. Answer any open
+                    // present or confirm now so those promises cannot hang, and
+                    // so a late result cannot settle the next call.
+                    self.settleOpenLinkCalls()
+                    self.linkController = controller
+                    self.linkControllerEmail = email
+                    self.linkControllerPhone = phoneNumber
+                    resolve([:])
+                case .failure(let error):
+                    resolve(Errors.createError(ErrorType.Failed, error))
+                }
             }
+        }
+    }
+
+    private func runOnMain(_ work: @escaping () -> Void) {
+        if Thread.isMainThread {
+            work()
+        } else {
+            DispatchQueue.main.async(execute: work)
+        }
+    }
+
+    @objc public func invalidateLinkController() {
+        let invalidate = { [weak self] in
+            guard let self else { return }
+            self.cancelLinkControllerInit?()
+            self.cancelLinkControllerInit = nil
+            self.settleOpenLinkCalls()
+            self.linkController = nil
+            self.linkControllerEmail = nil
+            self.linkControllerPhone = nil
+        }
+        if Thread.isMainThread {
+            invalidate()
+        } else {
+            DispatchQueue.main.async(execute: invalidate)
         }
     }
 
@@ -101,10 +153,24 @@ extension StripeSdkImpl {
         _ resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
+        runOnMain { [weak self] in
+            self?.startPresentLinkController(resolve, rejecter: reject)
+        }
+    }
+
+    private func startPresentLinkController(
+        _ resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
         guard let controller = linkController else {
             resolve(Errors.createError(ErrorType.Failed, "LinkController has not been initialized. Call initLinkController first."))
             return
         }
+        if linkControllerPresentResolver != nil {
+            resolve(Errors.createError(ErrorType.Failed, "A Link presentation is already in progress."))
+            return
+        }
+        linkControllerPresentResolver = resolve
 
         Task { @MainActor in
             let presentingViewController = findViewControllerPresenter(
@@ -115,21 +181,28 @@ extension StripeSdkImpl {
                 email: linkControllerEmail ?? "",
                 phoneNumber: linkControllerPhone,
                 from: presentingViewController
-            ) { result in
-                switch result {
-                case .success(.completed(let paymentMethod)):
-                    var response: [String: Any] = [:]
-                    if let paymentMethodDict = Mappers.mapFromPaymentMethod(paymentMethod) {
-                        response["paymentMethod"] = paymentMethodDict
+            ) { [weak self] result in
+                self?.runOnMain {
+                    // A late result counts only for the controller that is still current.
+                    guard let self, self.linkController === controller, let resolve = self.linkControllerPresentResolver else {
+                        return
                     }
-                    if let preview = controller.paymentMethodPreview {
-                        response["paymentMethodPreview"] = Self.mapLinkPaymentMethodPreview(preview)
+                    self.linkControllerPresentResolver = nil
+                    switch result {
+                    case .success(.completed(let paymentMethod)):
+                        var response: [String: Any] = [:]
+                        if let paymentMethodDict = Mappers.mapFromPaymentMethod(paymentMethod) {
+                            response["paymentMethod"] = paymentMethodDict
+                        }
+                        if let preview = controller.paymentMethodPreview {
+                            response["paymentMethodPreview"] = Self.mapLinkPaymentMethodPreview(preview)
+                        }
+                        resolve(response)
+                    case .success(.canceled):
+                        resolve(Errors.createError(ErrorType.Canceled, "The customer canceled the Link flow."))
+                    case .failure(let error):
+                        resolve(Errors.createError(ErrorType.Failed, error))
                     }
-                    resolve(response)
-                case .success(.canceled):
-                    resolve(Errors.createError(ErrorType.Canceled, "The customer canceled the Link flow."))
-                case .failure(let error):
-                    resolve(Errors.createError(ErrorType.Failed, error))
                 }
             }
         }
@@ -137,6 +210,16 @@ extension StripeSdkImpl {
 
     @objc(confirmLinkControllerSetupIntent:resolver:rejecter:)
     public func confirmLinkControllerSetupIntent(
+        _ params: NSDictionary,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        runOnMain { [weak self] in
+            self?.startConfirmLinkControllerSetupIntent(params, resolver: resolve, rejecter: reject)
+        }
+    }
+
+    private func startConfirmLinkControllerSetupIntent(
         _ params: NSDictionary,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
@@ -150,6 +233,11 @@ extension StripeSdkImpl {
             resolve(Errors.createError(ErrorType.Failed, "LinkController has not been initialized. Call initLinkController first."))
             return
         }
+        if linkControllerConfirmResolver != nil {
+            resolve(Errors.createError(ErrorType.Failed, "A Link SetupIntent confirmation is already in progress."))
+            return
+        }
+        linkControllerConfirmResolver = resolve
 
         Task { @MainActor in
             let presentingViewController = findViewControllerPresenter(
@@ -159,17 +247,32 @@ extension StripeSdkImpl {
             controller.confirmSetupIntent(
                 clientSecret: clientSecret,
                 from: presentingViewController
-            ) { result in
-                switch result {
-                case .success(.completed):
-                    resolve([:])
-                case .success(.canceled):
-                    resolve(Errors.createError(ErrorType.Canceled, "The customer canceled SetupIntent confirmation."))
-                case .failure(let error):
-                    resolve(Errors.createError(ErrorType.Failed, error))
+            ) { [weak self] result in
+                self?.runOnMain {
+                    guard let self, self.linkController === controller, let resolve = self.linkControllerConfirmResolver else {
+                        return
+                    }
+                    self.linkControllerConfirmResolver = nil
+                    switch result {
+                    case .success(.completed):
+                        resolve([:])
+                    case .success(.canceled):
+                        resolve(Errors.createError(ErrorType.Canceled, "The customer canceled SetupIntent confirmation."))
+                    case .failure(let error):
+                        resolve(Errors.createError(ErrorType.Failed, error))
+                    }
                 }
             }
         }
+    }
+
+    private func settleOpenLinkCalls() {
+        let present = linkControllerPresentResolver
+        let confirm = linkControllerConfirmResolver
+        linkControllerPresentResolver = nil
+        linkControllerConfirmResolver = nil
+        present?(Errors.createError(ErrorType.Failed, "LinkController was destroyed."))
+        confirm?(Errors.createError(ErrorType.Failed, "The Link SetupIntent confirmation ended before its result was known. Check the SetupIntent status before retrying."))
     }
 
     private static func mapToLinkControllerAppearance(_ params: [String: Any?]) -> LinkAppearance {

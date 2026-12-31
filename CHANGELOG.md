@@ -38,6 +38,7 @@
 * [Fixed] Android: `confirmPayment`, `confirmSetupIntent`, `handleNextAction`, and `handleNextActionForSetup` now return a `Failed` error that says to check the intent status before retrying if the host activity is destroyed while the confirmation is open, and a second confirmation started while one is open now returns Failed.
 * [Fixed] Android: Embedded Payment Element fails a `confirm()` that cannot finish with a message to check the PaymentIntent or SetupIntent status before retrying, and a second confirm while one is open on a view with a surface id returns Failed.
 * [Changed] Android: a failed Embedded Payment Element `update()` now resolves `{ status: 'failed', message }` instead of `null`.
+* [Fixed] Link Controller now settles every promise: destroying it answers a pending present or SetupIntent confirmation, a second present or confirmation while one is open fails, and a slower older initialization no longer replaces a newer controller.
 
 ## 0.88.1 - 2026-12-22
 
