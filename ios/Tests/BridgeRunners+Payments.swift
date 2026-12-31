@@ -232,6 +232,14 @@ extension BridgeRunners {
         }
     }
 
+    private static func intentConfiguration(_ sdk: StripeReactNativePayments.StripeSdkImpl, _ params: NSDictionary?) -> Any? {
+        guard let params else { return nil }
+        switch sdk.buildIntentConfiguration(intentConfigurationParams: params) {
+        case .success(let intentConfiguration): return intentConfiguration
+        case .failure(let error): return ["error": error.message] as NSDictionary
+        }
+    }
+
     private static func intentConfiguration(_ sdk: stripe_react_native.StripeSdkImpl, _ params: NSDictionary?) -> Any? {
         guard let params else { return nil }
         switch sdk.buildIntentConfiguration(intentConfigurationParams: params) {
@@ -241,7 +249,7 @@ extension BridgeRunners {
     }
 
     private static func initPaymentSheet(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let sdk = stripe_react_native.StripeSdkImpl()
+        let sdk = StripeReactNativePayments.StripeSdkImpl()
         let params = try require(fixture.dictionary("params"), "params")
         let (_, configuration) = sdk.buildPaymentSheetConfiguration(params: params)
         let resolution = Resolution()

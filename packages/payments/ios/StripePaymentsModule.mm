@@ -32,9 +32,9 @@ RCT_EXTERN void RCTRegisterModule(Class);
 
 - (void)invalidate
 {
-  // No emitter slots yet.
   [StripePaymentsSdkImpl.shared invalidateCustomerSessionRequests];
   [StripePaymentsSdkImpl.shared invalidateCheckoutControllers];
+  [StripePaymentsSdkImpl.shared invalidateCustomPaymentMethodResults];
   [super invalidate];
 }
 

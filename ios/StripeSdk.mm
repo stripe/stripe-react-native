@@ -26,6 +26,7 @@ RCT_EXPORT_MODULE(StripeSdk)
   self = [super init];
   if (self) {
     StripeSdkImpl.shared.emitter = self;
+    StripePaymentsSdkImpl.shared.emitter = self;
   }
   return self;
 }

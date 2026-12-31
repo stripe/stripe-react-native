@@ -7,11 +7,12 @@
 
 import Foundation
 import PassKit
+import StripeCore
 import StripePaymentSheet
 
-class ApplePayUtils {
+public class ApplePayUtils {
 
-    internal class func createPaymentRequest(
+    public class func createPaymentRequest(
         merchantIdentifier: String?,
         params: NSDictionary
     ) -> (error: NSDictionary?, paymentRequest: PKPaymentRequest?) {
@@ -389,7 +390,7 @@ class ApplePayUtils {
     }
 }
 
-enum ApplePayUtilsError: Error, Equatable {
+public enum ApplePayUtilsError: Error, Equatable {
     case invalidCartSummaryItemType(String)
     case missingParameter(String?, String)
     case invalidTimeInterval(String)
@@ -431,7 +432,7 @@ extension ApplePayUtilsError: LocalizedError {
 }
 
 extension PKPaymentRequest {
-    func configureRequestType(requestParams: NSDictionary?) throws {
+    public func configureRequestType(requestParams: NSDictionary?) throws {
         #if compiler(>=5.7)
         if #available(iOS 16.0, *) {
             if let requestParams = requestParams {

@@ -2,7 +2,7 @@ import PassKit
 @testable import stripe_react_native
 @_spi(ExperimentalAllowsRemovalOfLastSavedPaymentMethodAPI) @_spi(ReactNativeSDK) @_spi(CardFundingFilteringPrivatePreview) import StripePaymentSheet
 import StripeReactNativeCore
-@testable import StripeReactNativePayments
+@_spi(CardFundingFilteringPrivatePreview) @testable import StripeReactNativePayments
 import XCTest
 
 private final class IntentErrorEmitter: NSObject, StripeSdkEmitter {
@@ -57,7 +57,7 @@ class PaymentSheetUtilsTests: XCTestCase {
                 ],
             ],
         ]
-        let handlers = StripeSdkImpl().buildCustomerHandlersForPaymentSheet(applePayParams: applePayParams)
+        let handlers = StripeReactNativePayments.StripeSdkImpl().buildCustomerHandlersForPaymentSheet(applePayParams: applePayParams)
         let handler = try XCTUnwrap(handlers?.paymentRequestHandler)
         let recurring = try XCTUnwrap(handler(PKPaymentRequest()).recurringPaymentRequest)
 
@@ -85,7 +85,7 @@ class PaymentSheetUtilsTests: XCTestCase {
                 ],
             ],
         ]
-        let handlers = StripeSdkImpl().buildCustomerHandlersForPaymentSheet(applePayParams: applePayParams)
+        let handlers = StripeReactNativePayments.StripeSdkImpl().buildCustomerHandlersForPaymentSheet(applePayParams: applePayParams)
         let handler = try XCTUnwrap(handlers?.paymentRequestHandler)
         let contexts = try XCTUnwrap(handler(PKPaymentRequest()).multiTokenContexts)
 
@@ -102,33 +102,33 @@ class PaymentSheetUtilsTests: XCTestCase {
 
     func test_mapToCollectionMode_validValues() {
         XCTAssertEqual(
-            StripeSdkImpl.mapToCollectionMode(str: "automatic"),
+            StripeReactNativePayments.StripeSdkImpl.mapToCollectionMode(str: "automatic"),
             PaymentSheet.BillingDetailsCollectionConfiguration.CollectionMode.automatic
         )
         XCTAssertEqual(
-            StripeSdkImpl.mapToCollectionMode(str: "never"),
+            StripeReactNativePayments.StripeSdkImpl.mapToCollectionMode(str: "never"),
             PaymentSheet.BillingDetailsCollectionConfiguration.CollectionMode.never
         )
         XCTAssertEqual(
-            StripeSdkImpl.mapToCollectionMode(str: "always"),
+            StripeReactNativePayments.StripeSdkImpl.mapToCollectionMode(str: "always"),
             PaymentSheet.BillingDetailsCollectionConfiguration.CollectionMode.always
         )
     }
 
     func test_mapToCollectionMode_invalidValue_defaultsToAutomatic() {
         XCTAssertEqual(
-            StripeSdkImpl.mapToCollectionMode(str: "invalid"),
+            StripeReactNativePayments.StripeSdkImpl.mapToCollectionMode(str: "invalid"),
             PaymentSheet.BillingDetailsCollectionConfiguration.CollectionMode.automatic
         )
         XCTAssertEqual(
-            StripeSdkImpl.mapToCollectionMode(str: ""),
+            StripeReactNativePayments.StripeSdkImpl.mapToCollectionMode(str: ""),
             PaymentSheet.BillingDetailsCollectionConfiguration.CollectionMode.automatic
         )
     }
 
     func test_mapToCollectionMode_nilValue_defaultsToAutomatic() {
         XCTAssertEqual(
-            StripeSdkImpl.mapToCollectionMode(str: nil),
+            StripeReactNativePayments.StripeSdkImpl.mapToCollectionMode(str: nil),
             PaymentSheet.BillingDetailsCollectionConfiguration.CollectionMode.automatic
         )
     }
@@ -137,33 +137,33 @@ class PaymentSheetUtilsTests: XCTestCase {
 
     func test_mapToAddressCollectionMode_validValues() {
         XCTAssertEqual(
-            StripeSdkImpl.mapToAddressCollectionMode(str: "automatic"),
+            StripeReactNativePayments.StripeSdkImpl.mapToAddressCollectionMode(str: "automatic"),
             PaymentSheet.BillingDetailsCollectionConfiguration.AddressCollectionMode.automatic
         )
         XCTAssertEqual(
-            StripeSdkImpl.mapToAddressCollectionMode(str: "never"),
+            StripeReactNativePayments.StripeSdkImpl.mapToAddressCollectionMode(str: "never"),
             PaymentSheet.BillingDetailsCollectionConfiguration.AddressCollectionMode.never
         )
         XCTAssertEqual(
-            StripeSdkImpl.mapToAddressCollectionMode(str: "full"),
+            StripeReactNativePayments.StripeSdkImpl.mapToAddressCollectionMode(str: "full"),
             PaymentSheet.BillingDetailsCollectionConfiguration.AddressCollectionMode.full
         )
     }
 
     func test_mapToAddressCollectionMode_invalidValue_defaultsToAutomatic() {
         XCTAssertEqual(
-            StripeSdkImpl.mapToAddressCollectionMode(str: "invalid"),
+            StripeReactNativePayments.StripeSdkImpl.mapToAddressCollectionMode(str: "invalid"),
             PaymentSheet.BillingDetailsCollectionConfiguration.AddressCollectionMode.automatic
         )
         XCTAssertEqual(
-            StripeSdkImpl.mapToAddressCollectionMode(str: ""),
+            StripeReactNativePayments.StripeSdkImpl.mapToAddressCollectionMode(str: ""),
             PaymentSheet.BillingDetailsCollectionConfiguration.AddressCollectionMode.automatic
         )
     }
 
     func test_mapToAddressCollectionMode_nilValue_defaultsToAutomatic() {
         XCTAssertEqual(
-            StripeSdkImpl.mapToAddressCollectionMode(str: nil),
+            StripeReactNativePayments.StripeSdkImpl.mapToAddressCollectionMode(str: nil),
             PaymentSheet.BillingDetailsCollectionConfiguration.AddressCollectionMode.automatic
         )
     }
@@ -172,33 +172,33 @@ class PaymentSheetUtilsTests: XCTestCase {
 
     func test_mapCaptureMethod_validValues() {
         XCTAssertEqual(
-            StripeSdkImpl.mapCaptureMethod("Automatic"),
+            StripeReactNativePayments.StripeSdkImpl.mapCaptureMethod("Automatic"),
             PaymentSheet.IntentConfiguration.CaptureMethod.automatic
         )
         XCTAssertEqual(
-            StripeSdkImpl.mapCaptureMethod("Manual"),
+            StripeReactNativePayments.StripeSdkImpl.mapCaptureMethod("Manual"),
             PaymentSheet.IntentConfiguration.CaptureMethod.manual
         )
         XCTAssertEqual(
-            StripeSdkImpl.mapCaptureMethod("AutomaticAsync"),
+            StripeReactNativePayments.StripeSdkImpl.mapCaptureMethod("AutomaticAsync"),
             PaymentSheet.IntentConfiguration.CaptureMethod.automaticAsync
         )
     }
 
     func test_mapCaptureMethod_invalidValue_defaultsToAutomatic() {
         XCTAssertEqual(
-            StripeSdkImpl.mapCaptureMethod("invalid"),
+            StripeReactNativePayments.StripeSdkImpl.mapCaptureMethod("invalid"),
             PaymentSheet.IntentConfiguration.CaptureMethod.automatic
         )
         XCTAssertEqual(
-            StripeSdkImpl.mapCaptureMethod(""),
+            StripeReactNativePayments.StripeSdkImpl.mapCaptureMethod(""),
             PaymentSheet.IntentConfiguration.CaptureMethod.automatic
         )
     }
 
     func test_mapCaptureMethod_nilValue_defaultsToAutomatic() {
         XCTAssertEqual(
-            StripeSdkImpl.mapCaptureMethod(nil),
+            StripeReactNativePayments.StripeSdkImpl.mapCaptureMethod(nil),
             PaymentSheet.IntentConfiguration.CaptureMethod.automatic
         )
     }
@@ -207,53 +207,53 @@ class PaymentSheetUtilsTests: XCTestCase {
 
     func test_setupFutureUsageFromString_validValues() {
         XCTAssertEqual(
-            StripeSdkImpl.setupFutureUsageFromString(from: "OffSession"),
+            StripeReactNativePayments.StripeSdkImpl.setupFutureUsageFromString(from: "OffSession"),
             PaymentSheet.IntentConfiguration.SetupFutureUsage.offSession
         )
         XCTAssertEqual(
-            StripeSdkImpl.setupFutureUsageFromString(from: "OnSession"),
+            StripeReactNativePayments.StripeSdkImpl.setupFutureUsageFromString(from: "OnSession"),
             PaymentSheet.IntentConfiguration.SetupFutureUsage.onSession
         )
         XCTAssertEqual(
-            StripeSdkImpl.setupFutureUsageFromString(from: "None"),
+            StripeReactNativePayments.StripeSdkImpl.setupFutureUsageFromString(from: "None"),
             PaymentSheet.IntentConfiguration.SetupFutureUsage.none
         )
     }
 
     func test_setupFutureUsageFromString_invalidValue_returnsNil() {
-        XCTAssertNil(StripeSdkImpl.setupFutureUsageFromString(from: "Unknown"))
-        XCTAssertNil(StripeSdkImpl.setupFutureUsageFromString(from: "OneTime"))
-        XCTAssertNil(StripeSdkImpl.setupFutureUsageFromString(from: "invalid"))
-        XCTAssertNil(StripeSdkImpl.setupFutureUsageFromString(from: ""))
+        XCTAssertNil(StripeReactNativePayments.StripeSdkImpl.setupFutureUsageFromString(from: "Unknown"))
+        XCTAssertNil(StripeReactNativePayments.StripeSdkImpl.setupFutureUsageFromString(from: "OneTime"))
+        XCTAssertNil(StripeReactNativePayments.StripeSdkImpl.setupFutureUsageFromString(from: "invalid"))
+        XCTAssertNil(StripeReactNativePayments.StripeSdkImpl.setupFutureUsageFromString(from: ""))
     }
 
     // MARK: - mapToLinkDisplay Tests
 
     func test_mapToLinkDisplay_validValues() {
         XCTAssertEqual(
-            StripeSdkImpl.mapToLinkDisplay(value: "automatic"),
+            StripeReactNativePayments.StripeSdkImpl.mapToLinkDisplay(value: "automatic"),
             PaymentSheet.LinkConfiguration.Display.automatic
         )
         XCTAssertEqual(
-            StripeSdkImpl.mapToLinkDisplay(value: "never"),
+            StripeReactNativePayments.StripeSdkImpl.mapToLinkDisplay(value: "never"),
             PaymentSheet.LinkConfiguration.Display.never
         )
     }
 
     func test_mapToLinkDisplay_invalidValue_defaultsToAutomatic() {
         XCTAssertEqual(
-            StripeSdkImpl.mapToLinkDisplay(value: "invalid_value"),
+            StripeReactNativePayments.StripeSdkImpl.mapToLinkDisplay(value: "invalid_value"),
             PaymentSheet.LinkConfiguration.Display.automatic
         )
         XCTAssertEqual(
-            StripeSdkImpl.mapToLinkDisplay(value: ""),
+            StripeReactNativePayments.StripeSdkImpl.mapToLinkDisplay(value: ""),
             PaymentSheet.LinkConfiguration.Display.automatic
         )
     }
 
     func test_mapToLinkDisplay_nilValue_defaultsToAutomatic() {
         XCTAssertEqual(
-            StripeSdkImpl.mapToLinkDisplay(value: nil),
+            StripeReactNativePayments.StripeSdkImpl.mapToLinkDisplay(value: nil),
             PaymentSheet.LinkConfiguration.Display.automatic
         )
     }
@@ -262,7 +262,7 @@ class PaymentSheetUtilsTests: XCTestCase {
 
     func test_mapToTermsDisplay_noTermsDisplay_returnsNil() {
         let params: NSDictionary = [:]
-        let result = StripeSdkImpl.mapToTermsDisplay(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.mapToTermsDisplay(params: params)
         XCTAssertNil(result)
     }
 
@@ -270,7 +270,7 @@ class PaymentSheetUtilsTests: XCTestCase {
         let params: NSDictionary = [
             "termsDisplay": ["card": "never"]
         ]
-        let result = StripeSdkImpl.mapToTermsDisplay(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.mapToTermsDisplay(params: params)
         XCTAssertNotNil(result)
         XCTAssertEqual(result?.count, 1)
         XCTAssertEqual(result?[.card], .never)
@@ -280,7 +280,7 @@ class PaymentSheetUtilsTests: XCTestCase {
         let params: NSDictionary = [
             "termsDisplay": ["card": "automatic"]
         ]
-        let result = StripeSdkImpl.mapToTermsDisplay(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.mapToTermsDisplay(params: params)
         XCTAssertNotNil(result)
         XCTAssertEqual(result?.count, 1)
         XCTAssertEqual(result?[.card], .automatic)
@@ -290,7 +290,7 @@ class PaymentSheetUtilsTests: XCTestCase {
         let params: NSDictionary = [
             "termsDisplay": ["card": "invalid"]
         ]
-        let result = StripeSdkImpl.mapToTermsDisplay(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.mapToTermsDisplay(params: params)
         XCTAssertNil(result)
     }
 
@@ -298,7 +298,7 @@ class PaymentSheetUtilsTests: XCTestCase {
         let params: NSDictionary = [
             "termsDisplay": ["foobar": "never"]
         ]
-        let result = StripeSdkImpl.mapToTermsDisplay(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.mapToTermsDisplay(params: params)
         XCTAssertNil(result)
     }
 
@@ -306,14 +306,14 @@ class PaymentSheetUtilsTests: XCTestCase {
         let params: NSDictionary = [
             "termsDisplay": [String: String]()
         ]
-        let result = StripeSdkImpl.mapToTermsDisplay(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.mapToTermsDisplay(params: params)
         XCTAssertNil(result)
     }
 
     // MARK: - computeCardBrandAcceptance Tests
 
     func test_computeCardBrandAcceptance_nilParams_returnsAll() {
-        let result = StripeSdkImpl.computeCardBrandAcceptance(params: [:])
+        let result = StripeReactNativePayments.StripeSdkImpl.computeCardBrandAcceptance(params: [:])
 
         // PaymentSheet.CardBrandAcceptance doesn't have public Equatable conformance,
         // so we verify by testing the behavior with a configuration
@@ -328,7 +328,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.computeCardBrandAcceptance(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.computeCardBrandAcceptance(params: params)
         XCTAssertNotNil(result)
     }
 
@@ -340,7 +340,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.computeCardBrandAcceptance(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.computeCardBrandAcceptance(params: params)
         XCTAssertNotNil(result)
     }
 
@@ -352,7 +352,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.computeCardBrandAcceptance(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.computeCardBrandAcceptance(params: params)
         XCTAssertNotNil(result)
     }
 
@@ -364,7 +364,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.computeCardBrandAcceptance(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.computeCardBrandAcceptance(params: params)
         XCTAssertNotNil(result)
     }
 
@@ -376,7 +376,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.computeCardBrandAcceptance(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.computeCardBrandAcceptance(params: params)
         XCTAssertNotNil(result)
     }
 
@@ -388,7 +388,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.computeCardBrandAcceptance(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.computeCardBrandAcceptance(params: params)
         XCTAssertNotNil(result)
     }
 
@@ -400,7 +400,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.computeCardBrandAcceptance(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.computeCardBrandAcceptance(params: params)
         XCTAssertNotNil(result)
     }
 
@@ -412,14 +412,14 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.computeCardBrandAcceptance(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.computeCardBrandAcceptance(params: params)
         XCTAssertNotNil(result)
     }
 
     // MARK: - buildPaymentMethodOptions Tests
 
     func test_buildPaymentMethodOptions_nilOptions_returnsNil() {
-        XCTAssertNil(StripeSdkImpl.buildPaymentMethodOptions(paymentMethodOptionsParams: [:]))
+        XCTAssertNil(StripeReactNativePayments.StripeSdkImpl.buildPaymentMethodOptions(paymentMethodOptionsParams: [:]))
     }
 
     func test_buildPaymentMethodOptions_validOptions() {
@@ -430,7 +430,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.buildPaymentMethodOptions(paymentMethodOptionsParams: options)
+        let result = StripeReactNativePayments.StripeSdkImpl.buildPaymentMethodOptions(paymentMethodOptionsParams: options)
         XCTAssertNotNil(result)
     }
 
@@ -439,7 +439,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             "setupFutureUsageValues": [:]
         ]
 
-        let result = StripeSdkImpl.buildPaymentMethodOptions(paymentMethodOptionsParams: options)
+        let result = StripeReactNativePayments.StripeSdkImpl.buildPaymentMethodOptions(paymentMethodOptionsParams: options)
         XCTAssertNil(result)
     }
 
@@ -451,7 +451,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.buildPaymentMethodOptions(paymentMethodOptionsParams: options)
+        let result = StripeReactNativePayments.StripeSdkImpl.buildPaymentMethodOptions(paymentMethodOptionsParams: options)
         XCTAssertNil(result)
     }
 
@@ -464,7 +464,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.buildPaymentMethodOptions(paymentMethodOptionsParams: options)
+        let result = StripeReactNativePayments.StripeSdkImpl.buildPaymentMethodOptions(paymentMethodOptionsParams: options)
         XCTAssertNotNil(result)
     }
 
@@ -476,20 +476,20 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.buildPaymentMethodOptions(paymentMethodOptionsParams: options)
+        let result = StripeReactNativePayments.StripeSdkImpl.buildPaymentMethodOptions(paymentMethodOptionsParams: options)
         XCTAssertNotNil(result)
     }
 
     // MARK: - parseCustomPaymentMethods Tests
 
     func test_parseCustomPaymentMethods_nilConfig_returnsEmptyList() {
-        let result = StripeSdkImpl.parseCustomPaymentMethods(from: [:] as NSDictionary)
+        let result = StripeReactNativePayments.StripeSdkImpl.parseCustomPaymentMethods(from: [:] as NSDictionary)
         XCTAssertTrue(result.isEmpty)
     }
 
     func test_parseCustomPaymentMethods_emptyMap_returnsEmptyList() {
         let params: NSDictionary = [:]
-        let result = StripeSdkImpl.parseCustomPaymentMethods(from: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.parseCustomPaymentMethods(from: params)
         XCTAssertTrue(result.isEmpty)
     }
 
@@ -497,7 +497,7 @@ class PaymentSheetUtilsTests: XCTestCase {
         let params: NSDictionary = [
             "someOtherKey": "value"
         ]
-        let result = StripeSdkImpl.parseCustomPaymentMethods(from: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.parseCustomPaymentMethods(from: params)
         XCTAssertTrue(result.isEmpty)
     }
 
@@ -505,7 +505,7 @@ class PaymentSheetUtilsTests: XCTestCase {
         let params: NSDictionary = [
             "customPaymentMethods": []
         ]
-        let result = StripeSdkImpl.parseCustomPaymentMethods(from: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.parseCustomPaymentMethods(from: params)
         XCTAssertTrue(result.isEmpty)
     }
 
@@ -518,7 +518,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.parseCustomPaymentMethods(from: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.parseCustomPaymentMethods(from: params)
         XCTAssertEqual(result.count, 1)
         XCTAssertEqual(result[0].id, "cpmt_test123")
     }
@@ -533,7 +533,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.parseCustomPaymentMethods(from: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.parseCustomPaymentMethods(from: params)
         XCTAssertEqual(result.count, 1)
         XCTAssertEqual(result[0].id, "cpmt_test123")
         XCTAssertEqual(result[0].subtitle, "Pay later with installments")
@@ -549,7 +549,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.parseCustomPaymentMethods(from: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.parseCustomPaymentMethods(from: params)
         XCTAssertEqual(result.count, 1)
         XCTAssertEqual(result[0].id, "cpmt_test123")
         XCTAssertTrue(result[0].disableBillingDetailCollection)
@@ -565,7 +565,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.parseCustomPaymentMethods(from: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.parseCustomPaymentMethods(from: params)
         XCTAssertEqual(result.count, 1)
         XCTAssertEqual(result[0].id, "cpmt_test123")
         XCTAssertFalse(result[0].disableBillingDetailCollection)
@@ -589,7 +589,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.parseCustomPaymentMethods(from: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.parseCustomPaymentMethods(from: params)
         XCTAssertEqual(result.count, 3)
         XCTAssertEqual(result[0].id, "cpmt_test1")
         XCTAssertEqual(result[1].id, "cpmt_test2")
@@ -611,7 +611,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             ],
         ]
 
-        let result = StripeSdkImpl.parseCustomPaymentMethods(from: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.parseCustomPaymentMethods(from: params)
         XCTAssertEqual(result.count, 2)
         XCTAssertEqual(result[0].id, "cpmt_valid")
         XCTAssertEqual(result[1].id, "cpmt_valid2")
@@ -620,15 +620,15 @@ class PaymentSheetUtilsTests: XCTestCase {
     // MARK: - validateModeType Tests
 
     func test_validateModeType_validValues() {
-        XCTAssertNil(StripeSdkImpl.validateModeType(["type": "payment", "amount": 1099, "currencyCode": "usd"]))
-        XCTAssertNil(StripeSdkImpl.validateModeType(["type": "setup"]))
+        XCTAssertNil(StripeReactNativePayments.StripeSdkImpl.validateModeType(["type": "payment", "amount": 1099, "currencyCode": "usd"]))
+        XCTAssertNil(StripeReactNativePayments.StripeSdkImpl.validateModeType(["type": "setup"]))
     }
 
     func test_validateModeType_missingOrInvalid_returnsError() {
-        XCTAssertNotNil(StripeSdkImpl.validateModeType(["amount": 1099]))
-        XCTAssertNotNil(StripeSdkImpl.validateModeType(["type": "unknown"]))
-        XCTAssertNotNil(StripeSdkImpl.validateModeType(["type": "payment"]))
-        XCTAssertNotNil(StripeSdkImpl.validateModeType(["type": "payment", "amount": 1099]))
+        XCTAssertNotNil(StripeReactNativePayments.StripeSdkImpl.validateModeType(["amount": 1099]))
+        XCTAssertNotNil(StripeReactNativePayments.StripeSdkImpl.validateModeType(["type": "unknown"]))
+        XCTAssertNotNil(StripeReactNativePayments.StripeSdkImpl.validateModeType(["type": "payment"]))
+        XCTAssertNotNil(StripeReactNativePayments.StripeSdkImpl.validateModeType(["type": "payment", "amount": 1099]))
     }
 
     // MARK: - buildIntentConfiguration captureMethod Tests
@@ -641,11 +641,11 @@ class PaymentSheetUtilsTests: XCTestCase {
             "captureMethod": "Manual",
         ]
 
-        let config = StripeSdkImpl.shared.buildIntentConfiguration(
+        let config = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(
             modeParams: modeParams,
             paymentMethodTypes: nil,
             onBehalfOf: nil,
-            captureMethod: StripeSdkImpl.mapCaptureMethod(modeParams["captureMethod"] as? String),
+            captureMethod: StripeReactNativePayments.StripeSdkImpl.mapCaptureMethod(modeParams["captureMethod"] as? String),
             useConfirmationTokenCallback: false
         )
 
@@ -666,11 +666,11 @@ class PaymentSheetUtilsTests: XCTestCase {
             "captureMethod": "AutomaticAsync",
         ]
 
-        let config = StripeSdkImpl.shared.buildIntentConfiguration(
+        let config = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(
             modeParams: modeParams,
             paymentMethodTypes: nil,
             onBehalfOf: nil,
-            captureMethod: StripeSdkImpl.mapCaptureMethod(modeParams["captureMethod"] as? String),
+            captureMethod: StripeReactNativePayments.StripeSdkImpl.mapCaptureMethod(modeParams["captureMethod"] as? String),
             useConfirmationTokenCallback: false
         )
 
@@ -688,11 +688,11 @@ class PaymentSheetUtilsTests: XCTestCase {
             "currencyCode": "usd",
         ]
 
-        let config = StripeSdkImpl.shared.buildIntentConfiguration(
+        let config = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(
             modeParams: modeParams,
             paymentMethodTypes: nil,
             onBehalfOf: nil,
-            captureMethod: StripeSdkImpl.mapCaptureMethod(modeParams["captureMethod"] as? String),
+            captureMethod: StripeReactNativePayments.StripeSdkImpl.mapCaptureMethod(modeParams["captureMethod"] as? String),
             useConfirmationTokenCallback: false
         )
 
@@ -720,7 +720,7 @@ class PaymentSheetUtilsTests: XCTestCase {
         // Reading from modeParams (correct behavior) should yield nil/automatic
         let captureMethodString = modeParams["captureMethod"] as? String
         XCTAssertNil(captureMethodString)
-        XCTAssertEqual(StripeSdkImpl.mapCaptureMethod(captureMethodString), .automatic)
+        XCTAssertEqual(StripeReactNativePayments.StripeSdkImpl.mapCaptureMethod(captureMethodString), .automatic)
 
         // Reading from top-level (old incorrect behavior) would have yielded "Manual"
         let topLevelCaptureMethod = topLevelIntentConfig["captureMethod"] as? String
@@ -730,7 +730,7 @@ class PaymentSheetUtilsTests: XCTestCase {
     // MARK: - computeAllowedCardFundingTypes Tests
 
     func test_computeAllowedCardFundingTypes_nilParams_returnsNil() {
-        let result = StripeSdkImpl.computeAllowedCardFundingTypes(params: [:])
+        let result = StripeReactNativePayments.StripeSdkImpl.computeAllowedCardFundingTypes(params: [:])
         XCTAssertNil(result)
     }
 
@@ -738,7 +738,7 @@ class PaymentSheetUtilsTests: XCTestCase {
         let params: NSDictionary = [
             "someOtherKey": "value"
         ]
-        let result = StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
         XCTAssertNil(result)
     }
 
@@ -748,7 +748,7 @@ class PaymentSheetUtilsTests: XCTestCase {
                 "allowedCardFundingTypes": ["debit"]
             ],
         ]
-        let result = StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
         XCTAssertNotNil(result)
         XCTAssertTrue(result!.contains(.debit))
         XCTAssertFalse(result!.contains(.credit))
@@ -762,7 +762,7 @@ class PaymentSheetUtilsTests: XCTestCase {
                 "allowedCardFundingTypes": ["credit"]
             ],
         ]
-        let result = StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
         XCTAssertNotNil(result)
         XCTAssertTrue(result!.contains(.credit))
         XCTAssertFalse(result!.contains(.debit))
@@ -774,7 +774,7 @@ class PaymentSheetUtilsTests: XCTestCase {
                 "allowedCardFundingTypes": ["debit", "credit", "prepaid"]
             ],
         ]
-        let result = StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
         XCTAssertNotNil(result)
         XCTAssertTrue(result!.contains(.debit))
         XCTAssertTrue(result!.contains(.credit))
@@ -788,7 +788,7 @@ class PaymentSheetUtilsTests: XCTestCase {
                 "allowedCardFundingTypes": ["debit", "credit", "prepaid", "unknown"]
             ],
         ]
-        let result = StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
         XCTAssertNotNil(result)
         XCTAssertTrue(result!.contains(.debit))
         XCTAssertTrue(result!.contains(.credit))
@@ -802,7 +802,7 @@ class PaymentSheetUtilsTests: XCTestCase {
                 "allowedCardFundingTypes": []
             ],
         ]
-        let result = StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
         XCTAssertNil(result)
     }
 
@@ -812,7 +812,7 @@ class PaymentSheetUtilsTests: XCTestCase {
                 "allowedCardFundingTypes": ["invalid", "debit", "not_a_type"]
             ],
         ]
-        let result = StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
         XCTAssertNotNil(result)
         XCTAssertTrue(result!.contains(.debit))
         XCTAssertFalse(result!.contains(.credit))
@@ -824,7 +824,7 @@ class PaymentSheetUtilsTests: XCTestCase {
                 "allowedCardFundingTypes": ["invalid", "not_valid"]
             ],
         ]
-        let result = StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.computeAllowedCardFundingTypes(params: params)
         XCTAssertNil(result)
     }
 
@@ -833,7 +833,7 @@ class PaymentSheetUtilsTests: XCTestCase {
     func test_buildIntentConfiguration_allowedAndExcludedPaymentMethodTypes() {
         let modeParams: NSDictionary = ["type": "payment", "amount": 1099, "currencyCode": "usd"]
 
-        let config = StripeSdkImpl.shared.buildIntentConfiguration(
+        let config = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(
             modeParams: modeParams,
             paymentMethodTypes: nil,
             allowedPaymentMethodTypes: ["card", "cashapp"],
@@ -851,7 +851,7 @@ class PaymentSheetUtilsTests: XCTestCase {
     func test_buildIntentConfiguration_paymentMethodTypesOnly() {
         let modeParams: NSDictionary = ["type": "payment", "amount": 1099, "currencyCode": "usd"]
 
-        let config = StripeSdkImpl.shared.buildIntentConfiguration(
+        let config = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(
             modeParams: modeParams,
             paymentMethodTypes: ["card"],
             onBehalfOf: nil,
@@ -880,7 +880,7 @@ class PaymentSheetUtilsTests: XCTestCase {
     ]
 
     func test_buildPaymentSheetConfiguration_partialAddressWithNullFields() {
-        let result = StripeSdkImpl().buildPaymentSheetConfiguration(params: partialAddressParams)
+        let result = StripeReactNativePayments.StripeSdkImpl().buildPaymentSheetConfiguration(params: partialAddressParams)
 
         XCTAssertNil(result.error)
         let address = result.configuration?.defaultBillingDetails.address
@@ -893,7 +893,7 @@ class PaymentSheetUtilsTests: XCTestCase {
     }
 
     func test_buildEmbeddedPaymentElementConfiguration_partialAddressWithNullFields() {
-        let result = StripeSdkImpl().buildEmbeddedPaymentElementConfiguration(params: partialAddressParams)
+        let result = stripe_react_native.StripeSdkImpl().buildEmbeddedPaymentElementConfiguration(params: partialAddressParams)
 
         XCTAssertNil(result.error)
         let address = result.configuration?.defaultBillingDetails.address
@@ -906,7 +906,7 @@ class PaymentSheetUtilsTests: XCTestCase {
     }
 
     func test_buildIntentConfiguration_params_missingMode() {
-        let result = StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: [:])
+        let result = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: [:])
         guard case .failure(let error) = result else {
             return XCTFail("Expected missing mode to fail")
         }
@@ -920,7 +920,7 @@ class PaymentSheetUtilsTests: XCTestCase {
         let params: NSDictionary = [
             "mode": ["type": "payment", "amount": 1099, "currencyCode": "usd"],
         ]
-        let result = StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params)
         guard case .failure(let error) = result else {
             return XCTFail("Expected a missing handler to fail")
         }
@@ -936,7 +936,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             "confirmHandler": true,
             "confirmationTokenConfirmHandler": true,
         ]
-        let result = StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params)
         guard case .failure(let error) = result else {
             return XCTFail("Expected both handlers to fail")
         }
@@ -951,7 +951,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             "mode": ["type": "unknown"],
             "confirmHandler": true,
         ]
-        let result = StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params)
         guard case .failure(let error) = result else {
             return XCTFail("Expected an invalid mode to fail")
         }
@@ -967,7 +967,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             "confirmHandler": true,
             "paymentMethodTypes": ["card"],
         ]
-        let result = StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params)
         guard case .success(let config) = result else {
             return XCTFail("Expected a valid intent configuration")
         }
@@ -981,7 +981,7 @@ class PaymentSheetUtilsTests: XCTestCase {
     }
 
     func test_initPaymentSheet_invalidIntentConfiguration_resolvesFailed() {
-        let sdk = stripe_react_native.StripeSdkImpl()
+        let sdk = StripeReactNativePayments.StripeSdkImpl()
         let params: NSDictionary = ["intentConfiguration": [:]]
         var resolved: Any?
         sdk.initPaymentSheet(params: params, resolver: { resolved = $0 }, rejecter: { _, _, _ in
