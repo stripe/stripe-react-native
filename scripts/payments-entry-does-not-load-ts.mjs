@@ -56,6 +56,9 @@ Module._load = function (request, parent, isMain) {
       useContext() {
         return null;
       },
+      forwardRef(render) {
+        return render;
+      },
       jsx() {
         return null;
       },
@@ -144,6 +147,9 @@ for (const name of [
   'PaymentMethodMessagingElement',
   'NativeAddressSheet',
   'AddressSheet',
+  'CardField',
+  'CardBrand',
+  'CardFieldInput',
   'NativeApplePayButton',
   'NativeGooglePayButton',
   'NativeCheckoutPaymentElement',

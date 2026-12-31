@@ -328,6 +328,7 @@ describe('core entry guard', () => {
         path.join(root, 'packages/core/__tests__/publicTypes.test.ts'),
         path.join(root, 'packages/core/__tests__/stripeClient.test.tsx'),
         path.join(root, 'packages/payments/__tests__/AddressSheet.test.tsx'),
+        path.join(root, 'packages/payments/__tests__/CardField.test.tsx'),
         path.join(root, 'packages/payments/__tests__/nextAction.test.ts'),
         path.join(
           root,

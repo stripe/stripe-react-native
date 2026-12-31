@@ -1,4 +1,5 @@
 import * as PaymentIntent from './types/paymentIntent';
+import * as CardFieldInput from './types/cardFieldInput';
 import {
   default as NativeCardField,
   Commands as NativeCardFieldCommands,
@@ -24,6 +25,10 @@ export type { PaymentMethodMessagingElementProps } from './PaymentMethodMessagin
 export { default as NativeAddressSheet } from './specs/NativeAddressSheet';
 export { AddressSheet } from './AddressSheet';
 export type { AddressSheetProps, CollectAddressResult } from './AddressSheet';
+export { CardField } from './CardField';
+export type { CardFieldProps } from './CardField';
+export { CardBrand } from './types/cardBrand';
+export { CardFieldInput };
 export { default as NativeApplePayButton } from './specs/NativeApplePayButton';
 export { default as NativeGooglePayButton } from './specs/NativeGooglePayButton';
 export { default as NativeCheckoutPaymentElement } from './specs/NativeCheckoutPaymentElement';
