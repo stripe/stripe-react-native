@@ -29,6 +29,15 @@ export {
   createPaymentMethod,
   createTokenForCVCUpdate,
 } from './headless';
+export {
+  useConfirmPayment,
+  useConfirmSetupIntent,
+  useHandleNextAction,
+  useHandleNextActionForSetup,
+  useCreatePaymentMethod,
+  useCreateTokenForCVCUpdate,
+} from './hooks';
+export type { HeadlessOptions, HeadlessStatus } from './hooks';
 export { default as NativeAuBECSDebitForm } from './specs/NativeAuBECSDebitForm';
 export { default as NativeStripeContainer } from './specs/NativeStripeContainer';
 export { default as NativePaymentMethodMessagingElement } from './specs/NativePaymentMethodMessagingElement';
