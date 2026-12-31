@@ -1,6 +1,5 @@
 package com.reactnativestripe.core
 
-import android.net.Uri
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.FragmentActivity
 import com.facebook.react.bridge.Arguments
@@ -8,7 +7,6 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.ReadableType
-import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.modules.systeminfo.ReactNativeVersion
@@ -234,18 +232,8 @@ class StripeSdkModule(
     url: String,
     promise: Promise,
   ) {
-    UiThreadUtil.runOnUiThread {
-      try {
-        val uri = Uri.parse(url)
-        if (url.isBlank() || uri.scheme.isNullOrEmpty()) {
-          promise.resolve(false)
-          return@runOnUiThread
-        }
-        promise.resolve(StripeURLCallbackHandler.handle(uri))
-      } catch (_: Exception) {
-        promise.resolve(false)
-      }
-    }
+    // JavaScript answers false on Android without calling this.
+    promise.resolve(false)
   }
 
   private fun configure3dSecure(params: ReadableMap) {
