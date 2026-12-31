@@ -234,7 +234,7 @@ enum CheckoutConfigurationMapper {
                 ?? colorHex(lightPalette?[key], style: "dark")
             guard light != nil || dark != nil else { return nil }
             return UIColor { traits in
-                UIColor(hexString: traits.userInterfaceStyle == .dark
+                StripeHexColor.make(traits.userInterfaceStyle == .dark
                     ? (dark ?? light!)
                     : (light ?? dark!))
             }
@@ -243,9 +243,9 @@ enum CheckoutConfigurationMapper {
               let dark = colorHex(colors[key], style: "dark") else {
             return nil
         }
-        if light == dark { return UIColor(hexString: light) }
+        if light == dark { return StripeHexColor.make(light) }
         return UIColor { traits in
-            UIColor(hexString: traits.userInterfaceStyle == .dark ? dark : light)
+            StripeHexColor.make(traits.userInterfaceStyle == .dark ? dark : light)
         }
     }
 

@@ -35,8 +35,8 @@ internal data class MappedCheckoutConfiguration(
 
 @SuppressLint("RestrictedApi")
 @OptIn(CheckoutSessionPreview::class)
-internal object CheckoutConfigurationMapper {
-  fun map(
+object CheckoutConfigurationMapper {
+  internal fun map(
     params: ReadableMap,
     context: Context,
     didSelectPaymentOption: () -> Unit,

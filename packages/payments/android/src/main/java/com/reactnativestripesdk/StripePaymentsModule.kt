@@ -6,6 +6,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.SavedStateHandle
 import com.facebook.react.ReactActivity
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -16,6 +19,12 @@ import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.module.annotations.ReactModule
 import com.reactnativestripe.core.StripeClientHolder
+import com.reactnativestripesdk.checkout.CheckoutConfigurationMapper
+import com.reactnativestripesdk.checkout.CheckoutOperationException
+import com.reactnativestripesdk.checkout.CheckoutSessionSerializer
+import com.reactnativestripesdk.checkout.NativeCheckoutControllerInstance
+import com.reactnativestripesdk.checkout.checkoutIconContext
+import com.reactnativestripesdk.checkout.rejectCheckout
 import com.reactnativestripesdk.utils.ConfirmPaymentErrorType
 import com.reactnativestripesdk.utils.CreateTokenErrorType
 import com.reactnativestripesdk.utils.DefaultActivityLifecycleCallbacks
@@ -37,6 +46,8 @@ import com.reactnativestripesdk.utils.mapToPaymentMethodType
 import com.reactnativestripesdk.utils.mapToShippingDetails
 import com.stripe.android.ApiResultCallback
 import com.stripe.android.Stripe
+import com.stripe.android.checkout.CheckoutElementsController
+import com.stripe.android.checkout.CheckoutSessionPreview
 import com.stripe.android.core.reactnative.ReactNativeSdkInternal
 import com.stripe.android.model.BankAccountTokenParams
 import com.stripe.android.model.CardParams
@@ -48,10 +59,13 @@ import com.stripe.android.paymentsheet.PaymentSheet
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 @ReactModule(name = StripePaymentsModule.NAME)
-@OptIn(ReactNativeSdkInternal::class)
+@OptIn(ReactNativeSdkInternal::class, CheckoutSessionPreview::class)
 @Suppress("TooManyFunctions")
 class StripePaymentsModule(
   reactContext: ReactApplicationContext,
@@ -68,6 +82,10 @@ class StripePaymentsModule(
   private val stripeUIManagers = mutableListOf<StripeUIManager>()
   private var paymentLauncherManager: PaymentLauncherManager? = null
   private var paymentSheetManager: PaymentSheetManager? = null
+  val checkoutControllers = mutableMapOf<String, NativeCheckoutControllerInstance>()
+  private val pendingCheckoutCreationScopes = mutableSetOf<CoroutineScope>()
+
+  @Volatile private var checkoutControllersInvalidated = false
 
   var cardFieldView: CardFieldView? = null
   var cardFormView: CardFormView? = null
@@ -84,9 +102,18 @@ class StripePaymentsModule(
     abandonPaymentLauncher(PaymentLauncherManager.MODULE_TORN_DOWN_MESSAGE)
     application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
     customPaymentMethodResults.failAll("Stripe SDK was invalidated.")
+    checkoutControllersInvalidated = true
     stripeUIManagers.forEach { it.destroy() }
     stripeUIManagers.clear()
     super.invalidate()
+    UiThreadUtil.runOnUiThread {
+      val pendingScopes = pendingCheckoutCreationScopes.toList()
+      pendingCheckoutCreationScopes.clear()
+      pendingScopes.forEach { it.cancel() }
+      val controllers = checkoutControllers.values.toList()
+      checkoutControllers.clear()
+      controllers.forEach { it.destroy() }
+    }
   }
 
   override fun addListener(eventType: String?) {
@@ -808,6 +835,338 @@ class StripePaymentsModule(
       install()
     } else {
       UiThreadUtil.runOnUiThread(install)
+    }
+  }
+
+  fun clearCheckoutLocalCustomerData(promise: Promise) {
+    CheckoutElementsController.clearLocalCustomerData(context = reactApplicationContext)
+    promise.resolve(null)
+  }
+
+  @Suppress("TooGenericExceptionCaught", "LongMethod")
+  fun createCheckout(
+    params: ReadableMap,
+    controllerId: String,
+    promise: Promise,
+  ) {
+    bindInstalledClient()
+    UiThreadUtil.runOnUiThread {
+      if (checkoutControllersInvalidated) {
+        return@runOnUiThread promise.rejectCheckout("Failed", "Stripe SDK was invalidated.", reactApplicationContext)
+      }
+      val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+      pendingCheckoutCreationScopes.add(scope)
+      scope.launch {
+        var controller: CheckoutElementsController? = null
+        var instance: NativeCheckoutControllerInstance? = null
+        try {
+          val mapped = CheckoutConfigurationMapper.map(
+            params = params,
+            context = reactApplicationContext,
+            didSelectPaymentOption = { emitCheckoutPaymentOptionSelection(controllerId) },
+          )
+          controller = CheckoutElementsController.Builder(
+            reactApplicationContext.applicationContext as Application,
+            SavedStateHandle(),
+          ).resultCallback { result ->
+            UiThreadUtil.runOnUiThread { instance?.onConfirmationResult(result) }
+          }.rowSelectionBehavior(mapped.rowSelectionBehavior)
+            // Native uses this name as its Payment Element callback identifier.
+            .integrationName("stripe-react-native-$controllerId")
+            .build()
+
+          controller.configure(mapped.clientSecret, mapped.configuration).getOrThrow()
+          val nativeSession = requireNotNull(controller.session.value) {
+            "Checkout did not return a session after configuration."
+          }
+          val serializedSession =
+            CheckoutSessionSerializer.serialize(nativeSession, reactApplicationContext.checkoutIconContext())
+          val newInstance = NativeCheckoutControllerInstance(
+            controller = controller,
+            eventEmitter = eventEmitter,
+            scope = scope,
+            initialSession = serializedSession,
+            context = reactApplicationContext,
+            isPaymentElementConfigured = params.getMap("paymentElement") != null,
+            isShippingAddressElementConfigured = params.getMap("shippingAddressElement") != null,
+            isExpressCheckoutElementConfigured = params.getMap("expressCheckoutElement") != null,
+          )
+          check(!checkoutControllersInvalidated) { "Stripe SDK was invalidated." }
+          scope.coroutineContext.ensureActive()
+          instance = newInstance
+          checkoutControllers[controllerId] = newInstance
+          newInstance.start(controllerId)
+          promise.resolve(
+            Arguments.createMap().apply {
+              putMap("session", serializedSession.copy())
+              putBoolean(
+                "isExpressCheckoutAvailable",
+                params.getMap("expressCheckoutElement") != null &&
+                  nativeSession.availableExpressCheckoutPaymentMethods.isNotEmpty(),
+              )
+              putBoolean(
+                "isCurrencySelectorAvailable",
+                params.hasKey("currencySelectorElement") && nativeSession.isCurrencySelectorAvailable,
+              )
+            },
+          )
+        } catch (error: Exception) {
+          checkoutControllers.remove(controllerId)
+          controller?.destroy()
+          scope.cancel()
+          promise.rejectCheckout(error, reactApplicationContext, code = "Failed")
+        } finally {
+          pendingCheckoutCreationScopes.remove(scope)
+        }
+      }
+    }
+  }
+
+  private fun emitCheckoutPaymentOptionSelection(controllerId: String) {
+    if (checkoutControllers[controllerId] != null) {
+      eventEmitter.emitCheckoutControllerDidSelectPaymentOption(
+        Arguments.createMap().apply { putString("controllerId", controllerId) },
+      )
+    }
+  }
+
+  @Suppress("TooGenericExceptionCaught")
+  fun destroyCheckout(
+    controllerId: String,
+    promise: Promise,
+  ) {
+    UiThreadUtil.runOnUiThread {
+      val instance = checkoutControllers.remove(controllerId)
+      if (instance == null) {
+        promise.rejectCheckout("Failed", "Checkout controller `$controllerId` does not exist.", reactApplicationContext)
+        return@runOnUiThread
+      }
+
+      try {
+        instance.destroy()
+      } catch (error: Exception) {
+        promise.reject("Failed", error.message, error)
+        return@runOnUiThread
+      }
+      promise.resolve(null)
+    }
+  }
+
+  fun updateCheckoutEmail(
+    controllerId: String,
+    email: String?,
+    promise: Promise,
+  ) {
+    performCheckoutMutation(controllerId, promise) { controller ->
+      controller.updateEmail(email)
+    }
+  }
+
+  fun updateCheckoutShippingAddress(
+    controllerId: String,
+    params: ReadableMap,
+    promise: Promise,
+  ) {
+    performCheckoutMutation(controllerId, promise) { controller ->
+      val name = params.getString("name")
+      val address = params.getMap("address")?.let {
+        CheckoutConfigurationMapper.mapAddress(it)
+      }
+      controller.updateShippingAddress(name, address)
+    }
+  }
+
+  fun applyCheckoutPromotionCode(
+    controllerId: String,
+    promotionCode: String,
+    promise: Promise,
+  ) {
+    performCheckoutMutation(controllerId, promise) { controller ->
+      controller.applyPromotionCode(promotionCode)
+    }
+  }
+
+  fun removeCheckoutPromotionCode(
+    controllerId: String,
+    promise: Promise,
+  ) {
+    performCheckoutMutation(controllerId, promise) { controller ->
+      controller.removePromotionCode()
+    }
+  }
+
+  fun clearCheckoutPaymentOption(
+    controllerId: String,
+    promise: Promise,
+  ) {
+    performCheckoutMutation(controllerId, promise) { controller ->
+      controller.clearPaymentOption()
+    }
+  }
+
+  @Suppress("TooGenericExceptionCaught")
+  fun confirmCheckout(controllerId: String, promise: Promise) {
+    bindInstalledClient()
+    UiThreadUtil.runOnUiThread {
+      val instance = checkoutControllers[controllerId]
+      if (instance == null) {
+        promise.rejectCheckout("Failed", "Checkout controller `$controllerId` does not exist.", reactApplicationContext)
+        return@runOnUiThread
+      }
+      val activity = reactApplicationContext.currentActivity as? ComponentActivity
+      if (activity == null || activity.isFinishing ||
+        !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+      ) {
+        promise.rejectCheckout("Failed", "Checkout requires a resumed activity to confirm.", reactApplicationContext)
+        return@runOnUiThread
+      }
+      instance.launchMutation {
+        try {
+          promise.resolve(instance.confirm(activity))
+        } catch (error: Exception) {
+          promise.rejectCheckout(error, reactApplicationContext)
+        }
+      }
+    }
+  }
+
+  @Suppress("TooGenericExceptionCaught")
+  fun presentCheckoutPaymentElement(controllerId: String, promise: Promise) {
+    bindInstalledClient()
+    UiThreadUtil.runOnUiThread {
+      val instance = checkoutControllers[controllerId]
+      if (instance == null) {
+        promise.rejectCheckout("Failed", "Checkout controller `$controllerId` does not exist.", reactApplicationContext)
+        return@runOnUiThread
+      }
+      val activity = reactApplicationContext.currentActivity as? ComponentActivity
+      if (activity == null || activity.isFinishing ||
+        !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+      ) {
+        promise.rejectCheckout(
+          "Failed",
+          "Checkout requires a resumed activity to present Payment Element.",
+          reactApplicationContext,
+        )
+        return@runOnUiThread
+      }
+      try {
+        instance.paymentElement(activity).present()
+        promise.resolve(null)
+      } catch (error: Exception) {
+        promise.reject("Failed", error.message, error)
+      }
+    }
+  }
+
+  @Suppress("TooGenericExceptionCaught")
+  fun presentCheckoutShippingAddressElement(controllerId: String, promise: Promise) {
+    bindInstalledClient()
+    UiThreadUtil.runOnUiThread {
+      val instance = checkoutControllers[controllerId]
+      if (instance == null) {
+        promise.rejectCheckout("Failed", "Checkout controller `$controllerId` does not exist.", reactApplicationContext)
+        return@runOnUiThread
+      }
+      if (!instance.isShippingAddressElementConfigured) {
+        promise.rejectCheckout(
+          "Failed",
+          "Shipping Address Element was not configured for this Checkout controller.",
+          reactApplicationContext,
+        )
+        return@runOnUiThread
+      }
+      val activity = reactApplicationContext.currentActivity as? ComponentActivity
+      if (activity == null || activity.isFinishing ||
+        !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+      ) {
+        promise.rejectCheckout(
+          "Failed",
+          "Checkout requires a resumed activity to present Shipping Address Element.",
+          reactApplicationContext,
+        )
+        return@runOnUiThread
+      }
+      try {
+        // Native Checkout saves the address and publishes the updated session.
+        instance.shippingAddressElement(activity).present()
+        promise.resolve(null)
+      } catch (error: Exception) {
+        promise.reject("Failed", error.message, error)
+      }
+    }
+  }
+
+  fun runCheckoutServerUpdate(controllerId: String, operationId: String, promise: Promise) {
+    performCheckoutMutation(controllerId, promise) { controller ->
+      val instance = checkoutControllers.getValue(controllerId)
+      controller.runServerUpdate {
+        instance.requestServerUpdate(operationId) {
+          eventEmitter.emitCheckoutServerUpdateRequested(
+            Arguments.createMap().apply {
+              putString("controllerId", controllerId)
+              putString("operationId", operationId)
+            },
+          )
+        }
+      }
+    }
+  }
+
+  fun completeCheckoutServerUpdate(
+    controllerId: String,
+    operationId: String,
+    error: String?,
+    promise: Promise,
+  ) {
+    UiThreadUtil.runOnUiThread {
+      val instance = checkoutControllers[controllerId]
+      instance?.completeServerUpdate(operationId, error)
+      promise.resolve(null)
+    }
+  }
+
+  private fun CheckoutElementsController.OperationResult.getOrThrow() {
+    when (this) {
+      is CheckoutElementsController.OperationResult.Succeeded -> Unit
+      // Keep the customer-facing message for the bridge rejection.
+      is CheckoutElementsController.OperationResult.Failed -> throw CheckoutOperationException(error, displayMessage)
+    }
+  }
+
+  @Suppress("TooGenericExceptionCaught")
+  private fun performCheckoutMutation(
+    controllerId: String,
+    promise: Promise,
+    operation: suspend (CheckoutElementsController) -> CheckoutElementsController.OperationResult,
+  ) {
+    UiThreadUtil.runOnUiThread {
+      val instance = checkoutControllers[controllerId]
+      if (instance == null) {
+        promise.rejectCheckout(
+          "Failed",
+          "Checkout controller `$controllerId` does not exist.",
+          reactApplicationContext,
+        )
+        return@runOnUiThread
+      }
+      instance.launchMutation {
+        try {
+          operation(instance.controller).getOrThrow()
+          instance.publishCurrentState()
+          if (checkoutControllers[controllerId] !== instance) {
+            promise.rejectCheckout(
+              "Canceled",
+              "The Checkout controller was destroyed before the operation completed.",
+              reactApplicationContext,
+            )
+            return@launchMutation
+          }
+          promise.resolve(null)
+        } catch (error: Exception) {
+          promise.rejectCheckout(error, reactApplicationContext)
+        }
+      }
     }
   }
 

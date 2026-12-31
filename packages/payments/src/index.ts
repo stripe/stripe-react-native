@@ -20,6 +20,9 @@ export { default as NativeAuBECSDebitForm } from './specs/NativeAuBECSDebitForm'
 export { default as NativeStripeContainer } from './specs/NativeStripeContainer';
 export { default as NativePaymentMethodMessagingElement } from './specs/NativePaymentMethodMessagingElement';
 export { default as NativeAddressSheet } from './specs/NativeAddressSheet';
+export { default as NativeCheckoutPaymentElement } from './specs/NativeCheckoutPaymentElement';
+export { default as NativeCheckoutCurrencySelectorElement } from './specs/NativeCheckoutCurrencySelectorElement';
+export { default as NativeCheckoutExpressCheckoutElement } from './specs/NativeCheckoutExpressCheckoutElement';
 export {
   NativeCardField,
   NativeCardFieldCommands,

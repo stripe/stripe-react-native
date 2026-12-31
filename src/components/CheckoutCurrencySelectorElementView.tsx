@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { getCheckoutCurrencySelectorElementId } from '../checkout/createCheckoutElements';
-import NativeCheckoutCurrencySelectorElement from '../specs/NativeCheckoutCurrencySelectorElement';
+import { NativeCheckoutCurrencySelectorElement } from '@stripe/react-native-payments';
 import type { CheckoutCurrencySelectorElementViewProps } from '../types/CheckoutElements';
 
 /**

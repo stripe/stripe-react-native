@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { getCheckoutExpressCheckoutElementId } from '../checkout/createCheckoutElements';
-import NativeCheckoutExpressCheckoutElement from '../specs/NativeCheckoutExpressCheckoutElement';
+import { NativeCheckoutExpressCheckoutElement } from '@stripe/react-native-payments';
 import type { ExpressCheckoutElementViewProps } from '../types/CheckoutElements';
 
 /**

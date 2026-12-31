@@ -5,6 +5,7 @@ import StripeFinancialConnections
 @_spi(STP) import StripePayments
 @_spi(LinkControllerPreview) @_spi(CryptoOnrampAlpha) import StripePaymentSheet
 import StripeReactNativeCore
+@testable import StripeReactNativePayments
 import UIKit
 
 extension BridgeRunners {
@@ -13,7 +14,7 @@ extension BridgeRunners {
         "StripeSdk.updateCheckoutShippingAddress": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
             let resolution = Resolution()
-            StripeSdkImpl().updateCheckoutShippingAddress(
+            StripeReactNativePayments.StripeSdkImpl().updateCheckoutShippingAddress(
                 controllerId: try require(fixture.string("controllerId"), "controllerId"),
                 params: params,
                 resolver: resolution.resolve,
@@ -27,7 +28,7 @@ extension BridgeRunners {
         "StripeSdk.confirmCheckout": { fixture in
             let controllerId = try require(fixture.string("controllerId"), "controllerId")
             let resolution = Resolution()
-            StripeSdkImpl().confirmCheckout(
+            StripeReactNativePayments.StripeSdkImpl().confirmCheckout(
                 controllerId: controllerId,
                 resolver: resolution.resolve,
                 rejecter: resolution.reject
@@ -60,7 +61,7 @@ extension BridgeRunners {
         "StripeSdk.canAddCardToWallet": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
             let resolution = Resolution()
-            StripeSdkImpl().canAddCardToWallet(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
+            stripe_react_native.StripeSdkImpl().canAddCardToWallet(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
             return BridgeObservation(roots: ["result": resolution.wait().result])
         },
         "StripeSdk.isCardInWallet": { fixture in
@@ -73,7 +74,7 @@ extension BridgeRunners {
             let params = try require(fixture.dictionary("params"), "params")
             // LinkController.create loads an elements session, so the module creates a recording
             // controller instead; the roots are what the module passes to create.
-            let sdk = StripeSdkImpl()
+            let sdk = stripe_react_native.StripeSdkImpl()
             let controller = RecordingLinkController()
             var created: (appearance: LinkAppearance?, configuration: LinkConfiguration)?
             sdk.createLinkController = { appearance, configuration, completion in
@@ -92,7 +93,7 @@ extension BridgeRunners {
             let observation = moduleResult { sdk, resolution in
                 sdk.presentLinkController(resolution.resolve, rejecter: resolution.reject)
             }
-            let sdk = StripeSdkImpl()
+            let sdk = stripe_react_native.StripeSdkImpl()
             sdk.linkController = RecordingLinkController()
             let presented = Resolution()
             sdk.presentLinkController(presented.resolve, rejecter: presented.reject)
@@ -108,7 +109,7 @@ extension BridgeRunners {
             // A configured controller needs the network, so a module holding a recording one
             // shows the client secret the module hands it.
             let controller = RecordingLinkController()
-            let sdk = StripeSdkImpl()
+            let sdk = stripe_react_native.StripeSdkImpl()
             sdk.linkController = controller
             let confirmed = Resolution()
             sdk.confirmLinkControllerSetupIntent(params, resolver: confirmed.resolve, rejecter: confirmed.reject)
@@ -128,7 +129,7 @@ extension BridgeRunners {
         let controllerId = try require(fixture.string("controllerId"), "controllerId")
         func create() -> Any? {
             let resolution = Resolution()
-            let sdk = StripeSdkImpl()
+            let sdk = StripeReactNativePayments.StripeSdkImpl()
             sdk.createCheckout(
                 params: params,
                 controllerId: controllerId,
@@ -176,7 +177,7 @@ extension BridgeRunners {
             ],
             "/confirm": CheckoutTestFixtures.response(status: "complete", paymentStatus: "paid"),
         ]) {
-            let sdk = StripeSdkImpl()
+            let sdk = StripeReactNativePayments.StripeSdkImpl()
             let created = Resolution()
             sdk.createCheckout(
                 params: [
@@ -216,7 +217,7 @@ extension BridgeRunners {
     /// Maps the options, and calls the method only when the consent is invalid, which it reports before presenting.
     private static func financialConnections(
         _ fixture: BridgeFixture,
-        call: (StripeSdkImpl, String, NSDictionary, Resolution) -> Void
+        call: (stripe_react_native.StripeSdkImpl, String, NSDictionary, Resolution) -> Void
     ) throws -> BridgeObservation {
         let clientSecret = try require(fixture.string("clientSecret"), "clientSecret")
         let params = try require(fixture.dictionary("params"), "params")
@@ -228,7 +229,7 @@ extension BridgeRunners {
         } catch {
             return withPublishableKey {
                 let resolution = Resolution()
-                call(StripeSdkImpl(), clientSecret, params, resolution)
+                call(stripe_react_native.StripeSdkImpl(), clientSecret, params, resolution)
                 return BridgeObservation(roots: ["result": resolution.result])
             }
         }
@@ -403,7 +404,7 @@ extension BridgeRunners {
             // shows the user details the module hands it.
             let coordinator = RecordingOnrampCoordinator()
             withPublishableKey {
-                let sdk = StripeSdkImpl()
+                let sdk = stripe_react_native.StripeSdkImpl()
                 sdk.cryptoOnrampCoordinator = coordinator
                 let registered = Resolution()
                 sdk.registerLinkUser(info: info, resolver: registered.resolve, rejecter: registered.reject)
@@ -460,7 +461,7 @@ extension BridgeRunners {
             // Installing the client stores the merchant identifier the Apple Pay request is built with.
             let coordinator = RecordingOnrampCoordinator()
             withPublishableKey {
-                let sdk = StripeSdkImpl()
+                let sdk = stripe_react_native.StripeSdkImpl()
                 let process = StripeClientHolder.process
                     ?? .init(publishableKey: "pk_test_bridge_contracts", stripeAccountId: nil)
                 _ = StripeClientHolder.installProcess(
@@ -500,7 +501,7 @@ extension BridgeRunners {
     ]
 
     /// A publishable key is set, so the call reaches its coordinator check.
-    private static func configuredResult(_ call: (StripeSdkImpl, Resolution) -> Void) -> BridgeObservation {
+    private static func configuredResult(_ call: (stripe_react_native.StripeSdkImpl, Resolution) -> Void) -> BridgeObservation {
         withPublishableKey { moduleResult(call) }
     }
 }
