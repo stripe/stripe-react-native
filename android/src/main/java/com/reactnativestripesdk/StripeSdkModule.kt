@@ -1177,11 +1177,7 @@ class StripeSdkModule(
     return payments
   }
 
-  // Android owns EmbeddedPaymentElement through its native view. Configuration,
-  // update, confirm, and clear commands are handled by EmbeddedPaymentElementViewManager
-  // so they can target the mounted Compose view instance. iOS stores its
-  // EmbeddedPaymentElement on StripeSdkImpl instead, so the shared TurboModule
-  // spec includes these module methods for the iOS implementation.
+  // These four methods forward to StripePaymentsModule.
 
   @ReactMethod
   override fun createEmbeddedPaymentElement(

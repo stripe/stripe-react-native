@@ -922,6 +922,10 @@ const movedHeadlessMethods = [
   'initLinkController',
   'presentLinkController',
   'confirmLinkControllerSetupIntent',
+  'createEmbeddedPaymentElement',
+  'confirmEmbeddedPaymentElement',
+  'updateEmbeddedPaymentElement',
+  'clearEmbeddedPaymentOption',
 ];
 
 it('keeps the same argument counts on the payments spec as on the root spec for the moved methods', () => {

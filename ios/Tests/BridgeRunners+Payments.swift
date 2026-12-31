@@ -146,6 +146,8 @@ extension BridgeRunners {
         },
         "StripeSdk.createEmbeddedPaymentElement": createEmbeddedPaymentElement,
         "StripeSdk.updateEmbeddedPaymentElement": updateEmbeddedPaymentElement,
+        "StripePayments.createEmbeddedPaymentElement": createEmbeddedPaymentElement,
+        "StripePayments.updateEmbeddedPaymentElement": updateEmbeddedPaymentElement,
     ]
 
     private static func installHolderValues(urlScheme: String?, merchantIdentifier: String?) {

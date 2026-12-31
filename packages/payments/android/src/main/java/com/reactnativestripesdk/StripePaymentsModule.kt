@@ -1406,15 +1406,14 @@ class StripePaymentsModule(
 
   // Android owns EmbeddedPaymentElement through its native view. Configuration,
   // update, and confirm commands are handled by EmbeddedPaymentElementViewManager
-  // so they can target the mounted Compose view instance. JS calls
-  // clearEmbeddedPaymentOption on this module; on Android it neither clears nor
-  // settles the promise, same as the parent. iOS stores its
+  // so they can target the mounted Compose view instance. iOS stores its
   // EmbeddedPaymentElement on StripeSdkImpl instead, so the shared TurboModule
-  // spec includes these module methods for the iOS implementation.
+  // spec includes these module methods for the iOS implementation. JS calls
+  // clearEmbeddedPaymentOption on this module; on Android it neither clears nor
+  // settles the promise.
 
   @ReactMethod
-  @Suppress("UNUSED_PARAMETER")
-  fun createEmbeddedPaymentElement(
+  override fun createEmbeddedPaymentElement(
     intentConfig: ReadableMap,
     configuration: ReadableMap,
     promise: Promise,
@@ -1424,8 +1423,7 @@ class StripePaymentsModule(
   }
 
   @ReactMethod
-  @Suppress("UNUSED_PARAMETER")
-  fun confirmEmbeddedPaymentElement(
+  override fun confirmEmbeddedPaymentElement(
     viewTag: Double,
     promise: Promise,
   ) {
@@ -1434,8 +1432,7 @@ class StripePaymentsModule(
   }
 
   @ReactMethod
-  @Suppress("UNUSED_PARAMETER")
-  fun updateEmbeddedPaymentElement(
+  override fun updateEmbeddedPaymentElement(
     intentConfig: ReadableMap,
     promise: Promise,
   ) {
@@ -1448,13 +1445,11 @@ class StripePaymentsModule(
   }
 
   @ReactMethod
-  @Suppress("UNUSED_PARAMETER")
-  fun clearEmbeddedPaymentOption(
+  override fun clearEmbeddedPaymentOption(
     viewTag: Double,
     promise: Promise,
   ) {
-    // JS calls this module method. On Android it neither clears nor settles the
-    // promise, same as the parent.
+    // JS calls this on Android. It neither clears nor settles the promise.
   }
 
   // LinkController - Private Preview
