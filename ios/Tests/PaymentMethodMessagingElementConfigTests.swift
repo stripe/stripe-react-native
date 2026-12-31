@@ -1,4 +1,5 @@
 @testable import stripe_react_native
+import StripePayments
 @_spi(PaymentMethodMessagingElementPreview) @_spi(ReactNativeSDK) import StripePaymentSheet
 @testable import StripeReactNativePayments
 import XCTest
@@ -343,6 +344,66 @@ class PaymentMethodMessagingElementConfigTests: XCTestCase {
         XCTAssertNotNil(configuration)
 
         XCTAssertEqual(configuration?.paymentMethodTypes?.count, 0)
+    }
+
+    func test_buildConfiguration_dropsUnknownPaymentMethodTypes() throws {
+        let params: NSDictionary = [
+            "amount": 1000,
+            "currency": "usd",
+            "paymentMethodTypes": ["klarna", "not_a_real_type", "affirm"],
+        ]
+
+        let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
+            params: params
+        )
+
+        XCTAssertNil(error)
+        XCTAssertEqual(configuration?.paymentMethodTypes, [.klarna, .affirm])
+        XCTAssertFalse(configuration?.paymentMethodTypes?.contains(.unknown) ?? true)
+    }
+
+    func test_buildConfiguration_amountExceedsIntMax_fails() throws {
+        let params: NSDictionary = [
+            "amount": NSNumber(value: Double(Int.max)),
+            "currency": "usd",
+        ]
+
+        let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
+            params: params
+        )
+
+        XCTAssertNil(configuration)
+        XCTAssertEqual(error?["code"] as? String, "InvalidConfiguration")
+        XCTAssertEqual(error?["message"] as? String, "amount must be an integer")
+    }
+
+    func test_buildConfiguration_fractionalAmount_fails() throws {
+        let params: NSDictionary = [
+            "amount": NSNumber(value: 10.5),
+            "currency": "usd",
+        ]
+
+        let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
+            params: params
+        )
+
+        XCTAssertNil(configuration)
+        XCTAssertEqual(error?["code"] as? String, "InvalidConfiguration")
+        XCTAssertEqual(error?["message"] as? String, "amount must be an integer")
+    }
+
+    func test_buildConfiguration_wholeNumberDoubleAmount_succeeds() throws {
+        let params: NSDictionary = [
+            "amount": NSNumber(value: 5000.0),
+            "currency": "usd",
+        ]
+
+        let (error, configuration) = PaymentMethodMessagingElementConfig.buildPaymentMethodMessagingElementConfiguration(
+            params: params
+        )
+
+        XCTAssertNil(error)
+        XCTAssertEqual(configuration?.amount, 5000)
     }
 
     // MARK: - Integration Tests
