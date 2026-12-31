@@ -3,9 +3,11 @@
 package com.reactnativestripesdk
 
 import android.content.Context
+import android.util.Log
 import androidx.core.graphics.toColorInt
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.ReadableType
+import com.reactnativestripe.payments.BuildConfig
 import com.reactnativestripesdk.utils.PaymentMethodMessagingElementAppearanceException
 import com.reactnativestripesdk.utils.PaymentMethodMessagingElementConfigurationException
 import com.reactnativestripesdk.utils.getDoubleOrNull
@@ -16,19 +18,26 @@ import com.stripe.android.paymentmethodmessaging.element.PaymentMethodMessagingE
 
 @Throws(PaymentMethodMessagingElementConfigurationException::class)
 fun parseElementConfiguration(map: ReadableMap): PaymentMethodMessagingElement.Configuration {
-  val amount =
-    map.getDoubleOrNull("amount")?.toLong()
-      ?: throw PaymentMethodMessagingElementConfigurationException("`amount` is required")
+  val rawAmount =
+    map.getDoubleOrNull("amount")
+      ?: configurationError("`amount` is required")
+  if (rawAmount.isNaN() || rawAmount.isInfinite() || rawAmount % 1.0 != 0.0) {
+    configurationError("amount must be an integer")
+  }
+  val amount = rawAmount.toLong()
   val currency =
-    map.getString("currency")
-      ?: throw PaymentMethodMessagingElementConfigurationException("`currency` is required")
+    map.getString("currency") ?: configurationError("`currency` is required")
 
   val locale = map.getString("locale")
   val countryCode = map.getString("country")
   val stringPaymentMethodTypes = map.getStringList("paymentMethodTypes")
   val paymentMethodTypes =
-    stringPaymentMethodTypes?.mapNotNull {
-      PaymentMethod.Type.fromCode(it)
+    stringPaymentMethodTypes?.mapNotNull { code ->
+      val type = PaymentMethod.Type.fromCode(code)
+      if (type == null && BuildConfig.DEBUG) {
+        Log.w(TAG, "Dropping unknown paymentMethodTypes entry \"$code\".")
+      }
+      type
     }
 
   val config = PaymentMethodMessagingElement.Configuration()
@@ -66,6 +75,9 @@ fun parseAppearance(
 
   return appearance
 }
+
+private fun configurationError(message: String): Nothing =
+  throw PaymentMethodMessagingElementConfigurationException(message)
 
 private fun parseFont(
   map: ReadableMap,
@@ -152,6 +164,7 @@ private fun colorFromHex(hexString: String?): Int? =
     }
   }
 
+private const val TAG = "PaymentMethodMessagingElement"
 private const val DEFAULT_FONT_SIZE = 16.0
 private const val HEX_COLOR_LENGTH_RGB_SHORT = 3
 private const val HEX_COLOR_LENGTH_RGB = 6

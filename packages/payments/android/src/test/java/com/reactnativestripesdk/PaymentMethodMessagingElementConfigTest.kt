@@ -3,6 +3,7 @@
 package com.reactnativestripesdk
 
 import android.content.Context
+import android.util.Log
 import androidx.core.graphics.toColorInt
 import androidx.test.core.app.ApplicationProvider
 import com.reactnativestripesdk.utils.PaymentMethodMessagingElementAppearanceException
@@ -14,9 +15,11 @@ import com.stripe.android.paymentmethodmessaging.element.PaymentMethodMessagingE
 import com.stripe.android.paymentmethodmessaging.element.PaymentMethodMessagingElementPreview
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLog
 
 @RunWith(RobolectricTestRunner::class)
 class PaymentMethodMessagingElementConfigTest {
@@ -169,6 +172,81 @@ class PaymentMethodMessagingElementConfigTest {
       )
 
     parseElementConfiguration(params)
+  }
+
+  @Test
+  fun parseElementConfiguration_WithNaNAmount_ThrowsException() {
+    val params =
+      readableMapOf(
+        "amount" to Double.NaN,
+        "currency" to "usd",
+      )
+
+    try {
+      parseElementConfiguration(params)
+      throw AssertionError("expected configuration exception")
+    } catch (error: PaymentMethodMessagingElementConfigurationException) {
+      assertEquals("amount must be an integer", error.message)
+    }
+  }
+
+  @Test
+  fun parseElementConfiguration_WithInfiniteAmount_ThrowsException() {
+    val params =
+      readableMapOf(
+        "amount" to Double.POSITIVE_INFINITY,
+        "currency" to "usd",
+      )
+
+    try {
+      parseElementConfiguration(params)
+      throw AssertionError("expected configuration exception")
+    } catch (error: PaymentMethodMessagingElementConfigurationException) {
+      assertEquals("amount must be an integer", error.message)
+    }
+  }
+
+  @Test
+  fun parseElementConfiguration_WithFractionalAmount_ThrowsException() {
+    val params =
+      readableMapOf(
+        "amount" to 10.5,
+        "currency" to "usd",
+      )
+
+    try {
+      parseElementConfiguration(params)
+      throw AssertionError("expected configuration exception")
+    } catch (error: PaymentMethodMessagingElementConfigurationException) {
+      assertEquals("amount must be an integer", error.message)
+    }
+  }
+
+  @Test
+  fun parseElementConfiguration_WithUnknownPaymentMethodType_DropsItAndWarns() {
+    ShadowLog.clear()
+    val params =
+      readableMapOf(
+        "amount" to 1000,
+        "currency" to "usd",
+        "paymentMethodTypes" to readableArrayOf("klarna", "not_a_real_type"),
+      )
+
+    val result = parseElementConfiguration(params)
+    val expected =
+      PaymentMethodMessagingElement
+        .Configuration()
+        .amount(1000)
+        .currency("usd")
+        .paymentMethodTypes(listOf(PaymentMethod.Type.Klarna))
+
+    checkEquals(expected, result)
+    assertTrue(
+      ShadowLog.getLogs().any { log ->
+        log.type == Log.WARN &&
+          log.msg.contains("Dropping unknown paymentMethodTypes entry \"not_a_real_type\".")
+      },
+    )
   }
 
   @Test(expected = PaymentMethodMessagingElementConfigurationException::class)
