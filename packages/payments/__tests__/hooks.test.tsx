@@ -81,7 +81,14 @@ describe('headless payment hooks', () => {
         paymentIntent
       );
     });
-    expect(native.confirmPayment).toHaveBeenCalledWith('pi_secret', null, {});
+    expect(native.confirmPayment).toHaveBeenCalledWith(
+      'pi_secret',
+      null,
+      {},
+      {
+        publishableKey: 'pk_context',
+      }
+    );
     expect(result.current.status).toBe('idle');
     expect(result.current.error).toBeNull();
   });
@@ -97,7 +104,8 @@ describe('headless payment hooks', () => {
     expect(native.confirmPayment).toHaveBeenCalledWith(
       'pi_secret',
       cardParams,
-      {}
+      {},
+      { publishableKey: 'pk_empty_options' }
     );
   });
 
@@ -120,7 +128,8 @@ describe('headless payment hooks', () => {
     );
     expect(native.handleNextAction).toHaveBeenCalledWith(
       'pi_secret',
-      'myapp://stripe-redirect'
+      'myapp://stripe-redirect',
+      { publishableKey: 'pk_inner' }
     );
   });
 
@@ -553,11 +562,13 @@ describe('headless payment hooks', () => {
     expect(native.confirmSetupIntent).toHaveBeenCalledWith(
       'seti_secret',
       cardParams,
-      {}
+      {},
+      { publishableKey: 'pk_bound' }
     );
     expect(native.handleNextActionForSetup).toHaveBeenCalledWith(
       'seti_secret',
-      null
+      null,
+      { publishableKey: 'pk_bound' }
     );
     expect(native.createTokenForCVCUpdate).toHaveBeenCalledWith('123', {
       publishableKey: 'pk_bound',

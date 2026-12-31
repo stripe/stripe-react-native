@@ -36,7 +36,7 @@ export type HeadlessStatus = 'idle' | 'loading' | 'error';
  */
 export type HeadlessOptions = {
   /**
-   * Confirm and next-action hooks need the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first. Create hooks run on the client passed in.
+   * Confirm and next-action hooks run on the client passed in on Android. On iOS they use the installed client, so mount a root `StripeClientProvider` or call `installStripeClient` first. A different client, or a drifted `STPAPIClient.shared`, fails with `stripeErrorCode: 'client_mismatch'`. Create hooks run on the client passed in.
    * When omitted, the hook uses the client from `StripeClientProvider`.
    */
   client?: StripeClient;
@@ -100,7 +100,7 @@ function useBoundCall<Args extends unknown[], Result>(
  * Confirms a PaymentIntent and reports loading and error state. Prefer Payment
  * Sheet or Embedded Payment Element when you do not need a custom form.
  *
- * Pass the installed client. Native does not take a per-call client here yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first.
+ * Android runs on the client passed in. On iOS this call uses the installed client, so mount a root `StripeClientProvider` or call `installStripeClient` first. A client that differs from the installed one, or a drifted `STPAPIClient.shared`, fails with `stripeErrorCode: 'client_mismatch'`.
  *
  * @param options Optional client. When omitted, the hook uses `StripeClientProvider`. The returned function rejects if neither is available.
  * @returns Bound `confirmPayment`, plus `status` and `error`.
@@ -150,7 +150,7 @@ export function useConfirmPayment(options?: HeadlessOptions): {
 /**
  * Confirms a SetupIntent and reports loading and error state.
  *
- * Pass the installed client. Native does not take a per-call client here yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first.
+ * Android runs on the client passed in. On iOS this call uses the installed client, so mount a root `StripeClientProvider` or call `installStripeClient` first. A client that differs from the installed one, or a drifted `STPAPIClient.shared`, fails with `stripeErrorCode: 'client_mismatch'`.
  *
  * @param options Optional client. When omitted, the hook uses `StripeClientProvider`. The returned function rejects if neither is available.
  * @returns Bound `confirmSetupIntent`, plus `status` and `error`.
@@ -202,7 +202,7 @@ export function useConfirmSetupIntent(options?: HeadlessOptions): {
  * loading and error state. Call this only when the intent is already waiting
  * on a next action.
  *
- * Pass the installed client. Native does not take a per-call client here yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first.
+ * Android runs on the client passed in. On iOS this call uses the installed client, so mount a root `StripeClientProvider` or call `installStripeClient` first. A client that differs from the installed one, or a drifted `STPAPIClient.shared`, fails with `stripeErrorCode: 'client_mismatch'`.
  *
  * @param options Optional client. When omitted, the hook uses `StripeClientProvider`. The returned function rejects if neither is available.
  * @returns Bound `handleNextAction`, plus `status` and `error`.
@@ -255,7 +255,7 @@ export function useHandleNextAction(options?: HeadlessOptions): {
  * Completes a SetupIntent that is already in `requires_action`, and reports
  * loading and error state.
  *
- * Pass the installed client. Native does not take a per-call client here yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first.
+ * Android runs on the client passed in. On iOS this call uses the installed client, so mount a root `StripeClientProvider` or call `installStripeClient` first. A client that differs from the installed one, or a drifted `STPAPIClient.shared`, fails with `stripeErrorCode: 'client_mismatch'`.
  *
  * @param options Optional client. When omitted, the hook uses `StripeClientProvider`. The returned function rejects if neither is available.
  * @returns Bound `handleNextActionForSetup`, plus `status` and `error`.

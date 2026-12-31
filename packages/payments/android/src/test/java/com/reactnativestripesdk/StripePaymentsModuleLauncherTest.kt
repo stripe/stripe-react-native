@@ -53,7 +53,7 @@ class StripePaymentsModuleLauncherTest {
     ReflectionHelpers.setField(module, "paymentLauncherManager", launcher)
 
     val second = FakePromise()
-    module.handleNextAction("pi_test_secret", null, second)
+    module.handleNextAction("pi_test_secret", null, null, second)
     shadowOf(Looper.getMainLooper()).idle()
 
     val settled = second.resolveCalls.awaitItem().value as ReadableMap

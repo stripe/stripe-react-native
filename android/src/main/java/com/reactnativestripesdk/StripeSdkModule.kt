@@ -397,6 +397,7 @@ class StripeSdkModule(
     paymentsOrResolveMissing(promise)?.handleNextAction(
       paymentIntentClientSecret,
       returnUrl,
+      null,
       promise,
     )
   }
@@ -410,6 +411,7 @@ class StripeSdkModule(
     paymentsOrResolveMissing(promise)?.handleNextActionForSetup(
       setupIntentClientSecret,
       returnUrl,
+      null,
       promise,
     )
   }
@@ -425,6 +427,7 @@ class StripeSdkModule(
       paymentIntentClientSecret,
       params,
       options,
+      null,
       promise,
     )
   }
@@ -456,6 +459,7 @@ class StripeSdkModule(
       setupIntentClientSecret,
       params,
       options,
+      null,
       promise,
     )
   }

@@ -70,21 +70,25 @@ export interface Spec extends TurboModule {
   ): Promise<CreatePaymentMethodResult>;
   handleNextAction(
     paymentIntentClientSecret: string,
-    returnURL?: string | null
+    returnURL?: string | null,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<HandleNextActionResult>;
   handleNextActionForSetup(
     setupIntentClientSecret: string,
-    returnURL?: string | null
+    returnURL?: string | null,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<HandleNextActionForSetupResult>;
   confirmPayment(
     paymentIntentClientSecret: string,
     params: UnsafeObject<PaymentIntent.ConfirmParams> | null,
-    options?: UnsafeObject<PaymentIntent.ConfirmOptions>
+    options?: UnsafeObject<PaymentIntent.ConfirmOptions>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<ConfirmPaymentResult>;
   confirmSetupIntent(
     paymentIntentClientSecret: string,
     params: UnsafeObject<SetupIntent.ConfirmParams>,
-    options: UnsafeObject<SetupIntent.ConfirmOptions>
+    options: UnsafeObject<SetupIntent.ConfirmOptions>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<ConfirmSetupIntentResult>;
   retrievePaymentIntent(
     clientSecret: string,

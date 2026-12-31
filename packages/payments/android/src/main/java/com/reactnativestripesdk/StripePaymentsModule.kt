@@ -268,6 +268,56 @@ class StripePaymentsModule(
     return true
   }
 
+  private data class ConfirmCall(
+    val stripe: Stripe,
+    val publishableKey: String,
+    val stripeAccountId: String?,
+  )
+
+  /**
+   * Parses a passed client into a `Stripe` for that key and account.
+   * A passed client with no publishable key resolves Failed.
+   */
+  private fun passedClientCall(
+    client: ReadableMap,
+    promise: Promise,
+  ): ConfirmCall? {
+    val passed = CallStripeInstances.passedClientOrNull(client)
+    if (passed == null) {
+      promise.resolve(createError("Failed", "You must provide publishableKey"))
+      return null
+    }
+    val callStripe =
+      try {
+        CallStripeInstances.stripe(reactApplicationContext, passed)
+      } catch (e: IllegalArgumentException) {
+        promise.resolve(createError("Failed", e))
+        return null
+      }
+    return ConfirmCall(callStripe, passed.publishableKey, passed.stripeAccountId)
+  }
+
+  /**
+   * Binds the installed client first so a later Stripe activity is not finished
+   * after host recreation. A passed client then gets its own `Stripe`, even when
+   * nothing is installed. A passed client with no publishable key resolves Failed.
+   * No client uses the installed `Stripe` after the missing-init check.
+   */
+  private fun confirmCall(
+    client: ReadableMap?,
+    promise: Promise,
+  ): ConfirmCall? {
+    bindInstalledClient()
+    if (client != null) {
+      return passedClientCall(client, promise)
+    }
+    if (!hasClient()) {
+      promise.resolve(createMissingInitError())
+      return null
+    }
+    return ConfirmCall(stripe, publishableKey, stripeAccountId)
+  }
+
   /**
    * A passed client gets its own `Stripe`, even when nothing is installed.
    * A passed client with no publishable key resolves Failed.
@@ -278,17 +328,7 @@ class StripePaymentsModule(
     promise: Promise,
   ): Stripe? {
     if (client != null) {
-      val passed = CallStripeInstances.passedClientOrNull(client)
-      if (passed == null) {
-        promise.resolve(createError("Failed", "You must provide publishableKey"))
-        return null
-      }
-      return try {
-        CallStripeInstances.stripe(reactApplicationContext, passed)
-      } catch (e: IllegalArgumentException) {
-        promise.resolve(createError("Failed", e))
-        null
-      }
+      return passedClientCall(client, promise)?.stripe
     }
     if (!bindClientOrResolveMissing(promise)) {
       return null
@@ -863,11 +903,10 @@ class StripePaymentsModule(
   override fun handleNextAction(
     paymentIntentClientSecret: String,
     returnUrl: String?,
+    client: ReadableMap?,
     promise: Promise,
   ) {
-    if (!bindClientOrResolveMissing(promise)) {
-      return
-    }
+    val call = confirmCall(client, promise) ?: return
     if (!replacePaymentLauncher(promise)) {
       return
     }
@@ -875,9 +914,9 @@ class StripePaymentsModule(
       PaymentLauncherManager
         .forNextActionPayment(
           context = reactApplicationContext,
-          stripe,
-          publishableKey,
-          stripeAccountId,
+          call.stripe,
+          call.publishableKey,
+          call.stripeAccountId,
           paymentIntentClientSecret,
         ).also {
           registerStripeUIManager(it)
@@ -889,11 +928,10 @@ class StripePaymentsModule(
   override fun handleNextActionForSetup(
     setupIntentClientSecret: String,
     returnUrl: String?,
+    client: ReadableMap?,
     promise: Promise,
   ) {
-    if (!bindClientOrResolveMissing(promise)) {
-      return
-    }
+    val call = confirmCall(client, promise) ?: return
     if (!replacePaymentLauncher(promise)) {
       return
     }
@@ -901,9 +939,9 @@ class StripePaymentsModule(
       PaymentLauncherManager
         .forNextActionSetup(
           context = reactApplicationContext,
-          stripe,
-          publishableKey,
-          stripeAccountId,
+          call.stripe,
+          call.publishableKey,
+          call.stripeAccountId,
           setupIntentClientSecret,
         ).also {
           registerStripeUIManager(it)
@@ -916,11 +954,10 @@ class StripePaymentsModule(
     paymentIntentClientSecret: String,
     params: ReadableMap?,
     options: ReadableMap?,
+    client: ReadableMap?,
     promise: Promise,
   ) {
-    if (!bindClientOrResolveMissing(promise)) {
-      return
-    }
+    val call = confirmCall(client, promise) ?: return
     if (!replacePaymentLauncher(promise)) {
       return
     }
@@ -959,9 +996,9 @@ class StripePaymentsModule(
         PaymentLauncherManager
           .forPayment(
             context = reactApplicationContext,
-            stripe,
-            publishableKey,
-            stripeAccountId,
+            call.stripe,
+            call.publishableKey,
+            call.stripeAccountId,
             paymentIntentClientSecret,
             confirmParams,
           ).also {
@@ -1014,11 +1051,10 @@ class StripePaymentsModule(
     setupIntentClientSecret: String,
     params: ReadableMap,
     options: ReadableMap,
+    client: ReadableMap?,
     promise: Promise,
   ) {
-    if (!bindClientOrResolveMissing(promise)) {
-      return
-    }
+    val call = confirmCall(client, promise) ?: return
     if (!replacePaymentLauncher(promise)) {
       return
     }
@@ -1055,9 +1091,9 @@ class StripePaymentsModule(
         PaymentLauncherManager
           .forSetup(
             context = reactApplicationContext,
-            stripe,
-            publishableKey,
-            stripeAccountId,
+            call.stripe,
+            call.publishableKey,
+            call.stripeAccountId,
             setupIntentClientSecret,
             confirmParams,
           ).also {

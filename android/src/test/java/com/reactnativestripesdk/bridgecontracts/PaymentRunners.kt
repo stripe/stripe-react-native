@@ -67,6 +67,8 @@ internal object PaymentRunners {
       "StripePayments.retrievePaymentIntent" to ::retrievePaymentsPaymentIntent,
       "StripePayments.retrieveSetupIntent" to ::retrievePaymentsSetupIntent,
       "StripePayments.createTokenForCVCUpdate" to ::createPaymentsTokenForCVCUpdate,
+      "StripePayments.handleNextAction" to ::handlePaymentsNextAction,
+      "StripePayments.handleNextActionForSetup" to ::handlePaymentsNextActionForSetup,
       "StripeSdk.verifyMicrodeposits" to ::verifyMicrodeposits,
       "StripeSdk.collectBankAccount" to ::collectBankAccount,
       "StripeSdk.initPaymentSheet" to ::initPaymentSheet,
@@ -304,6 +306,7 @@ internal object PaymentRunners {
         requireNotNull(fixture.string("paymentIntentClientSecret")),
         fixture.map("params"),
         fixture.map("options"),
+        fixture.map("client"),
         promise,
       )
     }
@@ -324,6 +327,7 @@ internal object PaymentRunners {
         requireNotNull(fixture.string("paymentIntentClientSecret")),
         requireNotNull(fixture.map("params")),
         requireNotNull(fixture.map("options")),
+        fixture.map("client"),
         promise,
       )
     }
@@ -362,6 +366,9 @@ internal object PaymentRunners {
       call(module, paymentsModule, promise)
       shadowOf(Looper.getMainLooper()).idle()
       val launcher = BridgeAssert.child(paymentsModule, "paymentLauncherManager")
+      if (launcher == null) {
+        return BridgeObservation(roots = mapOf("result" to BridgeRunners.settledValue(promise)))
+      }
       val confirmed = BridgeAssert.child(launcher, field) as? ConfirmStripeIntentParams
       val api = (confirmed?.toParamMap() as? Map<String, Any?>)?.let { HashMap(it) }
       return BridgeObservation(
@@ -525,6 +532,26 @@ internal object PaymentRunners {
       module.invalidate()
     }
   }
+
+  private fun handlePaymentsNextAction(fixture: BridgeFixture): BridgeObservation =
+    BridgeRunners.paymentsModuleResult { module, promise ->
+      module.handleNextAction(
+        requireNotNull(fixture.string("paymentIntentClientSecret")),
+        fixture.string("returnURL"),
+        fixture.map("client"),
+        promise,
+      )
+    }
+
+  private fun handlePaymentsNextActionForSetup(fixture: BridgeFixture): BridgeObservation =
+    BridgeRunners.paymentsModuleResult { module, promise ->
+      module.handleNextActionForSetup(
+        requireNotNull(fixture.string("setupIntentClientSecret")),
+        fixture.string("returnURL"),
+        fixture.map("client"),
+        promise,
+      )
+    }
 
   private fun retrievePaymentsPaymentIntent(fixture: BridgeFixture): BridgeObservation =
     paymentsCallClientResult(fixture) { module, promise ->

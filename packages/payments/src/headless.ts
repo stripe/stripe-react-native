@@ -59,7 +59,7 @@ function payload<K extends PayloadKey>(
  * Confirms a PaymentIntent. Prefer Payment Sheet or Embedded Payment Element
  * when you do not need a custom form.
  *
- * Pass the installed client. Native does not take a per-call client here yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first.
+ * Android runs on the client passed in. On iOS this call uses the installed client, so mount a root `StripeClientProvider` or call `installStripeClient` first. A client that differs from the installed one, or a drifted `STPAPIClient.shared`, fails with `stripeErrorCode: 'client_mismatch'`.
  *
  * @param client Stripe client instance.
  * @param clientSecret PaymentIntent client secret.
@@ -87,7 +87,13 @@ export async function confirmPayment(
   options: PaymentIntent.ConfirmOptions = {}
 ): Promise<PaymentIntent.Result> {
   const result = await invoke(
-    (sdk) => sdk.confirmPayment(clientSecret, params ?? null, options),
+    (sdk) =>
+      sdk.confirmPayment(
+        clientSecret,
+        params ?? null,
+        options,
+        resolveClientArgs(client)
+      ),
     client
   );
   return payload(result, 'paymentIntent', 'Missing PaymentIntent');
@@ -96,7 +102,7 @@ export async function confirmPayment(
 /**
  * Confirms a SetupIntent.
  *
- * Pass the installed client. Native does not take a per-call client here yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first.
+ * Android runs on the client passed in. On iOS this call uses the installed client, so mount a root `StripeClientProvider` or call `installStripeClient` first. A client that differs from the installed one, or a drifted `STPAPIClient.shared`, fails with `stripeErrorCode: 'client_mismatch'`.
  *
  * @param client Stripe client instance.
  * @param clientSecret SetupIntent client secret.
@@ -111,7 +117,13 @@ export async function confirmSetupIntent(
   options: SetupIntent.ConfirmOptions = {}
 ): Promise<SetupIntent.Result> {
   const result = await invoke(
-    (sdk) => sdk.confirmSetupIntent(clientSecret, params, options),
+    (sdk) =>
+      sdk.confirmSetupIntent(
+        clientSecret,
+        params,
+        options,
+        resolveClientArgs(client)
+      ),
     client
   );
   return payload(result, 'setupIntent', 'Missing SetupIntent');
@@ -121,7 +133,7 @@ export async function confirmSetupIntent(
  * Completes a PaymentIntent that is already in `requires_action`. Call this
  * only when the intent is already waiting on a next action.
  *
- * Pass the installed client. Native does not take a per-call client here yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first.
+ * Android runs on the client passed in. On iOS this call uses the installed client, so mount a root `StripeClientProvider` or call `installStripeClient` first. A client that differs from the installed one, or a drifted `STPAPIClient.shared`, fails with `stripeErrorCode: 'client_mismatch'`.
  *
  * @param client Stripe client instance.
  * @param clientSecret PaymentIntent client secret.
@@ -134,7 +146,12 @@ export async function handleNextAction(
   returnURL?: string
 ): Promise<PaymentIntent.Result> {
   const result = await invoke(
-    (sdk) => sdk.handleNextAction(clientSecret, returnURL ?? null),
+    (sdk) =>
+      sdk.handleNextAction(
+        clientSecret,
+        returnURL ?? null,
+        resolveClientArgs(client)
+      ),
     client
   );
   return payload(result, 'paymentIntent', 'Missing PaymentIntent');
@@ -143,7 +160,7 @@ export async function handleNextAction(
 /**
  * Completes a SetupIntent that is already in `requires_action`.
  *
- * Pass the installed client. Native does not take a per-call client here yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first.
+ * Android runs on the client passed in. On iOS this call uses the installed client, so mount a root `StripeClientProvider` or call `installStripeClient` first. A client that differs from the installed one, or a drifted `STPAPIClient.shared`, fails with `stripeErrorCode: 'client_mismatch'`.
  *
  * @param client Stripe client instance.
  * @param clientSecret SetupIntent client secret.
@@ -156,7 +173,12 @@ export async function handleNextActionForSetup(
   returnURL?: string
 ): Promise<SetupIntent.Result> {
   const result = await invoke(
-    (sdk) => sdk.handleNextActionForSetup(clientSecret, returnURL ?? null),
+    (sdk) =>
+      sdk.handleNextActionForSetup(
+        clientSecret,
+        returnURL ?? null,
+        resolveClientArgs(client)
+      ),
     client
   );
   return payload(result, 'setupIntent', 'Missing SetupIntent');
