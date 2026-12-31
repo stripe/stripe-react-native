@@ -270,6 +270,51 @@ class StripeSdkModuleLifecycleTest {
     stripeActivity.finishCalls.expectNoEvents()
   }
 
+  @Test
+  fun showingAddressSheetAfterRecreationKeepsTheStripeActivityOpen() = runScenario {
+    val fixture = newModule()
+    fixture.installScopedClient()
+    fixture.initPaymentSheet()
+
+    dispatchActivityCreated(reactActivity(), Bundle())
+    fixture.showAddressSheet()
+
+    val stripeActivity = stripeActivity()
+    dispatchActivityCreated(stripeActivity)
+
+    stripeActivity.finishCalls.expectNoEvents()
+  }
+
+  @Test
+  fun presentingPaymentSheetAfterAddressSheetRecreationKeepsTheStripeActivityOpen() = runScenario {
+    val fixture = newModule()
+    fixture.installScopedClient()
+    fixture.initPaymentSheet()
+    fixture.showAddressSheet()
+
+    dispatchActivityCreated(reactActivity(), Bundle())
+    fixture.presentPaymentSheet()
+
+    val stripeActivity = stripeActivity()
+    dispatchActivityCreated(stripeActivity)
+
+    stripeActivity.finishCalls.expectNoEvents()
+  }
+
+  @Test
+  fun openingAuthenticatedWebViewAfterAddressSheetKeepsTheStripeActivityOpen() = runScenario {
+    val fixture = newModule(reactActivity())
+    fixture.installScopedClient()
+    fixture.showAddressSheet()
+    fixture.openAuthenticatedWebView()
+
+    dispatchActivityCreated(reactActivity(), Bundle())
+    val stripeActivity = stripeActivity()
+    dispatchActivityCreated(stripeActivity)
+
+    stripeActivity.finishCalls.expectNoEvents()
+  }
+
   private fun runScenario(block: suspend Scenario.() -> Unit) = runTest {
     val scenario = Scenario()
     val advancedFraudSignalsEnabled = Stripe.advancedFraudSignalsEnabled
@@ -293,19 +338,21 @@ class StripeSdkModuleLifecycleTest {
 
     fun newModule(host: ReactActivity? = null): ModuleFixture {
       lateinit var module: StripeSdkModule
+      lateinit var paymentsModule: StripePaymentsModule
       val context =
         object : BridgeReactContext(application) {
           override fun hasActiveReactInstance(): Boolean = true
 
           override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? =
-            if (nativeModuleInterface.isInstance(module)) {
-              nativeModuleInterface.cast(module)
-            } else {
-              null
+            when {
+              nativeModuleInterface.isInstance(module) -> nativeModuleInterface.cast(module)
+              nativeModuleInterface.isInstance(paymentsModule) -> nativeModuleInterface.cast(paymentsModule)
+              else -> null
             }
         }
       module = StripeSdkModule(context)
-      return ModuleFixture(context, module).also {
+      paymentsModule = StripePaymentsModule(context)
+      return ModuleFixture(context, module, paymentsModule).also {
         fixtures.add(it)
         host?.let(context::onHostResume)
       }
@@ -328,6 +375,7 @@ class StripeSdkModuleLifecycleTest {
       fixtures.forEach { fixture ->
         fixture.onrampModules.forEach { it.invalidate() }
         fixture.module.invalidate()
+        fixture.paymentsModule.invalidate()
       }
       shadowOf(Looper.getMainLooper()).idle()
       fixtures.forEach {
@@ -346,6 +394,7 @@ class StripeSdkModuleLifecycleTest {
   private class ModuleFixture(
     val context: BridgeReactContext,
     val module: StripeSdkModule,
+    val paymentsModule: StripePaymentsModule,
   ) {
     val onrampModules = mutableListOf<OnrampSdkModule>()
 
@@ -436,6 +485,14 @@ class StripeSdkModuleLifecycleTest {
     fun showAddressSheet() {
       AddressSheetView(themedContext()).setVisible(true)
       shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    suspend fun openAuthenticatedWebView() {
+      val promise = FakePromise()
+      module.openAuthenticatedWebView("id", "https://example.com", promise)
+      shadowOf(Looper.getMainLooper()).idle()
+      assertThat(promise.resolveCalls.awaitItem().value).isNull()
+      promise.ensureAllEventsConsumed()
     }
 
     fun clickAddToWallet() {

@@ -1,7 +1,6 @@
 #import <Foundation/Foundation.h>
 
 #include <folly/dynamic.h>
-#include <vector>
 
 // This file was moved in RN 0.81. This includes it differently depending on linkage
 // and falls back to the old file for older RN versions.
@@ -20,8 +19,6 @@
 NS_ASSUME_NONNULL_BEGIN
 
 namespace stripe::react {
-
-NSArray<NSString *> * convertStringVectorToNSArray(const std::vector<std::string> &);
 
 NSDictionary * _Nullable convertFollyDynamicToNSDictionaryOrNil(const folly::dynamic &dyn);
 

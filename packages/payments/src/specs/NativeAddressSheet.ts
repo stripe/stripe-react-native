@@ -9,7 +9,7 @@ import type {
   AddressSheetError,
   PaymentSheet,
   StripeError,
-} from '../types';
+} from '@stripe/stripe-react-native';
 import type { UnsafeMixed } from './utils';
 
 type CollectAddressResult = Required<AddressDetails>;

@@ -3,7 +3,7 @@ package com.reactnativestripesdk.addresssheet
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.uimanager.events.Event
 
-internal class AddressSheetEvent(
+class AddressSheetEvent(
   surfaceId: Int,
   viewTag: Int,
   private val eventType: EventType,

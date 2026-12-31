@@ -8,7 +8,7 @@ import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.UIManagerHelper
-import com.reactnativestripesdk.StripeSdkModule
+import com.reactnativestripesdk.StripePaymentsModule
 import com.reactnativestripesdk.buildPaymentSheetAppearance
 import com.reactnativestripesdk.utils.ErrorType
 import com.reactnativestripesdk.utils.PaymentSheetAppearanceException
@@ -64,7 +64,7 @@ class AddressSheetView(
   }
 
   private fun launchAddressSheet() {
-    context.getNativeModule(StripeSdkModule::class.java)?.bindInstalledClient()
+    context.getNativeModule(StripePaymentsModule::class.java)?.bindInstalledClient()
     val appearance =
       try {
         buildPaymentSheetAppearance(appearanceParams, context)
@@ -128,7 +128,7 @@ class AddressSheetView(
   }
 
   companion object {
-    internal fun buildAddressDetails(map: ReadableMap): AddressDetails =
+    fun buildAddressDetails(map: ReadableMap): AddressDetails =
       AddressDetails(
         name = map.getString("name"),
         address = buildAddress(map.getMap("address")),
@@ -158,7 +158,7 @@ class AddressSheetView(
         else -> AddressLauncher.AdditionalFieldsConfiguration.FieldConfiguration.HIDDEN
       }
 
-    internal fun buildAdditionalFieldsConfiguration(
+    fun buildAdditionalFieldsConfiguration(
       params: ReadableMap
     ): AddressLauncher.AdditionalFieldsConfiguration {
       val phoneConfiguration = getFieldConfiguration(params.getString("phoneNumber"))
@@ -169,7 +169,7 @@ class AddressSheetView(
       )
     }
 
-    internal fun buildResult(addressDetails: AddressDetails): WritableMap =
+    fun buildResult(addressDetails: AddressDetails): WritableMap =
       Arguments.createMap().apply {
         putMap(
           "result",

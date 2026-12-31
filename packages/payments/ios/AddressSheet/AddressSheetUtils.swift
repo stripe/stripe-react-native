@@ -8,7 +8,7 @@
 import Foundation
 import StripePaymentSheet
 
-class AddressSheetUtils {
+public class AddressSheetUtils {
     internal class func buildDefaultValues(params: NSDictionary?) -> AddressViewController.Configuration.DefaultAddressDetails {
         guard let params = params else {
             return AddressViewController.Configuration.DefaultAddressDetails()
@@ -22,7 +22,7 @@ class AddressSheetUtils {
         )
     }
 
-    internal class func buildAddressDetails(params: NSDictionary?) -> AddressViewController.AddressDetails {
+    public class func buildAddressDetails(params: NSDictionary?) -> AddressViewController.AddressDetails {
         guard let params = params else { return AddressViewController.AddressDetails(address: buildAddress(params: nil)) }
         return AddressViewController.AddressDetails(
             address: buildAddress(params: params["address"] as? NSDictionary),
