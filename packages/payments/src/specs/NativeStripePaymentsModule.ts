@@ -1,5 +1,6 @@
 import { type TurboModule, TurboModuleRegistry } from 'react-native';
 import type {
+  CheckoutElements,
   ConfirmPaymentResult,
   ConfirmPaymentSheetPaymentResult,
   ConfirmSetupIntentResult,
@@ -19,6 +20,21 @@ import type {
   Token,
 } from '@stripe/stripe-react-native';
 import type { UnsafeObject } from './utils';
+
+type CheckoutCreateOptions = Omit<
+  CheckoutElements.CreateOptions,
+  'expressCheckoutElement'
+> & {
+  expressCheckoutElement?: Omit<
+    CheckoutElements.ExpressCheckoutElementConfiguration,
+    'onResult'
+  >;
+};
+
+type CheckoutCreateResult = UnsafeObject<{
+  session: CheckoutElements.Session;
+  isCurrencySelectorAvailable: boolean;
+}>;
 
 export interface Spec extends TurboModule {
   createPaymentMethod(
@@ -70,6 +86,66 @@ export interface Spec extends TurboModule {
     result: UnsafeObject<
       PaymentSheet.CustomPaymentMethodResult & { requestId: string }
     >
+  ): Promise<void>;
+
+  /** @CheckoutSessionPrivatePreview */
+  createCheckout(
+    params: UnsafeObject<CheckoutCreateOptions>,
+    controllerId: string
+  ): Promise<CheckoutCreateResult>;
+
+  /** @CheckoutSessionPrivatePreview */
+  clearCheckoutLocalCustomerData(): Promise<void>;
+
+  /** @CheckoutSessionPrivatePreview */
+  updateCheckoutEmail(
+    controllerId: string,
+    email: string | null
+  ): Promise<void>;
+
+  /** @CheckoutSessionPrivatePreview */
+  updateCheckoutShippingAddress(
+    controllerId: string,
+    params: UnsafeObject<CheckoutElements.UpdateShippingAddressParams>
+  ): Promise<void>;
+
+  /** @CheckoutSessionPrivatePreview */
+  applyCheckoutPromotionCode(
+    controllerId: string,
+    promotionCode: string
+  ): Promise<void>;
+
+  /** @CheckoutSessionPrivatePreview */
+  removeCheckoutPromotionCode(controllerId: string): Promise<void>;
+
+  /** @CheckoutSessionPrivatePreview */
+  clearCheckoutPaymentOption(controllerId: string): Promise<void>;
+
+  /** @CheckoutSessionPrivatePreview */
+  confirmCheckout(
+    controllerId: string
+  ): Promise<UnsafeObject<CheckoutElements.Result>>;
+
+  /** @CheckoutSessionPrivatePreview */
+  presentCheckoutPaymentElement(controllerId: string): Promise<void>;
+
+  /** @CheckoutSessionPrivatePreview */
+  presentCheckoutShippingAddressElement(controllerId: string): Promise<void>;
+
+  /** @CheckoutSessionPrivatePreview */
+  destroyCheckout(controllerId: string): Promise<void>;
+
+  /** @CheckoutSessionPrivatePreview */
+  runCheckoutServerUpdate(
+    controllerId: string,
+    operationId: string
+  ): Promise<void>;
+
+  /** @CheckoutSessionPrivatePreview */
+  completeCheckoutServerUpdate(
+    controllerId: string,
+    operationId: string,
+    error: string | null
   ): Promise<void>;
 
   /** @PrivatePreview */

@@ -11,6 +11,7 @@ import UIKit
 extension BridgeRunners {
     static let checkoutAndVerticalRunners: [String: Runner] = [
         "StripeSdk.createCheckout": createCheckout,
+        "StripePayments.createCheckout": createCheckout,
         "StripeSdk.updateCheckoutShippingAddress": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
             let resolution = Resolution()
@@ -25,7 +26,34 @@ extension BridgeRunners {
                 "address": CheckoutConfigurationMapper.mapAddress(params["address"] as? NSDictionary),
             ])
         },
+        "StripePayments.updateCheckoutShippingAddress": { fixture in
+            let params = try require(fixture.dictionary("params"), "params")
+            let resolution = Resolution()
+            StripeReactNativePayments.StripeSdkImpl().updateCheckoutShippingAddress(
+                controllerId: try require(fixture.string("controllerId"), "controllerId"),
+                params: params,
+                resolver: resolution.resolve,
+                rejecter: resolution.reject
+            )
+            return BridgeObservation(roots: [
+                "result": resolution.wait().result,
+                "address": CheckoutConfigurationMapper.mapAddress(params["address"] as? NSDictionary),
+            ])
+        },
         "StripeSdk.confirmCheckout": { fixture in
+            let controllerId = try require(fixture.string("controllerId"), "controllerId")
+            let resolution = Resolution()
+            StripeReactNativePayments.StripeSdkImpl().confirmCheckout(
+                controllerId: controllerId,
+                resolver: resolution.resolve,
+                rejecter: resolution.reject
+            )
+            return BridgeObservation(roots: [
+                "result": resolution.wait().result,
+                "completed": completedCheckout(controllerId: controllerId),
+            ])
+        },
+        "StripePayments.confirmCheckout": { fixture in
             let controllerId = try require(fixture.string("controllerId"), "controllerId")
             let resolution = Resolution()
             StripeReactNativePayments.StripeSdkImpl().confirmCheckout(

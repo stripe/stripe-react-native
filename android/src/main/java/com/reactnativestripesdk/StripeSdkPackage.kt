@@ -7,9 +7,6 @@ import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
 import com.facebook.react.uimanager.ViewManager
-import com.reactnativestripesdk.checkout.CheckoutCurrencySelectorElementViewManager
-import com.reactnativestripesdk.checkout.CheckoutExpressCheckoutElementViewManager
-import com.reactnativestripesdk.checkout.CheckoutPaymentElementViewManager
 import com.reactnativestripesdk.connect.ConnectContentInsetViewManager
 import com.reactnativestripesdk.connect.ConnectInlineHostManager
 import com.reactnativestripesdk.pushprovisioning.AddToWalletButtonManager
@@ -58,9 +55,6 @@ class StripeSdkPackage : BaseReactPackage() {
     listOf<ViewManager<*, *>>(
       GooglePayButtonManager(),
       AddToWalletButtonManager(),
-      CheckoutPaymentElementViewManager(),
-      CheckoutCurrencySelectorElementViewManager(),
-      CheckoutExpressCheckoutElementViewManager(),
       NavigationBarManager(),
       ConnectInlineHostManager(),
       ConnectContentInsetViewManager(),

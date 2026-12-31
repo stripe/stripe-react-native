@@ -838,13 +838,15 @@ class StripePaymentsModule(
     }
   }
 
-  fun clearCheckoutLocalCustomerData(promise: Promise) {
+  @ReactMethod
+  override fun clearCheckoutLocalCustomerData(promise: Promise) {
     CheckoutElementsController.clearLocalCustomerData(context = reactApplicationContext)
     promise.resolve(null)
   }
 
+  @ReactMethod
   @Suppress("TooGenericExceptionCaught", "LongMethod")
-  fun createCheckout(
+  override fun createCheckout(
     params: ReadableMap,
     controllerId: String,
     promise: Promise,
@@ -930,8 +932,9 @@ class StripePaymentsModule(
     }
   }
 
+  @ReactMethod
   @Suppress("TooGenericExceptionCaught")
-  fun destroyCheckout(
+  override fun destroyCheckout(
     controllerId: String,
     promise: Promise,
   ) {
@@ -952,7 +955,8 @@ class StripePaymentsModule(
     }
   }
 
-  fun updateCheckoutEmail(
+  @ReactMethod
+  override fun updateCheckoutEmail(
     controllerId: String,
     email: String?,
     promise: Promise,
@@ -962,7 +966,8 @@ class StripePaymentsModule(
     }
   }
 
-  fun updateCheckoutShippingAddress(
+  @ReactMethod
+  override fun updateCheckoutShippingAddress(
     controllerId: String,
     params: ReadableMap,
     promise: Promise,
@@ -976,7 +981,8 @@ class StripePaymentsModule(
     }
   }
 
-  fun applyCheckoutPromotionCode(
+  @ReactMethod
+  override fun applyCheckoutPromotionCode(
     controllerId: String,
     promotionCode: String,
     promise: Promise,
@@ -986,7 +992,8 @@ class StripePaymentsModule(
     }
   }
 
-  fun removeCheckoutPromotionCode(
+  @ReactMethod
+  override fun removeCheckoutPromotionCode(
     controllerId: String,
     promise: Promise,
   ) {
@@ -995,7 +1002,8 @@ class StripePaymentsModule(
     }
   }
 
-  fun clearCheckoutPaymentOption(
+  @ReactMethod
+  override fun clearCheckoutPaymentOption(
     controllerId: String,
     promise: Promise,
   ) {
@@ -1004,8 +1012,9 @@ class StripePaymentsModule(
     }
   }
 
+  @ReactMethod
   @Suppress("TooGenericExceptionCaught")
-  fun confirmCheckout(controllerId: String, promise: Promise) {
+  override fun confirmCheckout(controllerId: String, promise: Promise) {
     bindInstalledClient()
     UiThreadUtil.runOnUiThread {
       val instance = checkoutControllers[controllerId]
@@ -1030,8 +1039,9 @@ class StripePaymentsModule(
     }
   }
 
+  @ReactMethod
   @Suppress("TooGenericExceptionCaught")
-  fun presentCheckoutPaymentElement(controllerId: String, promise: Promise) {
+  override fun presentCheckoutPaymentElement(controllerId: String, promise: Promise) {
     bindInstalledClient()
     UiThreadUtil.runOnUiThread {
       val instance = checkoutControllers[controllerId]
@@ -1059,8 +1069,9 @@ class StripePaymentsModule(
     }
   }
 
+  @ReactMethod
   @Suppress("TooGenericExceptionCaught")
-  fun presentCheckoutShippingAddressElement(controllerId: String, promise: Promise) {
+  override fun presentCheckoutShippingAddressElement(controllerId: String, promise: Promise) {
     bindInstalledClient()
     UiThreadUtil.runOnUiThread {
       val instance = checkoutControllers[controllerId]
@@ -1097,7 +1108,8 @@ class StripePaymentsModule(
     }
   }
 
-  fun runCheckoutServerUpdate(controllerId: String, operationId: String, promise: Promise) {
+  @ReactMethod
+  override fun runCheckoutServerUpdate(controllerId: String, operationId: String, promise: Promise) {
     performCheckoutMutation(controllerId, promise) { controller ->
       val instance = checkoutControllers.getValue(controllerId)
       controller.runServerUpdate {
@@ -1113,7 +1125,8 @@ class StripePaymentsModule(
     }
   }
 
-  fun completeCheckoutServerUpdate(
+  @ReactMethod
+  override fun completeCheckoutServerUpdate(
     controllerId: String,
     operationId: String,
     error: String?,

@@ -57,10 +57,18 @@ internal object CheckoutAndVerticalRunners {
   val runners: Map<String, (BridgeFixture) -> BridgeObservation> =
     mapOf(
       "StripeSdk.createCheckout" to ::createCheckout,
+      "StripePayments.createCheckout" to ::createCheckout,
       "StripeSdk.updateCheckoutShippingAddress" to { fixture ->
         val params = requireNotNull(fixture.map("params"))
         BridgeRunners
           .moduleResult { module, promise ->
+            module.updateCheckoutShippingAddress(requireNotNull(fixture.string("controllerId")), params, promise)
+          }.with("address" to CheckoutConfigurationMapper.mapAddress(requireNotNull(params.getMap("address"))))
+      },
+      "StripePayments.updateCheckoutShippingAddress" to { fixture ->
+        val params = requireNotNull(fixture.map("params"))
+        BridgeRunners
+          .paymentsModuleResult { module, promise ->
             module.updateCheckoutShippingAddress(requireNotNull(fixture.string("controllerId")), params, promise)
           }.with("address" to CheckoutConfigurationMapper.mapAddress(requireNotNull(params.getMap("address"))))
       },
@@ -69,6 +77,12 @@ internal object CheckoutAndVerticalRunners {
         BridgeRunners
           .moduleResult { module, promise -> module.confirmCheckout(controllerId, promise) }
           .with("completed" to completedCheckout(controllerId))
+      },
+      "StripePayments.confirmCheckout" to { fixture ->
+        val controllerId = requireNotNull(fixture.string("controllerId"))
+        BridgeRunners
+          .paymentsModuleResult { module, promise -> module.confirmCheckout(controllerId, promise) }
+          .with("completed" to completedCheckout(controllerId, confirmThroughPayments = true))
       },
       "StripeSdk.collectBankAccountToken" to { fixture ->
         financialConnections(fixture) { module, promise ->
@@ -238,7 +252,10 @@ internal object CheckoutAndVerticalRunners {
    * confirmation presents the Payment Element and calls the network, so the controller's presenter
    * reports what the SDK reports for a paid session.
    */
-  private fun completedCheckout(controllerId: String): Any? {
+  private fun completedCheckout(
+    controllerId: String,
+    confirmThroughPayments: Boolean = false,
+  ): Any? {
     val host = Robolectric.buildActivity(ComponentActivity::class.java).setup()
     val paid =
       CheckoutElementsController.Session.Status.Complete::class.java
@@ -289,7 +306,11 @@ internal object CheckoutAndVerticalRunners {
     val module = StripeSdkModule(checkoutContext)
     val promise = FakePromise()
     try {
-      module.confirmCheckout(controllerId, promise)
+      if (confirmThroughPayments) {
+        paymentsModule.confirmCheckout(controllerId, promise)
+      } else {
+        module.confirmCheckout(controllerId, promise)
+      }
       shadowOf(Looper.getMainLooper()).idle()
       return BridgeRunners.settledValue(promise)
     } finally {
@@ -335,8 +356,14 @@ internal object CheckoutAndVerticalRunners {
       ) { builder, _ ->
         `when`(builder.build()).thenReturn(controller)
       }.use {
-        BridgeRunners.moduleResult { module, promise ->
-          module.createCheckout(params, controllerId, promise)
+        if (fixture.method.startsWith("StripePayments.")) {
+          BridgeRunners.paymentsModuleResult { module, promise ->
+            module.createCheckout(params, controllerId, promise)
+          }
+        } else {
+          BridgeRunners.moduleResult { module, promise ->
+            module.createCheckout(params, controllerId, promise)
+          }
         }
       }
     val configure =

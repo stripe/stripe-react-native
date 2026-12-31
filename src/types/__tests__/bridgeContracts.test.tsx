@@ -895,6 +895,19 @@ const movedHeadlessMethods = [
   'intentCreationCallback',
   'confirmationTokenCreationCallback',
   'customPaymentMethodResultCallback',
+  'createCheckout',
+  'clearCheckoutLocalCustomerData',
+  'updateCheckoutEmail',
+  'updateCheckoutShippingAddress',
+  'applyCheckoutPromotionCode',
+  'removeCheckoutPromotionCode',
+  'clearCheckoutPaymentOption',
+  'confirmCheckout',
+  'presentCheckoutPaymentElement',
+  'presentCheckoutShippingAddressElement',
+  'destroyCheckout',
+  'runCheckoutServerUpdate',
+  'completeCheckoutServerUpdate',
 ];
 
 it('keeps the same argument counts on the payments spec as on the root spec for the moved methods', () => {
