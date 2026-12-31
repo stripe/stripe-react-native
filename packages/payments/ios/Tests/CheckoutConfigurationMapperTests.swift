@@ -1,6 +1,6 @@
 import PassKit
-@testable import stripe_react_native
 @_spi(ReactNativeSDK) import StripePaymentSheet
+@testable import StripeReactNativePayments
 import XCTest
 
 @MainActor
@@ -217,11 +217,11 @@ final class CheckoutConfigurationMapperTests: XCTestCase {
         }
         XCTAssertEqual(
             appearance.background.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)),
-            UIColor(hexString: "#FFFFFF")
+            StripeHexColor.make("#FFFFFF")
         )
         XCTAssertEqual(
             appearance.background.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark)),
-            UIColor(hexString: "#000000")
+            StripeHexColor.make("#000000")
         )
     }
 

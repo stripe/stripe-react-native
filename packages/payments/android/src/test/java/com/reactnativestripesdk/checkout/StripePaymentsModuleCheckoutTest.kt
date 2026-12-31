@@ -9,7 +9,7 @@ import com.facebook.react.bridge.WritableMap
 import com.reactnativestripesdk.EventEmitterCompat
 import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.ReactContextRule
-import com.reactnativestripesdk.StripeSdkModule
+import com.reactnativestripesdk.StripePaymentsModule
 import com.stripe.android.checkout.CheckoutElementsController
 import com.stripe.android.checkout.CheckoutElementsPresenter
 import com.stripe.android.checkout.CheckoutSessionPreview
@@ -43,7 +43,7 @@ import org.robolectric.annotation.LooperMode
 
 @RunWith(RobolectricTestRunner::class)
 @LooperMode(LooperMode.Mode.PAUSED)
-class StripeSdkModuleCheckoutTest {
+class StripePaymentsModuleCheckoutTest {
   @get:Rule
   internal val contextRule = ReactContextRule()
 
@@ -60,7 +60,7 @@ class StripeSdkModuleCheckoutTest {
   @OptIn(CheckoutSessionPreview::class)
   @Test
   fun `checkout mutations forward null addresses and preserve native operation outcomes`() = runBlocking {
-    val module = StripeSdkModule(contextRule.context)
+    val module = StripePaymentsModule(contextRule.context)
     val controller = mock(CheckoutElementsController::class.java)
     `when`(controller.session).thenReturn(MutableStateFlow(checkoutSession()))
     `when`(controller.isUpdating).thenReturn(MutableStateFlow(false))
@@ -113,7 +113,7 @@ class StripeSdkModuleCheckoutTest {
   @Test
   fun `sheet requests resolve after native invocation and reuse the payment element`() {
     val context = contextRule.context
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     val controller = mock(CheckoutElementsController::class.java)
     val presenter = mock(CheckoutElementsPresenter::class.java)
     val element = mock(PaymentElement::class.java)
@@ -164,7 +164,7 @@ class StripeSdkModuleCheckoutTest {
   @Test
   fun `confirmation invokes native and resolves from the controller callback`() {
     val context = contextRule.context
-    val module = StripeSdkModule(context)
+    val module = StripePaymentsModule(context)
     val controller = mock(CheckoutElementsController::class.java)
     val presenter = mock(CheckoutElementsPresenter::class.java)
     val session = checkoutSession(status = NativeCheckoutFixtures.completeStatus())
@@ -211,7 +211,7 @@ class StripeSdkModuleCheckoutTest {
 
   @Test
   fun `creation queued before invalidation cannot register afterward`() {
-    val module = StripeSdkModule(contextRule.context)
+    val module = StripePaymentsModule(contextRule.context)
     val promise = mock(Promise::class.java)
     val caller = Thread {
       module.createCheckout(JavaOnlyMap.of("clientSecret", "cs_test_secret_123"), "controller", promise)

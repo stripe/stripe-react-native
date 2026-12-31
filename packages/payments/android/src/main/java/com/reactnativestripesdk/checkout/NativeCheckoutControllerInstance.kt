@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 /** Owns a native Checkout controller and its session observation for the bridge. */
 @OptIn(CheckoutSessionPreview::class, ExperimentalCoroutinesApi::class)
 @Suppress("TooManyFunctions")
-internal class NativeCheckoutControllerInstance(
+class NativeCheckoutControllerInstance(
   val controller: CheckoutElementsController,
   private val eventEmitter: EventEmitterCompat,
   private val scope: CoroutineScope,

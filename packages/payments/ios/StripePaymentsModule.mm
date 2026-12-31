@@ -182,6 +182,103 @@ RCT_EXPORT_METHOD(customPaymentMethodResultCallback:(nonnull NSDictionary *)resu
   [StripePaymentsSdkImpl.shared customPaymentMethodResultCallback:result resolver:resolve rejecter:reject];
 }
 
+RCT_EXPORT_METHOD(createCheckout:(nonnull NSDictionary *)params
+                   controllerId:(nonnull NSString *)controllerId
+                         resolve:(nonnull RCTPromiseResolveBlock)resolve
+                          reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared createCheckout:params controllerId:controllerId resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(clearCheckoutLocalCustomerData:(nonnull RCTPromiseResolveBlock)resolve
+                               reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared clearCheckoutLocalCustomerData:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(destroyCheckout:(nonnull NSString *)controllerId
+                          resolve:(nonnull RCTPromiseResolveBlock)resolve
+                           reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared destroyCheckout:controllerId resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(updateCheckoutEmail:(nonnull NSString *)controllerId
+                                email:(nullable NSString *)email
+                              resolve:(nonnull RCTPromiseResolveBlock)resolve
+                               reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared updateCheckoutEmail:controllerId email:email resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(updateCheckoutShippingAddress:(nonnull NSString *)controllerId
+                                          params:(nonnull NSDictionary *)params
+                                         resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                          reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared updateCheckoutShippingAddress:controllerId params:params resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(applyCheckoutPromotionCode:(nonnull NSString *)controllerId
+                               promotionCode:(nonnull NSString *)promotionCode
+                                      resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                       reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared applyCheckoutPromotionCode:controllerId promotionCode:promotionCode resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(removeCheckoutPromotionCode:(nonnull NSString *)controllerId
+                                       resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                        reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared removeCheckoutPromotionCode:controllerId resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(clearCheckoutPaymentOption:(nonnull NSString *)controllerId
+                                      resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                       reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared clearCheckoutPaymentOption:controllerId resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(confirmCheckout:(nonnull NSString *)controllerId
+                           resolve:(nonnull RCTPromiseResolveBlock)resolve
+                            reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared confirmCheckout:controllerId resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(presentCheckoutPaymentElement:(nonnull NSString *)controllerId
+                                       resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                        reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared presentCheckoutPaymentElement:controllerId resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(presentCheckoutShippingAddressElement:(nonnull NSString *)controllerId
+                                              resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                               reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared presentCheckoutShippingAddressElement:controllerId resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(runCheckoutServerUpdate:(nonnull NSString *)controllerId
+                              operationId:(nonnull NSString *)operationId
+                                  resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                   reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared runCheckoutServerUpdate:controllerId operationId:operationId resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(completeCheckoutServerUpdate:(nonnull NSString *)controllerId
+                                   operationId:(nonnull NSString *)operationId
+                                         error:(nullable NSString *)error
+                                       resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                        reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared completeCheckoutServerUpdate:controllerId operationId:operationId error:error resolver:resolve rejecter:reject];
+}
+
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
     (const facebook::react::ObjCTurboModule::InitParams &)params
 {

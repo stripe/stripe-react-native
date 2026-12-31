@@ -68,6 +68,10 @@
   "StripeSdk.createCheckout#result": { "family": "checkout" },
   "StripeSdk.updateCheckoutShippingAddress": { "family": "checkout" },
   "StripeSdk.confirmCheckout#result": { "family": "checkout" },
+  "StripePayments.createCheckout": { "family": "checkout" },
+  "StripePayments.createCheckout#result": { "family": "checkout" },
+  "StripePayments.updateCheckoutShippingAddress": { "family": "checkout" },
+  "StripePayments.confirmCheckout#result": { "family": "checkout" },
 
   "StripeSdk.collectBankAccountToken": { "family": "financial-connections" },
   "StripeSdk.collectFinancialConnectionsAccounts": {

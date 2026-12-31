@@ -13,6 +13,7 @@ import com.reactnativestripesdk.EventEmitterCompat
 import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.LinkControllerManager
 import com.reactnativestripesdk.OnrampSdkModule
+import com.reactnativestripesdk.StripePaymentsModule
 import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.checkout.CheckoutConfigurationMapper
 import com.reactnativestripesdk.checkout.NativeCheckoutControllerInstance
@@ -56,10 +57,18 @@ internal object CheckoutAndVerticalRunners {
   val runners: Map<String, (BridgeFixture) -> BridgeObservation> =
     mapOf(
       "StripeSdk.createCheckout" to ::createCheckout,
+      "StripePayments.createCheckout" to ::createCheckout,
       "StripeSdk.updateCheckoutShippingAddress" to { fixture ->
         val params = requireNotNull(fixture.map("params"))
         BridgeRunners
           .moduleResult { module, promise ->
+            module.updateCheckoutShippingAddress(requireNotNull(fixture.string("controllerId")), params, promise)
+          }.with("address" to CheckoutConfigurationMapper.mapAddress(requireNotNull(params.getMap("address"))))
+      },
+      "StripePayments.updateCheckoutShippingAddress" to { fixture ->
+        val params = requireNotNull(fixture.map("params"))
+        BridgeRunners
+          .paymentsModuleResult { module, promise ->
             module.updateCheckoutShippingAddress(requireNotNull(fixture.string("controllerId")), params, promise)
           }.with("address" to CheckoutConfigurationMapper.mapAddress(requireNotNull(params.getMap("address"))))
       },
@@ -68,6 +77,12 @@ internal object CheckoutAndVerticalRunners {
         BridgeRunners
           .moduleResult { module, promise -> module.confirmCheckout(controllerId, promise) }
           .with("completed" to completedCheckout(controllerId))
+      },
+      "StripePayments.confirmCheckout" to { fixture ->
+        val controllerId = requireNotNull(fixture.string("controllerId"))
+        BridgeRunners
+          .paymentsModuleResult { module, promise -> module.confirmCheckout(controllerId, promise) }
+          .with("completed" to completedCheckout(controllerId, confirmThroughPayments = true))
       },
       "StripeSdk.collectBankAccountToken" to { fixture ->
         financialConnections(fixture) { module, promise ->
@@ -237,10 +252,11 @@ internal object CheckoutAndVerticalRunners {
    * confirmation presents the Payment Element and calls the network, so the controller's presenter
    * reports what the SDK reports for a paid session.
    */
-  private fun completedCheckout(controllerId: String): Any? {
-    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+  private fun completedCheckout(
+    controllerId: String,
+    confirmThroughPayments: Boolean = false,
+  ): Any? {
     val host = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-    context.onHostResume(host.get())
     val paid =
       CheckoutElementsController.Session.Status.Complete::class.java
         .getDeclaredConstructor(CheckoutElementsController.Session.Status.PaymentStatus::class.java)
@@ -264,26 +280,45 @@ internal object CheckoutAndVerticalRunners {
           else -> RETURNS_DEFAULTS.answer(invocation)
         }
       }
+    lateinit var paymentsModule: StripePaymentsModule
+    val checkoutContext =
+      object : BridgeReactContext(RuntimeEnvironment.getApplication()) {
+        override fun <T : com.facebook.react.bridge.NativeModule> getNativeModule(
+          nativeModuleInterface: Class<T>,
+        ): T? =
+          if (nativeModuleInterface.isInstance(paymentsModule)) {
+            nativeModuleInterface.cast(paymentsModule)
+          } else {
+            null
+          }
+      }
+    checkoutContext.onHostResume(host.get())
     instance =
       NativeCheckoutControllerInstance(
         controller,
         mock(EventEmitterCompat::class.java),
         CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
         JavaOnlyMap(),
-        context,
+        checkoutContext,
       )
-    val module = StripeSdkModule(context)
-    module.checkoutControllers[controllerId] = instance
+    paymentsModule = StripePaymentsModule(checkoutContext)
+    paymentsModule.checkoutControllers[controllerId] = instance
+    val module = StripeSdkModule(checkoutContext)
     val promise = FakePromise()
     try {
-      module.confirmCheckout(controllerId, promise)
+      if (confirmThroughPayments) {
+        paymentsModule.confirmCheckout(controllerId, promise)
+      } else {
+        module.confirmCheckout(controllerId, promise)
+      }
       shadowOf(Looper.getMainLooper()).idle()
       return BridgeRunners.settledValue(promise)
     } finally {
-      module.checkoutControllers.remove(controllerId)?.destroy()
+      paymentsModule.checkoutControllers.remove(controllerId)?.destroy()
       module.invalidate()
-      context.onHostPause()
-      context.onHostDestroy()
+      paymentsModule.invalidate()
+      checkoutContext.onHostPause()
+      checkoutContext.onHostDestroy()
       host.pause().stop().destroy()
     }
   }
@@ -321,8 +356,14 @@ internal object CheckoutAndVerticalRunners {
       ) { builder, _ ->
         `when`(builder.build()).thenReturn(controller)
       }.use {
-        BridgeRunners.moduleResult { module, promise ->
-          module.createCheckout(params, controllerId, promise)
+        if (fixture.method.startsWith("StripePayments.")) {
+          BridgeRunners.paymentsModuleResult { module, promise ->
+            module.createCheckout(params, controllerId, promise)
+          }
+        } else {
+          BridgeRunners.moduleResult { module, promise ->
+            module.createCheckout(params, controllerId, promise)
+          }
         }
       }
     val configure =

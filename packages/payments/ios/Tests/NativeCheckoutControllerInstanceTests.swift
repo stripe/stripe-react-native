@@ -1,14 +1,14 @@
 import Foundation
-@testable import stripe_react_native
 @_spi(ReactNativeSDK) import StripeCore
 @testable @_spi(InternalOnlyAPI) @_spi(ReactNativeSDK) import StripePaymentSheet
+@testable import StripeReactNativePayments
 import XCTest
 
 @MainActor
 final class NativeCheckoutControllerInstanceTests: XCTestCase {
     override func tearDown() async throws {
         try await super.tearDown()
-        StripeSdkImpl.shared.invalidateCheckoutControllers()
+        StripeReactNativePayments.StripeSdkImpl.shared.invalidateCheckoutControllers()
     }
 
     func test_observesNativeSnapshotsAndStopsOnDestruction() async throws {
@@ -39,7 +39,7 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
     }
 
     func test_invalidationCancelsPendingCreationTasks() async {
-        let sdk = StripeSdkImpl.shared
+        let sdk = StripeReactNativePayments.StripeSdkImpl.shared
         sdk.invalidateCheckoutControllers()
         let canceled = expectation(description: "Pending creation canceled")
         let task = Task { @MainActor in
@@ -59,7 +59,7 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
     }
 
     func test_invalidateCheckoutControllersDestroysControllersBeforeReturning() async throws {
-        let sdk = StripeSdkImpl.shared
+        let sdk = StripeReactNativePayments.StripeSdkImpl.shared
         sdk.invalidateCheckoutControllers()
         let instance = NativeCheckoutControllerInstance(checkout: try await makeCheckout(), emitEvent: { _ in })
         let controllerId = "sync-invalidation"
@@ -76,7 +76,7 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
     }
 
     func test_inlineViewReleasesReplacedAndDestroyedControllers() async throws {
-        let sdk = StripeSdkImpl.shared
+        let sdk = StripeReactNativePayments.StripeSdkImpl.shared
         sdk.invalidateCheckoutControllers()
         let firstCheckout = try await makeCheckout()
         let secondCheckout = try await makeCheckout()
@@ -118,7 +118,7 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
     }
 
     func test_sheetRejectsMissingPresenterAndDestroyedController() async throws {
-        let sdk = StripeSdkImpl()
+        let sdk = StripeReactNativePayments.StripeSdkImpl()
         sdk.checkoutPresentingViewControllerProvider = { nil }
         let instance = NativeCheckoutControllerInstance(checkout: try await makeCheckout(), emitEvent: { _ in })
         let controllerId = "controller-1"
@@ -257,7 +257,7 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
         let checkout = try await makeCheckout(expressCheckout: true)
         let element = checkout.getExpressCheckoutElement()
         let instance = NativeCheckoutControllerInstance(checkout: checkout, expressCheckoutElement: element, emitEvent: { _ in })
-        let sdk = StripeSdkImpl.shared
+        let sdk = StripeReactNativePayments.StripeSdkImpl.shared
         let controllerId = "express-view"
         sdk.checkoutControllers[controllerId] = instance
         defer { sdk.checkoutControllers.removeValue(forKey: controllerId)?.destroy() }

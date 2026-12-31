@@ -24,6 +24,12 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     @objc public weak var emitter: StripeSdkEmitter?
 
+    @MainActor var checkoutControllers: [String: NativeCheckoutControllerInstance] = [:]
+    @MainActor var pendingCheckoutCreations: [String: Task<Void, Never>] = [:]
+    @MainActor var checkoutPresentingViewControllerProvider: () -> UIViewController? = {
+        RCTPresentedViewController()
+    }
+
     var merchantIdentifier: String? {
         StripeClientHolder.merchantIdentifier
     }
@@ -44,7 +50,29 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     @objc public func invalidateCustomerSessionRequests() {}
 
-    @objc public func invalidateCheckoutControllers() {}
+    @objc public func invalidateCheckoutControllers() {
+        let invalidate = { [weak self] in
+            guard let self else { return }
+            MainActor.assumeIsolated {
+                self.performCheckoutInvalidation()
+            }
+        }
+        if Thread.isMainThread {
+            invalidate()
+        } else {
+            DispatchQueue.main.async(execute: invalidate)
+        }
+    }
+
+    @MainActor
+    private func performCheckoutInvalidation() {
+        let pendingCreations = Array(pendingCheckoutCreations.values)
+        pendingCheckoutCreations.removeAll()
+        pendingCreations.forEach { $0.cancel() }
+        let controllers = Array(checkoutControllers.values)
+        checkoutControllers.removeAll()
+        controllers.forEach { $0.destroy() }
+    }
 
     @objc public func invalidateCustomPaymentMethodResults() {
         customPaymentMethodResults.failAll("Stripe SDK was invalidated.")

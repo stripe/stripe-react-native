@@ -15,6 +15,9 @@ import com.reactnativestripesdk.PaymentMethodMessagingElementViewManager
 import com.reactnativestripesdk.StripeContainerManager
 import com.reactnativestripesdk.StripePaymentsModule
 import com.reactnativestripesdk.addresssheet.AddressSheetViewManager
+import com.reactnativestripesdk.checkout.CheckoutCurrencySelectorElementViewManager
+import com.reactnativestripesdk.checkout.CheckoutExpressCheckoutElementViewManager
+import com.reactnativestripesdk.checkout.CheckoutPaymentElementViewManager
 
 fun paymentsModule(
   name: String,
@@ -55,6 +58,9 @@ class StripePaymentsPackage : BaseReactPackage() {
       PaymentMethodMessagingElementViewManager(),
       AddressSheetViewManager(),
       EmbeddedPaymentElementViewManager(),
+      CheckoutPaymentElementViewManager(),
+      CheckoutCurrencySelectorElementViewManager(),
+      CheckoutExpressCheckoutElementViewManager(),
     )
 
   override fun getReactModuleInfoProvider(): ReactModuleInfoProvider {

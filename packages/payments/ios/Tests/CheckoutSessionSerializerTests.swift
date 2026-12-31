@@ -1,5 +1,5 @@
-@testable import stripe_react_native
 @testable @_spi(ReactNativeSDK) import StripePaymentSheet
+@testable import StripeReactNativePayments
 import UIKit
 import XCTest
 

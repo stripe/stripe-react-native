@@ -12,10 +12,9 @@ import { checkoutSessionWithExpressWallet as sessionWithWallet } from '../__fixt
 jest.mock('../../events', () => ({
   addListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
-jest.mock(
-  '../../specs/NativeCheckoutExpressCheckoutElement',
-  () => require('react-native').View
-);
+jest.mock('@stripe/react-native-payments', () => ({
+  NativeCheckoutExpressCheckoutElement: require('react-native').View,
+}));
 jest.mock('../../specs/NativeStripeSdkModule', () => ({
   __esModule: true,
   default: { createCheckout: jest.fn(), destroyCheckout: jest.fn() },

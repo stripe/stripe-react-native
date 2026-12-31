@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.facebook.react.bridge.Arguments
@@ -21,17 +20,17 @@ import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.events.Event
 import com.reactnativestripesdk.StripeAbstractComposeView
-import com.reactnativestripesdk.StripeSdkModule
+import com.reactnativestripesdk.StripePaymentsModule
 import com.stripe.android.checkout.CheckoutSessionPreview
-import com.stripe.android.elements.ExpressCheckoutElement
+import com.stripe.android.elements.CurrencySelectorElement
 
-/** Displays the Express Checkout Element owned by a registered Checkout controller. */
+/** Displays the Currency Selector Element owned by a registered Checkout controller. */
 @OptIn(CheckoutSessionPreview::class)
-class CheckoutExpressCheckoutElementView(
+class CheckoutCurrencySelectorElementView(
   private val reactContext: ThemedReactContext,
 ) : StripeAbstractComposeView(reactContext) {
   private var controllerId: String? = null
-  private var element by mutableStateOf<ExpressCheckoutElement?>(null)
+  private var element by mutableStateOf<CurrencySelectorElement?>(null)
   private var removeObserver: (() -> Unit)? = null
 
   fun setControllerId(value: String?) {
@@ -46,22 +45,6 @@ class CheckoutExpressCheckoutElementView(
     attach()
   }
 
-  // React Native does not run a parent layout pass for Compose's child layout requests.
-  override fun requestLayout() {
-    super.requestLayout()
-    if (isAttachedToWindow) {
-      post {
-        if (isAttachedToWindow) {
-          measure(
-            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
-          )
-          layout(left, top, right, bottom)
-        }
-      }
-    }
-  }
-
   override fun onDetachedFromWindow() {
     detach()
     super.onDetachedFromWindow()
@@ -70,11 +53,11 @@ class CheckoutExpressCheckoutElementView(
   private fun attach() {
     if (!isAttachedToWindow || element != null) return
     val id = controllerId ?: return
-    val module = reactContext.getNativeModule(StripeSdkModule::class.java) ?: return
+    val module = reactContext.getNativeModule(StripePaymentsModule::class.java) ?: return
     module.bindInstalledClient()
     val instance = module.checkoutControllers[id] ?: return
     val activity = reactContext.currentActivity as? ComponentActivity ?: return
-    element = instance.expressCheckoutElement(activity)
+    element = instance.currencySelectorElement(activity)
     removeObserver = instance.observeDestruction { detach() }
   }
 
@@ -86,9 +69,9 @@ class CheckoutExpressCheckoutElementView(
 
   @Composable
   override fun Content() {
-    val expressCheckoutElement = element ?: return
+    val currencySelectorElement = element ?: return
     val density = LocalDensity.current
-    var heightDp by remember(expressCheckoutElement) { mutableStateOf(1.dp) }
+    var heightDp by remember(currencySelectorElement) { mutableStateOf(1.dp) }
     Box(
       Modifier
         .requiredHeight(heightDp)
@@ -97,24 +80,28 @@ class CheckoutExpressCheckoutElementView(
           if (height != heightDp) {
             heightDp = height
             UIManagerHelper.getEventDispatcherForReactTag(reactContext, id)?.dispatchEvent(
-              CheckoutExpressCheckoutHeightEvent(reactContext.surfaceId, id, height.value),
+              CheckoutCurrencySelectorHeightEvent(reactContext.surfaceId, id, height.value),
             )
           }
         }
         .layout { measurable, constraints ->
-          // Express Checkout uses BoxWithConstraints, which cannot answer intrinsic queries.
-          // Measure its natural height independently of React Native's current height instead.
-          val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
-          layout(constraints.maxWidth, placeable.height.coerceAtLeast(1)) {
+          val height = measurable.minIntrinsicHeight(constraints.maxWidth).coerceAtLeast(1)
+          val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+          layout(constraints.maxWidth, placeable.height) {
             placeable.placeRelative(IntOffset.Zero)
           }
         },
-    ) { expressCheckoutElement.Content() }
+    ) { currencySelectorElement.Content() }
   }
 }
 
-private class CheckoutExpressCheckoutHeightEvent(surfaceId: Int, viewId: Int, private val height: Float) :
-  Event<CheckoutExpressCheckoutHeightEvent>(surfaceId, viewId) {
+private class CheckoutCurrencySelectorHeightEvent(
+  surfaceId: Int,
+  viewId: Int,
+  private val height: Float,
+) : Event<CheckoutCurrencySelectorHeightEvent>(surfaceId, viewId) {
   override fun getEventName() = "topHeightChanged"
-  override fun getEventData(): WritableMap = Arguments.createMap().apply { putDouble("height", height.toDouble()) }
+  override fun getEventData(): WritableMap = Arguments.createMap().apply {
+    putDouble("height", height.toDouble())
+  }
 }

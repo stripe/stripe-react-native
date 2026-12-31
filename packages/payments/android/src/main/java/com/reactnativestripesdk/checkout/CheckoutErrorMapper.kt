@@ -52,7 +52,7 @@ internal fun Promise.rejectCheckout(
  * Rejects a bridge precondition failure, such as a missing controller, which has no underlying
  * error. Customers see a generic message.
  */
-internal fun Promise.rejectCheckout(
+fun Promise.rejectCheckout(
   code: String,
   message: String,
   context: Context,

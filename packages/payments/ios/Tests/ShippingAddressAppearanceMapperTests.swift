@@ -5,8 +5,8 @@
 //  Created by George Birch on 10/21/26.
 //
 
-@testable import stripe_react_native
 @_spi(ReactNativeSDK) import StripePaymentSheet
+@testable import StripeReactNativePayments
 import UIKit
 import XCTest
 
@@ -46,7 +46,7 @@ final class ShippingAddressAppearanceMapperTests: XCTestCase {
                 for (style, hex) in styles {
                     XCTAssertEqual(
                         color.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)),
-                        UIColor(hexString: hex),
+                        StripeHexColor.make(hex),
                         "Incorrect \(key) color for \(style)"
                     )
                 }
@@ -106,11 +106,11 @@ final class ShippingAddressAppearanceMapperTests: XCTestCase {
                 let color = try XCTUnwrap(expected.color)
                 XCTAssertEqual(
                     color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)),
-                    UIColor(hexString: expected.light)
+                    StripeHexColor.make(expected.light)
                 )
                 XCTAssertEqual(
                     color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark)),
-                    UIColor(hexString: palette.usesThemePalettes ? expected.dark : expected.light)
+                    StripeHexColor.make(palette.usesThemePalettes ? expected.dark : expected.light)
                 )
             }
         }

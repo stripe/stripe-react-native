@@ -20,17 +20,17 @@ import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.events.Event
 import com.reactnativestripesdk.StripeAbstractComposeView
-import com.reactnativestripesdk.StripeSdkModule
+import com.reactnativestripesdk.StripePaymentsModule
 import com.stripe.android.checkout.CheckoutSessionPreview
-import com.stripe.android.elements.CurrencySelectorElement
+import com.stripe.android.elements.PaymentElement
 
-/** Displays the Currency Selector Element owned by a registered Checkout controller. */
+/** Displays the Payment Element owned by a registered Checkout controller. */
 @OptIn(CheckoutSessionPreview::class)
-class CheckoutCurrencySelectorElementView(
+class CheckoutPaymentElementView(
   private val reactContext: ThemedReactContext,
 ) : StripeAbstractComposeView(reactContext) {
   private var controllerId: String? = null
-  private var element by mutableStateOf<CurrencySelectorElement?>(null)
+  private var element by mutableStateOf<PaymentElement?>(null)
   private var removeObserver: (() -> Unit)? = null
 
   fun setControllerId(value: String?) {
@@ -45,6 +45,22 @@ class CheckoutCurrencySelectorElementView(
     attach()
   }
 
+  // React Native does not run a parent layout pass for Compose's child layout requests.
+  override fun requestLayout() {
+    super.requestLayout()
+    if (isAttachedToWindow) {
+      post {
+        if (isAttachedToWindow) {
+          measure(
+            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+          )
+          layout(left, top, right, bottom)
+        }
+      }
+    }
+  }
+
   override fun onDetachedFromWindow() {
     detach()
     super.onDetachedFromWindow()
@@ -53,11 +69,11 @@ class CheckoutCurrencySelectorElementView(
   private fun attach() {
     if (!isAttachedToWindow || element != null) return
     val id = controllerId ?: return
-    val module = reactContext.getNativeModule(StripeSdkModule::class.java) ?: return
+    val module = reactContext.getNativeModule(StripePaymentsModule::class.java) ?: return
     module.bindInstalledClient()
-    val instance = module.checkoutControllers[id] ?: return
+    val instance = module.checkoutControllers[id]?.takeIf { it.isPaymentElementConfigured } ?: return
     val activity = reactContext.currentActivity as? ComponentActivity ?: return
-    element = instance.currencySelectorElement(activity)
+    element = instance.paymentElement(activity)
     removeObserver = instance.observeDestruction { detach() }
   }
 
@@ -69,9 +85,9 @@ class CheckoutCurrencySelectorElementView(
 
   @Composable
   override fun Content() {
-    val currencySelectorElement = element ?: return
+    val paymentElement = element ?: return
     val density = LocalDensity.current
-    var heightDp by remember(currencySelectorElement) { mutableStateOf(1.dp) }
+    var heightDp by remember(paymentElement) { mutableStateOf(1.dp) }
     Box(
       Modifier
         .requiredHeight(heightDp)
@@ -80,28 +96,24 @@ class CheckoutCurrencySelectorElementView(
           if (height != heightDp) {
             heightDp = height
             UIManagerHelper.getEventDispatcherForReactTag(reactContext, id)?.dispatchEvent(
-              CheckoutCurrencySelectorHeightEvent(reactContext.surfaceId, id, height.value),
+              CheckoutElementHeightEvent(reactContext.surfaceId, id, height.value),
             )
           }
         }
         .layout { measurable, constraints ->
+          // Measure the content independently of React Native's current height.
           val height = measurable.minIntrinsicHeight(constraints.maxWidth).coerceAtLeast(1)
           val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
           layout(constraints.maxWidth, placeable.height) {
             placeable.placeRelative(IntOffset.Zero)
           }
         },
-    ) { currencySelectorElement.Content() }
+    ) { paymentElement.Content() }
   }
 }
 
-private class CheckoutCurrencySelectorHeightEvent(
-  surfaceId: Int,
-  viewId: Int,
-  private val height: Float,
-) : Event<CheckoutCurrencySelectorHeightEvent>(surfaceId, viewId) {
+private class CheckoutElementHeightEvent(surfaceId: Int, viewId: Int, private val height: Float) :
+  Event<CheckoutElementHeightEvent>(surfaceId, viewId) {
   override fun getEventName() = "topHeightChanged"
-  override fun getEventData(): WritableMap = Arguments.createMap().apply {
-    putDouble("height", height.toDouble())
-  }
+  override fun getEventData(): WritableMap = Arguments.createMap().apply { putDouble("height", height.toDouble()) }
 }
