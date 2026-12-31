@@ -143,6 +143,7 @@ for (const name of [
   'createPaymentMethodMessaging',
   'PaymentMethodMessagingElement',
   'NativeAddressSheet',
+  'AddressSheet',
   'NativeApplePayButton',
   'NativeGooglePayButton',
   'NativeCheckoutPaymentElement',

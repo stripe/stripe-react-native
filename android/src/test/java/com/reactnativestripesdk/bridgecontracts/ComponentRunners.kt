@@ -334,6 +334,7 @@ internal object ComponentRunners {
     setHolderFields(stripe = null, publishableKey = null, stripeAccountId = null)
     try {
       view.setVisible(true)
+      view.onAfterUpdateTransaction()
       shadowOf(Looper.getMainLooper()).idle()
     } finally {
       com.reactnativestripesdk.addresssheet.AddressLauncherManager.publishableKey = savedKey
@@ -354,6 +355,7 @@ internal object ComponentRunners {
     val manager = com.reactnativestripesdk.addresssheet.AddressSheetViewManager()
     fixture.map("appearance")?.let { manager.setAppearance(view, DynamicFromObject(it)) }
     manager.setVisible(view, true)
+    view.onAfterUpdateTransaction()
     shadowOf(Looper.getMainLooper()).idle()
     return lastEventData<AddressSheetEvent>(dispatcher)
   }

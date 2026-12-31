@@ -342,7 +342,7 @@ class StripeSdkModuleLifecycleTest {
       lateinit var module: StripeSdkModule
       lateinit var paymentsModule: StripePaymentsModule
       val context =
-        object : BridgeReactContext(application) {
+        object : EventDispatcherBridgeReactContext(application) {
           override fun hasActiveReactInstance(): Boolean = true
 
           override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? =
@@ -485,7 +485,9 @@ class StripeSdkModuleLifecycleTest {
     }
 
     fun showAddressSheet() {
-      AddressSheetView(themedContext()).setVisible(true)
+      val view = AddressSheetView(themedContext())
+      view.setVisible(true)
+      view.onAfterUpdateTransaction()
       shadowOf(Looper.getMainLooper()).idle()
     }
 

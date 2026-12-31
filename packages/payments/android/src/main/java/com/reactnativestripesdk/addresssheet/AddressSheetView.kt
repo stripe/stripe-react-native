@@ -22,7 +22,9 @@ import com.stripe.android.paymentsheet.addresselement.AddressLauncher
 class AddressSheetView(
   private val context: ThemedReactContext,
 ) : FrameLayout(context) {
-  private var isVisible = false
+  private var wantsVisible = false
+  private var visibilityCommitPending = false
+  private var presented = false
   private var appearanceParams: ReadableMap? = null
   private var defaultAddress: AddressDetails? = null
   private var allowedCountries: Set<String> = emptySet()
@@ -37,6 +39,7 @@ class AddressSheetView(
 
     addressSheetManager?.destroy()
     addressSheetManager = null
+    presented = false
   }
 
   private fun onSubmit(params: WritableMap) {
@@ -52,25 +55,31 @@ class AddressSheetView(
   }
 
   fun setVisible(newVisibility: Boolean) {
-    if (newVisibility && !isVisible) {
-      launchAddressSheet()
-    } else if (!newVisibility && isVisible) {
+    wantsVisible = newVisibility
+    visibilityCommitPending = true
+  }
+
+  fun onAfterUpdateTransaction() {
+    if (!visibilityCommitPending) return
+    visibilityCommitPending = false
+    if (wantsVisible && !presented) {
+      presented = launchAddressSheet()
+    } else if (!wantsVisible && presented) {
       Log.w(
         "StripeReactNative",
         "Programmatically dismissing the Address Sheet is not supported on Android.",
       )
     }
-    isVisible = newVisibility
   }
 
-  private fun launchAddressSheet() {
+  private fun launchAddressSheet(): Boolean {
     context.getNativeModule(StripePaymentsModule::class.java)?.bindInstalledClient()
     val appearance =
       try {
         buildPaymentSheetAppearance(appearanceParams, context)
       } catch (error: PaymentSheetAppearanceException) {
         onError(createError(ErrorType.Failed.toString(), error))
-        return
+        return false
       }
     addressSheetManager?.destroy()
     addressSheetManager =
@@ -92,11 +101,12 @@ class AddressSheetView(
         } else {
           onError(error)
         }
-        isVisible = false
+        presented = false
       }.also {
         it.create()
         it.present()
       }
+    return true
   }
 
   fun setAppearance(appearanceParams: ReadableMap?) {
