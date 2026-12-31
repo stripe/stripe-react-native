@@ -22,6 +22,8 @@ export { default as NativePaymentMethodMessagingElement } from './specs/NativePa
 export { PaymentMethodMessagingElement } from './PaymentMethodMessagingElement';
 export type { PaymentMethodMessagingElementProps } from './PaymentMethodMessagingElement';
 export { default as NativeAddressSheet } from './specs/NativeAddressSheet';
+export { AddressSheet } from './AddressSheet';
+export type { AddressSheetProps, CollectAddressResult } from './AddressSheet';
 export { default as NativeApplePayButton } from './specs/NativeApplePayButton';
 export { default as NativeGooglePayButton } from './specs/NativeGooglePayButton';
 export { default as NativeCheckoutPaymentElement } from './specs/NativeCheckoutPaymentElement';

@@ -86,6 +86,56 @@ class AddressLauncherManagerTest {
   }
 
   @Test
+  fun presentWithoutAnActivityReportsAnErrorAndALaterPresentCanRun() {
+    val context = RuntimeEnvironment.getApplication()
+    StripeClientHolder.install(context, mock(Stripe::class.java), "pk_installed", "acct_installed")
+
+    val activityController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    val reactContext = BridgeReactContext(RuntimeEnvironment.getApplication())
+    var error: WritableMap? = null
+    mockConstruction(AddressLauncher::class.java).use { constructed ->
+      val manager =
+        AddressLauncherManager(
+          reactContext,
+          PaymentSheet.Appearance(),
+          null,
+          emptySet(),
+          null,
+          null,
+          emptySet(),
+          null,
+        ) { callbackError, _ ->
+          error = callbackError
+        }
+      try {
+        manager.present()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(
+          "Activity doesn't exist yet. You can safely retry this method.",
+          error?.getMap("error")?.getString("message"),
+        )
+        assertEquals(0, constructed.constructed().size)
+
+        reactContext.onHostResume(activityController.get())
+        error = null
+        manager.present()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(error?.getMap("error")?.getString("message"))
+        assertEquals(1, constructed.constructed().size)
+        verify(constructed.constructed().single())
+          .present(eq("pk_installed"), anyConfiguration())
+      } finally {
+        manager.destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        reactContext.onHostPause()
+        reactContext.onHostDestroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        activityController.pause().stop().destroy()
+      }
+    }
+  }
+
+  @Test
   fun presentUsesTheSecondInstalledKeyAfterAClientSwitch() {
     val context = RuntimeEnvironment.getApplication()
     StripeClientHolder.install(context, mock(Stripe::class.java), "pk_a", "acct_a")

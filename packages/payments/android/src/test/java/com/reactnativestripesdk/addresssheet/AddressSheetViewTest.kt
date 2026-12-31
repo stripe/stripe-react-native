@@ -1,17 +1,38 @@
 package com.reactnativestripesdk.addresssheet
 
+import android.os.Looper
+import android.view.ContextThemeWrapper
+import androidx.fragment.app.FragmentActivity
+import com.facebook.react.bridge.DynamicFromObject
+import com.facebook.react.bridge.NativeModule
+import com.facebook.react.bridge.WritableMap
+import com.facebook.react.uimanager.ThemedReactContext
+import com.facebook.react.uimanager.events.Event
+import com.facebook.react.uimanager.events.EventDispatcher
+import com.google.common.truth.Truth.assertThat
+import com.reactnativestripe.core.StripeClientHolder
+import com.reactnativestripesdk.EventDispatcherBridgeReactContext
 import com.reactnativestripesdk.utils.readableMapOf
+import com.stripe.android.Stripe
 import com.stripe.android.paymentsheet.PaymentSheet
 import com.stripe.android.paymentsheet.addresselement.AddressDetails
 import com.stripe.android.paymentsheet.addresselement.AddressLauncher
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockConstruction
+import org.mockito.Mockito.mockingDetails
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class AddressSheetViewTest {
@@ -547,5 +568,203 @@ class AddressSheetViewTest {
     assertNull(address?.getString("postalCode"))
     assertNull(address?.getString("state"))
     assertFalse(result?.getBoolean("isCheckboxSelected") ?: true)
+  }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class AddressSheetViewLaunchTest {
+  private var savedStripe: Stripe? = null
+  private var savedKey: String? = null
+  private var savedAccount: String? = null
+
+  @Before
+  fun rememberClient() {
+    val installed = StripeClientHolder.installed()
+    savedStripe = installed.stripe
+    savedKey = installed.publishableKey
+    savedAccount = installed.stripeAccountId
+  }
+
+  @After
+  fun restoreClient() {
+    val stripe = savedStripe
+    val key = savedKey
+    if (stripe != null && key != null) {
+      StripeClientHolder.install(RuntimeEnvironment.getApplication(), stripe, key, savedAccount)
+    } else {
+      StripeClientHolder.clear()
+    }
+  }
+
+  @Test
+  fun appearanceFailureThenVisibleToggleLaunchesAfterAppearanceIsFixed() {
+    installClient("pk_test_installed")
+    val (view, dispatcher) = addressSheetView()
+    view.setAppearance(
+      readableMapOf(
+        "colors" to readableMapOf("primary" to "not-a-hex"),
+      ),
+    )
+    view.setVisible(true)
+    view.onAfterUpdateTransaction()
+    shadowOf(Looper.getMainLooper()).idle()
+
+    assertThat(errorMessages(dispatcher).single())
+      .contains("Expected hex string of length 6 or 8")
+
+    view.setAppearance(null)
+    view.setVisible(false)
+    view.onAfterUpdateTransaction()
+    view.setVisible(true)
+
+    val presented =
+      mockConstruction(AddressLauncher::class.java).use { construction ->
+        view.onAfterUpdateTransaction()
+        shadowOf(Looper.getMainLooper()).idle()
+        construction.constructed().size
+      }
+
+    assertThat(presented).isEqualTo(1)
+  }
+
+  @Test
+  fun detachThenVisibleFalseThenTrueLaunchesAgain() {
+    installClient("pk_test_installed")
+    val (view, _) = addressSheetView()
+
+    mockConstruction(AddressLauncher::class.java).use { construction ->
+      view.setVisible(true)
+      view.onAfterUpdateTransaction()
+      shadowOf(Looper.getMainLooper()).idle()
+      assertThat(construction.constructed()).hasSize(1)
+
+      detachFromWindow(view)
+      view.setVisible(false)
+      view.onAfterUpdateTransaction()
+      view.setVisible(true)
+      view.onAfterUpdateTransaction()
+      shadowOf(Looper.getMainLooper()).idle()
+      assertThat(construction.constructed()).hasSize(2)
+    }
+  }
+
+  @Test
+  fun visibleBeforeInvalidAppearanceReportsAppearanceErrorInsteadOfLaunching() {
+    installClient("pk_test_installed")
+    val (view, dispatcher) = addressSheetView()
+    val manager = AddressSheetViewManager()
+    manager.setVisible(view, true)
+    manager.setAppearance(
+      view,
+      DynamicFromObject(
+        readableMapOf(
+          "colors" to readableMapOf("primary" to "not-a-hex"),
+        ),
+      ),
+    )
+
+    mockConstruction(AddressLauncher::class.java).use { construction ->
+      commitTransaction(manager, view)
+      shadowOf(Looper.getMainLooper()).idle()
+      assertThat(construction.constructed()).isEmpty()
+    }
+
+    assertThat(errorMessages(dispatcher).single())
+      .contains("Expected hex string of length 6 or 8")
+  }
+
+  @Test
+  fun missingActivityReportsAnErrorAndALaterPresentCanRun() {
+    installClient("pk_test_installed")
+    val dispatcherHolder = arrayOfNulls<EventDispatcher>(1)
+    val app = RuntimeEnvironment.getApplication()
+    val bridgeContext = addressSheetContext(app)
+    dispatcherHolder[0] = dispatcherOf(bridgeContext)
+    val themed =
+      ContextThemeWrapper(app, com.google.android.material.R.style.Theme_MaterialComponents_Light)
+    val view = AddressSheetView(ThemedReactContext(bridgeContext, themed, null, -1))
+
+    mockConstruction(AddressLauncher::class.java).use { construction ->
+      view.setVisible(true)
+      view.onAfterUpdateTransaction()
+      shadowOf(Looper.getMainLooper()).idle()
+      assertThat(construction.constructed()).isEmpty()
+
+      val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+      bridgeContext.onHostResume(activity)
+      view.setVisible(false)
+      view.onAfterUpdateTransaction()
+      view.setVisible(true)
+      view.onAfterUpdateTransaction()
+      shadowOf(Looper.getMainLooper()).idle()
+      assertThat(construction.constructed()).hasSize(1)
+    }
+
+    assertThat(errorMessages(dispatcherHolder[0]!!))
+      .contains("Activity doesn't exist yet. You can safely retry this method.")
+  }
+
+  private fun detachFromWindow(view: AddressSheetView) {
+    val detach =
+      AddressSheetView::class.java.getDeclaredMethod("onDetachedFromWindow")
+    detach.isAccessible = true
+    detach.invoke(view)
+  }
+
+  private fun commitTransaction(
+    manager: AddressSheetViewManager,
+    view: AddressSheetView,
+  ) {
+    val commit =
+      AddressSheetViewManager::class.java.getDeclaredMethod(
+        "onAfterUpdateTransaction",
+        AddressSheetView::class.java,
+      )
+    commit.isAccessible = true
+    commit.invoke(manager, view)
+  }
+
+  private fun addressSheetView(): Pair<AddressSheetView, EventDispatcher> {
+    val app = RuntimeEnvironment.getApplication()
+    val bridgeContext = addressSheetContext(app)
+    bridgeContext.onHostResume(Robolectric.buildActivity(FragmentActivity::class.java).setup().get())
+    val themed =
+      ContextThemeWrapper(app, com.google.android.material.R.style.Theme_MaterialComponents_Light)
+    return AddressSheetView(ThemedReactContext(bridgeContext, themed, null, -1)) to
+      dispatcherOf(bridgeContext)
+  }
+
+  private fun addressSheetContext(app: android.content.Context): EventDispatcherBridgeReactContext =
+    object : EventDispatcherBridgeReactContext(app) {
+      override fun hasActiveReactInstance(): Boolean = true
+
+      override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? = null
+    }
+
+  private fun dispatcherOf(context: EventDispatcherBridgeReactContext): EventDispatcher {
+    val field = EventDispatcherBridgeReactContext::class.java.getDeclaredField("eventDispatcher")
+    field.isAccessible = true
+    return field.get(context) as EventDispatcher
+  }
+
+  private fun errorMessages(dispatcher: EventDispatcher): List<String?> {
+    val getEventData = Event::class.java.getDeclaredMethod("getEventData").apply { isAccessible = true }
+    return mockingDetails(dispatcher)
+      .invocations
+      .flatMap { it.arguments.asList() }
+      .filterIsInstance<AddressSheetEvent>()
+      .filter { it.eventName == AddressSheetEvent.ON_ERROR }
+      .map { (getEventData.invoke(it) as? WritableMap)?.getMap("error")?.getString("message") }
+  }
+
+  private fun installClient(publishableKey: String) {
+    val installed = StripeClientHolder.installed()
+    val stripe = installed.stripe ?: mock(Stripe::class.java)
+    StripeClientHolder.install(
+      RuntimeEnvironment.getApplication(),
+      stripe,
+      publishableKey,
+      installed.stripeAccountId,
+    )
   }
 }

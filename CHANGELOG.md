@@ -15,6 +15,7 @@
 * [Added] `@stripe/react-native-core`: `resolveClientArgs(client)` returns the publishable key and account to pass to a native call without installing the client.
 * [Changed] Calls from `@stripe/stripe-react-native` use the installed client ([the process client](docs/migration-1.0.md#the-process-client)).
 * [Added] `client.createRadarSession()` creates the Radar session on the client it is called on, without installing that client.
+* [Added] `@stripe/react-native-payments` exports `AddressSheet`, with the same props as the root `AddressSheet` plus `client`. Pass the installed client: the sheet does not take a per-call client yet.
 * [Added] `confirmPayment` and `confirmSetupIntent` accept `returnURL` on both platforms; iOS sends `iosUrlScheme://safepay` when `returnURL` is empty or missing and `iosUrlScheme` is set, and sends no return URL when `iosUrlScheme` is unset.
 * [Added] `@stripe/react-native-payments` exports `createPaymentMethodMessaging` and `PaymentMethodMessagingElement`, which apps mount with the controller after installing a client with a root `StripeClientProvider` or `installStripeClient`.
 * [Added] `@stripe/react-native-payments` exports `usePaymentMethodMessaging`, which loads Payment Method Messaging for `PaymentMethodMessagingElement` and reloads it with `reload()`.
@@ -22,6 +23,8 @@
 **Fixes**
 
 * [Fixed] Android: Address Sheet uses the publishable key of the Stripe client installed when the sheet opens.
+* [Fixed] Android: Address Sheet reports a missing activity instead of failing silently, and applies props from the same commit before presenting.
+* [Fixed] iOS: Address Sheet reports that Stripe has not been initialized when the process client is missing, even if a previous publishable key is still set.
 * [Fixed] When two custom payment method confirmations overlap, each one now completes from the result sent with its request id.
 * [Fixed] Android: `PaymentMethodMessagingElement` now rejects a non-integer `amount` instead of truncating it.
 * [Fixed] iOS: `PaymentMethodMessagingElement` now rejects a non-integer `amount`, drops unknown `paymentMethodTypes`, and reapplies its props after the native view is recycled.
