@@ -1,5 +1,7 @@
 import * as PaymentIntent from './types/paymentIntent';
 import * as CardFieldInput from './types/cardFieldInput';
+import * as PaymentMethod from './types/paymentMethod';
+import * as SetupIntent from './types/setupIntent';
 import {
   default as NativeCardField,
   Commands as NativeCardFieldCommands,
@@ -16,7 +18,17 @@ import {
   type NativeProps as NativeEmbeddedPaymentElementProps,
 } from './specs/NativeEmbeddedPaymentElement';
 
-export { PaymentIntent };
+export { PaymentIntent, PaymentMethod, SetupIntent };
+export {
+  confirmPayment,
+  confirmSetupIntent,
+  handleNextAction,
+  handleNextActionForSetup,
+  retrievePaymentIntent,
+  retrieveSetupIntent,
+  createPaymentMethod,
+  createTokenForCVCUpdate,
+} from './headless';
 export { default as NativeAuBECSDebitForm } from './specs/NativeAuBECSDebitForm';
 export { default as NativeStripeContainer } from './specs/NativeStripeContainer';
 export { default as NativePaymentMethodMessagingElement } from './specs/NativePaymentMethodMessagingElement';

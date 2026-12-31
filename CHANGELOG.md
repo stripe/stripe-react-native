@@ -17,6 +17,7 @@
 * [Added] `client.createRadarSession()` creates the Radar session on the client it is called on, without installing that client.
 * [Added] `@stripe/react-native-payments` exports `AddressSheet`, with the same props as the root `AddressSheet` plus `client`. Pass the installed client: the sheet does not take a per-call client yet.
 * [Added] `@stripe/react-native-payments` exports `CardField`, which keeps card details in the native view unless `dangerouslyGetFullCardDetails` is set, so apps create or confirm a card payment method without passing the card number.
+* [Added] `@stripe/react-native-payments` exports `confirmPayment`, `confirmSetupIntent`, `handleNextAction`, `handleNextActionForSetup`, `retrievePaymentIntent`, `retrieveSetupIntent`, `createPaymentMethod`, `createTokenForCVCUpdate`, `SetupIntent`, and `PaymentMethod`; each function takes a `StripeClient` first, throws on failure, and runs on the installed client, so pass that one.
 * [Added] `confirmPayment` and `confirmSetupIntent` accept `returnURL` on both platforms; iOS sends `iosUrlScheme://safepay` when `returnURL` is empty or missing and `iosUrlScheme` is set, and sends no return URL when `iosUrlScheme` is unset.
 * [Added] `@stripe/react-native-payments` exports `createPaymentMethodMessaging` and `PaymentMethodMessagingElement`, which apps mount with the controller after installing a client with a root `StripeClientProvider` or `installStripeClient`.
 * [Added] `@stripe/react-native-payments` exports `usePaymentMethodMessaging`, which loads Payment Method Messaging for `PaymentMethodMessagingElement` and reloads it with `reload()`.
@@ -29,6 +30,9 @@
 * [Fixed] When two custom payment method confirmations overlap, each one now completes from the result sent with its request id.
 * [Fixed] Android: `PaymentMethodMessagingElement` now rejects a non-integer `amount` instead of truncating it.
 * [Fixed] iOS: `PaymentMethodMessagingElement` now rejects a non-integer `amount`, drops unknown `paymentMethodTypes`, and reapplies its props after the native view is recycled.
+* [Fixed] iOS: a second `confirmPayment` started while one is open no longer drops the first result, and `confirmPayment`, `confirmSetupIntent`, `handleNextAction`, and `handleNextActionForSetup` return Failed with `A payment confirmation is already in progress.` when called while another of them is still open.
+* [Fixed] iOS: `confirmPayment`, `confirmSetupIntent`, `handleNextAction`, `handleNextActionForSetup`, `retrievePaymentIntent`, `retrieveSetupIntent`, `createPaymentMethod`, and `createTokenForCVCUpdate` report that Stripe has not been initialized when the process client is missing, even if a previous publishable key is still set.
+* [Fixed] iOS: when Stripe reports success without returning the intent, `confirmPayment`, `confirmSetupIntent`, `handleNextAction`, and `handleNextActionForSetup` return Failed with a message to check its status before retrying. Before, `confirmSetupIntent` crashed and the others never finished.
 * [Fixed] Android: `confirmPayment`, `confirmSetupIntent`, `handleNextAction`, and `handleNextActionForSetup` now return a `Failed` error that says to check the intent status before retrying if the host activity is destroyed while the confirmation is open, and a second confirmation started while one is open now returns Failed.
 
 ## 0.88.1 - 2026-12-22

@@ -106,6 +106,8 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     var confirmPaymentResolver: RCTPromiseResolveBlock?
     var confirmPaymentClientSecret: String?
+    private let paymentHandlerLock = NSLock()
+    var paymentHandlerInFlight = false
 
     var urlScheme: String? {
         StripeClientHolder.urlScheme
@@ -309,6 +311,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     @objc(createTokenForCVCUpdate:resolver:rejecter:)
     public func createTokenForCVCUpdate(cvc: String?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        if rejectIfNotInstalled(resolve) {
+            return
+        }
         guard let cvc = cvc else {
             resolve(Errors.createError(ErrorType.Failed, "You must provide CVC"))
             return
@@ -330,9 +335,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                                     options: NSDictionary,
                                     resolver resolve: @escaping RCTPromiseResolveBlock,
                                     rejecter reject: @escaping RCTPromiseRejectBlock) {
+        if rejectIfNotInstalled(resolve) {
+            return
+        }
+        if !claimPaymentHandler(resolve) { return }
         let paymentMethodData = params["paymentMethodData"] as? NSDictionary
         let type = Mappers.mapToPaymentMethodType(type: params["paymentMethodType"] as? String)
         guard let paymentMethodType = type else {
+            releasePaymentHandler()
             resolve(Errors.createError(ErrorType.Failed, "You must provide paymentMethodType."))
             return
         }
@@ -344,12 +354,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             options: options
         )
         if err != nil {
+            releasePaymentHandler()
             resolve(err)
             return
         }
 
         let paymentHandler = STPPaymentHandler.shared()
         paymentHandler.confirmSetupIntent(setupIntentParams, with: authenticationContext) { status, setupIntent, error in
+            self.releasePaymentHandler()
             switch status {
             case .failed:
                 resolve(Errors.createError(ErrorType.Failed, error))
@@ -360,8 +372,11 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                     resolve(Errors.createError(ErrorType.Canceled, "The payment has been canceled"))
                 }
             case .succeeded:
-                let intent = Mappers.mapFromSetupIntent(setupIntent: setupIntent!)
-                resolve(Mappers.createResult("setupIntent", intent))
+                if let setupIntent = setupIntent {
+                    resolve(Mappers.createResult("setupIntent", Mappers.mapFromSetupIntent(setupIntent: setupIntent)))
+                } else {
+                    resolve(Errors.createError(ErrorType.Failed, "Stripe reported success without returning the SetupIntent. Check its status before retrying."))
+                }
             @unknown default:
                 resolve(Errors.createError(ErrorType.Unknown, error))
             }
@@ -375,6 +390,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
+        if rejectIfNotInstalled(resolve) {
+            return
+        }
         let type = Mappers.mapToPaymentMethodType(type: params["paymentMethodType"] as? String)
         guard let paymentMethodType = type else {
             resolve(Errors.createError(ErrorType.Failed, "You must provide paymentMethodType"))
@@ -522,8 +540,13 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ){
+        if rejectIfNotInstalled(resolve) {
+            return
+        }
+        if !claimPaymentHandler(resolve) { return }
         let paymentHandler = STPPaymentHandler.shared()
         paymentHandler.handleNextAction(forPayment: paymentIntentClientSecret, with: authenticationContext, returnURL: returnURL) { status, paymentIntent, handleActionError in
+            self.releasePaymentHandler()
             switch status {
             case .failed:
                 resolve(Errors.createError(ErrorType.Failed, handleActionError))
@@ -536,6 +559,8 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             case .succeeded:
                 if let paymentIntent = paymentIntent {
                     resolve(Mappers.createResult("paymentIntent", Mappers.mapFromPaymentIntent(paymentIntent: paymentIntent)))
+                } else {
+                    resolve(Errors.createError(ErrorType.Failed, "Stripe reported success without returning the PaymentIntent. Check its status before retrying."))
                 }
             @unknown default:
                 resolve(Errors.createError(ErrorType.Unknown, "Cannot complete payment"))
@@ -550,8 +575,13 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ){
+        if rejectIfNotInstalled(resolve) {
+            return
+        }
+        if !claimPaymentHandler(resolve) { return }
         let paymentHandler = STPPaymentHandler.shared()
         paymentHandler.handleNextAction(forSetupIntent: setupIntentClientSecret, with: authenticationContext, returnURL: returnURL) { status, setupIntent, handleActionError in
+            self.releasePaymentHandler()
             switch status {
             case .failed:
                 resolve(Errors.createError(ErrorType.Failed, handleActionError))
@@ -564,6 +594,8 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             case .succeeded:
                 if let setupIntent = setupIntent {
                     resolve(Mappers.createResult("setupIntent", Mappers.mapFromSetupIntent(setupIntent: setupIntent)))
+                } else {
+                    resolve(Errors.createError(ErrorType.Failed, "Stripe reported success without returning the SetupIntent. Check its status before retrying."))
                 }
             @unknown default:
                 resolve(Errors.createError(ErrorType.Unknown, "Cannot complete setup"))
@@ -579,12 +611,15 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        self.confirmPaymentResolver = resolve
-        self.confirmPaymentClientSecret = paymentIntentClientSecret
+        if rejectIfNotInstalled(resolve) {
+            return
+        }
+        if !claimPaymentHandler(resolve) { return }
 
         let paymentMethodData = params?["paymentMethodData"] as? NSDictionary
         let (missingPaymentMethodError, paymentMethodType) = getPaymentMethodType(params: params)
         if missingPaymentMethodError != nil {
+            releasePaymentHandler()
             resolve(missingPaymentMethodError)
             return
         }
@@ -592,8 +627,11 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         let (error, paymentIntentParams) = createPaymentIntentParams(paymentIntentClientSecret: paymentIntentClientSecret, paymentMethodType: paymentMethodType, paymentMethodData: paymentMethodData, options: options)
 
         if error != nil {
+            releasePaymentHandler()
             resolve(error)
         } else {
+            self.confirmPaymentResolver = resolve
+            self.confirmPaymentClientSecret = paymentIntentClientSecret
             STPPaymentHandler.shared().confirmPayment(paymentIntentParams, with: authenticationContext, completion: onCompleteConfirmPayment)
         }
     }
@@ -710,6 +748,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
+        if rejectIfNotInstalled(resolve) {
+            return
+        }
         STPAPIClient.shared.retrievePaymentIntent(withClientSecret: clientSecret) { (paymentIntent, error) in
             guard error == nil else {
                 if let lastPaymentError = paymentIntent?.lastPaymentError {
@@ -734,6 +775,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
+        if rejectIfNotInstalled(resolve) {
+            return
+        }
         STPAPIClient.shared.retrieveSetupIntent(withClientSecret: clientSecret) { (setupIntent, error) in
             guard error == nil else {
                 if let lastSetupError = setupIntent?.lastSetupError {
@@ -753,7 +797,45 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     }
 
     public func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-        confirmPaymentResolver?(Errors.createError(ErrorType.Canceled, "FPX Payment has been canceled"))
+        settleConfirmPayment(Errors.createError(ErrorType.Canceled, "FPX Payment has been canceled"))
+    }
+
+    func rejectIfNotInstalled(_ resolve: RCTPromiseResolveBlock) -> Bool {
+        guard let process = StripeClientHolder.process, !process.publishableKey.isEmpty else {
+            resolve(Errors.MISSING_INIT_ERROR)
+            return true
+        }
+        return false
+    }
+
+    func claimPaymentHandler(_ resolve: @escaping RCTPromiseResolveBlock) -> Bool {
+        paymentHandlerLock.lock()
+        let busy = paymentHandlerInFlight || confirmPaymentResolver != nil
+        if !busy {
+            paymentHandlerInFlight = true
+        }
+        paymentHandlerLock.unlock()
+        if busy {
+            resolve(Errors.createError(ErrorType.Failed, "A payment confirmation is already in progress."))
+            return false
+        }
+        return true
+    }
+
+    func releasePaymentHandler() {
+        paymentHandlerLock.lock()
+        paymentHandlerInFlight = false
+        paymentHandlerLock.unlock()
+    }
+
+    func settleConfirmPayment(_ value: Any?) {
+        let resolve = confirmPaymentResolver
+        confirmPaymentResolver = nil
+        confirmPaymentClientSecret = nil
+        if resolve != nil {
+            releasePaymentHandler()
+        }
+        resolve?(value)
     }
 
     struct ConfirmationError: Error, LocalizedError {
@@ -767,10 +849,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     }
 
     func onCompleteConfirmPayment(status: STPPaymentHandlerActionStatus, paymentIntent: STPPaymentIntent?, error: NSError?) {
-        self.confirmPaymentClientSecret = nil
+        let value: Any?
         switch status {
         case .failed:
-            confirmPaymentResolver?(Errors.createError(ErrorType.Failed, error))
+            value = Errors.createError(ErrorType.Failed, error)
         case .canceled:
             let statusCode: String
             if paymentIntent?.status == STPPaymentIntentStatus.requiresPaymentMethod {
@@ -779,18 +861,21 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                 statusCode = ErrorType.Canceled
             }
             if let lastPaymentError = paymentIntent?.lastPaymentError {
-                confirmPaymentResolver?(Errors.createError(statusCode, lastPaymentError))
+                value = Errors.createError(statusCode, lastPaymentError)
             } else {
-                confirmPaymentResolver?(Errors.createError(statusCode, "The payment has been canceled"))
+                value = Errors.createError(statusCode, "The payment has been canceled")
             }
         case .succeeded:
             if let paymentIntent = paymentIntent {
                 let intent = Mappers.mapFromPaymentIntent(paymentIntent: paymentIntent)
-                confirmPaymentResolver?(Mappers.createResult("paymentIntent", intent))
+                value = Mappers.createResult("paymentIntent", intent)
+            } else {
+                value = Errors.createError(ErrorType.Failed, "Stripe reported success without returning the PaymentIntent. Check its status before retrying.")
             }
         @unknown default:
-            confirmPaymentResolver?(Errors.createError(ErrorType.Unknown, "Cannot complete the payment"))
+            value = Errors.createError(ErrorType.Unknown, "Cannot complete the payment")
         }
+        settleConfirmPayment(value)
     }
 }
 

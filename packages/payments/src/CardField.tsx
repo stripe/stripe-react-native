@@ -63,8 +63,8 @@ export interface CardFieldProps extends AccessibilityProps {
  * Card details stay in the native view unless `dangerouslyGetFullCardDetails`
  * is set. `onCardChange` reports `last4`, brand, expiry, postal code, and
  * whether the field is complete. After `complete` is true, call
- * `createPaymentMethod` or `confirmPayment` from `@stripe/stripe-react-native`
- * with `paymentMethodType: 'Card'` and billing details. Native reads the
+ * `createPaymentMethod` or `confirmPayment` with `paymentMethodType: 'Card'` and
+ * billing details. Native reads the
  * completed CardField; do not pass the card number. `CardField` takes no client
  * prop.
  * Card-number BIN lookups use the installed process client's publishable key
