@@ -143,7 +143,7 @@ class StripeSdkModule(
 
   internal var embeddedIntentCreationCallback = CompletableDeferred<ReadableMap>()
   internal var embeddedConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
-  internal var customPaymentMethodResultCallback = CompletableDeferred<ReadableMap>()
+  internal val customPaymentMethodResults = CallbackRegistry<ReadableMap>()
   internal var paymentSheetConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
 
   internal val composeCompatView: StripeAbstractComposeView.CompatView?
@@ -225,6 +225,7 @@ class StripeSdkModule(
   override fun invalidate() {
     application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
     checkoutControllersInvalidated = true
+    customPaymentMethodResults.failAll("Stripe SDK was invalidated.")
     super.invalidate()
 
     stripeUIManagers.forEach { it.destroy() }
@@ -428,10 +429,15 @@ class StripeSdkModule(
     result: ReadableMap?,
     promise: Promise?,
   ) {
-    // Complete the deferred with the result from JavaScript
-    customPaymentMethodResultCallback.complete(result ?: Arguments.createMap())
-    // Reset for next use
-    customPaymentMethodResultCallback = CompletableDeferred()
+    val requestId = result?.getString("requestId")
+    if (requestId.isNullOrEmpty() ||
+      !customPaymentMethodResults.resolve(requestId, result ?: Arguments.createMap())
+    ) {
+      promise?.resolve(
+        createError("Failed", "Internal error: no custom payment method callback"),
+      )
+      return
+    }
     promise?.resolve(null)
   }
 

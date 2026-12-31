@@ -142,7 +142,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     var setSelectedPaymentOptionCallback: (() -> Void)?
     var fetchSelectedPaymentOptionCallback: ((CustomerPaymentOption?) -> Void)?
     var setupIntentClientSecretForCustomerAttachCallback: ((String) -> Void)?
-    var customPaymentMethodResultCallback: ((PaymentSheetResult) -> Void)?
+    let customPaymentMethodResults = CallbackRegistry<PaymentSheetResult>()
     var clientSecretProviderSetupIntentClientSecretCallback: ((String) -> Void)?
     @MainActor var customerSessionRequests: CustomerSessionRequestRegistry?
 
@@ -262,28 +262,37 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     @MainActor public func customPaymentMethodResultCallback(result: NSDictionary,
                                                              resolver resolve: @escaping RCTPromiseResolveBlock,
                                                              rejecter reject: @escaping RCTPromiseRejectBlock) {
-        guard let customPaymentMethodResultCallback = self.customPaymentMethodResultCallback else {
+        guard let requestId = result["requestId"] as? String, !requestId.isEmpty else {
             resolve(Errors.createError(ErrorType.Failed, "Internal error: no custom payment method callback"))
             return
         }
 
         let status = result["status"] as? String ?? ""
         let errorMessage = result["error"] as? String
-
+        let paymentResult: PaymentSheetResult
         switch status {
         case "completed":
-            customPaymentMethodResultCallback(.completed)
+            paymentResult = .completed
         case "canceled":
-            customPaymentMethodResultCallback(.canceled)
+            paymentResult = .canceled
         case "failed":
             let error = ConfirmationError.init(errorMessage: errorMessage ?? "An unknown error occurred.")
-            customPaymentMethodResultCallback(.failed(error: error))
+            paymentResult = .failed(error: error)
         default:
             let error = ConfirmationError.init(errorMessage: "Unknown custom payment method result status")
-            customPaymentMethodResultCallback(.failed(error: error))
+            paymentResult = .failed(error: error)
+        }
+
+        guard customPaymentMethodResults.resolve(requestId, paymentResult) else {
+            resolve(Errors.createError(ErrorType.Failed, "Internal error: no custom payment method callback"))
+            return
         }
 
         resolve(NSNull())
+    }
+
+    @objc public func invalidateCustomPaymentMethodResults() {
+        customPaymentMethodResults.failAll("Stripe SDK was invalidated.")
     }
 
     @objc(confirmPaymentSheetPayment:rejecter:)

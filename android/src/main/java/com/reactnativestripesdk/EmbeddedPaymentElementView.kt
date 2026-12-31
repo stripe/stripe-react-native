@@ -11,7 +11,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
@@ -28,17 +27,19 @@ import com.reactnativestripesdk.utils.mapFromConfirmationToken
 import com.reactnativestripesdk.utils.mapFromCustomPaymentMethod
 import com.reactnativestripesdk.utils.mapFromPaymentMethod
 import com.stripe.android.model.PaymentMethod
-import com.stripe.android.paymentelement.CustomPaymentMethodResult
 import com.stripe.android.paymentelement.CustomPaymentMethodResultHandler
 import com.stripe.android.paymentelement.EmbeddedPaymentElement
 import com.stripe.android.paymentelement.rememberEmbeddedPaymentElement
 import com.stripe.android.paymentsheet.CreateIntentResult
 import com.stripe.android.paymentsheet.PaymentSheet
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 enum class RowSelectionBehaviorType {
   Default,
@@ -79,85 +80,14 @@ class EmbeddedPaymentElementView(
   @Composable
   override fun Content() {
     val type by remember { rowSelectionBehaviorType }
-    val coroutineScope = rememberCoroutineScope()
 
     val confirmCustomPaymentMethodCallback =
-      remember(coroutineScope) {
+      remember {
         {
           customPaymentMethod: PaymentSheet.CustomPaymentMethod,
           billingDetails: PaymentMethod.BillingDetails,
           ->
-          // Launch a transparent Activity to ensure React Native UI can appear on top of the Stripe proxy activity.
-          try {
-            val intent =
-              Intent(reactContext, CustomPaymentMethodActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
-              }
-            reactContext.startActivity(intent)
-          } catch (e: Exception) {
-            Log.e("StripeReactNative", "Failed to start CustomPaymentMethodActivity", e)
-          }
-
-          val stripeSdkModule =
-            try {
-              requireStripeSdkModule()
-            } catch (ex: IllegalArgumentException) {
-              Log.e("StripeReactNative", "StripeSdkModule not found for CPM callback", ex)
-              CustomPaymentMethodActivity.finishCurrent()
-              return@remember
-            }
-
-          // Keep JS awake while React Native is backgrounded by Stripe SDK.
-          val keepJsAwakeTask =
-            KeepJsAwakeTask(reactContext.reactApplicationContext).apply { start() }
-
-          // Run on coroutine scope.
-          coroutineScope.launch {
-            try {
-              // Give the CustomPaymentMethodActivity a moment to fully initialize
-              delay(CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS)
-
-              // Emit event so JS can show the Alert and eventually respond via `customPaymentMethodResultCallback`.
-              stripeSdkModule.eventEmitter.emitOnCustomPaymentMethodConfirmHandlerCallback(
-                mapFromCustomPaymentMethod(customPaymentMethod, billingDetails),
-              )
-
-              // Await JS result.
-              val resultFromJs = stripeSdkModule.customPaymentMethodResultCallback.await()
-
-              keepJsAwakeTask.stop()
-
-              val status = resultFromJs.getString("status")
-
-              val nativeResult =
-                when (status) {
-                  "completed" ->
-                    CustomPaymentMethodResult
-                      .completed()
-                  "canceled" ->
-                    CustomPaymentMethodResult
-                      .canceled()
-                  "failed" -> {
-                    val errMsg = resultFromJs.getString("error") ?: "Custom payment failed"
-                    CustomPaymentMethodResult
-                      .failed(displayMessage = errMsg)
-                  }
-                  else ->
-                    CustomPaymentMethodResult
-                      .failed(displayMessage = "Unknown status")
-                }
-
-              // Return result to Stripe SDK.
-              CustomPaymentMethodResultHandler.handleCustomPaymentMethodResult(
-                reactContext,
-                nativeResult,
-              )
-            } finally {
-              // Clean up the transparent activity
-              CustomPaymentMethodActivity.finishCurrent()
-            }
-          }
+          confirmCustomPaymentMethod(customPaymentMethod, billingDetails)
         }
       }
 
@@ -489,6 +419,73 @@ class EmbeddedPaymentElementView(
 
   fun clearPaymentOption() {
     events.trySend(Event.ClearPaymentOption)
+  }
+
+  internal fun confirmCustomPaymentMethod(
+    customPaymentMethod: PaymentSheet.CustomPaymentMethod,
+    billingDetails: PaymentMethod.BillingDetails,
+  ) {
+    // Launch a transparent Activity to ensure React Native UI can appear on top of the Stripe proxy activity.
+    try {
+      val intent =
+        Intent(reactContext, CustomPaymentMethodActivity::class.java).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        }
+      reactContext.startActivity(intent)
+    } catch (e: Exception) {
+      Log.e("StripeReactNative", "Failed to start CustomPaymentMethodActivity", e)
+    }
+
+    val stripeSdkModule =
+      try {
+        requireStripeSdkModule()
+      } catch (ex: IllegalArgumentException) {
+        Log.e("StripeReactNative", "StripeSdkModule not found for CPM callback", ex)
+        CustomPaymentMethodActivity.finishCurrent()
+        return
+      }
+
+    // Keep JS awake while React Native is backgrounded by Stripe SDK.
+    val keepJsAwakeTask =
+      KeepJsAwakeTask(reactContext.reactApplicationContext).apply { start() }
+
+    // Run on main coroutine scope.
+    CoroutineScope(Dispatchers.Main).launch {
+      try {
+        val requestId = UUID.randomUUID().toString()
+        val pending = stripeSdkModule.customPaymentMethodResults.begin(requestId)
+
+        // Give the CustomPaymentMethodActivity a moment to fully initialize
+        delay(CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS)
+
+        // Emit event so JS can show the Alert and eventually respond via `customPaymentMethodResultCallback`.
+        stripeSdkModule.eventEmitter.emitOnCustomPaymentMethodConfirmHandlerCallback(
+          mapFromCustomPaymentMethod(customPaymentMethod, billingDetails).apply {
+            putString("requestId", requestId)
+          },
+        )
+
+        // Await JS result.
+        val nativeResult =
+          try {
+            customPaymentMethodResultFromJs(pending.await())
+          } catch (error: CallbackRegistryException) {
+            customPaymentMethodResultFromFailure(error)
+          }
+
+        keepJsAwakeTask.stop()
+
+        // Return result to Stripe SDK.
+        CustomPaymentMethodResultHandler.handleCustomPaymentMethodResult(
+          reactContext,
+          nativeResult,
+        )
+      } finally {
+        // Clean up the transparent activity
+        CustomPaymentMethodActivity.finishCurrent()
+      }
+    }
   }
 
   private fun bindInstalledClient() {

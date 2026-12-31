@@ -103,7 +103,9 @@ export interface Spec extends TurboModule {
     result: UnsafeObject<PaymentSheet.IntentCreationCallbackParams>
   ): Promise<void>;
   customPaymentMethodResultCallback(
-    result: UnsafeObject<PaymentSheet.CustomPaymentMethodResult>
+    result: UnsafeObject<
+      PaymentSheet.CustomPaymentMethodResult & { requestId: string }
+    >
   ): Promise<void>;
   presentPaymentSheet(
     options: UnsafeObject<PaymentSheet.PresentOptions>

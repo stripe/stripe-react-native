@@ -397,9 +397,11 @@ export const initPaymentSheet = async (
         ({
           customPaymentMethod,
           billingDetails,
+          requestId,
         }: {
           customPaymentMethod: PaymentSheet.CustomPaymentMethod;
           billingDetails: import('./types').BillingDetails | null;
+          requestId: string;
         }) => {
           // Call the user's handler with a result handler callback
           customPaymentMethodHandler(
@@ -407,7 +409,10 @@ export const initPaymentSheet = async (
             billingDetails,
             (cpmResult: PaymentSheet.CustomPaymentMethodResult) => {
               // Send the result back to the native side
-              NativeStripeSdk.customPaymentMethodResultCallback(cpmResult);
+              NativeStripeSdk.customPaymentMethodResultCallback({
+                ...cpmResult,
+                requestId,
+              });
             }
           );
         }

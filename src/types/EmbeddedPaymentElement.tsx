@@ -356,9 +356,11 @@ function setupConfigurationHandlers(
         ({
           customPaymentMethod,
           billingDetails,
+          requestId,
         }: {
           customPaymentMethod: PaymentSheetTypes.CustomPaymentMethod;
           billingDetails: BillingDetails | null;
+          requestId: string;
         }) => {
           // Call the user's handler with a result handler callback
           customPaymentMethodHandler(
@@ -366,7 +368,10 @@ function setupConfigurationHandlers(
             billingDetails,
             (result: PaymentSheetTypes.CustomPaymentMethodResult) => {
               // Send the result back to the native side
-              NativeStripeSdkModule.customPaymentMethodResultCallback(result);
+              NativeStripeSdkModule.customPaymentMethodResultCallback({
+                ...result,
+                requestId,
+              });
             }
           );
         }
