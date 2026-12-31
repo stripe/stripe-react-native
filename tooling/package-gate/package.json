@@ -10,7 +10,10 @@
   "nx": {
     "targets": {
       "test": {
-        "dependsOn": ["@stripe/stripe-react-native:build"],
+        "dependsOn": [
+          "@stripe/stripe-react-native:build",
+          "@stripe/react-native-payments:build"
+        ],
         "inputs": [
           "default",
           "{workspaceRoot}/package.json",

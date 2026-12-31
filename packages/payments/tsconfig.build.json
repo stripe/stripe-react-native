@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "baseUrl": ".",
+    "paths": {
+      "@stripe/stripe-react-native": ["../../lib/typescript/src/index.d.ts"]
+    }
+  },
+  "include": ["src"]
+}
