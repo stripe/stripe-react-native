@@ -4,15 +4,15 @@ import {
   type HostComponent,
   type ViewProps,
 } from 'react-native';
-import { ShippingContact, ShippingMethod } from '../types/PlatformPay';
-import { UnsafeMixed } from './utils';
+import type { PlatformPay } from '@stripe/stripe-react-native';
+import type { UnsafeMixed } from './utils';
 
 type OnShippingMethodSelectedActionEvent = {
-  shippingMethod: UnsafeMixed<ShippingMethod>;
+  shippingMethod: UnsafeMixed<PlatformPay.ShippingMethod>;
 };
 
 type OnShippingContactSelectedActionEvent = {
-  shippingContact: UnsafeMixed<ShippingContact>;
+  shippingContact: UnsafeMixed<PlatformPay.ShippingContact>;
 };
 
 type OnCouponCodeEnteredActionEvent = {

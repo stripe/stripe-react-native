@@ -141,6 +141,8 @@ for (const name of [
   'NativeStripeContainer',
   'NativePaymentMethodMessagingElement',
   'NativeAddressSheet',
+  'NativeApplePayButton',
+  'NativeGooglePayButton',
   'NativeCheckoutPaymentElement',
   'NativeCheckoutCurrencySelectorElement',
   'NativeCheckoutExpressCheckoutElement',

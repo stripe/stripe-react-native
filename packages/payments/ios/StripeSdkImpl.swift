@@ -42,6 +42,34 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     let customPaymentMethodResults = CallbackRegistry<PaymentSheetResult>()
     public var orderTrackingHandler: (result: PKPaymentAuthorizationResult, handler: ((PKPaymentAuthorizationResult) -> Void))?
 
+    var confirmApplePayResolver: RCTPromiseResolveBlock?
+    var confirmApplePayPaymentClientSecret: String?
+    var confirmApplePaySetupClientSecret: String?
+    var confirmApplePayPaymentMethod: STPPaymentMethod?
+
+    var applePaymentAuthorizationController: PKPaymentAuthorizationViewController?
+    lazy var applePayContextHandler = ApplePayContextHandler(sdk: self)
+    var createPlatformPayPaymentMethodResolver: RCTPromiseResolveBlock?
+    var platformPayUsesDeprecatedTokenFlow = false
+    var applePaymentMethodFlowCanBeCanceled = false
+
+    var shippingMethodUpdateCompletion: ((PKPaymentRequestShippingMethodUpdate) -> Void)?
+    var shippingContactUpdateCompletion: ((PKPaymentRequestShippingContactUpdate) -> Void)?
+    @available(iOS 15.0, *)
+    var couponCodeUpdateCompletion: ((PKPaymentRequestCouponCodeUpdate) -> Void)? {
+        get { _couponCodeUpdateCompletion as? ((PKPaymentRequestCouponCodeUpdate) -> Void) }
+        set { _couponCodeUpdateCompletion = newValue }
+    }
+    private var _couponCodeUpdateCompletion: Any?
+    var shippingMethodUpdateJSCallback: RCTDirectEventBlock?
+    var shippingContactUpdateJSCallback: RCTDirectEventBlock?
+    var couponCodeEnteredJSCallback: RCTDirectEventBlock?
+    var platformPayOrderTrackingJSCallback: RCTDirectEventBlock?
+    var applePaySummaryItems: [PKPaymentSummaryItem] = []
+    var applePayShippingMethods: [PKShippingMethod] = []
+    var applePayShippingAddressErrors: [Error]?
+    var applePayCouponCodeErrors: [Error]?
+
     var customerSheetConfiguration = CustomerSheet.Configuration()
     var customerSheet: CustomerSheet?
     var customerAdapter: StripeCustomerAdapter?

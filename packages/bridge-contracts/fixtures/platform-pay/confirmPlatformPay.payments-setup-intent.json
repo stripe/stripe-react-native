@@ -1,0 +1,71 @@
+{
+  "method": "StripePayments.confirmPlatformPay",
+  "description": "Confirming a SetupIntent with both wallets configured. Android selects GooglePayLauncherManager.Mode.ForSetup from isPaymentIntent false. iOS builds the same PKPaymentRequest as the PaymentIntent fixture.",
+  "input": {
+    "clientSecret": "seti_bridge_secret_contracts",
+    "params": {
+      "googlePay": {
+        "testEnv": true,
+        "merchantCountryCode": "US",
+        "currencyCode": "USD",
+        "merchantName": "Bridge Contracts, Inc.",
+        "isEmailRequired": true,
+        "allowCreditCards": false,
+        "existingPaymentMethodRequired": true,
+        "billingAddressConfig": {
+          "isRequired": true,
+          "isPhoneNumberRequired": true,
+          "format": "FULL"
+        },
+        "label": "Total",
+        "amount": 1250
+      },
+      "applePay": {
+        "merchantCountryCode": "US",
+        "currencyCode": "USD",
+        "cartItems": [
+          {
+            "paymentType": "Immediate",
+            "label": "Bridge Contracts, Inc.",
+            "amount": "12.50"
+          }
+        ]
+      }
+    },
+    "isPaymentIntent": false
+  },
+  "expect": {
+    "ios": {
+      "applePayRequest.merchantIdentifier": "merchant.com.stripe.bridge",
+      "applePayRequest.countryCode": "US",
+      "applePayRequest.currencyCode": "USD",
+      "applePayRequest.paymentSummaryItems.0.label": "Bridge Contracts, Inc.",
+      "applePayRequest.paymentSummaryItems.0.amount": 12.5,
+      "applePayRequest.paymentSummaryItems.0.paymentType": "Immediate"
+    },
+    "android": {
+      "googlePayLauncher.mode": "forSetup",
+      "googlePayLauncher.configuration.environment": "test",
+      "googlePayLauncher.configuration.merchantCountryCode": "US",
+      "googlePayLauncher.configuration.merchantName": "Bridge Contracts, Inc.",
+      "googlePayLauncher.currencyCode": "USD",
+      "googlePayLauncher.label": "Total",
+      "googlePayLauncher.amount": 1250
+    }
+  },
+  "platformOnly": {
+    "applePayRequest.merchantIdentifier": "ConfirmParams.applePay is documented as iOS only; the identifier comes from the installed client.",
+    "applePayRequest.countryCode": "ConfirmParams.applePay is documented as iOS only.",
+    "applePayRequest.currencyCode": "ConfirmParams.applePay is documented as iOS only.",
+    "applePayRequest.paymentSummaryItems.0.label": "ConfirmParams.applePay is documented as iOS only.",
+    "applePayRequest.paymentSummaryItems.0.amount": "ConfirmParams.applePay is documented as iOS only.",
+    "applePayRequest.paymentSummaryItems.0.paymentType": "ConfirmParams.applePay is documented as iOS only.",
+    "googlePayLauncher.mode": "ConfirmParams.googlePay is documented as Android only.",
+    "googlePayLauncher.configuration.environment": "ConfirmParams.googlePay is documented as Android only.",
+    "googlePayLauncher.configuration.merchantCountryCode": "ConfirmParams.googlePay is documented as Android only.",
+    "googlePayLauncher.configuration.merchantName": "ConfirmParams.googlePay is documented as Android only.",
+    "googlePayLauncher.currencyCode": "ConfirmParams.googlePay is documented as Android only.",
+    "googlePayLauncher.label": "ConfirmParams.googlePay is documented as Android only.",
+    "googlePayLauncher.amount": "ConfirmParams.googlePay is documented as Android only."
+  }
+}

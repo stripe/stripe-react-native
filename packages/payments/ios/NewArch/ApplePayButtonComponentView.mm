@@ -1,15 +1,15 @@
 #import "ApplePayButtonComponentView.h"
 
-#import <react/renderer/components/rnstripe/ComponentDescriptors.h>
-#import <react/renderer/components/rnstripe/EventEmitters.h>
-#import <react/renderer/components/rnstripe/Props.h>
-#import <react/renderer/components/rnstripe/RCTComponentViewHelpers.h>
+#import <react/renderer/components/rnstripepayments/ComponentDescriptors.h>
+#import <react/renderer/components/rnstripepayments/EventEmitters.h>
+#import <react/renderer/components/rnstripepayments/Props.h>
+#import <react/renderer/components/rnstripepayments/RCTComponentViewHelpers.h>
 
 #import <React/RCTConversions.h>
 #import <React/RCTFabricComponentsPlugins.h>
 
 #import "StripeNewArchConversions.h"
-#import "StripeSwiftInterop.h"
+#import "../StripeSwiftInterop.h"
 
 using namespace facebook::react;
 

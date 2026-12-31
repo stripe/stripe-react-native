@@ -79,6 +79,13 @@
     "platforms": ["ios"]
   },
   "StripeSdk.confirmPlatformPay": { "family": "platform-pay" },
+  "StripePayments.isPlatformPaySupported": { "family": "platform-pay" },
+  "StripePayments.createPlatformPayPaymentMethod": { "family": "platform-pay" },
+  "StripePayments.updatePlatformPaySheet": {
+    "family": "platform-pay",
+    "platforms": ["ios"]
+  },
+  "StripePayments.confirmPlatformPay": { "family": "platform-pay" },
   "component:ApplePayButton": {
     "family": "platform-pay",
     "platforms": ["ios"]

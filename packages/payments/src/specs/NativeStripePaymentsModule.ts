@@ -26,6 +26,7 @@ import type {
   PaymentIntent,
   PaymentMethod,
   PaymentSheet,
+  PlatformPay,
   PresentPaymentSheetResult,
   RetrievePaymentIntentResult,
   RetrieveSetupIntentResult,
@@ -230,6 +231,27 @@ export interface Spec extends TurboModule {
     intentConfig: UnsafeObject<IntentConfiguration>
   ): Promise<UnsafeObject<any> | null>;
   clearEmbeddedPaymentOption(viewTag: CodegenTypes.Int32): Promise<void>;
+
+  isPlatformPaySupported(
+    params: UnsafeObject<{ googlePay?: PlatformPay.IsGooglePaySupportedParams }>
+  ): Promise<boolean>;
+  createPlatformPayPaymentMethod(
+    params: UnsafeObject<PlatformPay.PaymentMethodParams>,
+    usesDeprecatedTokenFlow: boolean
+  ): Promise<PlatformPay.PaymentMethodResult | PlatformPay.TokenResult>;
+  dismissPlatformPay(): Promise<boolean>;
+  updatePlatformPaySheet(
+    summaryItems: ReadonlyArray<UnsafeObject<PlatformPay.CartSummaryItem>>,
+    shippingMethods: ReadonlyArray<UnsafeObject<PlatformPay.ShippingMethod>>,
+    errors: ReadonlyArray<PlatformPay.ApplePaySheetError>
+  ): Promise<void>;
+  confirmPlatformPay(
+    clientSecret: string,
+    params: UnsafeObject<PlatformPay.ConfirmParams>,
+    isPaymentIntent: boolean
+  ): Promise<
+    PlatformPay.ConfirmPaymentResult | PlatformPay.ConfirmSetupIntentResult
+  >;
 
   /** @PrivatePreview */
   addListener: (eventType: string) => void;

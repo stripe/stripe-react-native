@@ -20,11 +20,9 @@ import com.reactnativestripesdk.StripePaymentsModule
 import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.customersheet.CustomerSheetManager
 import com.reactnativestripesdk.customersheet.buildCustomerSheetConfiguration
-import com.reactnativestripesdk.setHolderFields
 import com.reactnativestripesdk.withInstalledClient
 import com.stripe.android.GooglePayJsonFactory
 import com.stripe.android.PaymentConfiguration
-import com.stripe.android.Stripe
 import com.stripe.android.customersheet.CustomerSheet
 import com.stripe.android.model.PaymentMethod
 import kotlinx.coroutines.CompletableDeferred
@@ -120,11 +118,22 @@ internal object CustomerSheetAndPlatformPayRunners {
         }
       },
       "StripeSdk.isPlatformPaySupported" to { fixture ->
-        withModule { module, _ ->
+        withModule { module, context ->
           module.isPlatformPaySupported(fixture.map("params"), FakePromise())
           idle()
+          val payments = requireNotNull(context.getNativeModule(StripePaymentsModule::class.java))
           BridgeObservation(
-            roots = mapOf("googlePayLauncher" to BridgeAssert.child(module, "googlePayPaymentMethodLauncherManager")),
+            roots = mapOf("googlePayLauncher" to BridgeAssert.child(payments, "googlePayPaymentMethodLauncherManager")),
+          )
+        }
+      },
+      "StripePayments.isPlatformPaySupported" to { fixture ->
+        withModule { _, context ->
+          val payments = requireNotNull(context.getNativeModule(StripePaymentsModule::class.java))
+          payments.isPlatformPaySupported(fixture.map("params"), FakePromise())
+          idle()
+          BridgeObservation(
+            roots = mapOf("googlePayLauncher" to BridgeAssert.child(payments, "googlePayPaymentMethodLauncherManager")),
           )
         }
       },
@@ -132,13 +141,37 @@ internal object CustomerSheetAndPlatformPayRunners {
         val context = BridgeReactContext(RuntimeEnvironment.getApplication())
         PaymentConfiguration.init(context, BridgeRunners.PUBLISHABLE_KEY)
         val googlePay = requireNotNull(fixture.map("params")?.getMap("googlePay"))
-        val request = GooglePayRequestHelper.createPaymentDataRequestJson(GooglePayJsonFactory(context), googlePay)
+        val request = googlePayRequestJson(context, googlePay)
         BridgeObservation(roots = mapOf("googlePayRequest" to jsonValue(request)))
       },
-      "StripeSdk.confirmPlatformPay" to { fixture ->
-        fixture.map("client")?.let { confirmPlatformPayWithClient(fixture, it) } ?: googlePayLauncher(fixture)
+      "StripePayments.createPlatformPayPaymentMethod" to { fixture ->
+        val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+        PaymentConfiguration.init(context, BridgeRunners.PUBLISHABLE_KEY)
+        val googlePay = requireNotNull(fixture.map("params")?.getMap("googlePay"))
+        val request = googlePayRequestJson(context, googlePay)
+        BridgeObservation(roots = mapOf("googlePayRequest" to jsonValue(request)))
       },
+      "StripeSdk.confirmPlatformPay" to { fixture -> googlePayLauncher(fixture) },
+      "StripePayments.confirmPlatformPay" to { fixture -> googlePayLauncher(fixture) },
     )
+
+  /**
+   * `createPaymentDataRequestJson` is internal to the payments module. The root
+   * fixture runner lives in another Gradle module, so it invokes that helper
+   * without widening the production API.
+   */
+  private fun googlePayRequestJson(
+    context: BridgeReactContext,
+    googlePay: ReadableMap,
+  ): JSONObject {
+    val companion = GooglePayRequestHelper.Companion
+    val method =
+      companion.javaClass.declaredMethods.first {
+        it.name.startsWith("createPaymentDataRequestJson") && it.parameterCount == 2
+      }
+    method.isAccessible = true
+    return method.invoke(companion, GooglePayJsonFactory(context), googlePay) as JSONObject
+  }
 
   private fun googlePayLauncher(fixture: BridgeFixture): BridgeObservation {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
@@ -189,46 +222,6 @@ internal object CustomerSheetAndPlatformPayRunners {
       observation.aliases,
     )
   }
-
-  /**
-   * Confirms through the module with the runners' process client installed. The roots are what
-   * the call resolved before presenting, and the Google Pay launcher manager it built, if any.
-   */
-  private fun confirmPlatformPayWithClient(
-    fixture: BridgeFixture,
-    ignored: ReadableMap,
-  ): BridgeObservation =
-    withInstalledClient(BridgeRunners.PUBLISHABLE_KEY) {
-      val installed = StripeClientHolder.installed()
-      val savedStripe = installed.stripe
-      StripeClientHolder.install(
-        RuntimeEnvironment.getApplication(),
-        mock(Stripe::class.java),
-        BridgeRunners.PUBLISHABLE_KEY,
-        installed.stripeAccountId,
-      )
-      try {
-        withModule { module, _ ->
-          val promise = FakePromise()
-          module.confirmPlatformPay(
-            requireNotNull(fixture.string("clientSecret")),
-            requireNotNull(fixture.map("params")),
-            fixture.boolean("isPaymentIntent"),
-            promise,
-          )
-          idle()
-          BridgeObservation(
-            roots =
-              mapOf(
-                "result" to BridgeRunners.settledValue(promise),
-                "googlePayLauncher" to BridgeAssert.child(module, "googlePayLauncherManager"),
-              ),
-          )
-        }
-      } finally {
-        setHolderFields(stripe = savedStripe)
-      }
-    }
 
   /**
    * presentCustomerSheet with a sheet initialised: the delay the manager posts its timeout with.
@@ -286,12 +279,25 @@ internal object CustomerSheetAndPlatformPayRunners {
     }
 
   private fun <T> withModule(run: (StripeSdkModule, BridgeReactContext) -> T): T {
-    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-    val module = StripeSdkModule(context)
+    lateinit var module: StripeSdkModule
+    lateinit var paymentsModule: StripePaymentsModule
+    val context =
+      object : BridgeReactContext(RuntimeEnvironment.getApplication()) {
+        override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? =
+          when {
+            nativeModuleInterface.isInstance(module) -> nativeModuleInterface.cast(module)
+            nativeModuleInterface.isInstance(paymentsModule) ->
+              nativeModuleInterface.cast(paymentsModule)
+            else -> null
+          }
+      }
+    module = StripeSdkModule(context)
+    paymentsModule = StripePaymentsModule(context)
     try {
       return run(module, context)
     } finally {
       module.invalidate()
+      paymentsModule.invalidate()
     }
   }
 

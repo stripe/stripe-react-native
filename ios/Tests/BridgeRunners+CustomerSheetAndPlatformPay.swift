@@ -24,13 +24,22 @@ extension BridgeRunners {
         "StripePayments.clientSecretProviderCustomerSessionClientSecretCallback": customerSessionClientSecretCallback,
         "StripeSdk.isPlatformPaySupported": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
-            return moduleResult { sdk, resolution in
-                sdk.isPlatformPaySupported(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
+            return moduleResult { _, resolution in
+                StripeReactNativePayments.StripeSdkImpl().isPlatformPaySupported(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
+            }
+        },
+        "StripePayments.isPlatformPaySupported": { fixture in
+            let params = try require(fixture.dictionary("params"), "params")
+            return moduleResult { _, resolution in
+                StripeReactNativePayments.StripeSdkImpl().isPlatformPaySupported(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
             }
         },
         "StripeSdk.createPlatformPayPaymentMethod": applePayRequest,
+        "StripePayments.createPlatformPayPaymentMethod": applePayRequest,
         "StripeSdk.confirmPlatformPay": applePayRequest,
+        "StripePayments.confirmPlatformPay": applePayRequest,
         "StripeSdk.updatePlatformPaySheet": updatePlatformPaySheet,
+        "StripePayments.updatePlatformPaySheet": updatePlatformPaySheet,
     ]
 
     static func withPublishableKey<T>(_ run: () throws -> T) rethrows -> T {
@@ -243,7 +252,7 @@ extension BridgeRunners {
             client.appInfo = saved.2
             StripeAPI.defaultPublishableKey = saved.3
         }
-        let sdk = stripe_react_native.StripeSdkImpl()
+        let sdk = StripeReactNativePayments.StripeSdkImpl()
         let resolution = Resolution()
         StripeSdkModule.shared.initialise(params: [
             "publishableKey": "pk_test_bridge_contracts",
@@ -258,7 +267,7 @@ extension BridgeRunners {
     }
 
     private static func updatePlatformPaySheet(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let sdk = stripe_react_native.StripeSdkImpl()
+        let sdk = StripeReactNativePayments.StripeSdkImpl()
         let shippingMethods = fixture.array("shippingMethods") ?? []
         var update: PKPaymentRequestShippingMethodUpdate?
         // A fixture with shipping methods stands for a pending shipping-method change.
