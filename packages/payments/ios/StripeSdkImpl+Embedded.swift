@@ -8,9 +8,7 @@
 import Foundation
 import React
 @_spi(ExperimentalAllowsRemovalOfLastSavedPaymentMethodAPI) @_spi(ReactNativeSDK) @_spi(CardFundingFilteringPrivatePreview) import StripePaymentSheet
-import StripeReactNativePayments
 
-@objc(StripeSdkImpl)
 extension StripeSdkImpl {
 
   // MARK: Public API wrappers
@@ -361,7 +359,7 @@ extension StripeSdkImpl {
 
           configuration.customPaymentMethodConfiguration = .init(
             customPaymentMethods: customMethods,
-            customPaymentMethodConfirmHandler: StripeSdkImpl.createCustomPaymentMethodConfirmHandler()
+            customPaymentMethodConfirmHandler: StripeSdkImpl.createCustomPaymentMethodConfirmHandler(sdkImpl: self)
           )
         }
       }

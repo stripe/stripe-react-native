@@ -146,6 +146,8 @@ extension BridgeRunners {
         },
         "StripeSdk.createEmbeddedPaymentElement": createEmbeddedPaymentElement,
         "StripeSdk.updateEmbeddedPaymentElement": updateEmbeddedPaymentElement,
+        "StripePayments.createEmbeddedPaymentElement": createEmbeddedPaymentElement,
+        "StripePayments.updateEmbeddedPaymentElement": updateEmbeddedPaymentElement,
     ]
 
     private static func installHolderValues(urlScheme: String?, merchantIdentifier: String?) {
@@ -255,14 +257,6 @@ extension BridgeRunners {
         }
     }
 
-    private static func intentConfiguration(_ sdk: stripe_react_native.StripeSdkImpl, _ params: NSDictionary?) -> Any? {
-        guard let params else { return nil }
-        switch sdk.buildIntentConfiguration(intentConfigurationParams: params) {
-        case .success(let intentConfiguration): return intentConfiguration
-        case .failure(let error): return ["error": error.message] as NSDictionary
-        }
-    }
-
     private static func presentPaymentSheet(_ fixture: BridgeFixture) throws -> BridgeObservation {
         let options = try require(fixture.dictionary("options"), "options")
         let resolution = Resolution()
@@ -322,7 +316,7 @@ extension BridgeRunners {
     ]
 
     private static func createEmbeddedPaymentElement(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let sdk = stripe_react_native.StripeSdkImpl()
+        let sdk = StripeReactNativePayments.StripeSdkImpl()
         let configurationParams = try require(fixture.dictionary("configuration"), "configuration")
         let intentConfigParams = try require(fixture.dictionary("intentConfig"), "intentConfig")
         let (_, configuration) = sdk.buildEmbeddedPaymentElementConfiguration(params: configurationParams)
@@ -347,7 +341,7 @@ extension BridgeRunners {
     }
 
     private static func updateEmbeddedPaymentElement(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let sdk = stripe_react_native.StripeSdkImpl()
+        let sdk = StripeReactNativePayments.StripeSdkImpl()
         let intentConfig = try require(fixture.dictionary("intentConfig"), "intentConfig")
         let resolution = Resolution()
         sdk.updateEmbeddedPaymentElement(intentConfig: intentConfig, resolve: resolution.resolve, reject: resolution.reject)

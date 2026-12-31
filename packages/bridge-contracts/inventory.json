@@ -34,6 +34,11 @@
   "StripeSdk.createEmbeddedPaymentElement": { "family": "embedded" },
   "StripeSdk.updateEmbeddedPaymentElement": { "family": "embedded" },
   "StripeSdk.updateEmbeddedPaymentElement#result": { "family": "embedded" },
+  "StripePayments.createEmbeddedPaymentElement": { "family": "embedded" },
+  "StripePayments.updateEmbeddedPaymentElement": { "family": "embedded" },
+  "StripePayments.updateEmbeddedPaymentElement#result": {
+    "family": "embedded"
+  },
   "component:EmbeddedPaymentElementView": { "family": "embedded" },
 
   "StripeSdk.initCustomerSheet": { "family": "customer-sheet" },

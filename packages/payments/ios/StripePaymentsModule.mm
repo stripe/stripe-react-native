@@ -388,6 +388,39 @@ RCT_EXPORT_METHOD(confirmLinkControllerSetupIntent:(nonnull NSDictionary *)param
   [StripePaymentsSdkImpl.shared confirmLinkControllerSetupIntent:params resolver:resolve rejecter:reject];
 }
 
+RCT_EXPORT_METHOD(createEmbeddedPaymentElement:(nonnull NSDictionary *)intentConfig
+                                 configuration:(nonnull NSDictionary *)configuration
+                                       resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                        reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared createEmbeddedPaymentElement:intentConfig
+                                       configuration:configuration
+                                             resolve:resolve
+                                              reject:reject];
+}
+
+RCT_EXPORT_METHOD(confirmEmbeddedPaymentElement:(NSInteger)viewTag
+                                        resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                         reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared confirmEmbeddedPaymentElement:resolve reject:reject];
+}
+
+RCT_EXPORT_METHOD(updateEmbeddedPaymentElement:(NSDictionary *)intentConfig
+                                       resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                        reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared updateEmbeddedPaymentElement:intentConfig resolve:resolve reject:reject];
+}
+
+RCT_EXPORT_METHOD(clearEmbeddedPaymentOption:(NSInteger)viewTag
+                                     resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                      reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared clearEmbeddedPaymentOption];
+  resolve(nil);
+}
+
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
     (const facebook::react::ObjCTurboModule::InitParams &)params
 {

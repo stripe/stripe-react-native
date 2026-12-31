@@ -54,7 +54,7 @@ using namespace facebook::react;
 // component spec because Android targets its mounted Compose view directly.
 // iOS does not handle EPE actions through this view: the view only hosts
 // the payments `StripeSdkImpl.shared.embeddedInstance.view`, while create/update/confirm/
-// clear are routed through the root package's `StripeSdkImpl` module methods. The no-op methods
+// clear are routed through the payments `StripeSdkImpl` module methods. The no-op methods
 // keep the generated Fabric command protocol satisfied on iOS.
 - (void)clearPaymentOption
 {

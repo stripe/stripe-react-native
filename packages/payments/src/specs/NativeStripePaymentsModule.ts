@@ -1,4 +1,8 @@
-import { type TurboModule, TurboModuleRegistry } from 'react-native';
+import {
+  type CodegenTypes,
+  type TurboModule,
+  TurboModuleRegistry,
+} from 'react-native';
 import type {
   CheckoutElements,
   ConfirmPaymentResult,
@@ -12,9 +16,12 @@ import type {
   CustomerSheetInitParams,
   CustomerSheetPresentParams,
   CustomerSheetResult,
+  EmbeddedPaymentElementConfiguration,
+  EmbeddedPaymentElementResult,
   HandleNextActionForSetupResult,
   HandleNextActionResult,
   InitPaymentSheetResult,
+  IntentConfiguration,
   LinkController,
   PaymentIntent,
   PaymentMethod,
@@ -211,6 +218,18 @@ export interface Spec extends TurboModule {
   confirmLinkControllerSetupIntent(
     params: UnsafeObject<{ clientSecret: string }>
   ): Promise<UnsafeObject<LinkController.ConfirmSetupIntentResult>>;
+
+  createEmbeddedPaymentElement(
+    intentConfig: UnsafeObject<IntentConfiguration>,
+    configuration: UnsafeObject<EmbeddedPaymentElementConfiguration>
+  ): Promise<void>;
+  confirmEmbeddedPaymentElement(
+    viewTag: CodegenTypes.Int32
+  ): Promise<EmbeddedPaymentElementResult>;
+  updateEmbeddedPaymentElement(
+    intentConfig: UnsafeObject<IntentConfiguration>
+  ): Promise<UnsafeObject<any> | null>;
+  clearEmbeddedPaymentOption(viewTag: CodegenTypes.Int32): Promise<void>;
 
   /** @PrivatePreview */
   addListener: (eventType: string) => void;

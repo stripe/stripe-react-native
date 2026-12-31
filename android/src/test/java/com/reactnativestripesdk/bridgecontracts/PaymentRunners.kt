@@ -101,6 +101,8 @@ internal object PaymentRunners {
       },
       "StripeSdk.createEmbeddedPaymentElement" to ::createEmbeddedPaymentElement,
       "StripeSdk.updateEmbeddedPaymentElement" to ::updateEmbeddedPaymentElement,
+      "StripePayments.createEmbeddedPaymentElement" to ::createEmbeddedPaymentElement,
+      "StripePayments.updateEmbeddedPaymentElement" to ::updatePaymentsEmbeddedPaymentElement,
     )
 
   private val intentConfigurationAliases =
@@ -227,6 +229,19 @@ internal object PaymentRunners {
     val intentConfiguration = manager.jsonToWritableMap(JSONObject(fixture.jsonString("intentConfig")))
     val update =
       BridgeRunners.moduleResult { module, promise ->
+        module.updateEmbeddedPaymentElement(requireNotNull(fixture.map("intentConfig")), promise)
+      }
+    return BridgeObservation(
+      roots = update.roots + ("intentConfiguration" to buildIntentConfiguration(intentConfiguration)),
+      aliases = intentConfigurationAliases,
+    )
+  }
+
+  private fun updatePaymentsEmbeddedPaymentElement(fixture: BridgeFixture): BridgeObservation {
+    val manager = EmbeddedPaymentElementViewManager()
+    val intentConfiguration = manager.jsonToWritableMap(JSONObject(fixture.jsonString("intentConfig")))
+    val update =
+      BridgeRunners.paymentsModuleResult { module, promise ->
         module.updateEmbeddedPaymentElement(requireNotNull(fixture.map("intentConfig")), promise)
       }
     return BridgeObservation(

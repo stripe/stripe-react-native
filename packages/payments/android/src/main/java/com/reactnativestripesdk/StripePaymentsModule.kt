@@ -1404,6 +1404,54 @@ class StripePaymentsModule(
     }
   }
 
+  // Android owns EmbeddedPaymentElement through its native view. Configuration,
+  // update, and confirm commands are handled by EmbeddedPaymentElementViewManager
+  // so they can target the mounted Compose view instance. iOS stores its
+  // EmbeddedPaymentElement on StripeSdkImpl instead, so the shared TurboModule
+  // spec includes these module methods for the iOS implementation. JS calls
+  // clearEmbeddedPaymentOption on this module; on Android it neither clears nor
+  // settles the promise.
+
+  @ReactMethod
+  override fun createEmbeddedPaymentElement(
+    intentConfig: ReadableMap,
+    configuration: ReadableMap,
+    promise: Promise,
+  ) {
+    bindInstalledClient()
+    promise.resolve(null)
+  }
+
+  @ReactMethod
+  override fun confirmEmbeddedPaymentElement(
+    viewTag: Double,
+    promise: Promise,
+  ) {
+    bindInstalledClient()
+    // No-op on Android. JS dispatches confirm through the view command instead.
+  }
+
+  @ReactMethod
+  override fun updateEmbeddedPaymentElement(
+    intentConfig: ReadableMap,
+    promise: Promise,
+  ) {
+    promise.resolve(
+      createError(
+        ErrorType.Failed.toString(),
+        "not supported on Android; use the hook's update",
+      ),
+    )
+  }
+
+  @ReactMethod
+  override fun clearEmbeddedPaymentOption(
+    viewTag: Double,
+    promise: Promise,
+  ) {
+    // JS calls this on Android. It neither clears nor settles the promise.
+  }
+
   // LinkController - Private Preview
 
   @ReactMethod
