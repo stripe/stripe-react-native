@@ -79,6 +79,7 @@ class StripePaymentsModule(
   val eventEmitter: EventEmitterCompat by lazy { EventEmitterCompat(reactApplicationContext) }
 
   override fun invalidate() {
+    abandonPaymentLauncher(PaymentLauncherManager.MODULE_TORN_DOWN_MESSAGE)
     application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
     customPaymentMethodResults.failAll("Stripe SDK was invalidated.")
     stripeUIManagers.forEach { it.destroy() }
@@ -220,6 +221,28 @@ class StripePaymentsModule(
     val uiManager = uiManager ?: return
     uiManager.destroy()
     stripeUIManagers.remove(uiManager)
+  }
+
+  private fun abandonPaymentLauncher(message: String) {
+    val launcher = paymentLauncherManager ?: return
+    paymentLauncherManager = null
+    launcher.abandon(message)
+    unregisterStripeUIManager(launcher)
+  }
+
+  private fun replacePaymentLauncher(promise: Promise): Boolean {
+    if (paymentLauncherManager?.isAwaitingResult() == true) {
+      promise.resolve(
+        createError(
+          ConfirmPaymentErrorType.Failed.toString(),
+          "A payment confirmation is already in progress.",
+        ),
+      )
+      return false
+    }
+    unregisterStripeUIManager(paymentLauncherManager)
+    paymentLauncherManager = null
+    return true
   }
 
   @ReactMethod
@@ -453,6 +476,9 @@ class StripePaymentsModule(
     if (!bindClientOrResolveMissing(promise)) {
       return
     }
+    if (!replacePaymentLauncher(promise)) {
+      return
+    }
     paymentLauncherManager =
       PaymentLauncherManager
         .forNextActionPayment(
@@ -476,7 +502,9 @@ class StripePaymentsModule(
     if (!bindClientOrResolveMissing(promise)) {
       return
     }
-    unregisterStripeUIManager(paymentLauncherManager)
+    if (!replacePaymentLauncher(promise)) {
+      return
+    }
     paymentLauncherManager =
       PaymentLauncherManager
         .forNextActionSetup(
@@ -499,6 +527,9 @@ class StripePaymentsModule(
     promise: Promise,
   ) {
     if (!bindClientOrResolveMissing(promise)) {
+      return
+    }
+    if (!replacePaymentLauncher(promise)) {
       return
     }
     val paymentMethodData = params?.getMap("paymentMethodData")
@@ -532,7 +563,6 @@ class StripePaymentsModule(
       }
       confirmParams.shipping =
         mapToShippingDetails(paymentMethodData?.getMap("shippingDetails"))
-      unregisterStripeUIManager(paymentLauncherManager)
       paymentLauncherManager =
         PaymentLauncherManager
           .forPayment(
@@ -599,6 +629,9 @@ class StripePaymentsModule(
     if (!bindClientOrResolveMissing(promise)) {
       return
     }
+    if (!replacePaymentLauncher(promise)) {
+      return
+    }
     val paymentMethodType =
       getValOr(params, "paymentMethodType")?.let { mapToPaymentMethodType(it) } ?: run {
         promise.resolve(
@@ -628,7 +661,6 @@ class StripePaymentsModule(
       options?.let { getValOr(it, "returnURL") }?.takeIf { it.isNotEmpty() }?.let {
         confirmParams = confirmParams.copy(returnUrl = it)
       }
-      unregisterStripeUIManager(paymentLauncherManager)
       paymentLauncherManager =
         PaymentLauncherManager
           .forSetup(
