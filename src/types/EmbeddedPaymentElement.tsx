@@ -2,7 +2,6 @@
 import {
   LayoutAnimation,
   Platform,
-  findNodeHandle,
   EventSubscription,
   HostComponent,
 } from 'react-native';
@@ -593,11 +592,12 @@ export function useEmbeddedPaymentElement(
   );
   const clearPaymentOption = useCallback((): Promise<void> => {
     if (isAndroid) {
-      const tag = findNodeHandle(viewRef.current);
-      if (tag == null) {
+      const currentRef = viewRef.current;
+      if (!currentRef) {
         return Promise.reject(new Error('Unable to find Android view handle'));
       }
-      return NativeStripeSdkModule.clearEmbeddedPaymentOption(tag);
+      Commands.clearPaymentOption(currentRef);
+      return Promise.resolve();
     }
 
     // iOS: clear on the element instance
