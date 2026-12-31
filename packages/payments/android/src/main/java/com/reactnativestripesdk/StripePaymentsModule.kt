@@ -112,11 +112,15 @@ class StripePaymentsModule(
   var composeCompatView: StripeAbstractComposeView.CompatView? = null
 
   val customPaymentMethodResults = CallbackRegistry<ReadableMap>()
+  val paymentSheetIntentCreationResults = CallbackRegistry<ReadableMap>()
+  val paymentSheetConfirmationTokenCreationResults = CallbackRegistry<ReadableMap>()
   val embeddedIntentCreationResults = CallbackRegistry<ReadableMap>()
   val embeddedConfirmationTokenCreationResults = CallbackRegistry<ReadableMap>()
   val eventEmitter: EventEmitterCompat by lazy { EventEmitterCompat(reactApplicationContext) }
 
   override fun invalidate() {
+    paymentSheetIntentCreationResults.failAll(PaymentSheetManager.UNKNOWN_PAYMENT_OUTCOME_MESSAGE)
+    paymentSheetConfirmationTokenCreationResults.failAll(PaymentSheetManager.UNKNOWN_PAYMENT_OUTCOME_MESSAGE)
     embeddedIntentCreationResults.failAll(PaymentLauncherManager.MODULE_TORN_DOWN_MESSAGE)
     embeddedConfirmationTokenCreationResults.failAll(PaymentLauncherManager.MODULE_TORN_DOWN_MESSAGE)
     abandonPaymentLauncher(PaymentLauncherManager.MODULE_TORN_DOWN_MESSAGE)
@@ -373,6 +377,7 @@ class StripePaymentsModule(
 
   fun destroyPaymentSheetManager() {
     unregisterStripeUIManager(paymentSheetManager)
+    paymentSheetManager = null
   }
 
   @ReactMethod
@@ -381,9 +386,15 @@ class StripePaymentsModule(
     promise: Promise,
   ) {
     bindInstalledClient()
-    if (paymentSheetManager != null) {
+    val manager = paymentSheetManager
+    if (manager != null) {
       UiThreadUtil.runOnUiThread {
-        paymentSheetManager?.configure(params, promise)
+        val current = paymentSheetManager
+        if (current == null) {
+          promise.resolve(PaymentSheetManager.createMissingInitError())
+        } else {
+          current.configure(params, promise)
+        }
       }
     } else {
       paymentSheetManager =
@@ -438,10 +449,10 @@ class StripePaymentsModule(
     promise: Promise,
   ) {
     val requestId = if (params.hasKey("requestId")) params.getString("requestId") else null
-    if (requestId.isNullOrEmpty()) {
-      paymentSheetManager?.paymentSheetIntentCreationCallback?.complete(params)
-    } else {
-      embeddedIntentCreationResults.resolve(requestId, params)
+    if (!requestId.isNullOrEmpty()) {
+      if (!paymentSheetIntentCreationResults.resolve(requestId, params)) {
+        embeddedIntentCreationResults.resolve(requestId, params)
+      }
     }
     promise.resolve(null)
   }
@@ -452,10 +463,10 @@ class StripePaymentsModule(
     promise: Promise,
   ) {
     val requestId = if (params.hasKey("requestId")) params.getString("requestId") else null
-    if (requestId.isNullOrEmpty()) {
-      paymentSheetManager?.paymentSheetConfirmationTokenCreationCallback?.complete(params)
-    } else {
-      embeddedConfirmationTokenCreationResults.resolve(requestId, params)
+    if (!requestId.isNullOrEmpty()) {
+      if (!paymentSheetConfirmationTokenCreationResults.resolve(requestId, params)) {
+        embeddedConfirmationTokenCreationResults.resolve(requestId, params)
+      }
     }
     promise.resolve(null)
   }

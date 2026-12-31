@@ -58,6 +58,29 @@ class PaymentSheetManagerTest {
   }
 
   @Test
+  fun runWhenActivityAvailable_KeepsWaitingWhenHostIsDestroyed() {
+    val context = mock(ReactApplicationContext::class.java)
+    var activity: Activity? = null
+    `when`(context.currentActivity).thenAnswer { activity }
+    var didRun = false
+
+    runWhenActivityAvailable(context) {
+      didRun = true
+    }
+
+    assertFalse(didRun)
+    val listener = captureLifecycleEventListener(context)
+    listener.onHostDestroy()
+    assertFalse(didRun)
+
+    activity = mock(Activity::class.java)
+    listener.onHostResume()
+
+    assertTrue(didRun)
+    verify(context).removeLifecycleEventListener(listener)
+  }
+
+  @Test
   fun runWhenActivityAvailable_HandlesActivityResumingDuringRegistration() {
     val context = mock(ReactApplicationContext::class.java)
     var activity: Activity? = null
@@ -334,7 +357,7 @@ class PaymentSheetManagerTest {
     handleFlowControllerConfigured(
       success = false,
       error = IllegalArgumentException(errorMessage),
-      promise = promise,
+      promises = listOf(promise),
       flowController = null,
     )
 
@@ -355,7 +378,7 @@ class PaymentSheetManagerTest {
     handleFlowControllerConfigured(
       success = false,
       error = null,
-      promise = promise,
+      promises = listOf(promise),
       flowController = null,
     )
 
@@ -375,7 +398,7 @@ class PaymentSheetManagerTest {
     handleFlowControllerConfigured(
       success = true,
       error = null,
-      promise = promise,
+      promises = listOf(promise),
       flowController = null,
     )
 
