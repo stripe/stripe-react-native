@@ -43,8 +43,14 @@ export {
   type NativeCardFormFocusChangeEvent,
 };
 export { createPaymentMethodMessaging } from './paymentMethodMessaging';
+export { usePaymentMethodMessaging } from './usePaymentMethodMessaging';
 export type {
   CreatePaymentMethodMessagingOptions,
   PaymentMethodMessagingController,
   PaymentMethodMessagingControllerStatus,
 } from './paymentMethodMessaging';
+export type {
+  PaymentMethodMessagingHookStatus,
+  UsePaymentMethodMessagingOptions,
+  UsePaymentMethodMessagingResult,
+} from './usePaymentMethodMessaging';

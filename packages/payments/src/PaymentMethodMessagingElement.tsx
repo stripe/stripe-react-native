@@ -9,7 +9,17 @@ import {
   messagingBinding,
   type PaymentMethodMessagingController,
 } from './paymentMethodMessaging';
+import type { UsePaymentMethodMessagingResult } from './usePaymentMethodMessaging';
 import NativePaymentMethodMessagingElement from './specs/NativePaymentMethodMessagingElement';
+
+function controllerFrom(
+  element: PaymentMethodMessagingController | UsePaymentMethodMessagingResult
+): PaymentMethodMessagingController | null {
+  if ('reload' in element) {
+    return element.controller;
+  }
+  return element;
+}
 
 /**
  * Preview. Props for `PaymentMethodMessagingElement`.
@@ -17,12 +27,12 @@ import NativePaymentMethodMessagingElement from './specs/NativePaymentMethodMess
  * @beta
  */
 export type PaymentMethodMessagingElementProps = ViewProps & {
-  element: PaymentMethodMessagingController;
+  element: PaymentMethodMessagingController | UsePaymentMethodMessagingResult;
   appearance?: PaymentMethodMessagingElementAppearance;
 };
 
 /**
- * Preview. Payment Method Messaging Element. Pass a controller from `createPaymentMethodMessaging`. The native messaging view does not take a per-call client yet, so the element runs on the installed client, even when the controller was created with another one: mount a root `StripeClientProvider` or call `installStripeClient` before mounting it. Native results set the controller `status` and `error`. `update` makes this mounted element load messaging again, even with the same options. `destroy` unmounts it.
+ * Preview. Payment Method Messaging Element. Pass a controller from `createPaymentMethodMessaging` or the result of `usePaymentMethodMessaging`. The native messaging view does not take a per-call client yet, so the element runs on the installed client, even when the controller was created with another one: mount a root `StripeClientProvider` or call `installStripeClient` before mounting it. Native results set the controller `status` and `error`. `update` makes this mounted element load messaging again, even with the same options. `destroy` unmounts it.
  *
  * @beta
  */
@@ -32,7 +42,8 @@ export function PaymentMethodMessagingElement({
   style,
   ...rest
 }: PaymentMethodMessagingElementProps): React.JSX.Element | null {
-  const binding = messagingBinding(element);
+  const controller = controllerFrom(element);
+  const binding = messagingBinding(controller);
   const subscribe = useCallback(
     (onStoreChange: () => void) => {
       if (binding == null) {
@@ -43,12 +54,12 @@ export function PaymentMethodMessagingElement({
     [binding]
   );
   const getSnapshot = useCallback(() => {
-    if (binding == null) {
+    if (binding == null || controller == null) {
       return 'absent';
     }
-    const removed = element.status === 'destroyed' ? 1 : 0;
+    const removed = controller.status === 'destroyed' ? 1 : 0;
     return `${binding.id}:${binding.generation}:${removed}`;
-  }, [binding, element]);
+  }, [binding, controller]);
   const snapshot = useSyncExternalStore(subscribe, getSnapshot);
 
   if (binding == null || snapshot === 'absent' || snapshot.endsWith(':1')) {

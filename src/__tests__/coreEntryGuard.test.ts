@@ -340,6 +340,10 @@ describe('core entry guard', () => {
           root,
           'packages/payments/__tests__/useNativeController.test.tsx'
         ),
+        path.join(
+          root,
+          'packages/payments/__tests__/usePaymentMethodMessaging.test.tsx'
+        ),
         path.join(root, 'packages/payments/__tests__/withPayments.test.ts'),
       ].sort()
     );
