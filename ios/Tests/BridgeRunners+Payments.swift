@@ -11,14 +11,13 @@ import StripeReactNativeCore
 extension BridgeRunners {
     static let paymentRunners: [String: Runner] = [
         "StripeSdk.createPaymentMethod": createPaymentMethod,
-        "StripeSdk.confirmPayment": confirmPayment,
-        "StripeSdk.confirmSetupIntent": confirmSetupIntent,
-        "StripeSdk.createToken": { fixture in
-            let params = try require(fixture.dictionary("params"), "params")
-            return moduleResult { sdk, resolution in
-                sdk.createToken(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
-            }
-        },
+        "StripeSdk.confirmPayment": confirmPaymentsPayment,
+        "StripeSdk.confirmSetupIntent": confirmPaymentsSetupIntent,
+        "StripeSdk.createToken": createToken,
+        "StripePayments.createPaymentMethod": createPaymentMethod,
+        "StripePayments.confirmPayment": confirmPaymentsPayment,
+        "StripePayments.confirmSetupIntent": confirmPaymentsSetupIntent,
+        "StripePayments.createToken": createToken,
         "StripeSdk.verifyMicrodeposits": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
             let clientSecret = try require(fixture.string("clientSecret"), "clientSecret")
@@ -181,16 +180,23 @@ extension BridgeRunners {
             let paymentMethodParams = try require(try factory.createParams(paymentMethodType: paymentMethodType(params)), "paymentMethodParams")
             return BridgeObservation(roots: ["api": STPFormEncoder.dictionary(forObject: paymentMethodParams)])
         } catch is PaymentMethodError {
-            return moduleResult { sdk, resolution in
+            return paymentsModuleResult { sdk, resolution in
                 sdk.createPaymentMethod(params: params, options: options, resolver: resolution.resolve, rejecter: resolution.reject)
             }
         }
     }
 
-    private static func confirmPayment(_ fixture: BridgeFixture) throws -> BridgeObservation {
+    private static func createToken(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let params = try require(fixture.dictionary("params"), "params")
+        return paymentsModuleResult { sdk, resolution in
+            sdk.createToken(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
+        }
+    }
+
+    private static func confirmPaymentsPayment(_ fixture: BridgeFixture) throws -> BridgeObservation {
         try withSavedHolder {
             // Confirm uses options.returnURL when it isn't empty, else urlScheme://safepay.
-            let sdk = stripe_react_native.StripeSdkImpl()
+            let sdk = StripeReactNativePayments.StripeSdkImpl()
             installHolderValues(urlScheme: "bridgecontracts", merchantIdentifier: StripeClientHolder.merchantIdentifier)
             let params = fixture.dictionary("params")
             let (missingTypeError, type) = sdk.getPaymentMethodType(params: params)
@@ -207,11 +213,11 @@ extension BridgeRunners {
         }
     }
 
-    private static func confirmSetupIntent(_ fixture: BridgeFixture) throws -> BridgeObservation {
+    private static func confirmPaymentsSetupIntent(_ fixture: BridgeFixture) throws -> BridgeObservation {
         try withSavedHolder {
             let params = try require(fixture.dictionary("params"), "params")
             // Confirm uses options.returnURL when it isn't empty, else urlScheme://safepay.
-            let sdk = stripe_react_native.StripeSdkImpl()
+            let sdk = StripeReactNativePayments.StripeSdkImpl()
             installHolderValues(urlScheme: "bridgecontracts", merchantIdentifier: StripeClientHolder.merchantIdentifier)
             let (error, confirmParams) = sdk.createSetupIntentParams(
                 setupIntentClientSecret: try require(fixture.string("paymentIntentClientSecret"), "paymentIntentClientSecret"),

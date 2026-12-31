@@ -7,23 +7,64 @@ import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
 import com.facebook.react.ReactActivity
+import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.UiThreadUtil
+import com.facebook.react.bridge.WritableMap
 import com.facebook.react.module.annotations.ReactModule
 import com.reactnativestripe.core.StripeClientHolder
+import com.reactnativestripesdk.utils.ConfirmPaymentErrorType
+import com.reactnativestripesdk.utils.CreateTokenErrorType
 import com.reactnativestripesdk.utils.DefaultActivityLifecycleCallbacks
+import com.reactnativestripesdk.utils.RetrievePaymentIntentErrorType
+import com.reactnativestripesdk.utils.RetrieveSetupIntentErrorType
+import com.reactnativestripesdk.utils.StripeUIManager
+import com.reactnativestripesdk.utils.createError
+import com.reactnativestripesdk.utils.createMissingInitError
+import com.reactnativestripesdk.utils.createResult
+import com.reactnativestripesdk.utils.getValOr
+import com.reactnativestripesdk.utils.mapFromPaymentIntentResult
+import com.reactnativestripesdk.utils.mapFromPaymentMethod
+import com.reactnativestripesdk.utils.mapFromSetupIntentResult
+import com.reactnativestripesdk.utils.mapFromToken
+import com.reactnativestripesdk.utils.mapToAddress
+import com.reactnativestripesdk.utils.mapToBankAccountType
+import com.reactnativestripesdk.utils.mapToPaymentMethodType
+import com.reactnativestripesdk.utils.mapToShippingDetails
+import com.stripe.android.ApiResultCallback
+import com.stripe.android.Stripe
+import com.stripe.android.core.reactnative.ReactNativeSdkInternal
+import com.stripe.android.model.BankAccountTokenParams
+import com.stripe.android.model.CardParams
+import com.stripe.android.model.ConfirmPaymentIntentParams
+import com.stripe.android.model.ConfirmSetupIntentParams
+import com.stripe.android.model.PaymentMethod
+import com.stripe.android.model.Token
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @ReactModule(name = StripePaymentsModule.NAME)
+@OptIn(ReactNativeSdkInternal::class)
+@Suppress("TooManyFunctions")
 class StripePaymentsModule(
   reactContext: ReactApplicationContext,
 ) : com.reactnativestripe.payments.NativeStripePaymentsModuleSpec(reactContext) {
 
   private val application = reactContext.applicationContext as Application
   private var boundClientGeneration = -1
+  private lateinit var stripe: Stripe
+  private lateinit var publishableKey: String
+  private var stripeAccountId: String? = null
+  private var clientReady = false
+  private var clientCopiedFromHolder = false
+  private val clientLock = Any()
+  private val stripeUIManagers = mutableListOf<StripeUIManager>()
+  private var paymentLauncherManager: PaymentLauncherManager? = null
 
   var cardFieldView: CardFieldView? = null
   var cardFormView: CardFormView? = null
@@ -40,6 +81,8 @@ class StripePaymentsModule(
   override fun invalidate() {
     application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
     customPaymentMethodResults.failAll("Stripe SDK was invalidated.")
+    stripeUIManagers.forEach { it.destroy() }
+    stripeUIManagers.clear()
     super.invalidate()
   }
 
@@ -89,22 +132,519 @@ class StripePaymentsModule(
       }
     }
 
+  private fun hasClient(): Boolean =
+    synchronized(clientLock) {
+      hasClientLocked()
+    }
+
+  private fun hasClientLocked(): Boolean =
+    clientReady && ::stripe.isInitialized && ::publishableKey.isInitialized
+
+  /**
+   * Copies the process client installed by StripeCoreSdk onto this module.
+   * A later [StripeClientHolder.install] publishes a new generation, and this
+   * copies that client. After the holder is cleared, a client copied from it
+   * is dropped. A client set by root initialise stays until a later install.
+   */
   @Synchronized
   fun bindInstalledClient() {
     // A repeated bind for the same client still means initialization finished, so a
     // host recreation observed before this call must not dismiss the next Stripe UI.
     isRecreatingReactActivity = false
-    val snapshot = StripeClientHolder.snapshot()
-    if (snapshot.cleared) {
+    val registeredCallbacks =
+      synchronized(clientLock) {
+        val snapshot = StripeClientHolder.snapshot()
+        if (snapshot.cleared) {
+          if (clientCopiedFromHolder) {
+            clientReady = false
+            clientCopiedFromHolder = false
+          }
+          return@synchronized false
+        }
+        val installed = StripeClientHolder.installed()
+        val nextStripe = installed.stripe
+        val nextKey = installed.publishableKey
+        if (nextStripe != null && nextKey != null &&
+          !(hasClientLocked() && snapshot.generation == boundClientGeneration)
+        ) {
+          stripe = nextStripe
+          publishableKey = nextKey
+          stripeAccountId = installed.stripeAccountId
+          clientCopiedFromHolder = true
+          clientReady = true
+        }
+        if (boundClientGeneration == snapshot.generation) {
+          return@synchronized false
+        }
+        boundClientGeneration = snapshot.generation
+        // Keep the generation check and registration together so two first binds
+        // cannot both register the callback.
+        preventActivityRecreation()
+        true
+      }
+    if (registeredCallbacks) {
+      setupComposeCompatView()
+    }
+  }
+
+  fun setClientFromInitialise(
+    nextStripe: Stripe,
+    nextKey: String,
+    nextAccountId: String?,
+  ) {
+    synchronized(clientLock) {
+      stripe = nextStripe
+      publishableKey = nextKey
+      stripeAccountId = nextAccountId
+      clientReady = true
+      clientCopiedFromHolder = false
+      boundClientGeneration = StripeClientHolder.snapshot().generation
+    }
+  }
+
+  private fun bindClientOrResolveMissing(promise: Promise): Boolean {
+    bindInstalledClient()
+    if (!hasClient()) {
+      promise.resolve(createMissingInitError())
+      return false
+    }
+    return true
+  }
+
+  private fun registerStripeUIManager(uiManager: StripeUIManager) {
+    uiManager.create()
+    stripeUIManagers.add(uiManager)
+  }
+
+  private fun unregisterStripeUIManager(uiManager: StripeUIManager?) {
+    val uiManager = uiManager ?: return
+    uiManager.destroy()
+    stripeUIManagers.remove(uiManager)
+  }
+
+  @ReactMethod
+  override fun createPaymentMethod(
+    data: ReadableMap,
+    options: ReadableMap,
+    promise: Promise,
+  ) {
+    bindInstalledClient()
+    val paymentMethodType =
+      getValOr(data, "paymentMethodType")?.let { mapToPaymentMethodType(it) } ?: run {
+        promise.resolve(
+          createError(
+            ConfirmPaymentErrorType.Failed.toString(),
+            "You must provide paymentMethodType",
+          ),
+        )
+        return
+      }
+    val paymentMethodData = data.getMap("paymentMethodData")
+    val factory =
+      PaymentMethodCreateParamsFactory(paymentMethodData, options, cardFieldView, cardFormView)
+    try {
+      val paymentMethodCreateParams = factory.createPaymentMethodParams(paymentMethodType)
+      if (!hasClient()) {
+        promise.resolve(createMissingInitError())
+        return
+      }
+      stripe.createPaymentMethod(
+        paymentMethodCreateParams,
+        callback =
+          object : ApiResultCallback<PaymentMethod> {
+            override fun onError(e: Exception) {
+              promise.resolve(createError("Failed", e))
+            }
+
+            override fun onSuccess(result: PaymentMethod) {
+              val paymentMethodMap: WritableMap = mapFromPaymentMethod(result)
+              promise.resolve(createResult("paymentMethod", paymentMethodMap))
+            }
+          },
+      )
+    } catch (error: PaymentMethodCreateParamsException) {
+      promise.resolve(createError(ConfirmPaymentErrorType.Failed.toString(), error))
+    }
+  }
+
+  @ReactMethod
+  override fun createToken(
+    params: ReadableMap,
+    promise: Promise,
+  ) {
+    bindInstalledClient()
+    val type = getValOr(params, "type", null)
+    if (type == null) {
+      promise.resolve(
+        createError(
+          CreateTokenErrorType.Failed.toString(),
+          "type parameter is required",
+        ),
+      )
       return
     }
-    if (boundClientGeneration == snapshot.generation) {
+
+    when (type) {
+      "BankAccount" -> {
+        createTokenFromBankAccount(params, promise)
+      }
+
+      "Card" -> {
+        createTokenFromCard(params, promise)
+      }
+
+      "Pii" -> {
+        createTokenFromPii(params, promise)
+      }
+
+      else -> {
+        promise.resolve(
+          createError(
+            CreateTokenErrorType.Failed.toString(),
+            "$type type is not supported yet",
+          ),
+        )
+      }
+    }
+  }
+
+  private fun createTokenFromPii(
+    params: ReadableMap,
+    promise: Promise,
+  ) {
+    getValOr(params, "personalId", null)?.let {
+      if (!hasClient()) {
+        promise.resolve(createMissingInitError())
+        return
+      }
+      CoroutineScope(Dispatchers.IO).launch {
+        runCatching {
+          val token = stripe.createPiiTokenSynchronous(it, null, stripeAccountId)
+          promise.resolve(createResult("token", mapFromToken(token)))
+        }.onFailure {
+          promise.resolve(createError(CreateTokenErrorType.Failed.toString(), it.message))
+        }
+      }
+    } ?: run {
+      promise.resolve(
+        createError(
+          CreateTokenErrorType.Failed.toString(),
+          "personalId parameter is required",
+        ),
+      )
+    }
+  }
+
+  private fun createTokenFromBankAccount(
+    params: ReadableMap,
+    promise: Promise,
+  ) {
+    val accountHolderName = getValOr(params, "accountHolderName", null)
+    val accountHolderType = getValOr(params, "accountHolderType", null)
+    val accountNumber = getValOr(params, "accountNumber", null)
+    val country = getValOr(params, "country", null)
+    val currency = getValOr(params, "currency", null)
+    val routingNumber = getValOr(params, "routingNumber", null)
+
+    val bankAccountParams =
+      BankAccountTokenParams(
+        country = country!!,
+        currency = currency!!,
+        accountNumber = accountNumber!!,
+        accountHolderName = accountHolderName,
+        routingNumber = routingNumber,
+        accountHolderType = mapToBankAccountType(accountHolderType),
+      )
+    if (!hasClient()) {
+      promise.resolve(createMissingInitError())
       return
     }
-    boundClientGeneration = snapshot.generation
-    // Keep the generation check and registration together so two first binds
-    // cannot both register the callback.
-    preventActivityRecreation()
+    CoroutineScope(Dispatchers.IO).launch {
+      runCatching {
+        val token =
+          stripe.createBankAccountTokenSynchronous(bankAccountParams, null, stripeAccountId)
+        promise.resolve(createResult("token", mapFromToken(token)))
+      }.onFailure {
+        promise.resolve(createError(CreateTokenErrorType.Failed.toString(), it.message))
+      }
+    }
+  }
+
+  @Suppress("TooGenericExceptionCaught")
+  private fun createTokenFromCard(
+    params: ReadableMap,
+    promise: Promise,
+  ) {
+    val cardParamsMap =
+      (cardFieldView?.cardParams ?: cardFormView?.cardParams)?.toParamMap()
+        ?: run {
+          promise.resolve(
+            createError(
+              CreateTokenErrorType.Failed.toString(),
+              "Card details not complete",
+            ),
+          )
+          return
+        }
+
+    val cardAddress = cardFieldView?.cardAddress ?: cardFormView?.cardAddress
+    val address = params.getMap("address")
+    val cardParams =
+      CardParams(
+        number = cardParamsMap["number"] as String,
+        expMonth = cardParamsMap["exp_month"] as Int,
+        expYear = cardParamsMap["exp_year"] as Int,
+        cvc = cardParamsMap["cvc"] as String,
+        address = mapToAddress(address, cardAddress),
+        name = getValOr(params, "name", null),
+        currency = getValOr(params, "currency", null),
+      )
+
+    if (!hasClient()) {
+      promise.resolve(createMissingInitError())
+      return
+    }
+    CoroutineScope(Dispatchers.IO).launch {
+      try {
+        val token =
+          stripe.createCardTokenSynchronous(
+            cardParams = cardParams,
+            stripeAccountId = stripeAccountId,
+          )
+        promise.resolve(createResult("token", mapFromToken(token)))
+      } catch (e: Exception) {
+        promise.resolve(createError(CreateTokenErrorType.Failed.toString(), e.message))
+      }
+    }
+  }
+
+  @ReactMethod
+  override fun createTokenForCVCUpdate(
+    cvc: String,
+    promise: Promise,
+  ) {
+    if (!bindClientOrResolveMissing(promise)) {
+      return
+    }
+    stripe.createCvcUpdateToken(
+      cvc,
+      callback =
+        object : ApiResultCallback<Token> {
+          override fun onSuccess(result: Token) {
+            val tokenId = result.id
+            val res = Arguments.createMap()
+            res.putString("tokenId", tokenId)
+            promise.resolve(res)
+          }
+
+          override fun onError(e: Exception) {
+            promise.resolve(createError("Failed", e))
+          }
+        },
+    )
+  }
+
+  @ReactMethod
+  override fun handleNextAction(
+    paymentIntentClientSecret: String,
+    returnUrl: String?,
+    promise: Promise,
+  ) {
+    if (!bindClientOrResolveMissing(promise)) {
+      return
+    }
+    paymentLauncherManager =
+      PaymentLauncherManager
+        .forNextActionPayment(
+          context = reactApplicationContext,
+          stripe,
+          publishableKey,
+          stripeAccountId,
+          paymentIntentClientSecret,
+        ).also {
+          registerStripeUIManager(it)
+          it.present(promise)
+        }
+  }
+
+  @ReactMethod
+  override fun handleNextActionForSetup(
+    setupIntentClientSecret: String,
+    returnUrl: String?,
+    promise: Promise,
+  ) {
+    if (!bindClientOrResolveMissing(promise)) {
+      return
+    }
+    unregisterStripeUIManager(paymentLauncherManager)
+    paymentLauncherManager =
+      PaymentLauncherManager
+        .forNextActionSetup(
+          context = reactApplicationContext,
+          stripe,
+          publishableKey,
+          stripeAccountId,
+          setupIntentClientSecret,
+        ).also {
+          registerStripeUIManager(it)
+          it.present(promise)
+        }
+  }
+
+  @ReactMethod
+  override fun confirmPayment(
+    paymentIntentClientSecret: String,
+    params: ReadableMap?,
+    options: ReadableMap?,
+    promise: Promise,
+  ) {
+    if (!bindClientOrResolveMissing(promise)) {
+      return
+    }
+    val paymentMethodData = params?.getMap("paymentMethodData")
+    val paymentMethodType =
+      if (params != null) {
+        mapToPaymentMethodType(params.getString("paymentMethodType")) ?: run {
+          promise.resolve(
+            createError(
+              ConfirmPaymentErrorType.Failed.toString(),
+              "You must provide paymentMethodType",
+            ),
+          )
+          return
+        }
+      } else {
+        null // Expect that payment method was attached on the server
+      }
+
+    val factory =
+      PaymentMethodCreateParamsFactory(paymentMethodData, options, cardFieldView, cardFormView)
+
+    try {
+      var confirmParams =
+        factory.createParams(
+          paymentIntentClientSecret,
+          paymentMethodType,
+          isPaymentIntent = true,
+        ) as ConfirmPaymentIntentParams
+      options?.let { getValOr(it, "returnURL") }?.takeIf { it.isNotEmpty() }?.let {
+        confirmParams = confirmParams.copy(returnUrl = it)
+      }
+      confirmParams.shipping =
+        mapToShippingDetails(paymentMethodData?.getMap("shippingDetails"))
+      unregisterStripeUIManager(paymentLauncherManager)
+      paymentLauncherManager =
+        PaymentLauncherManager
+          .forPayment(
+            context = reactApplicationContext,
+            stripe,
+            publishableKey,
+            stripeAccountId,
+            paymentIntentClientSecret,
+            confirmParams,
+          ).also {
+            registerStripeUIManager(it)
+            it.present(promise)
+          }
+    } catch (error: PaymentMethodCreateParamsException) {
+      promise.resolve(createError(ConfirmPaymentErrorType.Failed.toString(), error))
+    }
+  }
+
+  @ReactMethod
+  @Suppress("TooGenericExceptionCaught")
+  override fun retrievePaymentIntent(
+    clientSecret: String,
+    promise: Promise,
+  ) {
+    if (!bindClientOrResolveMissing(promise)) {
+      return
+    }
+    CoroutineScope(Dispatchers.IO).launch {
+      try {
+        val paymentIntent = stripe.retrievePaymentIntentSynchronous(clientSecret)
+        promise.resolve(createResult("paymentIntent", mapFromPaymentIntentResult(paymentIntent)))
+      } catch (e: Exception) {
+        promise.resolve(createError(RetrievePaymentIntentErrorType.Unknown.toString(), e))
+      }
+    }
+  }
+
+  @ReactMethod
+  @Suppress("TooGenericExceptionCaught")
+  override fun retrieveSetupIntent(
+    clientSecret: String,
+    promise: Promise,
+  ) {
+    if (!bindClientOrResolveMissing(promise)) {
+      return
+    }
+    CoroutineScope(Dispatchers.IO).launch {
+      try {
+        val setupIntent = stripe.retrieveSetupIntentSynchronous(clientSecret)
+        promise.resolve(createResult("setupIntent", mapFromSetupIntentResult(setupIntent)))
+      } catch (e: Exception) {
+        promise.resolve(createError(RetrieveSetupIntentErrorType.Unknown.toString(), e))
+      }
+    }
+  }
+
+  @ReactMethod
+  override fun confirmSetupIntent(
+    setupIntentClientSecret: String,
+    params: ReadableMap,
+    options: ReadableMap,
+    promise: Promise,
+  ) {
+    if (!bindClientOrResolveMissing(promise)) {
+      return
+    }
+    val paymentMethodType =
+      getValOr(params, "paymentMethodType")?.let { mapToPaymentMethodType(it) } ?: run {
+        promise.resolve(
+          createError(
+            ConfirmPaymentErrorType.Failed.toString(),
+            "You must provide paymentMethodType",
+          ),
+        )
+        return
+      }
+
+    val factory =
+      PaymentMethodCreateParamsFactory(
+        params.getMap("paymentMethodData"),
+        options,
+        cardFieldView,
+        cardFormView,
+      )
+
+    try {
+      var confirmParams =
+        factory.createParams(
+          setupIntentClientSecret,
+          paymentMethodType,
+          isPaymentIntent = false,
+        ) as ConfirmSetupIntentParams
+      options?.let { getValOr(it, "returnURL") }?.takeIf { it.isNotEmpty() }?.let {
+        confirmParams = confirmParams.copy(returnUrl = it)
+      }
+      unregisterStripeUIManager(paymentLauncherManager)
+      paymentLauncherManager =
+        PaymentLauncherManager
+          .forSetup(
+            context = reactApplicationContext,
+            stripe,
+            publishableKey,
+            stripeAccountId,
+            setupIntentClientSecret,
+            confirmParams,
+          ).also {
+            registerStripeUIManager(it)
+            it.present(promise)
+          }
+    } catch (error: PaymentMethodCreateParamsException) {
+      promise.resolve(createError(ConfirmPaymentErrorType.Failed.toString(), error))
+    }
   }
 
   /**

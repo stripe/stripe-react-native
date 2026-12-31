@@ -4,6 +4,7 @@ import React
 @_spi(STP) @_spi(InternalOnlyAPI) import StripeCore
 @_spi(STP) import StripePayments
 import StripeReactNativeCore
+@testable import StripeReactNativePayments
 
 /// One runner per bridge method. Each calls the production mapper with the
 /// fixture input and returns the objects the assertion keys resolve against.
@@ -35,9 +36,18 @@ enum BridgeRunners {
     }
 
     /// Calls a StripeSdkImpl method that resolves before any network call.
-    static func moduleResult(_ call: (StripeSdkImpl, Resolution) -> Void) -> BridgeObservation {
+    static func moduleResult(_ call: (stripe_react_native.StripeSdkImpl, Resolution) -> Void) -> BridgeObservation {
         let resolution = Resolution()
-        call(StripeSdkImpl(), resolution)
+        call(stripe_react_native.StripeSdkImpl(), resolution)
+        return BridgeObservation(roots: ["result": resolution.result])
+    }
+
+    /// Calls a payments StripeSdkImpl method that resolves before any network call.
+    static func paymentsModuleResult(
+        _ call: (StripeReactNativePayments.StripeSdkImpl, Resolution) -> Void
+    ) -> BridgeObservation {
+        let resolution = Resolution()
+        call(StripeReactNativePayments.StripeSdkImpl(), resolution)
         return BridgeObservation(roots: ["result": resolution.result])
     }
 
@@ -436,7 +446,7 @@ enum BridgeRunners {
                 settings.uiCustomization = saved.4
             }
 
-            let sdk = StripeSdkImpl()
+            let sdk = stripe_react_native.StripeSdkImpl()
             let resolution = Resolution()
             StripeSdkModule.shared.initialise(params: try require(fixture.dictionary("params"), "params"), resolver: resolution.resolve, rejecter: resolution.reject)
 
@@ -504,7 +514,7 @@ enum BridgeRunners {
             StripeAPI.advancedFraudSignalsEnabled = savedRoot.1
         }
 
-        let sdk = StripeSdkImpl()
+        let sdk = stripe_react_native.StripeSdkImpl()
         let resolution = Resolution()
         StripeSdkModule.shared.initialise(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
 

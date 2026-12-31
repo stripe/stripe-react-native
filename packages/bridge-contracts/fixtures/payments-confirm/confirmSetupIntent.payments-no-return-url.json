@@ -1,0 +1,47 @@
+{
+  "method": "StripePayments.confirmSetupIntent",
+  "description": "Without options.returnURL: iOS falls back to urlScheme://safepay; Android sends none.",
+  "input": {
+    "paymentIntentClientSecret": "seti_bridge_secret_contracts",
+    "params": {
+      "paymentMethodType": "SepaDebit",
+      "paymentMethodData": {
+        "iban": "DE89370400440532013000",
+        "billingDetails": {
+          "name": "Jenny Rosen",
+          "email": "jenny@example.com"
+        },
+        "mandateData": {
+          "customerAcceptance": {
+            "online": {
+              "ipAddress": "127.0.0.1",
+              "userAgent": "bridge-contracts"
+            }
+          }
+        }
+      }
+    },
+    "options": {}
+  },
+  "expect": {
+    "shared": {
+      "api.client_secret": "seti_bridge_secret_contracts",
+      "api.payment_method_data.type": "sepa_debit",
+      "api.payment_method_data.sepa_debit.iban": "DE89370400440532013000",
+      "api.payment_method_data.billing_details.name": "Jenny Rosen",
+      "api.payment_method_data.billing_details.email": "jenny@example.com",
+      "api.mandate_data.customer_acceptance.type": "online",
+      "api.mandate_data.customer_acceptance.online.ip_address": "127.0.0.1",
+      "api.mandate_data.customer_acceptance.online.user_agent": "bridge-contracts"
+    },
+    "ios": {
+      "api.return_url": "bridgecontracts://safepay"
+    },
+    "android": {
+      "api.return_url": null
+    }
+  },
+  "parityGaps": {
+    "api.return_url": "D1: Android has no process-wide return scheme; pass `returnURL` on the confirm call."
+  }
+}

@@ -8,6 +8,7 @@ import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.PaymentMethodCreateParamsException
 import com.reactnativestripesdk.PaymentMethodCreateParamsFactory
 import com.reactnativestripesdk.PaymentSheetManager
+import com.reactnativestripesdk.StripePaymentsModule
 import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.buildIntentConfiguration
 import com.reactnativestripesdk.buildPaymentSheetConfiguration
@@ -34,6 +35,14 @@ internal object PaymentRunners {
       "StripeSdk.confirmSetupIntent" to ::confirmSetupIntent,
       "StripeSdk.createToken" to { fixture ->
         BridgeRunners.moduleResult { module, promise ->
+          module.createToken(requireNotNull(fixture.map("params")), promise)
+        }
+      },
+      "StripePayments.createPaymentMethod" to ::createPaymentsPaymentMethod,
+      "StripePayments.confirmPayment" to ::confirmPaymentsPayment,
+      "StripePayments.confirmSetupIntent" to ::confirmPaymentsSetupIntent,
+      "StripePayments.createToken" to { fixture ->
+        BridgeRunners.paymentsModuleResult { module, promise ->
           module.createToken(requireNotNull(fixture.map("params")), promise)
         }
       },
@@ -146,8 +155,22 @@ internal object PaymentRunners {
     }
   }
 
+  private fun createPaymentsPaymentMethod(fixture: BridgeFixture): BridgeObservation {
+    val params = requireNotNull(fixture.map("params"))
+    val options = requireNotNull(fixture.map("options"))
+    val factory = PaymentMethodCreateParamsFactory(params.getMap("paymentMethodData"), options, null, null)
+    val type = requireNotNull(mapToPaymentMethodType(params.getString("paymentMethodType")))
+    return try {
+      BridgeObservation(roots = mapOf("api" to factory.createPaymentMethodParams(type).toParamMap()))
+    } catch (_: PaymentMethodCreateParamsException) {
+      BridgeRunners.paymentsModuleResult { module, promise ->
+        module.createPaymentMethod(params, options, promise)
+      }
+    }
+  }
+
   private fun confirmPayment(fixture: BridgeFixture): BridgeObservation =
-    confirmedParams("confirmPaymentParams") { module, promise ->
+    confirmedParams("confirmPaymentParams") { module, _, promise ->
       module.confirmPayment(
         requireNotNull(fixture.string("paymentIntentClientSecret")),
         fixture.map("params"),
@@ -156,9 +179,29 @@ internal object PaymentRunners {
       )
     }
 
+  private fun confirmPaymentsPayment(fixture: BridgeFixture): BridgeObservation =
+    confirmedParams("confirmPaymentParams") { _, payments, promise ->
+      payments.confirmPayment(
+        requireNotNull(fixture.string("paymentIntentClientSecret")),
+        fixture.map("params"),
+        fixture.map("options"),
+        promise,
+      )
+    }
+
   private fun confirmSetupIntent(fixture: BridgeFixture): BridgeObservation =
-    confirmedParams("confirmSetupParams") { module, promise ->
+    confirmedParams("confirmSetupParams") { module, _, promise ->
       module.confirmSetupIntent(
+        requireNotNull(fixture.string("paymentIntentClientSecret")),
+        requireNotNull(fixture.map("params")),
+        requireNotNull(fixture.map("options")),
+        promise,
+      )
+    }
+
+  private fun confirmPaymentsSetupIntent(fixture: BridgeFixture): BridgeObservation =
+    confirmedParams("confirmSetupParams") { _, payments, promise ->
+      payments.confirmSetupIntent(
         requireNotNull(fixture.string("paymentIntentClientSecret")),
         requireNotNull(fixture.map("params")),
         requireNotNull(fixture.map("options")),
@@ -174,17 +217,32 @@ internal object PaymentRunners {
    */
   private fun confirmedParams(
     field: String,
-    call: (StripeSdkModule, FakePromise) -> Unit,
+    call: (StripeSdkModule, StripePaymentsModule, FakePromise) -> Unit,
   ): BridgeObservation {
-    val module = StripeSdkModule(BridgeReactContext(RuntimeEnvironment.getApplication()))
+    lateinit var module: StripeSdkModule
+    lateinit var paymentsModule: StripePaymentsModule
+    val context =
+      object : BridgeReactContext(RuntimeEnvironment.getApplication()) {
+        override fun <T : com.facebook.react.bridge.NativeModule> getNativeModule(
+          nativeModuleInterface: Class<T>,
+        ): T? =
+          when {
+            nativeModuleInterface.isInstance(module) -> nativeModuleInterface.cast(module)
+            nativeModuleInterface.isInstance(paymentsModule) ->
+              nativeModuleInterface.cast(paymentsModule)
+            else -> null
+          }
+      }
+    module = StripeSdkModule(context)
+    paymentsModule = StripePaymentsModule(context)
     val promise = FakePromise()
     try {
       val params = BridgeRunners.initialiseParams()
       params.putString("urlScheme", "bridgecontracts")
       module.initialise(params, FakePromise())
-      call(module, promise)
+      call(module, paymentsModule, promise)
       shadowOf(Looper.getMainLooper()).idle()
-      val launcher = BridgeAssert.child(module, "paymentLauncherManager")
+      val launcher = BridgeAssert.child(paymentsModule, "paymentLauncherManager")
       val confirmed = BridgeAssert.child(launcher, field) as? ConfirmStripeIntentParams
       val api = (confirmed?.toParamMap() as? Map<String, Any?>)?.let { HashMap(it) }
       return BridgeObservation(
@@ -192,6 +250,7 @@ internal object PaymentRunners {
       )
     } finally {
       module.invalidate()
+      paymentsModule.invalidate()
       Stripe.appInfo = null
     }
   }

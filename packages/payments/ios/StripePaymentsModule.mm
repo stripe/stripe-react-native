@@ -43,6 +43,90 @@ RCT_EXTERN void RCTRegisterModule(Class);
   return @[];
 }
 
+RCT_EXPORT_METHOD(createPaymentMethod:(nonnull NSDictionary *)params
+                              options:(nonnull NSDictionary *)options
+                              resolve:(nonnull RCTPromiseResolveBlock)resolve
+                               reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared createPaymentMethod:params options:options resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(handleNextAction:(nonnull NSString *)paymentIntentClientSecret
+                         returnURL:(NSString *_Nullable)returnURL
+                           resolve:(nonnull RCTPromiseResolveBlock)resolve
+                            reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared handleNextAction:paymentIntentClientSecret
+                                       returnURL:returnURL
+                                        resolver:resolve
+                                        rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(handleNextActionForSetup:(nonnull NSString *)setupIntentClientSecret
+                                 returnURL:(NSString *_Nullable)returnURL
+                                   resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                    reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared handleNextActionForSetup:setupIntentClientSecret
+                                               returnURL:returnURL
+                                                resolver:resolve
+                                                rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(confirmPayment:(nonnull NSString *)paymentIntentClientSecret
+                          params:(NSDictionary *_Nullable)params
+                         options:(nonnull NSDictionary *)options
+                         resolve:(nonnull RCTPromiseResolveBlock)resolve
+                          reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared confirmPayment:paymentIntentClientSecret
+                                          data:params
+                                       options:options
+                                      resolver:resolve
+                                      rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(confirmSetupIntent:(nonnull NSString *)paymentIntentClientSecret
+                              params:(nonnull NSDictionary *)params
+                             options:(nonnull NSDictionary *)options
+                             resolve:(nonnull RCTPromiseResolveBlock)resolve
+                              reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared confirmSetupIntent:paymentIntentClientSecret
+                                              data:params
+                                           options:options
+                                          resolver:resolve
+                                          rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(retrievePaymentIntent:(nonnull NSString *)clientSecret
+                                resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                 reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared retrievePaymentIntent:clientSecret resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(retrieveSetupIntent:(nonnull NSString *)clientSecret
+                              resolve:(nonnull RCTPromiseResolveBlock)resolve
+                               reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared retrieveSetupIntent:clientSecret resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(createTokenForCVCUpdate:(nonnull NSString *)cvc
+                                  resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                   reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared createTokenForCVCUpdate:cvc resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(createToken:(nonnull NSDictionary *)params
+                      resolve:(nonnull RCTPromiseResolveBlock)resolve
+                       reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared createToken:params resolver:resolve rejecter:reject];
+}
+
 RCT_EXPORT_METHOD(handleURLCallback:(nonnull NSString *)url
                   resolve:(nonnull RCTPromiseResolveBlock)resolve
                   reject:(nonnull RCTPromiseRejectBlock)reject)

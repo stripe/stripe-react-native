@@ -5,6 +5,8 @@
  * and android/.../bridgecontracts/BridgeContractTest.kt.
  * packages/bridge-contracts/scripts/check.mjs checks inventory, fixture
  * shape, and iOS/Android assertion-key parity against the untyped specs.
+ * StripePayments fixtures run only in the native tests, because no public JS
+ * calls that module yet.
  */
 import fs from 'fs';
 import path from 'path';
@@ -171,6 +173,9 @@ const specArities = {
     'packages/core/src/specs/NativeStripeCoreSdkModule.ts'
   ),
   OnrampSdk: specArity('src/specs/NativeOnrampSdkModule.ts'),
+  StripePayments: specArity(
+    'packages/payments/src/specs/NativeStripePaymentsModule.ts'
+  ),
 };
 
 /**
@@ -873,6 +878,29 @@ it('finds the shared fixtures', () => {
   expect(Object.keys(adapters).length).toBeGreaterThan(0);
 });
 
+const movedHeadlessMethods = [
+  'createPaymentMethod',
+  'handleNextAction',
+  'handleNextActionForSetup',
+  'confirmPayment',
+  'confirmSetupIntent',
+  'retrievePaymentIntent',
+  'retrieveSetupIntent',
+  'createToken',
+  'createTokenForCVCUpdate',
+];
+
+it('keeps the same argument counts on the payments spec as on the root spec for the moved methods', () => {
+  expect(
+    movedHeadlessMethods.filter(
+      (name) =>
+        specArities.StripePayments[name] === undefined ||
+        specArities.StripeSdk[name] === undefined ||
+        specArities.StripePayments[name] !== specArities.StripeSdk[name]
+    )
+  ).toEqual([]);
+});
+
 it('reports a native call whose argument count differs from the spec', () => {
   const createToken = jest.fn();
   createToken();
@@ -964,7 +992,11 @@ it('passes every spec argument at each native call site in src', () => {
   ).toEqual([]);
 });
 
-describe.each(fixtures)('$name', ({ fixture }) => {
+describe.each(
+  fixtures.filter(
+    ({ fixture }) => !fixture.method.startsWith('StripePayments.')
+  )
+)('$name', ({ fixture }) => {
   it('passes the fixture input to the TurboModule unchanged', async () => {
     const adapter = adapters[fixture.method];
     if (!adapter) {
