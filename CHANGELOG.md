@@ -17,6 +17,7 @@
 * [Added] `client.createRadarSession()` creates the Radar session on the client it is called on, without installing that client.
 * [Added] `confirmPayment` and `confirmSetupIntent` accept `returnURL` on both platforms; iOS sends `iosUrlScheme://safepay` when `returnURL` is empty or missing and `iosUrlScheme` is set, and sends no return URL when `iosUrlScheme` is unset.
 * [Added] `@stripe/react-native-payments` exports `createPaymentMethodMessaging` and `PaymentMethodMessagingElement`, which apps mount with the controller after installing a client with a root `StripeClientProvider` or `installStripeClient`.
+* [Added] `@stripe/react-native-payments` exports `usePaymentMethodMessaging`, which loads Payment Method Messaging for `PaymentMethodMessagingElement` and reloads it with `reload()`.
 
 **Fixes**
 
