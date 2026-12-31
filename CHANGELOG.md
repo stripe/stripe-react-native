@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Unreleased
+
+**Fixes**
+
+* [Fixed] Android: UI shown from `confirmCustomPaymentMethodCallback`, such as an `Alert`, now appears above PaymentSheet and EmbeddedPaymentElement on slow launches too. Previously it could open behind them or not at all, leaving the payment stuck on "Processing...".
+
 ## 0.88.1 - 2026-12-22
 
 **Fixes**

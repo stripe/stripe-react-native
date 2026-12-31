@@ -2,7 +2,6 @@ package com.reactnativestripesdk
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -61,7 +60,6 @@ import com.stripe.android.paymentsheet.PaymentSheetResultCallback
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -574,25 +572,12 @@ class PaymentSheetManager(
     customPaymentMethod: PaymentSheet.CustomPaymentMethod,
     billingDetails: PaymentMethod.BillingDetails,
   ) {
-    // Launch a transparent Activity to ensure React Native UI can appear on top of the Stripe proxy activity.
-    try {
-      val intent =
-        Intent(context, CustomPaymentMethodActivity::class.java).apply {
-          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-          addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
-        }
-      context.startActivity(intent)
-    } catch (e: Exception) {
-      Log.e("StripeReactNative", "Failed to start CustomPaymentMethodActivity", e)
-    }
-
     val stripeSdkModule =
       try {
         context.getNativeModule(StripeSdkModule::class.java)
           ?: throw IllegalArgumentException("StripeSdkModule not found")
       } catch (ex: IllegalArgumentException) {
         Log.e("StripeReactNative", "StripeSdkModule not found for CPM callback", ex)
-        CustomPaymentMethodActivity.finishCurrent()
         return
       }
 
@@ -603,8 +588,8 @@ class PaymentSheetManager(
     // Run on main coroutine scope.
     CoroutineScope(Dispatchers.Main).launch {
       try {
-        // Give the CustomPaymentMethodActivity a moment to fully initialize
-        delay(CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS)
+        // Launch a transparent Activity to ensure React Native UI can appear on top of the Stripe proxy activity.
+        CustomPaymentMethodActivity.startAndAwaitResume(context)
 
         // Emit event so JS can show the Alert and eventually respond via `customPaymentMethodResultCallback`.
         stripeSdkModule.eventEmitter.emitOnCustomPaymentMethodConfirmHandlerCallback(
@@ -650,8 +635,6 @@ class PaymentSheetManager(
         PaymentSheetErrorType.Failed.toString(),
         "No payment sheet has been initialized yet. You must call `initPaymentSheet` before `presentPaymentSheet`.",
       )
-
-    private const val CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS = 100L
   }
 }
 
