@@ -908,6 +908,17 @@ const movedHeadlessMethods = [
   'destroyCheckout',
   'runCheckoutServerUpdate',
   'completeCheckoutServerUpdate',
+  'initCustomerSheet',
+  'presentCustomerSheet',
+  'retrieveCustomerSheetPaymentOptionSelection',
+  'customerAdapterFetchPaymentMethodsCallback',
+  'customerAdapterAttachPaymentMethodCallback',
+  'customerAdapterDetachPaymentMethodCallback',
+  'customerAdapterSetSelectedPaymentOptionCallback',
+  'customerAdapterFetchSelectedPaymentOptionCallback',
+  'customerAdapterSetupIntentClientSecretForCustomerAttachCallback',
+  'clientSecretProviderSetupIntentClientSecretCallback',
+  'clientSecretProviderCustomerSessionClientSecretCallback',
 ];
 
 it('keeps the same argument counts on the payments spec as on the root spec for the moved methods', () => {

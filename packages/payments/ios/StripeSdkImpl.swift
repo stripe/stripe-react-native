@@ -41,6 +41,22 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     let customPaymentMethodResults = CallbackRegistry<PaymentSheetResult>()
     public var orderTrackingHandler: (result: PKPaymentAuthorizationResult, handler: ((PKPaymentAuthorizationResult) -> Void))?
 
+    var customerSheetConfiguration = CustomerSheet.Configuration()
+    var customerSheet: CustomerSheet?
+    var customerAdapter: StripeCustomerAdapter?
+    var customerSheetViewController: UIViewController?
+    var scheduleOnMain: (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+    var fetchPaymentMethodsCallback: (([STPPaymentMethod]) -> Void)?
+    var attachPaymentMethodCallback: (() -> Void)?
+    var detachPaymentMethodCallback: (() -> Void)?
+    var setSelectedPaymentOptionCallback: (() -> Void)?
+    var fetchSelectedPaymentOptionCallback: ((CustomerPaymentOption?) -> Void)?
+    var setupIntentClientSecretForCustomerAttachCallback: ((String) -> Void)?
+    var clientSecretProviderSetupIntentClientSecretCallback: ((String) -> Void)?
+    @MainActor var customerSessionRequests: CustomerSessionRequestRegistry?
+
     var confirmPaymentResolver: RCTPromiseResolveBlock?
     var confirmPaymentClientSecret: String?
 
@@ -48,7 +64,12 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         StripeClientHolder.urlScheme
     }
 
-    @objc public func invalidateCustomerSessionRequests() {}
+    @objc public func invalidateCustomerSessionRequests() {
+        DispatchQueue.main.async {
+            self.customerSessionRequests?.invalidate()
+            self.customerSessionRequests = nil
+        }
+    }
 
     @objc public func invalidateCheckoutControllers() {
         let invalidate = { [weak self] in

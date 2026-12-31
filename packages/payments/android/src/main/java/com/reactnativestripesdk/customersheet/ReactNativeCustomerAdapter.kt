@@ -1,4 +1,3 @@
-// This needs to be in the same package as StripeSdkModule to access protected methods.
 package com.reactnativestripesdk
 
 import com.facebook.react.bridge.Arguments
@@ -17,11 +16,11 @@ class ReactNativeCustomerAdapter(
   private val overridesFetchSelectedPaymentOption: Boolean,
   private val overridesSetupIntentClientSecretForCustomerAttach: Boolean,
 ) : CustomerAdapter by adapter {
-  private val stripeSdkModule = context.getNativeModule(StripeSdkModule::class.java)
+  private val stripePaymentsModule = context.getNativeModule(StripePaymentsModule::class.java)
 
-  internal var fetchPaymentMethodsCallback: CompletableDeferred<List<PaymentMethod>>? = null
-  internal var attachPaymentMethodCallback: CompletableDeferred<PaymentMethod>? = null
-  internal var detachPaymentMethodCallback: CompletableDeferred<PaymentMethod>? = null
+  var fetchPaymentMethodsCallback: CompletableDeferred<List<PaymentMethod>>? = null
+  var attachPaymentMethodCallback: CompletableDeferred<PaymentMethod>? = null
+  var detachPaymentMethodCallback: CompletableDeferred<PaymentMethod>? = null
   internal var setSelectedPaymentOptionCallback: CompletableDeferred<Unit>? = null
   internal var fetchSelectedPaymentOptionCallback: CompletableDeferred<String?>? = null
   internal var setupIntentClientSecretForCustomerAttachCallback: CompletableDeferred<String>? = null
@@ -30,7 +29,7 @@ class ReactNativeCustomerAdapter(
     if (overridesFetchPaymentMethods) {
       CompletableDeferred<List<PaymentMethod>>().also {
         fetchPaymentMethodsCallback = it
-        stripeSdkModule?.eventEmitter?.emitOnCustomerAdapterFetchPaymentMethodsCallback()
+        stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterFetchPaymentMethodsCallback()
         val resultFromJavascript = it.await()
         return CustomerAdapter.Result.success(resultFromJavascript)
       }
@@ -44,7 +43,7 @@ class ReactNativeCustomerAdapter(
       CompletableDeferred<PaymentMethod>().also {
         attachPaymentMethodCallback = it
         val params = Arguments.createMap().also { it.putString("paymentMethodId", paymentMethodId) }
-        stripeSdkModule?.eventEmitter?.emitOnCustomerAdapterAttachPaymentMethodCallback(params)
+        stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterAttachPaymentMethodCallback(params)
         val resultFromJavascript = it.await()
         return CustomerAdapter.Result.success(resultFromJavascript)
       }
@@ -58,7 +57,7 @@ class ReactNativeCustomerAdapter(
       CompletableDeferred<PaymentMethod>().also {
         detachPaymentMethodCallback = it
         val params = Arguments.createMap().also { it.putString("paymentMethodId", paymentMethodId) }
-        stripeSdkModule?.eventEmitter?.emitOnCustomerAdapterDetachPaymentMethodCallback(params)
+        stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterDetachPaymentMethodCallback(params)
         val resultFromJavascript = it.await()
         return CustomerAdapter.Result.success(resultFromJavascript)
       }
@@ -74,7 +73,7 @@ class ReactNativeCustomerAdapter(
       CompletableDeferred<Unit>().also {
         setSelectedPaymentOptionCallback = it
         val params = Arguments.createMap().also { it.putString("paymentOption", paymentOption?.id) }
-        stripeSdkModule?.eventEmitter?.emitOnCustomerAdapterSetSelectedPaymentOptionCallback(params)
+        stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterSetSelectedPaymentOptionCallback(params)
         val resultFromJavascript = it.await()
         return CustomerAdapter.Result.success(resultFromJavascript)
       }
@@ -87,7 +86,7 @@ class ReactNativeCustomerAdapter(
     if (overridesFetchSelectedPaymentOption) {
       CompletableDeferred<String?>().also {
         fetchSelectedPaymentOptionCallback = it
-        stripeSdkModule?.eventEmitter?.emitOnCustomerAdapterFetchSelectedPaymentOptionCallback()
+        stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterFetchSelectedPaymentOptionCallback()
         val resultFromJavascript = it.await()
         return CustomerAdapter.Result.success(
           if (resultFromJavascript != null) {
@@ -106,7 +105,7 @@ class ReactNativeCustomerAdapter(
     if (overridesSetupIntentClientSecretForCustomerAttach) {
       CompletableDeferred<String>().also {
         setupIntentClientSecretForCustomerAttachCallback = it
-        stripeSdkModule?.eventEmitter?.emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback()
+        stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback()
         val resultFromJavascript = it.await()
         return CustomerAdapter.Result.success(resultFromJavascript)
       }

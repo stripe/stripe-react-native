@@ -5,6 +5,7 @@ import android.app.Application
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
@@ -14,6 +15,7 @@ import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.bridge.WritableMap
@@ -25,9 +27,11 @@ import com.reactnativestripesdk.checkout.CheckoutSessionSerializer
 import com.reactnativestripesdk.checkout.NativeCheckoutControllerInstance
 import com.reactnativestripesdk.checkout.checkoutIconContext
 import com.reactnativestripesdk.checkout.rejectCheckout
+import com.reactnativestripesdk.customersheet.CustomerSheetManager
 import com.reactnativestripesdk.utils.ConfirmPaymentErrorType
 import com.reactnativestripesdk.utils.CreateTokenErrorType
 import com.reactnativestripesdk.utils.DefaultActivityLifecycleCallbacks
+import com.reactnativestripesdk.utils.ErrorType
 import com.reactnativestripesdk.utils.RetrievePaymentIntentErrorType
 import com.reactnativestripesdk.utils.RetrieveSetupIntentErrorType
 import com.reactnativestripesdk.utils.StripeUIManager
@@ -63,6 +67,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 @ReactModule(name = StripePaymentsModule.NAME)
 @OptIn(ReactNativeSdkInternal::class, CheckoutSessionPreview::class)
@@ -82,6 +87,7 @@ class StripePaymentsModule(
   private val stripeUIManagers = mutableListOf<StripeUIManager>()
   private var paymentLauncherManager: PaymentLauncherManager? = null
   private var paymentSheetManager: PaymentSheetManager? = null
+  private var customerSheetManager: CustomerSheetManager? = null
   val checkoutControllers = mutableMapOf<String, NativeCheckoutControllerInstance>()
   private val pendingCheckoutCreationScopes = mutableSetOf<CoroutineScope>()
 
@@ -370,6 +376,217 @@ class StripePaymentsModule(
       return
     }
     promise?.resolve(null)
+  }
+
+  @ReactMethod
+  override fun initCustomerSheet(
+    params: ReadableMap,
+    customerAdapterOverrides: ReadableMap,
+    promise: Promise,
+  ) {
+    if (!bindClientOrResolveMissing(promise)) {
+      return
+    }
+
+    unregisterStripeUIManager(customerSheetManager)
+    customerSheetManager =
+      CustomerSheetManager(reactApplicationContext, params, customerAdapterOverrides, promise).also {
+        registerStripeUIManager(it)
+      }
+  }
+
+  @ReactMethod
+  override fun presentCustomerSheet(
+    params: ReadableMap,
+    promise: Promise,
+  ) {
+    bindInstalledClient()
+    val timeout = params.getLongOrNull("timeout")
+    customerSheetManager?.present(promise, timeout) ?: run {
+      promise.resolve(CustomerSheetManager.createMissingInitError())
+    }
+  }
+
+  @ReactMethod
+  override fun retrieveCustomerSheetPaymentOptionSelection(promise: Promise) {
+    customerSheetManager?.retrievePaymentOptionSelection(promise) ?: run {
+      promise.resolve(CustomerSheetManager.createMissingInitError())
+    }
+  }
+
+  @ReactMethod
+  override fun customerAdapterFetchPaymentMethodsCallback(
+    paymentMethodJsonObjects: ReadableArray,
+    promise: Promise,
+  ) {
+    customerSheetManager?.let { fragment ->
+      val paymentMethods = mutableListOf<PaymentMethod>()
+      for (paymentMethodJson in paymentMethodJsonObjects.toArrayList()) {
+        PaymentMethod.fromJson(JSONObject((paymentMethodJson as HashMap<*, *>)))?.let {
+          paymentMethods.add(it)
+        } ?: run {
+          Log.e(
+            "StripeReactNative",
+            "There was an error converting Payment Method JSON to a Stripe Payment Method",
+          )
+        }
+      }
+      fragment.customerAdapter?.fetchPaymentMethodsCallback?.complete(paymentMethods)
+      promise.resolve(Arguments.createMap())
+    } ?: run {
+      promise.resolve(CustomerSheetManager.createMissingInitError())
+    }
+  }
+
+  @ReactMethod
+  override fun customerAdapterAttachPaymentMethodCallback(
+    paymentMethodJson: ReadableMap,
+    promise: Promise,
+  ) {
+    customerSheetManager?.let {
+      val paymentMethod =
+        try {
+          PaymentMethod.fromJson(JSONObject(paymentMethodJson.toHashMap() as HashMap<*, *>))
+        } catch (error: IllegalArgumentException) {
+          Log.e(
+            "StripeReactNative",
+            "There was an error converting Payment Method JSON to a Stripe Payment Method",
+            error,
+          )
+          null
+        } catch (error: org.json.JSONException) {
+          Log.e(
+            "StripeReactNative",
+            "There was an error converting Payment Method JSON to a Stripe Payment Method",
+            error,
+          )
+          null
+        }
+      if (paymentMethod == null) {
+        val message =
+          "There was an error converting Payment Method JSON to a Stripe Payment Method"
+        Log.e("StripeReactNative", message)
+        it.customerAdapter?.attachPaymentMethodCallback?.completeExceptionally(Exception(message))
+        promise.resolve(createError(ErrorType.Failed.toString(), message))
+        return
+      }
+      it.customerAdapter?.attachPaymentMethodCallback?.complete(paymentMethod)
+      promise.resolve(Arguments.createMap())
+    } ?: run {
+      promise.resolve(CustomerSheetManager.createMissingInitError())
+    }
+  }
+
+  @ReactMethod
+  override fun customerAdapterDetachPaymentMethodCallback(
+    paymentMethodJson: ReadableMap,
+    promise: Promise,
+  ) {
+    customerSheetManager?.let {
+      val paymentMethod =
+        try {
+          PaymentMethod.fromJson(JSONObject(paymentMethodJson.toHashMap() as HashMap<*, *>))
+        } catch (error: IllegalArgumentException) {
+          Log.e(
+            "StripeReactNative",
+            "There was an error converting Payment Method JSON to a Stripe Payment Method",
+            error,
+          )
+          null
+        } catch (error: org.json.JSONException) {
+          Log.e(
+            "StripeReactNative",
+            "There was an error converting Payment Method JSON to a Stripe Payment Method",
+            error,
+          )
+          null
+        }
+      if (paymentMethod == null) {
+        val message =
+          "There was an error converting Payment Method JSON to a Stripe Payment Method"
+        Log.e("StripeReactNative", message)
+        it.customerAdapter?.detachPaymentMethodCallback?.completeExceptionally(Exception(message))
+        promise.resolve(createError(ErrorType.Failed.toString(), message))
+        return
+      }
+      it.customerAdapter?.detachPaymentMethodCallback?.complete(paymentMethod)
+      promise.resolve(Arguments.createMap())
+    } ?: run {
+      promise.resolve(CustomerSheetManager.createMissingInitError())
+    }
+  }
+
+  @ReactMethod
+  override fun customerAdapterSetSelectedPaymentOptionCallback(promise: Promise) {
+    customerSheetManager?.let {
+      it.customerAdapter?.setSelectedPaymentOptionCallback?.complete(Unit)
+      promise.resolve(Arguments.createMap())
+    } ?: run {
+      promise.resolve(CustomerSheetManager.createMissingInitError())
+    }
+  }
+
+  @ReactMethod
+  override fun customerAdapterFetchSelectedPaymentOptionCallback(
+    paymentOption: String?,
+    promise: Promise,
+  ) {
+    customerSheetManager?.let {
+      it.customerAdapter?.fetchSelectedPaymentOptionCallback?.complete(paymentOption)
+      promise.resolve(Arguments.createMap())
+    } ?: run {
+      promise.resolve(CustomerSheetManager.createMissingInitError())
+    }
+  }
+
+  @ReactMethod
+  override fun customerAdapterSetupIntentClientSecretForCustomerAttachCallback(
+    clientSecret: String,
+    promise: Promise,
+  ) {
+    customerSheetManager?.let {
+      it.customerAdapter?.setupIntentClientSecretForCustomerAttachCallback?.complete(clientSecret)
+      promise.resolve(Arguments.createMap())
+    } ?: run {
+      promise.resolve(CustomerSheetManager.createMissingInitError())
+    }
+  }
+
+  @ReactMethod
+  override fun clientSecretProviderSetupIntentClientSecretCallback(
+    setupIntentClientSecret: String,
+    promise: Promise,
+  ) {
+    customerSheetManager?.let {
+      it.customerSessionProvider?.provideSetupIntentClientSecretCallback?.complete(setupIntentClientSecret)
+    } ?: run {
+      promise.resolve(CustomerSheetManager.createMissingInitError())
+      return
+    }
+  }
+
+  @ReactMethod
+  override fun clientSecretProviderCustomerSessionClientSecretCallback(
+    customerSessionClientSecretJson: ReadableMap,
+    promise: Promise,
+  ) {
+    val requestId = runCatching { customerSessionClientSecretJson.getString("requestId") }.getOrNull()
+    if (requestId == null) {
+      promise.resolve(createError(ErrorType.Failed.toString(), "Missing CustomerSession request ID"))
+      return
+    }
+
+    val completed = customerSheetManager?.customerSessionProvider?.completeCustomerSessionRequest(
+      requestId,
+      customerSessionClientSecretJson,
+    )
+    if (completed != true) {
+      promise.resolve(
+        createError(ErrorType.Failed.toString(), "Unknown or completed CustomerSession request ID"),
+      )
+      return
+    }
+    promise.resolve(Arguments.createMap())
   }
 
   @ReactMethod

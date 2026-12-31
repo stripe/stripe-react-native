@@ -108,22 +108,6 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
-    var customerSheetConfiguration = CustomerSheet.Configuration()
-    var customerSheet: CustomerSheet?
-    var customerAdapter: StripeCustomerAdapter?
-    var customerSheetViewController: UIViewController?
-    var scheduleOnMain: (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
-    }
-    var fetchPaymentMethodsCallback: (([STPPaymentMethod]) -> Void)?
-    var attachPaymentMethodCallback: (() -> Void)?
-    var detachPaymentMethodCallback: (() -> Void)?
-    var setSelectedPaymentOptionCallback: (() -> Void)?
-    var fetchSelectedPaymentOptionCallback: ((CustomerPaymentOption?) -> Void)?
-    var setupIntentClientSecretForCustomerAttachCallback: ((String) -> Void)?
-    var clientSecretProviderSetupIntentClientSecretCallback: ((String) -> Void)?
-    @MainActor var customerSessionRequests: CustomerSessionRequestRegistry?
-
 #if canImport(StripeCryptoOnramp)
     var cryptoOnrampCoordinator: CryptoOnrampCoordinating?
     var cryptoOnrampCheckoutClientSecretContinuation: CheckedContinuation<String, Error>?
@@ -148,6 +132,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     @objc public func invalidateCheckoutControllers() {
         StripeReactNativePayments.StripeSdkImpl.shared.invalidateCheckoutControllers()
+    }
+
+    @objc public func invalidateCustomerSessionRequests() {
+        StripeReactNativePayments.StripeSdkImpl.shared.invalidateCustomerSessionRequests()
     }
 
     static let authenticatedWebViewReturnURLScheme = "stripe-connect"

@@ -16,7 +16,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
-class SheetConfigurationTest {
+class CustomerSheetConfigurationTest {
   @Test
   fun buildCustomerSheetConfiguration_mapsMerchantNameAndHeader() {
     val configuration =

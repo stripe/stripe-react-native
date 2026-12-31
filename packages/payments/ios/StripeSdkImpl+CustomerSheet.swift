@@ -97,13 +97,6 @@ extension StripeSdkImpl {
         resolve([])
     }
 
-    @objc public func invalidateCustomerSessionRequests() {
-        DispatchQueue.main.async {
-            self.customerSessionRequests?.invalidate()
-            self.customerSessionRequests = nil
-        }
-    }
-
     @objc(presentCustomerSheet:resolver:rejecter:)
     public func presentCustomerSheet(params: NSDictionary,
                                      resolver resolve: @escaping RCTPromiseResolveBlock,
