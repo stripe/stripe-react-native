@@ -8,6 +8,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
 import com.facebook.react.ReactActivity
@@ -32,12 +33,15 @@ import com.reactnativestripesdk.utils.ConfirmPaymentErrorType
 import com.reactnativestripesdk.utils.CreateTokenErrorType
 import com.reactnativestripesdk.utils.DefaultActivityLifecycleCallbacks
 import com.reactnativestripesdk.utils.ErrorType
+import com.reactnativestripesdk.utils.GooglePayErrorType
 import com.reactnativestripesdk.utils.RetrievePaymentIntentErrorType
 import com.reactnativestripesdk.utils.RetrieveSetupIntentErrorType
 import com.reactnativestripesdk.utils.StripeUIManager
 import com.reactnativestripesdk.utils.createError
+import com.reactnativestripesdk.utils.createMissingActivityError
 import com.reactnativestripesdk.utils.createMissingInitError
 import com.reactnativestripesdk.utils.createResult
+import com.reactnativestripesdk.utils.getBooleanOr
 import com.reactnativestripesdk.utils.getLongOrNull
 import com.reactnativestripesdk.utils.getValOr
 import com.reactnativestripesdk.utils.mapFromPaymentIntentResult
@@ -49,16 +53,20 @@ import com.reactnativestripesdk.utils.mapToBankAccountType
 import com.reactnativestripesdk.utils.mapToPaymentMethodType
 import com.reactnativestripesdk.utils.mapToShippingDetails
 import com.stripe.android.ApiResultCallback
+import com.stripe.android.GooglePayJsonFactory
 import com.stripe.android.Stripe
 import com.stripe.android.checkout.CheckoutElementsController
 import com.stripe.android.checkout.CheckoutSessionPreview
 import com.stripe.android.core.reactnative.ReactNativeSdkInternal
+import com.stripe.android.googlepaylauncher.GooglePayLauncher
 import com.stripe.android.link.LinkControllerPreview
 import com.stripe.android.model.BankAccountTokenParams
 import com.stripe.android.model.CardParams
 import com.stripe.android.model.ConfirmPaymentIntentParams
 import com.stripe.android.model.ConfirmSetupIntentParams
+import com.stripe.android.model.PaymentIntent
 import com.stripe.android.model.PaymentMethod
+import com.stripe.android.model.SetupIntent
 import com.stripe.android.model.Token
 import com.stripe.android.paymentsheet.PaymentSheet
 import kotlinx.coroutines.CompletableDeferred
@@ -90,6 +98,10 @@ class StripePaymentsModule(
   private var paymentSheetManager: PaymentSheetManager? = null
   private var customerSheetManager: CustomerSheetManager? = null
   private var linkControllerManager: LinkControllerManager? = null
+  private var createPlatformPayPaymentMethodPromise: Promise? = null
+  private var platformPayLauncher: GooglePayRequestLauncher? = null
+  private var googlePayLauncherManager: GooglePayLauncherManager? = null
+  private var googlePayPaymentMethodLauncherManager: GooglePayPaymentMethodLauncherManager? = null
   val checkoutControllers = mutableMapOf<String, NativeCheckoutControllerInstance>()
   private val pendingCheckoutCreationScopes = mutableSetOf<CoroutineScope>()
 
@@ -124,6 +136,11 @@ class StripePaymentsModule(
     }
     linkControllerManager?.destroy()
     linkControllerManager = null
+    UiThreadUtil.runOnUiThread {
+      platformPayLauncher?.destroy()
+      platformPayLauncher = null
+      createPlatformPayPaymentMethodPromise = null
+    }
   }
 
   override fun addListener(eventType: String?) {
@@ -1450,6 +1467,201 @@ class StripePaymentsModule(
     promise: Promise,
   ) {
     // JS calls this on Android. It neither clears nor settles the promise.
+  }
+
+  @ReactMethod
+  override fun isPlatformPaySupported(
+    params: ReadableMap?,
+    promise: Promise,
+  ) {
+    bindInstalledClient()
+    val googlePayParams = params?.getMap("googlePay")
+    unregisterStripeUIManager(googlePayPaymentMethodLauncherManager)
+    googlePayPaymentMethodLauncherManager =
+      GooglePayPaymentMethodLauncherManager(
+        reactApplicationContext,
+        googlePayParams?.getBooleanOr("testEnv", false) ?: false,
+        googlePayParams?.getBooleanOr("existingPaymentMethodRequired", false) ?: false,
+      ).also {
+        registerStripeUIManager(it)
+        it.present(promise)
+      }
+  }
+
+  @ReactMethod
+  override fun confirmPlatformPay(
+    clientSecret: String,
+    params: ReadableMap,
+    isPaymentIntent: Boolean,
+    promise: Promise,
+  ) {
+    if (!bindClientOrResolveMissing(promise)) {
+      return
+    }
+
+    val googlePayParams: ReadableMap =
+      params.getMap("googlePay") ?: run {
+        promise.resolve(
+          createError(
+            GooglePayErrorType.Failed.toString(),
+            "You must provide the `googlePay` parameter.",
+          ),
+        )
+        return
+      }
+
+    unregisterStripeUIManager(googlePayLauncherManager)
+    googlePayLauncherManager =
+      GooglePayLauncherManager(
+        reactApplicationContext,
+        clientSecret,
+        if (isPaymentIntent) GooglePayLauncherManager.Mode.ForPayment else GooglePayLauncherManager.Mode.ForSetup,
+        googlePayParams,
+      ) { launcherResult, errorMap ->
+        if (errorMap != null) {
+          promise.resolve(errorMap)
+        } else if (launcherResult != null) {
+          when (launcherResult) {
+            GooglePayLauncher.Result.Completed -> {
+              if (isPaymentIntent) {
+                stripe.retrievePaymentIntent(
+                  clientSecret,
+                  stripeAccountId,
+                  expand = listOf("payment_method"),
+                  object : ApiResultCallback<PaymentIntent> {
+                    override fun onError(e: Exception) {
+                      promise.resolve(createResult("paymentIntent", Arguments.createMap()))
+                    }
+
+                    override fun onSuccess(result: PaymentIntent) {
+                      promise.resolve(
+                        createResult(
+                          "paymentIntent",
+                          mapFromPaymentIntentResult(result),
+                        ),
+                      )
+                    }
+                  },
+                )
+              } else {
+                stripe.retrieveSetupIntent(
+                  clientSecret,
+                  stripeAccountId,
+                  expand = listOf("payment_method"),
+                  object : ApiResultCallback<SetupIntent> {
+                    override fun onError(e: Exception) {
+                      promise.resolve(createResult("setupIntent", Arguments.createMap()))
+                    }
+
+                    override fun onSuccess(result: SetupIntent) {
+                      promise.resolve(createResult("setupIntent", mapFromSetupIntentResult(result)))
+                    }
+                  },
+                )
+              }
+            }
+
+            GooglePayLauncher.Result.Canceled -> {
+              promise.resolve(
+                createError(
+                  GooglePayErrorType.Canceled.toString(),
+                  "Google Pay has been canceled",
+                ),
+              )
+            }
+
+            is GooglePayLauncher.Result.Failed -> {
+              promise.resolve(
+                createError(
+                  GooglePayErrorType.Failed.toString(),
+                  launcherResult.error,
+                ),
+              )
+            }
+          }
+        }
+      }.also {
+        registerStripeUIManager(it)
+        it.present()
+      }
+  }
+
+  @ReactMethod
+  @Suppress("TooGenericExceptionCaught") // Convert SDK and Activity launch failures to bridge errors.
+  override fun createPlatformPayPaymentMethod(
+    params: ReadableMap,
+    usesDeprecatedTokenFlow: Boolean,
+    promise: Promise,
+  ) {
+    val googlePayParams: ReadableMap =
+      params.getMap("googlePay") ?: run {
+        promise.resolve(
+          createError(
+            GooglePayErrorType.Failed.toString(),
+            "You must provide the `googlePay` parameter.",
+          ),
+        )
+        return
+      }
+    if (!bindClientOrResolveMissing(promise)) {
+      return
+    }
+    UiThreadUtil.runOnUiThread {
+      if (createPlatformPayPaymentMethodPromise != null) {
+        promise.resolve(createError("Failed", "A Google Pay request is already in progress."))
+        return@runOnUiThread
+      }
+      val activity = getCurrentActivityOrResolveWithError(promise) ?: return@runOnUiThread
+      createPlatformPayPaymentMethodPromise = promise
+      try {
+        platformPayLauncher = GooglePayRequestLauncher(reactApplicationContext) { result ->
+          platformPayLauncher?.destroy()
+          platformPayLauncher = null
+          createPlatformPayPaymentMethodPromise = null
+          GooglePayRequestHelper.handleGooglePaymentMethodResult(
+            result, stripe, usesDeprecatedTokenFlow, promise,
+          )
+        }
+        val request = GooglePayRequestHelper.createPaymentRequest(
+          activity,
+          GooglePayJsonFactory(reactApplicationContext),
+          googlePayParams,
+        )
+        platformPayLauncher?.launch(activity, request)
+      } catch (error: Exception) {
+        platformPayLauncher?.destroy()
+        platformPayLauncher = null
+        createPlatformPayPaymentMethodPromise = null
+        promise.resolve(createError("Failed", error))
+      }
+    }
+  }
+
+  override fun dismissPlatformPay(promise: Promise?) {
+    // noop, iOS only.
+    promise?.resolve(false)
+  }
+
+  override fun updatePlatformPaySheet(
+    @Suppress("UNUSED_PARAMETER") summaryItems: ReadableArray?,
+    @Suppress("UNUSED_PARAMETER") shippingMethods: ReadableArray?,
+    @Suppress("UNUSED_PARAMETER") errors: ReadableArray?,
+    promise: Promise?,
+  ) {
+    // noop, iOS only.
+    promise?.resolve(Arguments.createMap())
+  }
+
+  /**
+   * Safely get and cast the current activity as an AppCompatActivity. If that fails, the promise
+   * provided will be resolved with an error message instructing the user to retry the method.
+   */
+  private fun getCurrentActivityOrResolveWithError(promise: Promise?): FragmentActivity? {
+    (reactApplicationContext.currentActivity as? FragmentActivity)?.let {
+      return it
+    }
+    promise?.resolve(createMissingActivityError())
+    return null
   }
 
   // LinkController - Private Preview

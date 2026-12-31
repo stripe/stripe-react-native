@@ -8,9 +8,11 @@
 import Foundation
 import PassKit
 import React
-import Stripe
+import StripeApplePay
+@_spi(ReactNativeSDK) import StripeCore
+@_spi(ReactNativeSDK) import StripePayments
 
-extension StripeSdkImpl: PKPaymentAuthorizationViewControllerDelegate, STPApplePayContextDelegate {
+extension StripeSdkImpl {
     public func paymentAuthorizationViewController(
         _ controller: PKPaymentAuthorizationViewController,
         didAuthorizePayment payment: PKPayment,
@@ -127,7 +129,7 @@ extension StripeSdkImpl: PKPaymentAuthorizationViewControllerDelegate, STPAppleP
         }
     }
 
-    public func applePayContext(
+    func applePayContext(
         _ context: STPApplePayContext,
         didSelect shippingMethod: PKShippingMethod,
         handler: @escaping (PKPaymentRequestShippingMethodUpdate) -> Void
@@ -142,7 +144,7 @@ extension StripeSdkImpl: PKPaymentAuthorizationViewControllerDelegate, STPAppleP
         }
     }
 
-    public func applePayContext(
+    func applePayContext(
         _ context: STPApplePayContext,
         didSelectShippingContact contact: PKContact,
         handler: @escaping (PKPaymentRequestShippingContactUpdate) -> Void
@@ -161,7 +163,7 @@ extension StripeSdkImpl: PKPaymentAuthorizationViewControllerDelegate, STPAppleP
         }
     }
 
-    public func applePayContext(
+    func applePayContext(
         _ context: STPApplePayContext,
         didCreatePaymentMethod paymentMethod: STPPaymentMethod,
         paymentInformation: PKPayment,
@@ -174,10 +176,11 @@ extension StripeSdkImpl: PKPaymentAuthorizationViewControllerDelegate, STPAppleP
             completion(clientSecret, nil)
         } else {
             RCTMakeAndLogError("Tried to complete Apple Pay payment, but no client secret was found.", nil, nil)
+            completion(nil, nil)
         }
     }
 
-    public func applePayContext(
+    func applePayContext(
         _ context: STPApplePayContext,
         willCompleteWithResult authorizationResult: PKPaymentAuthorizationResult,
         handler: @escaping (PKPaymentAuthorizationResult) -> Void
@@ -190,7 +193,7 @@ extension StripeSdkImpl: PKPaymentAuthorizationViewControllerDelegate, STPAppleP
         }
     }
 
-    public func applePayContext(
+    func applePayContext(
         _ context: STPApplePayContext,
         didCompleteWith status: STPPaymentStatus,
         error: Error?
@@ -263,6 +266,142 @@ extension StripeSdkImpl: PKPaymentAuthorizationViewControllerDelegate, STPAppleP
         confirmApplePaySetupClientSecret = nil
     }
 
+}
+
+/// Forwards PassKit and Apple Pay context callbacks to `StripeSdkImpl` without
+/// putting StripeApplePay types on the public payments module interface.
+final class ApplePayContextHandler: NSObject, PKPaymentAuthorizationViewControllerDelegate, ApplePayContextDelegate {
+    unowned let sdk: StripeSdkImpl
+
+    init(sdk: StripeSdkImpl) {
+        self.sdk = sdk
+    }
+
+    public func paymentAuthorizationViewController(
+        _ controller: PKPaymentAuthorizationViewController,
+        didAuthorizePayment payment: PKPayment,
+        handler completion: @escaping (PKPaymentAuthorizationResult) -> Void
+    ) {
+        sdk.paymentAuthorizationViewController(controller, didAuthorizePayment: payment, handler: completion)
+    }
+
+    public func paymentAuthorizationViewControllerDidFinish(
+        _ controller: PKPaymentAuthorizationViewController
+    ) {
+        sdk.paymentAuthorizationViewControllerDidFinish(controller)
+    }
+
+    @available(iOS 15.0, *)
+    public func paymentAuthorizationViewController(
+        _ controller: PKPaymentAuthorizationViewController,
+        didChangeCouponCode couponCode: String,
+        handler completion: @escaping (PKPaymentRequestCouponCodeUpdate) -> Void
+    ) {
+        sdk.paymentAuthorizationViewController(controller, didChangeCouponCode: couponCode, handler: completion)
+    }
+
+    public func paymentAuthorizationViewController(
+        _ controller: PKPaymentAuthorizationViewController,
+        didSelect shippingMethod: PKShippingMethod,
+        handler completion: @escaping (PKPaymentRequestShippingMethodUpdate) -> Void
+    ) {
+        sdk.paymentAuthorizationViewController(controller, didSelect: shippingMethod, handler: completion)
+    }
+
+    public func paymentAuthorizationViewController(
+        _ controller: PKPaymentAuthorizationViewController,
+        didSelectShippingContact contact: PKContact,
+        handler completion: @escaping (PKPaymentRequestShippingContactUpdate) -> Void
+    ) {
+        sdk.paymentAuthorizationViewController(controller, didSelectShippingContact: contact, handler: completion)
+    }
+
+    public func applePayContext(
+        _ context: STPApplePayContext,
+        didSelect shippingMethod: PKShippingMethod,
+        handler: @escaping (PKPaymentRequestShippingMethodUpdate) -> Void
+    ) {
+        sdk.applePayContext(context, didSelect: shippingMethod, handler: handler)
+    }
+
+    public func applePayContext(
+        _ context: STPApplePayContext,
+        didSelectShippingContact contact: PKContact,
+        handler: @escaping (PKPaymentRequestShippingContactUpdate) -> Void
+    ) {
+        sdk.applePayContext(context, didSelectShippingContact: contact, handler: handler)
+    }
+
+    @MainActor
+    public func applePayContext(
+        _ context: STPApplePayContext,
+        didCreatePaymentMethod paymentMethod: StripeAPI.PaymentMethod,
+        paymentInformation: PKPayment
+    ) async throws -> String {
+        guard
+            let stpPaymentMethod = STPPaymentMethod.decodedObject(
+                fromAPIResponse: paymentMethod.allResponseFields
+            )
+        else {
+            throw NSError(
+                domain: "stripe-react-native",
+                code: 0,
+                userInfo: [NSLocalizedDescriptionKey: "Failed to convert the Apple Pay payment method."]
+            )
+        }
+        return try await withCheckedThrowingContinuation { continuation in
+            sdk.applePayContext(
+                context,
+                didCreatePaymentMethod: stpPaymentMethod,
+                paymentInformation: paymentInformation
+            ) { clientSecret, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if let clientSecret {
+                    continuation.resume(returning: clientSecret)
+                } else {
+                    continuation.resume(
+                        throwing: NSError(
+                            domain: "stripe-react-native",
+                            code: 0,
+                            userInfo: [NSLocalizedDescriptionKey: "Apple Pay did not return a client secret."]
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    public func applePayContext(
+        _ context: STPApplePayContext,
+        willCompleteWithResult authorizationResult: PKPaymentAuthorizationResult,
+        handler: @escaping (PKPaymentAuthorizationResult) -> Void
+    ) {
+        sdk.applePayContext(context, willCompleteWithResult: authorizationResult, handler: handler)
+    }
+
+    @MainActor
+    public func applePayContext(
+        _ context: STPApplePayContext,
+        didCompleteWith status: STPApplePayContext.PaymentStatus,
+        error: Error?
+    ) {
+        let stpStatus: STPPaymentStatus
+        switch status {
+        case .success:
+            stpStatus = .success
+        case .error:
+            stpStatus = .error
+        case .userCancellation:
+            stpStatus = .userCancellation
+        }
+        // Convert StripeError to NSError so a failed confirmPlatformPay keeps declineCode, stripeErrorCode, and type.
+        var forwardedError = error
+        if let stripeError = error as? StripeError {
+            forwardedError = NSError.stp_error(from: stripeError)
+        }
+        sdk.applePayContext(context, didCompleteWith: stpStatus, error: forwardedError)
+    }
 }
 
 extension STPPaymentMethod {

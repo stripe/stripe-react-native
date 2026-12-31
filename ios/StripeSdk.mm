@@ -121,7 +121,7 @@ RCT_EXPORT_METHOD(confirmPlatformPay:(nonnull NSString *)clientSecret
                              resolve:(nonnull RCTPromiseResolveBlock)resolve
                               reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared confirmPlatformPay:clientSecret
+  [StripePaymentsSdkImpl.shared confirmPlatformPay:clientSecret
                                     params:params
                            isPaymentIntent:isPaymentIntent
                                   resolver:resolve
@@ -168,7 +168,7 @@ RCT_EXPORT_METHOD(createPlatformPayPaymentMethod:(nonnull NSDictionary *)params
                                          resolve:(nonnull RCTPromiseResolveBlock)resolve
                                           reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared createPlatformPayPaymentMethod:params
+  [StripePaymentsSdkImpl.shared createPlatformPayPaymentMethod:params
                                usesDeprecatedTokenFlow:usesDeprecatedTokenFlow
                                               resolver:resolve
                                               rejecter:reject];
@@ -335,7 +335,7 @@ RCT_EXPORT_METHOD(clientSecretProviderCustomerSessionClientSecretCallback:(nonnu
 RCT_EXPORT_METHOD(dismissPlatformPay:(nonnull RCTPromiseResolveBlock)resolve
                               reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared dismissPlatformPay:resolve rejecter:reject];
+  [StripePaymentsSdkImpl.shared dismissPlatformPay:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(handleNextAction:(nonnull NSString *)paymentIntentClientSecret
@@ -421,7 +421,7 @@ RCT_EXPORT_METHOD(isPlatformPaySupported:(nonnull NSDictionary *)params
                                  resolve:(nonnull RCTPromiseResolveBlock)resolve
                                   reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared isPlatformPaySupported:params resolver:resolve rejecter:reject];
+  [StripePaymentsSdkImpl.shared isPlatformPaySupported:params resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(openApplePaySetup:(nonnull RCTPromiseResolveBlock)resolve
@@ -476,7 +476,7 @@ RCT_EXPORT_METHOD(updatePlatformPaySheet:(nonnull NSArray *)summaryItems
                                  resolve:(nonnull RCTPromiseResolveBlock)resolve
                                   reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared updatePlatformPaySheet:summaryItems
+  [StripePaymentsSdkImpl.shared updatePlatformPaySheet:summaryItems
                                shippingMethods:shippingMethods
                                         errors:errors
                                       resolver:resolve

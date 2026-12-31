@@ -421,6 +421,56 @@ RCT_EXPORT_METHOD(clearEmbeddedPaymentOption:(NSInteger)viewTag
   resolve(nil);
 }
 
+RCT_EXPORT_METHOD(isPlatformPaySupported:(nonnull NSDictionary *)params
+                                 resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                  reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared isPlatformPaySupported:params resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(createPlatformPayPaymentMethod:(nonnull NSDictionary *)params
+                         usesDeprecatedTokenFlow:(BOOL)usesDeprecatedTokenFlow
+                                         resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                          reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared createPlatformPayPaymentMethod:params
+                               usesDeprecatedTokenFlow:usesDeprecatedTokenFlow
+                                              resolver:resolve
+                                              rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(dismissPlatformPay:(nonnull RCTPromiseResolveBlock)resolve
+                              reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared dismissPlatformPay:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(updatePlatformPaySheet:(nonnull NSArray *)summaryItems
+                         shippingMethods:(nonnull NSArray *)shippingMethods
+                                  errors:(nonnull NSArray *)errors
+                                 resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                  reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared updatePlatformPaySheet:summaryItems
+                               shippingMethods:shippingMethods
+                                        errors:errors
+                                      resolver:resolve
+                                      rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(confirmPlatformPay:(nonnull NSString *)clientSecret
+                              params:(nonnull NSDictionary *)params
+                     isPaymentIntent:(BOOL)isPaymentIntent
+                             resolve:(nonnull RCTPromiseResolveBlock)resolve
+                              reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared confirmPlatformPay:clientSecret
+                                    params:params
+                           isPaymentIntent:isPaymentIntent
+                                  resolver:resolve
+                                  rejecter:reject];
+}
+
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
     (const facebook::react::ObjCTurboModule::InitParams &)params
 {

@@ -15,8 +15,10 @@ import {
   ShippingMethod,
   ShippingContact,
 } from '../types/PlatformPay';
-import NativeApplePayButton from '../specs/NativeApplePayButton';
-import NativeGooglePayButton from '../specs/NativeGooglePayButton';
+import {
+  NativeApplePayButton,
+  NativeGooglePayButton,
+} from '@stripe/react-native-payments';
 
 /**
  *  PlatformPayButton Component Props

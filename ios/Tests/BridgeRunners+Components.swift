@@ -158,7 +158,7 @@ extension BridgeRunners {
     /// Tapping the button hands its callbacks to the Apple Pay delegate; the delegate calls
     /// are what PassKit would make when the customer changes the shipping method or contact.
     private static func applePayButton(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let sdk = stripe_react_native.StripeSdkImpl.shared
+        let sdk = StripeReactNativePayments.StripeSdkImpl.shared
         defer {
             sdk.shippingMethodUpdateJSCallback = nil
             sdk.shippingContactUpdateJSCallback = nil

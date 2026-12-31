@@ -31,7 +31,7 @@ import { NativePaymentMethodMessagingElement } from '@stripe/react-native-paymen
 import { AddressSheet } from '../../components/AddressSheet';
 import { NativeAddressSheet } from '@stripe/react-native-payments';
 import { PlatformPayButton } from '../../components/PlatformPayButton';
-import NativeApplePayButton from '../../specs/NativeApplePayButton';
+import { NativeApplePayButton } from '@stripe/react-native-payments';
 import { AddToWalletButton } from '../../components/AddToWalletButton';
 import NativeAddToWalletButton from '../../specs/NativeAddToWalletButton';
 import { NativeEmbeddedPaymentElement } from '@stripe/react-native-payments';
@@ -926,6 +926,11 @@ const movedHeadlessMethods = [
   'confirmEmbeddedPaymentElement',
   'updateEmbeddedPaymentElement',
   'clearEmbeddedPaymentOption',
+  'isPlatformPaySupported',
+  'createPlatformPayPaymentMethod',
+  'dismissPlatformPay',
+  'updatePlatformPaySheet',
+  'confirmPlatformPay',
 ];
 
 it('keeps the same argument counts on the payments spec as on the root spec for the moved methods', () => {

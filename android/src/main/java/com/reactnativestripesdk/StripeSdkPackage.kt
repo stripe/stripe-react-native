@@ -53,7 +53,6 @@ class StripeSdkPackage : BaseReactPackage() {
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
     listOf<ViewManager<*, *>>(
-      GooglePayButtonManager(),
       AddToWalletButtonManager(),
       NavigationBarManager(),
       ConnectInlineHostManager(),
