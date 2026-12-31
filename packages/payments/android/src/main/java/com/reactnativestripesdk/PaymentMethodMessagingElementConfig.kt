@@ -16,12 +16,15 @@ import com.stripe.android.paymentmethodmessaging.element.PaymentMethodMessagingE
 
 @Throws(PaymentMethodMessagingElementConfigurationException::class)
 fun parseElementConfiguration(map: ReadableMap): PaymentMethodMessagingElement.Configuration {
-  val amount =
-    map.getDoubleOrNull("amount")?.toLong()
-      ?: throw PaymentMethodMessagingElementConfigurationException("`amount` is required")
+  val rawAmount =
+    map.getDoubleOrNull("amount")
+      ?: configurationError("`amount` is required")
+  if (rawAmount.isNaN() || rawAmount.isInfinite() || rawAmount % 1.0 != 0.0) {
+    configurationError("amount must be an integer")
+  }
+  val amount = rawAmount.toLong()
   val currency =
-    map.getString("currency")
-      ?: throw PaymentMethodMessagingElementConfigurationException("`currency` is required")
+    map.getString("currency") ?: configurationError("`currency` is required")
 
   val locale = map.getString("locale")
   val countryCode = map.getString("country")
@@ -66,6 +69,9 @@ fun parseAppearance(
 
   return appearance
 }
+
+private fun configurationError(message: String): Nothing =
+  throw PaymentMethodMessagingElementConfigurationException(message)
 
 private fun parseFont(
   map: ReadableMap,

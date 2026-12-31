@@ -171,6 +171,54 @@ class PaymentMethodMessagingElementConfigTest {
     parseElementConfiguration(params)
   }
 
+  @Test
+  fun parseElementConfiguration_WithNaNAmount_ThrowsException() {
+    val params =
+      readableMapOf(
+        "amount" to Double.NaN,
+        "currency" to "usd",
+      )
+
+    try {
+      parseElementConfiguration(params)
+      throw AssertionError("expected configuration exception")
+    } catch (error: PaymentMethodMessagingElementConfigurationException) {
+      assertEquals("amount must be an integer", error.message)
+    }
+  }
+
+  @Test
+  fun parseElementConfiguration_WithInfiniteAmount_ThrowsException() {
+    val params =
+      readableMapOf(
+        "amount" to Double.POSITIVE_INFINITY,
+        "currency" to "usd",
+      )
+
+    try {
+      parseElementConfiguration(params)
+      throw AssertionError("expected configuration exception")
+    } catch (error: PaymentMethodMessagingElementConfigurationException) {
+      assertEquals("amount must be an integer", error.message)
+    }
+  }
+
+  @Test
+  fun parseElementConfiguration_WithFractionalAmount_ThrowsException() {
+    val params =
+      readableMapOf(
+        "amount" to 10.5,
+        "currency" to "usd",
+      )
+
+    try {
+      parseElementConfiguration(params)
+      throw AssertionError("expected configuration exception")
+    } catch (error: PaymentMethodMessagingElementConfigurationException) {
+      assertEquals("amount must be an integer", error.message)
+    }
+  }
+
   @Test(expected = PaymentMethodMessagingElementConfigurationException::class)
   fun parseElementConfiguration_WithNullCurrency_ThrowsException() {
     val params =

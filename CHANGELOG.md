@@ -20,6 +20,7 @@
 
 * [Fixed] Android: Address Sheet uses the publishable key of the Stripe client installed when the sheet opens.
 * [Fixed] When two custom payment method confirmations overlap, each one now completes from the result sent with its request id.
+* [Fixed] Android: `PaymentMethodMessagingElement` now rejects a non-integer `amount` instead of truncating it.
 
 ## 0.88.1 - 2026-12-22
 
