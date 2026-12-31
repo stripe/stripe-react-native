@@ -294,14 +294,29 @@ function setupIntentConfirmHandlers(
       ({
         paymentMethod,
         shouldSavePaymentMethod,
+        requestId,
       }: {
         paymentMethod: PaymentMethod.Result;
         shouldSavePaymentMethod: boolean;
+        requestId?: string;
       }) => {
         confirmHandler(
           paymentMethod,
           shouldSavePaymentMethod,
-          NativeStripeSdkModule.intentCreationCallback
+          (
+            result: PaymentSheetTypes.IntentCreationCallbackParams & {
+              requestId?: string;
+            }
+          ) => {
+            if (requestId) {
+              NativeStripeSdkModule.intentCreationCallback({
+                ...result,
+                requestId,
+              });
+            } else {
+              NativeStripeSdkModule.intentCreationCallback(result);
+            }
+          }
         );
       }
     );
@@ -315,12 +330,27 @@ function setupIntentConfirmHandlers(
       'onConfirmationTokenHandlerCallback',
       ({
         confirmationToken,
+        requestId,
       }: {
         confirmationToken: ConfirmationToken.Result;
+        requestId?: string;
       }) => {
         confirmationTokenConfirmHandler(
           confirmationToken,
-          NativeStripeSdkModule.confirmationTokenCreationCallback
+          (
+            result: PaymentSheetTypes.IntentCreationCallbackParams & {
+              requestId?: string;
+            }
+          ) => {
+            if (requestId) {
+              NativeStripeSdkModule.confirmationTokenCreationCallback({
+                ...result,
+                requestId,
+              });
+            } else {
+              NativeStripeSdkModule.confirmationTokenCreationCallback(result);
+            }
+          }
         );
       }
     );

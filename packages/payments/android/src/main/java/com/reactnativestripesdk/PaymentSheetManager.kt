@@ -513,6 +513,7 @@ class PaymentSheetManager(
   ) {
     // Launch a transparent Activity to ensure React Native UI can appear on top of the Stripe proxy activity.
     try {
+      CustomPaymentMethodActivity.prepareStart()
       val intent =
         Intent(context, CustomPaymentMethodActivity::class.java).apply {
           addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

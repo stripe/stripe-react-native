@@ -53,6 +53,22 @@ class CallbackRegistryTest {
     }
 
   @Test
+  fun failFailsOnlyTheMatchingWaiter() =
+    runBlocking {
+      val registry = CallbackRegistry<String>()
+      val first = registry.begin("first")
+      val second = registry.begin("second")
+
+      assertThat(registry.fail("first", "gone")).isTrue()
+      val firstError =
+        assertThrows(CallbackRegistryException::class.java) { runBlocking { first.await() } }
+      assertThat(firstError.message).isEqualTo("gone")
+      assertThat(second.isCompleted).isFalse()
+      assertThat(registry.resolve("second", "ok")).isTrue()
+      assertThat(second.await()).isEqualTo("ok")
+    }
+
+  @Test
   fun failAllFailsEveryWaiter() =
     runBlocking {
       val registry = CallbackRegistry<String>()

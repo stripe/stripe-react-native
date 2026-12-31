@@ -67,11 +67,27 @@ class CustomPaymentMethodActivity : ReactActivity() {
     @Volatile
     private var currentActivityRef: WeakReference<CustomPaymentMethodActivity>? = null
 
+    /**
+     * Set when [finishCurrent] runs before the activity has started. The next
+     * start then finishes immediately so a drop during launch cannot leave the
+     * transparent activity on top.
+     */
+    @Volatile
+    private var finishWhenStarted = false
+
+    fun prepareStart() {
+      finishWhenStarted = false
+    }
+
     fun finishCurrent() {
-      currentActivityRef?.get()?.let { activity ->
+      val activity = currentActivityRef?.get()
+      if (activity != null) {
+        finishWhenStarted = false
         activity.runOnUiThread {
           activity.finish()
         }
+      } else {
+        finishWhenStarted = true
       }
     }
   }
@@ -79,5 +95,9 @@ class CustomPaymentMethodActivity : ReactActivity() {
   override fun onStart() {
     super.onStart()
     currentActivityRef = WeakReference(this)
+    if (finishWhenStarted) {
+      finishWhenStarted = false
+      finish()
+    }
   }
 }

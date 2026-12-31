@@ -115,10 +115,14 @@ export interface Spec extends TurboModule {
   confirmPaymentSheetPayment(): Promise<ConfirmPaymentSheetPaymentResult>;
   resetPaymentSheetCustomer(): Promise<null>;
   intentCreationCallback(
-    result: UnsafeObject<PaymentSheet.IntentCreationCallbackParams>
+    result: UnsafeObject<
+      PaymentSheet.IntentCreationCallbackParams & { requestId?: string }
+    >
   ): Promise<void>;
   confirmationTokenCreationCallback(
-    result: UnsafeObject<PaymentSheet.IntentCreationCallbackParams>
+    result: UnsafeObject<
+      PaymentSheet.IntentCreationCallbackParams & { requestId?: string }
+    >
   ): Promise<void>;
   customPaymentMethodResultCallback(
     result: UnsafeObject<
