@@ -9,6 +9,10 @@
   "StripeSdk.confirmPayment": { "family": "payments-confirm" },
   "StripeSdk.confirmSetupIntent": { "family": "payments-confirm" },
   "StripeSdk.createToken": { "family": "payments-confirm" },
+  "StripePayments.createPaymentMethod": { "family": "payments-confirm" },
+  "StripePayments.confirmPayment": { "family": "payments-confirm" },
+  "StripePayments.confirmSetupIntent": { "family": "payments-confirm" },
+  "StripePayments.createToken": { "family": "payments-confirm" },
   "StripeSdk.verifyMicrodeposits": { "family": "payments-confirm" },
   "StripeSdk.collectBankAccount": { "family": "payments-confirm" },
 

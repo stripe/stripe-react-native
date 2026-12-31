@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
+import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReadableMap
 import com.reactnativestripe.core.StripeClientHolder
 import com.stripe.android.PaymentConfiguration
@@ -65,49 +66,94 @@ class StripeSdkModuleBindClientTest {
 
   @Test
   fun paymentCallUsesTheSecondInstalledClient() {
-    val context = RuntimeEnvironment.getApplication()
-    val module = StripeSdkModule(BridgeReactContext(context))
-    val stripeA = mock(Stripe::class.java)
-    val stripeB = mock(Stripe::class.java)
-    try {
-      StripeClientHolder.install(context, stripeA, "pk_a", "acct_a")
+    withModules { module, paymentsModule ->
+      val stripeA = mock(Stripe::class.java)
+      val stripeB = mock(Stripe::class.java)
+      StripeClientHolder.install(
+        RuntimeEnvironment.getApplication(),
+        stripeA,
+        "pk_a",
+        "acct_a",
+      )
       bindByCreatePaymentMethod(module)
+      module.bindInstalledClient()
+      assertSame(stripeA, ReflectionHelpers.getField(paymentsModule, "stripe"))
+      assertEquals("pk_a", ReflectionHelpers.getField<String>(paymentsModule, "publishableKey"))
+      assertEquals("acct_a", ReflectionHelpers.getField<String>(paymentsModule, "stripeAccountId"))
       assertSame(stripeA, ReflectionHelpers.getField(module, "stripe"))
       assertEquals("pk_a", ReflectionHelpers.getField<String>(module, "publishableKey"))
       assertEquals("acct_a", ReflectionHelpers.getField<String>(module, "stripeAccountId"))
 
-      StripeClientHolder.install(context, stripeB, "pk_b", "acct_b")
+      StripeClientHolder.install(
+        RuntimeEnvironment.getApplication(),
+        stripeB,
+        "pk_b",
+        "acct_b",
+      )
       bindByCreatePaymentMethod(module)
+      module.bindInstalledClient()
+      assertSame(stripeB, ReflectionHelpers.getField(paymentsModule, "stripe"))
+      assertEquals("pk_b", ReflectionHelpers.getField<String>(paymentsModule, "publishableKey"))
+      assertEquals("acct_b", ReflectionHelpers.getField<String>(paymentsModule, "stripeAccountId"))
       assertSame(stripeB, ReflectionHelpers.getField(module, "stripe"))
       assertEquals("pk_b", ReflectionHelpers.getField<String>(module, "publishableKey"))
       assertEquals("acct_b", ReflectionHelpers.getField<String>(module, "stripeAccountId"))
-    } finally {
-      module.invalidate()
+    }
+  }
+
+  @Test
+  fun forwardedHeadlessCallsResolveMissingInitWhenNoClientIsInstalled() {
+    withModules { module, _ ->
+      val nextAction = FakePromise()
+      module.handleNextActionForSetup("seti_secret", null, nextAction)
+      val nextActionResult = nextAction.resolveCalls.takeItem().value as ReadableMap
+      assertEquals("Failed", nextActionResult.getMap("error")?.getString("code"))
+      assertEquals(
+        "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.",
+        nextActionResult.getMap("error")?.getString("message"),
+      )
+
+      val retrieve = FakePromise()
+      module.retrieveSetupIntent("seti_secret", retrieve)
+      val retrieveResult = retrieve.resolveCalls.takeItem().value as ReadableMap
+      assertEquals("Failed", retrieveResult.getMap("error")?.getString("code"))
+      assertEquals(
+        "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.",
+        retrieveResult.getMap("error")?.getString("message"),
+      )
+
+      val cvc = FakePromise()
+      module.createTokenForCVCUpdate("123", cvc)
+      val cvcResult = cvc.resolveCalls.takeItem().value as ReadableMap
+      assertEquals("Failed", cvcResult.getMap("error")?.getString("code"))
+      assertEquals(
+        "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.",
+        cvcResult.getMap("error")?.getString("message"),
+      )
     }
   }
 
   @Test
   fun paymentCallDropsACopiedClientAfterTheHolderIsCleared() {
-    val context = RuntimeEnvironment.getApplication()
-    val module = StripeSdkModule(BridgeReactContext(context))
-    try {
-      StripeClientHolder.install(context, mock(Stripe::class.java), "pk_a", "acct_a")
+    withModules { module, _ ->
+      StripeClientHolder.install(
+        RuntimeEnvironment.getApplication(),
+        mock(Stripe::class.java),
+        "pk_a",
+        "acct_a",
+      )
       bindByCreatePaymentMethod(module)
       StripeClientHolder.clear()
       val promise = FakePromise()
       module.retrievePaymentIntent("pi_secret", promise)
       val result = promise.resolveCalls.takeItem().value as ReadableMap
       assertEquals("Failed", result.getMap("error")?.getString("code"))
-    } finally {
-      module.invalidate()
     }
   }
 
   @Test
   fun rootInitialiseStillSuppliesAClientWhenTheHolderIsEmpty() {
-    val context = RuntimeEnvironment.getApplication()
-    val module = StripeSdkModule(BridgeReactContext(context))
-    try {
+    withModules { module, paymentsModule ->
       module.initialise(
         JavaOnlyMap.of(
           "publishableKey",
@@ -122,12 +168,35 @@ class StripeSdkModuleBindClientTest {
       bindByCreatePaymentMethod(module)
       assertEquals("pk_root", ReflectionHelpers.getField<String>(module, "publishableKey"))
       assertEquals("acct_root", ReflectionHelpers.getField<String>(module, "stripeAccountId"))
-    } finally {
-      module.invalidate()
+      assertEquals("pk_root", ReflectionHelpers.getField<String>(paymentsModule, "publishableKey"))
+      assertEquals("acct_root", ReflectionHelpers.getField<String>(paymentsModule, "stripeAccountId"))
     }
   }
 
   private fun bindByCreatePaymentMethod(module: StripeSdkModule) {
     module.createPaymentMethod(JavaOnlyMap(), JavaOnlyMap(), FakePromise())
+  }
+
+  private fun withModules(block: (StripeSdkModule, StripePaymentsModule) -> Unit) {
+    lateinit var module: StripeSdkModule
+    lateinit var paymentsModule: StripePaymentsModule
+    val context =
+      object : BridgeReactContext(RuntimeEnvironment.getApplication()) {
+        override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? =
+          when {
+            nativeModuleInterface.isInstance(module) -> nativeModuleInterface.cast(module)
+            nativeModuleInterface.isInstance(paymentsModule) ->
+              nativeModuleInterface.cast(paymentsModule)
+            else -> null
+          }
+      }
+    module = StripeSdkModule(context)
+    paymentsModule = StripePaymentsModule(context)
+    try {
+      block(module, paymentsModule)
+    } finally {
+      module.invalidate()
+      paymentsModule.invalidate()
+    }
   }
 }

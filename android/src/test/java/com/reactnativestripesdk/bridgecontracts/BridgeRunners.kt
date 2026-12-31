@@ -10,6 +10,7 @@ import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.OnrampSdkModule
+import com.reactnativestripesdk.StripePaymentsModule
 import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.setHolderFields
 import com.stripe.android.ApiResultCallback
@@ -83,12 +84,25 @@ internal object BridgeRunners {
   ): BridgeObservation {
     // A call can emit before it settles (createCheckout publishes its first session). The
     // contract reads the promise, so events go to an emitter that drops them.
+    lateinit var module: StripeSdkModule
+    lateinit var paymentsModule: StripePaymentsModule
     val context =
       object : BridgeReactContext(RuntimeEnvironment.getApplication()) {
         override fun <T : JavaScriptModule> getJSModule(jsInterface: Class<T>): T =
           requireNotNull(jsInterface.cast(DeviceEventManagerModule.RCTDeviceEventEmitter { _, _ -> }))
+
+        override fun <T : com.facebook.react.bridge.NativeModule> getNativeModule(
+          nativeModuleInterface: Class<T>,
+        ): T? =
+          when {
+            nativeModuleInterface.isInstance(module) -> nativeModuleInterface.cast(module)
+            nativeModuleInterface.isInstance(paymentsModule) ->
+              nativeModuleInterface.cast(paymentsModule)
+            else -> null
+          }
       }
-    val module = StripeSdkModule(context)
+    module = StripeSdkModule(context)
+    paymentsModule = StripePaymentsModule(context)
     val promise = FakePromise()
     try {
       call(module, promise, context)
@@ -96,6 +110,39 @@ internal object BridgeRunners {
       return BridgeObservation(roots = mapOf("result" to settledValue(promise)))
     } finally {
       module.invalidate()
+      paymentsModule.invalidate()
+    }
+  }
+
+  /** Calls a StripePaymentsModule method that settles before any network call. */
+  fun paymentsModuleResult(call: (StripePaymentsModule, FakePromise) -> Unit): BridgeObservation {
+    lateinit var module: StripeSdkModule
+    lateinit var paymentsModule: StripePaymentsModule
+    val context =
+      object : BridgeReactContext(RuntimeEnvironment.getApplication()) {
+        override fun <T : JavaScriptModule> getJSModule(jsInterface: Class<T>): T =
+          requireNotNull(jsInterface.cast(DeviceEventManagerModule.RCTDeviceEventEmitter { _, _ -> }))
+
+        override fun <T : com.facebook.react.bridge.NativeModule> getNativeModule(
+          nativeModuleInterface: Class<T>,
+        ): T? =
+          when {
+            nativeModuleInterface.isInstance(module) -> nativeModuleInterface.cast(module)
+            nativeModuleInterface.isInstance(paymentsModule) ->
+              nativeModuleInterface.cast(paymentsModule)
+            else -> null
+          }
+      }
+    module = StripeSdkModule(context)
+    paymentsModule = StripePaymentsModule(context)
+    val promise = FakePromise()
+    try {
+      call(paymentsModule, promise)
+      shadowOf(Looper.getMainLooper()).idle()
+      return BridgeObservation(roots = mapOf("result" to settledValue(promise)))
+    } finally {
+      module.invalidate()
+      paymentsModule.invalidate()
     }
   }
 

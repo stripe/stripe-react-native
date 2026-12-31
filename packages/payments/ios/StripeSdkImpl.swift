@@ -1,20 +1,516 @@
 import Foundation
+import React
+@_spi(ReactNativeSDK) import StripeCore
+@_spi(ReactNativeSDK) import StripePayments
 @_spi(ReactNativeSDK) import StripePaymentSheet
+import StripeReactNativeCore
+import UIKit
 
 // The root target still compiles ios/StripeSdkImpl.swift as StripeSdkImpl.
-// This shell uses a distinct ObjC name until that class leaves the root pod.
+// This class uses a distinct ObjC name until that class leaves the root pod.
 // The StripeSdkEmitter protocol lives in this pod. StripePaymentsModule in ios/StripeSdk.mm still conforms to it. Root StripeSdkImpl holds emitter.
 // The root class still owns the invalidate methods.
 @objc(StripePaymentsSdkImpl)
-public class StripeSdkImpl: NSObject {
+public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     @objc public static let shared = StripeSdkImpl()
+
+    private let authenticationContext = StripePaymentsAuthenticationContext()
 
     public weak var cardFieldView: CardFieldView?
     public weak var cardFormView: CardFormView?
     public var embeddedInstance: EmbeddedPaymentElement?
 
+    var confirmPaymentResolver: RCTPromiseResolveBlock?
+    var confirmPaymentClientSecret: String?
+
+    var urlScheme: String? {
+        StripeClientHolder.urlScheme
+    }
+
     @objc public func invalidateCustomerSessionRequests() {}
 
     @objc public func invalidateCheckoutControllers() {}
+
+    @objc(createTokenForCVCUpdate:resolver:rejecter:)
+    public func createTokenForCVCUpdate(cvc: String?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let cvc = cvc else {
+            resolve(Errors.createError(ErrorType.Failed, "You must provide CVC"))
+            return
+        }
+
+        STPAPIClient.shared.createToken(forCVCUpdate: cvc) { (token, error) in
+            if error != nil || token == nil {
+                resolve(Errors.createError(ErrorType.Failed, error as? NSError))
+            } else {
+                let tokenId = token?.tokenId
+                resolve(["tokenId": tokenId])
+            }
+        }
+    }
+
+    @objc(confirmSetupIntent:data:options:resolver:rejecter:)
+    public func confirmSetupIntent (setupIntentClientSecret: String,
+                                    params: NSDictionary,
+                                    options: NSDictionary,
+                                    resolver resolve: @escaping RCTPromiseResolveBlock,
+                                    rejecter reject: @escaping RCTPromiseRejectBlock) {
+        let paymentMethodData = params["paymentMethodData"] as? NSDictionary
+        let type = Mappers.mapToPaymentMethodType(type: params["paymentMethodType"] as? String)
+        guard let paymentMethodType = type else {
+            resolve(Errors.createError(ErrorType.Failed, "You must provide paymentMethodType."))
+            return
+        }
+
+        let (err, setupIntentParams) = createSetupIntentParams(
+            setupIntentClientSecret: setupIntentClientSecret,
+            paymentMethodType: paymentMethodType,
+            paymentMethodData: paymentMethodData,
+            options: options
+        )
+        if err != nil {
+            resolve(err)
+            return
+        }
+
+        let paymentHandler = STPPaymentHandler.shared()
+        paymentHandler.confirmSetupIntent(setupIntentParams, with: authenticationContext) { status, setupIntent, error in
+            switch status {
+            case .failed:
+                resolve(Errors.createError(ErrorType.Failed, error))
+            case .canceled:
+                if let lastError = setupIntent?.lastSetupError {
+                    resolve(Errors.createError(ErrorType.Canceled, lastError))
+                } else {
+                    resolve(Errors.createError(ErrorType.Canceled, "The payment has been canceled"))
+                }
+            case .succeeded:
+                let intent = Mappers.mapFromSetupIntent(setupIntent: setupIntent!)
+                resolve(Mappers.createResult("setupIntent", intent))
+            @unknown default:
+                resolve(Errors.createError(ErrorType.Unknown, error))
+            }
+        }
+    }
+
+    @objc(createPaymentMethod:options:resolver:rejecter:)
+    public func createPaymentMethod(
+        params: NSDictionary,
+        options: NSDictionary,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        let type = Mappers.mapToPaymentMethodType(type: params["paymentMethodType"] as? String)
+        guard let paymentMethodType = type else {
+            resolve(Errors.createError(ErrorType.Failed, "You must provide paymentMethodType"))
+            return
+        }
+
+        var paymentMethodParams: STPPaymentMethodParams?
+        let factory = PaymentMethodFactory.init(
+            paymentMethodData: params["paymentMethodData"] as? NSDictionary,
+            options: options,
+            cardFieldView: cardFieldView,
+            cardFormView: cardFormView
+        )
+        do {
+            paymentMethodParams = try factory.createParams(paymentMethodType: paymentMethodType)
+        } catch  {
+            resolve(Errors.createError(ErrorType.Failed, error.localizedDescription))
+            return
+        }
+
+        if let paymentMethodParams = paymentMethodParams {
+            STPAPIClient.shared.createPaymentMethod(with: paymentMethodParams) { paymentMethod, error in
+                if let createError = error {
+                    resolve(Errors.createError(ErrorType.Failed, createError as NSError))
+                } else {
+                    resolve(
+                        Mappers.createResult("paymentMethod", Mappers.mapFromPaymentMethod(paymentMethod))
+                    )
+                }
+            }
+        } else {
+            resolve(Errors.createError(ErrorType.Unknown, "Unhandled error occured"))
+        }
+    }
+
+    @objc(createToken:resolver:rejecter:)
+    public func createToken(
+        params: NSDictionary,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        guard let type = params["type"] as? String else {
+            resolve(Errors.createError(ErrorType.Failed, "type parameter is required"))
+            return
+        }
+
+        switch type {
+        case "BankAccount":
+            createTokenFromBankAccount(params: params, resolver: resolve, rejecter: reject)
+        case "Card":
+            createTokenFromCard(params: params, resolver: resolve, rejecter: reject)
+        case "Pii":
+            createTokenFromPii(params: params, resolver: resolve, rejecter: reject)
+        default:
+            resolve(Errors.createError(ErrorType.Failed, type + " type is not supported yet"))
+        }
+    }
+
+    func createTokenFromBankAccount(
+        params: NSDictionary,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        let accountHolderName = params["accountHolderName"] as? String
+        let accountHolderType = params["accountHolderType"] as? String
+        let accountNumber = params["accountNumber"] as? String
+        let country = params["country"] as? String
+        let currency = params["currency"] as? String
+        let routingNumber = params["routingNumber"] as? String
+
+        let bankAccountParams = STPBankAccountParams()
+        bankAccountParams.accountHolderName = accountHolderName
+        bankAccountParams.accountNumber = accountNumber
+        bankAccountParams.country = country
+        bankAccountParams.currency = currency
+        bankAccountParams.routingNumber = routingNumber
+        bankAccountParams.accountHolderType = Mappers.mapToBankAccountHolderType(accountHolderType)
+
+        STPAPIClient.shared.createToken(withBankAccount: bankAccountParams) { token, error in
+            if let token = token {
+                resolve(Mappers.createResult("token", Mappers.mapFromToken(token: token)))
+            } else {
+                resolve(Errors.createError(ErrorType.Failed, error as NSError?))
+            }
+        }
+    }
+
+    func createTokenFromPii(
+        params: NSDictionary,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        guard let personalId = params["personalId"] as? String else {
+            resolve(Errors.createError(ErrorType.Failed, "personalId parameter is required"))
+            return
+        }
+
+        STPAPIClient.shared.createToken(withPersonalIDNumber: personalId) { token, error in
+            if let token = token {
+                resolve(Mappers.createResult("token", Mappers.mapFromToken(token: token)))
+            } else {
+                resolve(Errors.createError(ErrorType.Failed, error as NSError?))
+            }
+        }
+    }
+
+    func createTokenFromCard(
+        params: NSDictionary,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        let address = params["address"] as? NSDictionary
+        let cardSourceParams = STPCardParams()
+        if let params = cardFieldView?.cardParams as? STPPaymentMethodParams {
+            cardSourceParams.number = params.card!.number
+            cardSourceParams.cvc = params.card!.cvc
+            cardSourceParams.expMonth = UInt(truncating: params.card!.expMonth ?? 0)
+            cardSourceParams.expYear = UInt(truncating: params.card!.expYear ?? 0)
+        } else if let params = cardFormView?.cardParams as? STPPaymentMethodCardParams {
+            cardSourceParams.number = params.number
+            cardSourceParams.cvc = params.cvc
+            cardSourceParams.expMonth = UInt(truncating: params.expMonth ?? 0)
+            cardSourceParams.expYear = UInt(truncating: params.expYear ?? 0)
+        } else {
+            resolve(Errors.createError(ErrorType.Failed, "Card details not complete"))
+            return
+        }
+        cardSourceParams.address = Mappers.mapToAddress(address: address)
+        cardSourceParams.name = params["name"] as? String
+        cardSourceParams.currency = params["currency"] as? String
+
+        STPAPIClient.shared.createToken(withCard: cardSourceParams) { token, error in
+            if let token = token {
+                resolve(Mappers.createResult("token", Mappers.mapFromToken(token: token)))
+            } else {
+                resolve(Errors.createError(ErrorType.Failed, error as NSError?))
+            }
+        }
+    }
+
+    @objc(handleNextAction:returnURL:resolver:rejecter:)
+    public func handleNextAction(
+        paymentIntentClientSecret: String,
+        returnURL: String?,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ){
+        let paymentHandler = STPPaymentHandler.shared()
+        paymentHandler.handleNextAction(forPayment: paymentIntentClientSecret, with: authenticationContext, returnURL: returnURL) { status, paymentIntent, handleActionError in
+            switch status {
+            case .failed:
+                resolve(Errors.createError(ErrorType.Failed, handleActionError))
+            case .canceled:
+                if let lastError = paymentIntent?.lastPaymentError {
+                    resolve(Errors.createError(ErrorType.Canceled, lastError))
+                } else {
+                    resolve(Errors.createError(ErrorType.Canceled, "The payment has been canceled"))
+                }
+            case .succeeded:
+                if let paymentIntent = paymentIntent {
+                    resolve(Mappers.createResult("paymentIntent", Mappers.mapFromPaymentIntent(paymentIntent: paymentIntent)))
+                }
+            @unknown default:
+                resolve(Errors.createError(ErrorType.Unknown, "Cannot complete payment"))
+            }
+        }
+    }
+
+    @objc(handleNextActionForSetup:returnURL:resolver:rejecter:)
+    public func handleNextActionForSetup(
+        setupIntentClientSecret: String,
+        returnURL: String?,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ){
+        let paymentHandler = STPPaymentHandler.shared()
+        paymentHandler.handleNextAction(forSetupIntent: setupIntentClientSecret, with: authenticationContext, returnURL: returnURL) { status, setupIntent, handleActionError in
+            switch status {
+            case .failed:
+                resolve(Errors.createError(ErrorType.Failed, handleActionError))
+            case .canceled:
+                if let lastError = setupIntent?.lastSetupError {
+                    resolve(Errors.createError(ErrorType.Canceled, lastError))
+                } else {
+                    resolve(Errors.createError(ErrorType.Canceled, "The setup intent has been canceled"))
+                }
+            case .succeeded:
+                if let setupIntent = setupIntent {
+                    resolve(Mappers.createResult("setupIntent", Mappers.mapFromSetupIntent(setupIntent: setupIntent)))
+                }
+            @unknown default:
+                resolve(Errors.createError(ErrorType.Unknown, "Cannot complete setup"))
+            }
+        }
+    }
+
+    @objc(confirmPayment:data:options:resolver:rejecter:)
+    public func confirmPayment(
+        paymentIntentClientSecret: String,
+        params: NSDictionary?,
+        options: NSDictionary,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        self.confirmPaymentResolver = resolve
+        self.confirmPaymentClientSecret = paymentIntentClientSecret
+
+        let paymentMethodData = params?["paymentMethodData"] as? NSDictionary
+        let (missingPaymentMethodError, paymentMethodType) = getPaymentMethodType(params: params)
+        if missingPaymentMethodError != nil {
+            resolve(missingPaymentMethodError)
+            return
+        }
+
+        let (error, paymentIntentParams) = createPaymentIntentParams(paymentIntentClientSecret: paymentIntentClientSecret, paymentMethodType: paymentMethodType, paymentMethodData: paymentMethodData, options: options)
+
+        if error != nil {
+            resolve(error)
+        } else {
+            STPPaymentHandler.shared().confirmPayment(paymentIntentParams, with: authenticationContext, completion: onCompleteConfirmPayment)
+        }
+    }
+
+    func getPaymentMethodType(
+        params: NSDictionary?
+    ) -> (NSDictionary?, STPPaymentMethodType?) {
+        if let params = params {
+            guard let paymentMethodType = Mappers.mapToPaymentMethodType(type: params["paymentMethodType"] as? String) else {
+                return (Errors.createError(ErrorType.Failed, "You must provide paymentMethodType"), nil)
+            }
+            return (nil, paymentMethodType)
+        } else {
+            // If params aren't provided, it means we expect that the payment method was attached on the server side
+            return (nil, nil)
+        }
+    }
+
+    func createPaymentIntentParams(
+        paymentIntentClientSecret: String,
+        paymentMethodType: STPPaymentMethodType?,
+        paymentMethodData: NSDictionary?,
+        options: NSDictionary
+    ) -> (NSDictionary?, STPPaymentIntentParams) {
+        var err: NSDictionary?
+
+        let paymentIntentParams: STPPaymentIntentParams = {
+            // If payment method data is not supplied, assume payment method was attached through via collectBankAccount
+            if paymentMethodType == .USBankAccount && paymentMethodData == nil {
+                return STPPaymentIntentParams(clientSecret: paymentIntentClientSecret, paymentMethodType: .USBankAccount)
+            } else {
+                guard let paymentMethodType = paymentMethodType else { return STPPaymentIntentParams(clientSecret: paymentIntentClientSecret) }
+                let factory = PaymentMethodFactory.init(paymentMethodData: paymentMethodData, options: options, cardFieldView: cardFieldView, cardFormView: cardFormView)
+                let paymentMethodId = paymentMethodData?["paymentMethodId"] as? String
+                let parameters = STPPaymentIntentParams(clientSecret: paymentIntentClientSecret)
+
+                if paymentMethodId != nil {
+                    parameters.paymentMethodId = paymentMethodId
+                } else {
+                    do {
+                        parameters.paymentMethodParams = try factory.createParams(paymentMethodType: paymentMethodType)
+                    } catch  {
+                        err = Errors.createError(ErrorType.Failed, error as NSError?)
+                    }
+                }
+
+                do {
+                    parameters.paymentMethodOptions = try factory.createOptions(paymentMethodType: paymentMethodType)
+                    parameters.mandateData = factory.createMandateData()
+                } catch  {
+                    err = Errors.createError(ErrorType.Failed, error as NSError?)
+                }
+
+                return parameters
+            }
+        }()
+
+        if let setupFutureUsage = options["setupFutureUsage"] as? String {
+            paymentIntentParams.setupFutureUsage = Mappers.mapToPaymentIntentFutureUsage(usage: setupFutureUsage)
+        }
+        if let returnURL = options["returnURL"] as? String, !returnURL.isEmpty {
+            paymentIntentParams.returnURL = returnURL
+        } else if let urlScheme = urlScheme {
+            paymentIntentParams.returnURL = Mappers.mapToReturnURL(urlScheme: urlScheme)
+        }
+        paymentIntentParams.shipping = Mappers.mapToShippingDetails(shippingDetails: paymentMethodData?["shippingDetails"] as? NSDictionary)
+
+        return (err, paymentIntentParams)
+    }
+
+    func createSetupIntentParams(
+        setupIntentClientSecret: String,
+        paymentMethodType: STPPaymentMethodType,
+        paymentMethodData: NSDictionary?,
+        options: NSDictionary
+    ) -> (NSDictionary?, STPSetupIntentConfirmParams) {
+        var err: NSDictionary?
+        let setupIntentParams: STPSetupIntentConfirmParams = {
+            // If payment method data is not supplied, assume payment method was attached through via collectBankAccount
+            if paymentMethodType == .USBankAccount && paymentMethodData == nil {
+                return STPSetupIntentConfirmParams(clientSecret: setupIntentClientSecret, paymentMethodType: .USBankAccount)
+            } else {
+                let factory = PaymentMethodFactory.init(paymentMethodData: paymentMethodData, options: options, cardFieldView: cardFieldView, cardFormView: cardFormView)
+                let parameters = STPSetupIntentConfirmParams(clientSecret: setupIntentClientSecret)
+
+                if let paymentMethodId = paymentMethodData?["paymentMethodId"] as? String {
+                    parameters.paymentMethodID = paymentMethodId
+                } else {
+                    do {
+                        parameters.paymentMethodParams = try factory.createParams(paymentMethodType: paymentMethodType)
+                    } catch  {
+                        err = Errors.createError(ErrorType.Failed, error as NSError?)
+                    }
+                }
+
+                parameters.mandateData = factory.createMandateData()
+
+                return parameters
+            }
+        }()
+
+        if let returnURL = options["returnURL"] as? String, !returnURL.isEmpty {
+            setupIntentParams.returnURL = returnURL
+        } else if let urlScheme = urlScheme {
+            setupIntentParams.returnURL = Mappers.mapToReturnURL(urlScheme: urlScheme)
+        }
+
+        return (err, setupIntentParams)
+    }
+
+    @objc(retrievePaymentIntent:resolver:rejecter:)
+    public func retrievePaymentIntent(
+        clientSecret: String,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        STPAPIClient.shared.retrievePaymentIntent(withClientSecret: clientSecret) { (paymentIntent, error) in
+            guard error == nil else {
+                if let lastPaymentError = paymentIntent?.lastPaymentError {
+                    resolve(Errors.createError(ErrorType.Unknown, lastPaymentError))
+                } else {
+                    resolve(Errors.createError(ErrorType.Unknown, error as? NSError))
+                }
+                return
+            }
+
+            if let paymentIntent = paymentIntent {
+                resolve(Mappers.createResult("paymentIntent", Mappers.mapFromPaymentIntent(paymentIntent: paymentIntent)))
+            } else {
+                resolve(Errors.createError(ErrorType.Unknown, "Failed to retrieve the PaymentIntent"))
+            }
+        }
+    }
+
+    @objc(retrieveSetupIntent:resolver:rejecter:)
+    public func retrieveSetupIntent(
+        clientSecret: String,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        STPAPIClient.shared.retrieveSetupIntent(withClientSecret: clientSecret) { (setupIntent, error) in
+            guard error == nil else {
+                if let lastSetupError = setupIntent?.lastSetupError {
+                    resolve(Errors.createError(ErrorType.Unknown, lastSetupError))
+                } else {
+                    resolve(Errors.createError(ErrorType.Unknown, error as? NSError))
+                }
+                return
+            }
+
+            if let setupIntent = setupIntent {
+                resolve(Mappers.createResult("setupIntent", Mappers.mapFromSetupIntent(setupIntent: setupIntent)))
+            } else {
+                resolve(Errors.createError(ErrorType.Unknown, "Failed to retrieve the SetupIntent"))
+            }
+        }
+    }
+
+    public func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        confirmPaymentResolver?(Errors.createError(ErrorType.Canceled, "FPX Payment has been canceled"))
+    }
+
+    func onCompleteConfirmPayment(status: STPPaymentHandlerActionStatus, paymentIntent: STPPaymentIntent?, error: NSError?) {
+        self.confirmPaymentClientSecret = nil
+        switch status {
+        case .failed:
+            confirmPaymentResolver?(Errors.createError(ErrorType.Failed, error))
+        case .canceled:
+            let statusCode: String
+            if paymentIntent?.status == STPPaymentIntentStatus.requiresPaymentMethod {
+                statusCode = ErrorType.Failed
+            } else {
+                statusCode = ErrorType.Canceled
+            }
+            if let lastPaymentError = paymentIntent?.lastPaymentError {
+                confirmPaymentResolver?(Errors.createError(statusCode, lastPaymentError))
+            } else {
+                confirmPaymentResolver?(Errors.createError(statusCode, "The payment has been canceled"))
+            }
+        case .succeeded:
+            if let paymentIntent = paymentIntent {
+                let intent = Mappers.mapFromPaymentIntent(paymentIntent: paymentIntent)
+                confirmPaymentResolver?(Mappers.createResult("paymentIntent", intent))
+            }
+        @unknown default:
+            confirmPaymentResolver?(Errors.createError(ErrorType.Unknown, "Cannot complete the payment"))
+        }
+    }
+}
+
+private final class StripePaymentsAuthenticationContext: NSObject, STPAuthenticationContext {
+    func authenticationPresentingViewController() -> UIViewController {
+        return findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
+    }
 }
