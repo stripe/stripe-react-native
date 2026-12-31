@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Unreleased
+
+**Fixes**
+
+* [Fixed] Android: `clearPaymentOption` from `useEmbeddedPaymentElement` now clears the selected payment option and resolves, instead of doing nothing and never settling.
+
 ## 0.88.1 - 2026-12-22
 
 **Fixes**
