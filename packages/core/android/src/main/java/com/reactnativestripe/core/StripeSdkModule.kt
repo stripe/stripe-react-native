@@ -183,18 +183,34 @@ class StripeSdkModule(
 
   @Suppress("TooGenericExceptionCaught")
   override fun createRadarSession(
-    @Suppress("UNUSED_PARAMETER") client: ReadableMap?,
+    client: ReadableMap?,
     promise: Promise,
   ) {
     try {
-      val stripe = StripeClientHolder.installed().stripe
-      if (stripe == null) {
+      val installed = StripeClientHolder.installed()
+      val processStripe = installed.stripe
+      if (processStripe == null) {
         promise.resolve(missingInitError())
         return
       }
 
       val activity = currentActivity(promise) ?: return
+      val callKey = stringOrNull(client, "publishableKey")
+      val callAccount = stringOrNull(client, "stripeAccountId")?.takeIf { it.isNotBlank() }
+      val differs =
+        callKey != null &&
+          (
+            callKey != installed.publishableKey ||
+              (callAccount ?: "") != (installed.stripeAccountId ?: "")
+          )
+      val stripe =
+        if (differs) {
+          Stripe(reactApplicationContext, callKey!!, callAccount)
+        } else {
+          processStripe
+        }
       stripe.createRadarSession(
+        stripeAccountId = if (differs) callAccount else installed.stripeAccountId,
         callback =
           object : com.stripe.android.ApiResultCallback<RadarSession> {
             override fun onSuccess(result: RadarSession) {

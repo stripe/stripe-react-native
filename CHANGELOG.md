@@ -14,6 +14,7 @@
 * [Added] `@stripe/react-native-core` provides `createStripeClient`, `StripeClientProvider`, and the other client APIs that apps import directly.
 * [Added] `@stripe/react-native-core`: `resolveClientArgs(client)` returns the publishable key and account to pass to a native call without installing the client.
 * [Changed] Calls from `@stripe/stripe-react-native` use the installed client ([the process client](docs/migration-1.0.md#the-process-client)).
+* [Added] `client.createRadarSession()` creates the Radar session on the client it is called on, without installing that client.
 * [Added] `confirmPayment` and `confirmSetupIntent` accept `returnURL` on both platforms; iOS sends `iosUrlScheme://safepay` when `returnURL` is empty or missing and `iosUrlScheme` is set, and sends no return URL when `iosUrlScheme` is unset.
 
 **Fixes**

@@ -22,7 +22,7 @@ export type StripeClient = {
   readonly iosUrlScheme?: string;
   readonly appInfo: AppInfo;
   /**
-   * Runs on the installed process client whatever client it is called on.
+   * Creates a Radar session on this client. Does not install the client.
    */
   createRadarSession(): Promise<string>;
 };

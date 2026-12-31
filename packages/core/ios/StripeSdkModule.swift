@@ -136,8 +136,7 @@ public class StripeSdkModule: NSObject {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        _ = client
-        guard let apiClient = Self.radarAPIClient() else {
+        guard let apiClient = Self.radarAPIClient(client) else {
             resolve(Self.missingInitError())
             return
         }
@@ -169,11 +168,30 @@ public class StripeSdkModule: NSObject {
         }
     }
 
-    private static func radarAPIClient() -> STPAPIClient? {
-        guard StripeClientHolder.process != nil else {
+    /// Uses `STPAPIClient.shared` when no client is passed or the passed client
+    /// matches the process client. A different publishable key or account gets
+    /// its own `STPAPIClient`. A missing process client still returns nil.
+    private static func radarAPIClient(_ client: NSDictionary?) -> STPAPIClient? {
+        guard let process = StripeClientHolder.process else {
             return nil
         }
-        return STPAPIClient.shared
+        let shared = STPAPIClient.shared
+        guard let publishableKey = client?["publishableKey"] as? String else {
+            return shared
+        }
+        let stripeAccountId = (client?["stripeAccountId"] as? String).flatMap {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0
+        }
+        if publishableKey == process.publishableKey
+            && (stripeAccountId ?? "") == (process.stripeAccountId ?? "")
+        {
+            return shared
+        }
+        let apiClient = STPAPIClient(publishableKey: publishableKey)
+        apiClient.stripeAccount = stripeAccountId
+        apiClient.appInfo = shared.appInfo
+        apiClient.userKeyLiveMode = shared.userKeyLiveMode
+        return apiClient
     }
 
     private static func failed(_ error: NSError) -> NSDictionary {
