@@ -5,7 +5,7 @@ import {
   type HostComponent,
   type ViewProps,
 } from 'react-native';
-import type { CardFormView } from '@stripe/stripe-react-native';
+import type * as CardFormView from '../types/cardFormView';
 import type { UnsafeMixed } from './utils';
 
 interface FormCompleteEvent {
@@ -33,11 +33,12 @@ type ComponentType = HostComponent<NativeProps>;
 
 interface NativeCommands {
   blur: (viewRef: React.ElementRef<ComponentType>) => void;
+  clear: (viewRef: React.ElementRef<ComponentType>) => void;
   focus: (viewRef: React.ElementRef<ComponentType>) => void;
 }
 
 export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
-  supportedCommands: ['blur', 'focus'],
+  supportedCommands: ['blur', 'clear', 'focus'],
 });
 
 export default codegenNativeComponent<NativeProps>('CardForm') as ComponentType;

@@ -64,11 +64,14 @@ export interface CardFieldProps extends AccessibilityProps {
  * is set. `onCardChange` reports `last4`, brand, expiry, postal code, and
  * whether the field is complete. After `complete` is true, call
  * `createPaymentMethod` or `confirmPayment` with `paymentMethodType: 'Card'` and
- * billing details. Native reads the
- * completed CardField; do not pass the card number. `CardField` takes no client
- * prop.
- * Card-number BIN lookups use the installed process client's publishable key
- * and do not fail the field when that client is missing.
+ * billing details. Native reads the completed CardField; do not pass the card
+ * number.
+ *
+ * `CardField` takes no `client` prop. Native looks up the card number and checks
+ * whether to offer a choice of card network. Both use the installed client, so
+ * pay with that same client. Install it before you mount this component: on
+ * Android the app crashes if no client was ever installed. If the funds are for a
+ * connected account, set `onBehalfOf`.
  *
  * @example
  * ```ts

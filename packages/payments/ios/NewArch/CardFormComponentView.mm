@@ -124,6 +124,11 @@ using namespace stripe::react;
   [_view focus];
 }
 
+- (void)clear
+{
+  [_view clear];
+}
+
 @end
 
 Class<RCTComponentViewProtocol> CardFormCls(void)

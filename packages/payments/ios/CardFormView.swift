@@ -24,6 +24,7 @@ public class CardFormView: UIView {
 
     private var configuredCardStyleType: String?
     private var textFieldFocusObservers: [NSObjectProtocol] = []
+    private var skipAutofocusOnRebuild = false
 
     @objc public func didSetProps() {
         let styleType = (cardStyle["type"] as? String) ?? "standard"
@@ -43,7 +44,7 @@ public class CardFormView: UIView {
             self.cardForm = _cardForm
             self.addSubview(_cardForm)
 
-            if autofocus == true {
+            if autofocus == true && !skipAutofocusOnRebuild {
                 _ = _cardForm.becomeFirstResponder()
             }
 
@@ -93,6 +94,30 @@ public class CardFormView: UIView {
 
     @objc public func blur() {
         _ = cardForm?.resignFirstResponder()
+    }
+
+    /// STPCardFormView has no public clear. Rebuild the form so the fields drop their text.
+    @objc public func clear() {
+        let wasComplete = cardParams != nil
+        cardParams = nil
+        guard let form = cardForm else {
+            return
+        }
+        let hadFocus = form.isFirstResponder
+        removeFocusObservers()
+        form.removeFromSuperview()
+        cardForm = nil
+        configuredCardStyleType = nil
+        skipAutofocusOnRebuild = true
+        didSetProps()
+        skipAutofocusOnRebuild = false
+        if wasComplete {
+            cardFormView(form, didChangeToStateComplete: false)
+        }
+        // Removing the old form closed the keyboard. Android keeps it open.
+        if hadFocus {
+            focus()
+        }
     }
 
     func setStyles() {

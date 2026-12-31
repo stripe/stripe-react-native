@@ -118,6 +118,10 @@ class CardFormViewManager :
     view.requestBlurFromJS()
   }
 
+  override fun clear(view: CardFormView) {
+    view.requestClearFromJS()
+  }
+
   override fun focus(view: CardFormView) {
     view.requestFocusFromJS()
   }
