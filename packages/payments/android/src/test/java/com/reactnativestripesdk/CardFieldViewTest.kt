@@ -9,6 +9,7 @@ import com.facebook.react.uimanager.ThemedReactContext
 import com.stripe.android.databinding.StripeCardInputWidgetBinding
 import com.stripe.android.view.CardInputWidget
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,6 +18,7 @@ import org.mockito.Mockito.verify
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
+
 @RunWith(RobolectricTestRunner::class)
 class CardFieldViewTest {
   @Before
@@ -44,6 +46,25 @@ class CardFieldViewTest {
 
       verify(spiedWidget).clear()
       assertEquals("", binding.postalCodeEditText.text.toString())
+    } finally {
+      bridgeContext.destroy()
+    }
+  }
+
+  @Test
+  fun requestBlurFromJS_clearsTheFocusedField() {
+    val (view, bridgeContext) = cardFieldView()
+    try {
+      val binding = StripeCardInputWidgetBinding.bind(view.getChildAt(0))
+      binding.cvcEditText.requestFocus()
+      Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+      view.requestBlurFromJS()
+      Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+      assertFalse(binding.cvcEditText.hasFocus())
+      assertFalse(binding.cardNumberEditText.hasFocus())
+      assertFalse(binding.expiryDateEditText.hasFocus())
     } finally {
       bridgeContext.destroy()
     }
