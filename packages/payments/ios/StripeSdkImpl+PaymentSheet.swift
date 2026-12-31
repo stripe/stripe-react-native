@@ -8,7 +8,7 @@
 import Foundation
 import React
 @_spi(ExperimentalAllowsRemovalOfLastSavedPaymentMethodAPI) @_spi(ReactNativeSDK) @_spi(CardFundingFilteringPrivatePreview) import StripePaymentSheet
-import StripeReactNativePayments
+import StripeReactNativeCore
 
 extension StripeSdkImpl {
     internal func buildPaymentSheetConfiguration(
@@ -243,7 +243,7 @@ extension StripeSdkImpl {
         }
     }
 
-    internal static func computeCardBrandAcceptance(params: NSDictionary, key: String = "cardBrandAcceptance") -> PaymentSheet.CardBrandAcceptance {
+    public static func computeCardBrandAcceptance(params: NSDictionary, key: String = "cardBrandAcceptance") -> PaymentSheet.CardBrandAcceptance {
       if let cardBrandAcceptanceParams = params[key] as? NSDictionary {
           if let filter = cardBrandAcceptanceParams["filter"] as? String {
               switch filter {
@@ -283,7 +283,7 @@ extension StripeSdkImpl {
         }
     }
 
-    internal static func computeAllowedCardFundingTypes(params: NSDictionary) -> PaymentSheet.CardFundingType? {
+    @_spi(CardFundingFilteringPrivatePreview) public static func computeAllowedCardFundingTypes(params: NSDictionary) -> PaymentSheet.CardFundingType? {
         guard let cardFundingFiltering = params["cardFundingFiltering"] as? NSDictionary,
               let allowedTypes = cardFundingFiltering["allowedCardFundingTypes"] as? [String] else {
             return nil
@@ -335,11 +335,12 @@ extension StripeSdkImpl {
         return "`intentConfiguration.mode.type` must be either 'payment' or 'setup', but was '\(type ?? "nil")'"
     }
 
-    struct IntentConfigurationParamsError: Error {
-        let message: String
+    public struct IntentConfigurationParamsError: Error {
+        public let message: String
+        init(message: String) { self.message = message }
     }
 
-    func buildIntentConfiguration(
+    public func buildIntentConfiguration(
         intentConfigurationParams: NSDictionary
     ) -> Result<PaymentSheet.IntentConfiguration, IntentConfigurationParamsError> {
         guard let modeParams = intentConfigurationParams["mode"] as? NSDictionary else {
@@ -473,7 +474,7 @@ extension StripeSdkImpl {
         }
     }
 
-    func buildCustomerHandlersForPaymentSheet(applePayParams: NSDictionary) -> PaymentSheet.ApplePayConfiguration.Handlers? {
+    public func buildCustomerHandlersForPaymentSheet(applePayParams: NSDictionary) -> PaymentSheet.ApplePayConfiguration.Handlers? {
         if applePayParams["request"] == nil {
             return nil
         }
@@ -502,7 +503,7 @@ extension StripeSdkImpl {
         }, authorizationResultHandler: authorizationResultHandler)
     }
 
-    internal static func mapToCollectionMode(str: String?) -> PaymentSheet.BillingDetailsCollectionConfiguration.CollectionMode {
+    public static func mapToCollectionMode(str: String?) -> PaymentSheet.BillingDetailsCollectionConfiguration.CollectionMode {
         switch str {
         case "automatic":
             return .automatic
@@ -515,7 +516,7 @@ extension StripeSdkImpl {
         }
     }
 
-    internal static func mapToAddressCollectionMode(str: String?) -> PaymentSheet.BillingDetailsCollectionConfiguration.AddressCollectionMode {
+    public static func mapToAddressCollectionMode(str: String?) -> PaymentSheet.BillingDetailsCollectionConfiguration.AddressCollectionMode {
         switch str {
         case "automatic":
             return .automatic
@@ -549,7 +550,7 @@ extension StripeSdkImpl {
         return result.isEmpty ? nil : result
     }
 
-    internal static func mapToLinkDisplay(value: String?) -> PaymentSheet.LinkConfiguration.Display {
+    public static func mapToLinkDisplay(value: String?) -> PaymentSheet.LinkConfiguration.Display {
         switch value {
         case "automatic":
             return .automatic
@@ -563,10 +564,15 @@ extension StripeSdkImpl {
     // MARK: - Common Custom Payment Method Helper
 
     // Simple data structure for parsed custom payment method data
-    struct ParsedCustomPaymentMethod {
-      let id: String
-      let subtitle: String?
-      let disableBillingDetailCollection: Bool
+    public struct ParsedCustomPaymentMethod {
+      public let id: String
+      public let subtitle: String?
+      public let disableBillingDetailCollection: Bool
+      init(id: String, subtitle: String?, disableBillingDetailCollection: Bool) {
+        self.id = id
+        self.subtitle = subtitle
+        self.disableBillingDetailCollection = disableBillingDetailCollection
+      }
     }
 
     // Simple parser that extracts data without type complexity
@@ -588,7 +594,7 @@ extension StripeSdkImpl {
     }
 
     // Overload for NSDictionary
-    static func parseCustomPaymentMethods(from config: NSDictionary) -> [ParsedCustomPaymentMethod] {
+    public static func parseCustomPaymentMethods(from config: NSDictionary) -> [ParsedCustomPaymentMethod] {
       guard let customPaymentMethods = config["customPaymentMethods"] as? NSArray,
             customPaymentMethods.count > 0 else { return [] }
 
@@ -635,7 +641,7 @@ extension StripeSdkImpl {
 
     // MARK: - Common Custom Payment Method Handler
 
-    static func createCustomPaymentMethodConfirmHandler(
+    public static func createCustomPaymentMethodConfirmHandler(
       sdkImpl: StripeSdkImpl?
     ) -> PaymentSheet.CustomPaymentMethodConfiguration.CustomPaymentMethodConfirmHandler {
       return { customPaymentMethod, billingDetails in

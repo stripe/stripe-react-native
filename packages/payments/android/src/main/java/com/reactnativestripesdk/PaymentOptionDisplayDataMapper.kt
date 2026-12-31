@@ -1,10 +1,5 @@
 package com.reactnativestripesdk
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.drawable.Drawable
-import android.util.Base64
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -13,8 +8,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
-import androidx.core.graphics.createBitmap
-import androidx.core.graphics.drawable.DrawableCompat
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
 import com.reactnativestripesdk.utils.mapFromPaymentSheetBillingDetails
@@ -225,37 +218,6 @@ private data class TagInfo(
   val closeTag: String,
 )
 
-private fun getBitmapFromDrawable(drawable: Drawable): Bitmap? {
-  val drawableCompat = DrawableCompat.wrap(drawable).mutate()
-  val width =
-    if (drawableCompat.intrinsicWidth > 0) {
-      drawableCompat.intrinsicWidth
-    } else {
-      drawableCompat.bounds.width()
-    }
-  val height =
-    if (drawableCompat.intrinsicHeight > 0) {
-      drawableCompat.intrinsicHeight
-    } else {
-      drawableCompat.bounds.height()
-    }
-  if (width <= 0 || height <= 0) return null
-  val bitmap = createBitmap(width, height, Bitmap.Config.ARGB_8888)
-  bitmap.eraseColor(Color.TRANSPARENT)
-  val canvas = Canvas(bitmap)
-  drawableCompat.setBounds(0, 0, canvas.width, canvas.height)
-  drawableCompat.draw(canvas)
-  return bitmap
-}
-
-private fun getBase64FromBitmap(bitmap: Bitmap?): String? {
-  if (bitmap == null) return null
-  val stream = java.io.ByteArrayOutputStream()
-  bitmap.compress(Bitmap.CompressFormat.PNG, BITMAP_COMPRESS_QUALITY, stream)
-  return Base64.encodeToString(stream.toByteArray(), Base64.DEFAULT)
-}
-
 private const val IMAGE_LOAD_TIMEOUT_MS = 5_000L
 private const val RGB_MASK = 0xFFFFFF
 private const val DEFAULT_FONT_SIZE_SP = 16f
-private const val BITMAP_COMPRESS_QUALITY = 100

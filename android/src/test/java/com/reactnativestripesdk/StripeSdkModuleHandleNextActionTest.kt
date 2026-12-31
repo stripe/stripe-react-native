@@ -60,9 +60,11 @@ class StripeSdkModuleHandleNextActionTest {
       shadowOf(Looper.getMainLooper()).idle()
 
       val manager =
-        requireNotNull(ReflectionHelpers.getField<PaymentSheetManager?>(module, "paymentSheetManager"))
+        requireNotNull(
+          ReflectionHelpers.getField<PaymentSheetManager?>(paymentsModule, "paymentSheetManager"),
+        )
       val managers =
-        ReflectionHelpers.getField<MutableList<StripeUIManager>>(module, "stripeUIManagers")
+        ReflectionHelpers.getField<MutableList<StripeUIManager>>(paymentsModule, "stripeUIManagers")
       assertThat(managers).contains(manager)
 
       val nextActionPromise = FakePromise()

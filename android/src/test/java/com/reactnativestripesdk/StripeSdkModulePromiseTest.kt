@@ -82,7 +82,6 @@ class StripeSdkModulePromiseTest {
       assertThat(promise.resolveCalls.awaitItem().value).isNull()
       promise.ensureAllEventsConsumed()
       assertThat(paymentsModule.embeddedConfirmationTokenCreationCallback.isCompleted).isTrue()
-      assertThat(module.paymentSheetConfirmationTokenCreationCallback.isCompleted).isTrue()
     }
   }
 

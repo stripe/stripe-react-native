@@ -25,6 +25,7 @@ import com.reactnativestripesdk.utils.StripeUIManager
 import com.reactnativestripesdk.utils.createError
 import com.reactnativestripesdk.utils.createMissingInitError
 import com.reactnativestripesdk.utils.createResult
+import com.reactnativestripesdk.utils.getLongOrNull
 import com.reactnativestripesdk.utils.getValOr
 import com.reactnativestripesdk.utils.mapFromPaymentIntentResult
 import com.reactnativestripesdk.utils.mapFromPaymentMethod
@@ -43,6 +44,7 @@ import com.stripe.android.model.ConfirmPaymentIntentParams
 import com.stripe.android.model.ConfirmSetupIntentParams
 import com.stripe.android.model.PaymentMethod
 import com.stripe.android.model.Token
+import com.stripe.android.paymentsheet.PaymentSheet
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,14 +67,14 @@ class StripePaymentsModule(
   private val clientLock = Any()
   private val stripeUIManagers = mutableListOf<StripeUIManager>()
   private var paymentLauncherManager: PaymentLauncherManager? = null
+  private var paymentSheetManager: PaymentSheetManager? = null
 
   var cardFieldView: CardFieldView? = null
   var cardFormView: CardFormView? = null
   var composeCompatView: StripeAbstractComposeView.CompatView? = null
 
-  // Root intentCreationCallback, confirmationTokenCreationCallback, and
-  // customPaymentMethodResultCallback complete these, because the Embedded
-  // view looks up this module after the move.
+  // This module's intentCreationCallback, confirmationTokenCreationCallback, and
+  // customPaymentMethodResultCallback complete these fields. Root methods forward here.
   var embeddedIntentCreationCallback = CompletableDeferred<ReadableMap>()
   var embeddedConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
   val customPaymentMethodResults = CallbackRegistry<ReadableMap>()
@@ -243,6 +245,104 @@ class StripePaymentsModule(
     unregisterStripeUIManager(paymentLauncherManager)
     paymentLauncherManager = null
     return true
+  }
+
+  fun destroyPaymentSheetManager() {
+    unregisterStripeUIManager(paymentSheetManager)
+  }
+
+  @ReactMethod
+  override fun initPaymentSheet(
+    params: ReadableMap,
+    promise: Promise,
+  ) {
+    bindInstalledClient()
+    if (paymentSheetManager != null) {
+      UiThreadUtil.runOnUiThread {
+        paymentSheetManager?.configure(params, promise)
+      }
+    } else {
+      paymentSheetManager =
+        PaymentSheetManager(reactApplicationContext, params, promise).also {
+          registerStripeUIManager(it)
+        }
+    }
+  }
+
+  @ReactMethod
+  override fun presentPaymentSheet(
+    options: ReadableMap,
+    promise: Promise,
+  ) {
+    bindInstalledClient()
+    if (paymentSheetManager == null) {
+      promise.resolve(PaymentSheetManager.createMissingInitError())
+      return
+    }
+
+    val timeout = options.getLongOrNull("timeout")
+    if (timeout != null) {
+      paymentSheetManager?.presentWithTimeout(
+        timeout,
+        promise,
+      )
+    } else {
+      paymentSheetManager?.present(promise)
+    }
+  }
+
+  @ReactMethod
+  override fun confirmPaymentSheetPayment(promise: Promise) {
+    bindInstalledClient()
+    if (paymentSheetManager == null) {
+      promise.resolve(PaymentSheetManager.createMissingInitError())
+      return
+    }
+
+    paymentSheetManager?.confirmPayment(promise)
+  }
+
+  @ReactMethod
+  override fun resetPaymentSheetCustomer(promise: Promise) {
+    PaymentSheet.resetCustomer(context = reactApplicationContext)
+    promise.resolve(null)
+  }
+
+  @ReactMethod
+  override fun intentCreationCallback(
+    params: ReadableMap,
+    promise: Promise,
+  ) {
+    embeddedIntentCreationCallback.complete(params)
+    paymentSheetManager?.paymentSheetIntentCreationCallback?.complete(params)
+    promise.resolve(null)
+  }
+
+  @ReactMethod
+  override fun confirmationTokenCreationCallback(
+    params: ReadableMap,
+    promise: Promise,
+  ) {
+    embeddedConfirmationTokenCreationCallback.complete(params)
+    paymentSheetManager?.paymentSheetConfirmationTokenCreationCallback?.complete(params)
+    promise.resolve(null)
+  }
+
+  @ReactMethod
+  override fun customPaymentMethodResultCallback(
+    result: ReadableMap?,
+    promise: Promise?,
+  ) {
+    val requestId = result?.getString("requestId")
+    if (requestId.isNullOrEmpty() ||
+      !customPaymentMethodResults.resolve(requestId, result ?: Arguments.createMap())
+    ) {
+      promise?.resolve(
+        createError("Failed", "Internal error: no custom payment method callback"),
+      )
+      return
+    }
+    promise?.resolve(null)
   }
 
   @ReactMethod

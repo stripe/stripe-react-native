@@ -105,27 +105,42 @@ extension BridgeRunners {
             }
         },
         "StripeSdk.initPaymentSheet": initPaymentSheet,
-        "StripeSdk.presentPaymentSheet": { fixture in
-            let options = try require(fixture.dictionary("options"), "options")
-            let resolution = Resolution()
-            stripe_react_native.StripeSdkImpl().presentPaymentSheet(options: options, resolver: resolution.resolve, rejecter: resolution.reject)
-            return BridgeObservation(roots: ["result": resolution.wait().result])
-        },
+        "StripePayments.initPaymentSheet": initPaymentSheet,
+        "StripeSdk.presentPaymentSheet": presentPaymentSheet,
+        "StripePayments.presentPaymentSheet": presentPaymentSheet,
         "StripeSdk.intentCreationCallback": { fixture in
             let result = try require(fixture.dictionary("result"), "result")
-            return moduleResult { sdk, resolution in
+            return paymentsModuleResult { sdk, resolution in
+                sdk.intentCreationCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
+            }
+        },
+        "StripePayments.intentCreationCallback": { fixture in
+            let result = try require(fixture.dictionary("result"), "result")
+            return paymentsModuleResult { sdk, resolution in
                 sdk.intentCreationCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
             }
         },
         "StripeSdk.confirmationTokenCreationCallback": { fixture in
             let result = try require(fixture.dictionary("result"), "result")
-            return moduleResult { sdk, resolution in
+            return paymentsModuleResult { sdk, resolution in
+                sdk.confirmationTokenCreationCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
+            }
+        },
+        "StripePayments.confirmationTokenCreationCallback": { fixture in
+            let result = try require(fixture.dictionary("result"), "result")
+            return paymentsModuleResult { sdk, resolution in
                 sdk.confirmationTokenCreationCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
             }
         },
         "StripeSdk.customPaymentMethodResultCallback": { fixture in
             let result = try require(fixture.dictionary("result"), "result")
-            return moduleResult { sdk, resolution in
+            return paymentsModuleResult { sdk, resolution in
+                sdk.customPaymentMethodResultCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
+            }
+        },
+        "StripePayments.customPaymentMethodResultCallback": { fixture in
+            let result = try require(fixture.dictionary("result"), "result")
+            return paymentsModuleResult { sdk, resolution in
                 sdk.customPaymentMethodResultCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
             }
         },
@@ -232,6 +247,14 @@ extension BridgeRunners {
         }
     }
 
+    private static func intentConfiguration(_ sdk: StripeReactNativePayments.StripeSdkImpl, _ params: NSDictionary?) -> Any? {
+        guard let params else { return nil }
+        switch sdk.buildIntentConfiguration(intentConfigurationParams: params) {
+        case .success(let intentConfiguration): return intentConfiguration
+        case .failure(let error): return ["error": error.message] as NSDictionary
+        }
+    }
+
     private static func intentConfiguration(_ sdk: stripe_react_native.StripeSdkImpl, _ params: NSDictionary?) -> Any? {
         guard let params else { return nil }
         switch sdk.buildIntentConfiguration(intentConfigurationParams: params) {
@@ -240,8 +263,15 @@ extension BridgeRunners {
         }
     }
 
+    private static func presentPaymentSheet(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let options = try require(fixture.dictionary("options"), "options")
+        let resolution = Resolution()
+        StripeReactNativePayments.StripeSdkImpl().presentPaymentSheet(options: options, resolver: resolution.resolve, rejecter: resolution.reject)
+        return BridgeObservation(roots: ["result": resolution.wait().result])
+    }
+
     private static func initPaymentSheet(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let sdk = stripe_react_native.StripeSdkImpl()
+        let sdk = StripeReactNativePayments.StripeSdkImpl()
         let params = try require(fixture.dictionary("params"), "params")
         let (_, configuration) = sdk.buildPaymentSheetConfiguration(params: params)
         let resolution = Resolution()

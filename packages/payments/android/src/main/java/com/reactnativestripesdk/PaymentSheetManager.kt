@@ -237,7 +237,7 @@ class PaymentSheetManager(
 
   private fun buildCreateConfirmationTokenCallback(): CreateIntentWithConfirmationTokenCallback {
     return CreateIntentWithConfirmationTokenCallback { confirmationToken ->
-      val stripeSdkModule: StripeSdkModule? = context.getNativeModule(StripeSdkModule::class.java)
+      val stripeSdkModule: StripePaymentsModule? = context.getNativeModule(StripePaymentsModule::class.java)
       val params =
         Arguments.createMap().apply {
           putMap("confirmationToken", mapFromConfirmationToken(confirmationToken))
@@ -264,7 +264,7 @@ class PaymentSheetManager(
 
   private fun buildIntentCreationCallback(): CreateIntentCallback {
     return CreateIntentCallback { paymentMethod, shouldSavePaymentMethod ->
-      val stripeSdkModule: StripeSdkModule? = context.getNativeModule(StripeSdkModule::class.java)
+      val stripeSdkModule: StripePaymentsModule? = context.getNativeModule(StripePaymentsModule::class.java)
       val params =
         Arguments.createMap().apply {
           putMap("paymentMethod", mapFromPaymentMethod(paymentMethod))
@@ -525,10 +525,10 @@ class PaymentSheetManager(
 
     val stripeSdkModule =
       try {
-        context.getNativeModule(StripeSdkModule::class.java)
-          ?: throw IllegalArgumentException("StripeSdkModule not found")
+        context.getNativeModule(StripePaymentsModule::class.java)
+          ?: throw IllegalArgumentException("StripePaymentsModule not found")
       } catch (ex: IllegalArgumentException) {
-        Log.e("StripeReactNative", "StripeSdkModule not found for CPM callback", ex)
+        Log.e("StripeReactNative", "StripePaymentsModule not found for CPM callback", ex)
         CustomPaymentMethodActivity.finishCurrent()
         return
       }

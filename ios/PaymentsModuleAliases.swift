@@ -6,3 +6,4 @@ typealias Mappers = StripeReactNativePayments.Mappers
 typealias PaymentSheetAppearance = StripeReactNativePayments.PaymentSheetAppearance
 typealias Errors = StripeReactNativePayments.Errors
 typealias ErrorType = StripeReactNativePayments.ErrorType
+typealias ApplePayUtils = StripeReactNativePayments.ApplePayUtils

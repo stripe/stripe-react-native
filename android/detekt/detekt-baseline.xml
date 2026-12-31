@@ -18,6 +18,7 @@
     <ID>ForbiddenComment:StripeSdkModule.kt:StripeSdkModule$// TODO: Uncomment when WeChat is re-enabled in stripe-ios</ID>
     <ID>LargeClass:PaymentElementConfigTest.kt:PaymentElementConfigTest</ID>
     <ID>LargeClass:PaymentSheetAppearanceTest.kt:PaymentSheetAppearanceTest</ID>
+    <ID>LargeClass:StripePaymentsModule.kt:StripePaymentsModule : NativeStripePaymentsModuleSpec</ID>
     <ID>LargeClass:StripeSdkModule.kt:StripeSdkModule : NativeStripeSdkModuleSpec</ID>
     <ID>LongMethod:CardFieldView.kt:CardFieldView$fun setCardStyle</ID>
     <ID>LongMethod:CardFieldView.kt:CardFieldView$private fun setListeners</ID>

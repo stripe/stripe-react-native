@@ -7,8 +7,8 @@
 //
 
 import PassKit
-@testable import stripe_react_native
 import StripePaymentSheet
+@testable import StripeReactNativePayments
 import XCTest
 
 @available(iOS 15.0, *)

@@ -32,9 +32,9 @@ RCT_EXTERN void RCTRegisterModule(Class);
 
 - (void)invalidate
 {
-  // No emitter slots yet.
   [StripePaymentsSdkImpl.shared invalidateCustomerSessionRequests];
   [StripePaymentsSdkImpl.shared invalidateCheckoutControllers];
+  [StripePaymentsSdkImpl.shared invalidateCustomPaymentMethodResults];
   [super invalidate];
 }
 
@@ -133,6 +133,53 @@ RCT_EXPORT_METHOD(handleURLCallback:(nonnull NSString *)url
 {
   (void)url;
   resolve(@NO);
+}
+
+RCT_EXPORT_METHOD(initPaymentSheet:(nonnull NSDictionary *)params
+                           resolve:(nonnull RCTPromiseResolveBlock)resolve
+                            reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared initPaymentSheet:params resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(presentPaymentSheet:(nonnull NSDictionary *)options
+                              resolve:(nonnull RCTPromiseResolveBlock)resolve
+                               reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared presentPaymentSheet:options resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(confirmPaymentSheetPayment:(nonnull RCTPromiseResolveBlock)resolve
+                                      reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared confirmPaymentSheetPayment:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(resetPaymentSheetCustomer:(nonnull RCTPromiseResolveBlock)resolve
+                                     reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared resetPaymentSheetCustomer:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(intentCreationCallback:(nonnull NSDictionary *)result
+                                 resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                  reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared intentCreationCallback:result resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(confirmationTokenCreationCallback:(nonnull NSDictionary *)result
+                                            resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                             reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared confirmationTokenCreationCallback:result resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(customPaymentMethodResultCallback:(nonnull NSDictionary *)result
+                                            resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                             reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared customPaymentMethodResultCallback:result resolver:resolve rejecter:reject];
 }
 
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:

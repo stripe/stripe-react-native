@@ -7,11 +7,12 @@
 
 import Foundation
 import PassKit
+import StripeCore
 import StripePaymentSheet
 
-class ApplePayUtils {
+public class ApplePayUtils {
 
-    internal class func createPaymentRequest(
+    public class func createPaymentRequest(
         merchantIdentifier: String?,
         params: NSDictionary
     ) -> (error: NSDictionary?, paymentRequest: PKPaymentRequest?) {

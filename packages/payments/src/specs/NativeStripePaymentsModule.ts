@@ -1,14 +1,18 @@
 import { type TurboModule, TurboModuleRegistry } from 'react-native';
 import type {
   ConfirmPaymentResult,
+  ConfirmPaymentSheetPaymentResult,
   ConfirmSetupIntentResult,
   CreatePaymentMethodResult,
   CreateTokenForCVCUpdateResult,
   CreateTokenResult,
   HandleNextActionForSetupResult,
   HandleNextActionResult,
+  InitPaymentSheetResult,
   PaymentIntent,
   PaymentMethod,
+  PaymentSheet,
+  PresentPaymentSheetResult,
   RetrievePaymentIntentResult,
   RetrieveSetupIntentResult,
   SetupIntent,
@@ -48,6 +52,25 @@ export interface Spec extends TurboModule {
   createToken(
     params: UnsafeObject<Token.CreateParams>
   ): Promise<CreateTokenResult>;
+  initPaymentSheet(
+    params: UnsafeObject<PaymentSheet.SetupParams>
+  ): Promise<InitPaymentSheetResult>;
+  presentPaymentSheet(
+    options: UnsafeObject<PaymentSheet.PresentOptions>
+  ): Promise<PresentPaymentSheetResult>;
+  confirmPaymentSheetPayment(): Promise<ConfirmPaymentSheetPaymentResult>;
+  resetPaymentSheetCustomer(): Promise<null>;
+  intentCreationCallback(
+    result: UnsafeObject<PaymentSheet.IntentCreationCallbackParams>
+  ): Promise<void>;
+  confirmationTokenCreationCallback(
+    result: UnsafeObject<PaymentSheet.IntentCreationCallbackParams>
+  ): Promise<void>;
+  customPaymentMethodResultCallback(
+    result: UnsafeObject<
+      PaymentSheet.CustomPaymentMethodResult & { requestId: string }
+    >
+  ): Promise<void>;
 
   /** @PrivatePreview */
   addListener: (eventType: string) => void;

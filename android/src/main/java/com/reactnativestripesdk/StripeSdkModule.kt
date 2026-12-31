@@ -72,8 +72,6 @@ import com.stripe.android.model.PaymentMethod
 import com.stripe.android.model.RadarSession
 import com.stripe.android.model.SetupIntent
 import com.stripe.android.payments.bankaccount.CollectBankAccountConfiguration
-import com.stripe.android.paymentsheet.PaymentSheet
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -109,7 +107,6 @@ class StripeSdkModule(
   private var platformPayLauncher: GooglePayRequestLauncher? = null
 
   private val stripeUIManagers = mutableListOf<StripeUIManager>()
-  private var paymentSheetManager: PaymentSheetManager? = null
   private var collectBankAccountLauncherManager: CollectBankAccountLauncherManager? = null
   private var financialConnectionsSheetManager: FinancialConnectionsSheetManager? = null
   private var googlePayLauncherManager: GooglePayLauncherManager? = null
@@ -120,15 +117,6 @@ class StripeSdkModule(
   private val pendingCheckoutCreationScopes = mutableSetOf<CoroutineScope>()
 
   @Volatile private var checkoutControllersInvalidated = false
-
-  private val fallbackCustomPaymentMethodResults = CallbackRegistry<ReadableMap>()
-
-  internal val customPaymentMethodResults: CallbackRegistry<ReadableMap>
-    get() =
-      paymentsModuleOrNull()?.customPaymentMethodResults
-        ?: fallbackCustomPaymentMethodResults
-
-  internal var paymentSheetConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
 
   internal val composeCompatView: StripeAbstractComposeView.CompatView?
     get() = paymentsModuleOrNull()?.composeCompatView
@@ -209,7 +197,6 @@ class StripeSdkModule(
   override fun invalidate() {
     application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
     checkoutControllersInvalidated = true
-    customPaymentMethodResults.failAll("Stripe SDK was invalidated.")
     super.invalidate()
 
     stripeUIManagers.forEach { it.destroy() }
@@ -347,17 +334,7 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
-    bindInstalledClient()
-    if (paymentSheetManager != null) {
-      UiThreadUtil.runOnUiThread {
-        paymentSheetManager?.configure(params, promise)
-      }
-    } else {
-      paymentSheetManager =
-        PaymentSheetManager(reactApplicationContext, params, promise).also {
-          registerStripeUIManager(it)
-        }
-    }
+    paymentsOrResolveMissing(promise)?.initPaymentSheet(params, promise)
   }
 
   @ReactMethod
@@ -365,38 +342,17 @@ class StripeSdkModule(
     options: ReadableMap,
     promise: Promise,
   ) {
-    bindInstalledClient()
-    if (paymentSheetManager == null) {
-      promise.resolve(PaymentSheetManager.createMissingInitError())
-      return
-    }
-
-    val timeout = options.getLongOrNull("timeout")
-    if (timeout != null) {
-      paymentSheetManager?.presentWithTimeout(
-        timeout,
-        promise,
-      )
-    } else {
-      paymentSheetManager?.present(promise)
-    }
+    paymentsOrResolveMissing(promise)?.presentPaymentSheet(options, promise)
   }
 
   @ReactMethod
   override fun confirmPaymentSheetPayment(promise: Promise) {
-    bindInstalledClient()
-    if (paymentSheetManager == null) {
-      promise.resolve(PaymentSheetManager.createMissingInitError())
-      return
-    }
-
-    paymentSheetManager?.confirmPayment(promise)
+    paymentsOrResolveMissing(promise)?.confirmPaymentSheetPayment(promise)
   }
 
   @ReactMethod
   override fun resetPaymentSheetCustomer(promise: Promise) {
-    PaymentSheet.resetCustomer(context = reactApplicationContext)
-    promise.resolve(null)
+    paymentsOrResolveMissing(promise)?.resetPaymentSheetCustomer(promise)
   }
 
   @ReactMethod
@@ -404,9 +360,12 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
-    paymentsModuleOrNull()?.embeddedIntentCreationCallback?.complete(params)
-    paymentSheetManager?.paymentSheetIntentCreationCallback?.complete(params)
-    promise.resolve(null)
+    val payments = paymentsModuleOrNull()
+    if (payments == null) {
+      promise.resolve(null)
+      return
+    }
+    payments.intentCreationCallback(params, promise)
   }
 
   @ReactMethod
@@ -414,16 +373,14 @@ class StripeSdkModule(
     result: ReadableMap?,
     promise: Promise?,
   ) {
-    val requestId = result?.getString("requestId")
-    if (requestId.isNullOrEmpty() ||
-      !customPaymentMethodResults.resolve(requestId, result ?: Arguments.createMap())
-    ) {
-      promise?.resolve(
-        createError("Failed", "Internal error: no custom payment method callback"),
-      )
+    val payments = paymentsModuleOrNull()
+    if (payments != null) {
+      payments.customPaymentMethodResultCallback(result, promise)
       return
     }
-    promise?.resolve(null)
+    promise?.resolve(
+      createError("Failed", "Internal error: no custom payment method callback"),
+    )
   }
 
   @ReactMethod
@@ -431,10 +388,12 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
-    paymentsModuleOrNull()?.embeddedConfirmationTokenCreationCallback?.complete(params)
-    paymentSheetConfirmationTokenCreationCallback.complete(params)
-    paymentSheetManager?.paymentSheetConfirmationTokenCreationCallback?.complete(params)
-    promise.resolve(null)
+    val payments = paymentsModuleOrNull()
+    if (payments == null) {
+      promise.resolve(null)
+      return
+    }
+    payments.confirmationTokenCreationCallback(params, promise)
   }
 
   private fun paymentsOrResolveMissing(promise: Promise): StripePaymentsModule? {
@@ -479,7 +438,7 @@ class StripeSdkModule(
     if (!bindClientOrResolveMissing(promise)) {
       return
     }
-    unregisterStripeUIManager(paymentSheetManager)
+    paymentsModuleOrNull()?.destroyPaymentSheetManager()
     paymentsOrResolveMissing(promise)?.handleNextAction(
       paymentIntentClientSecret,
       returnUrl,
