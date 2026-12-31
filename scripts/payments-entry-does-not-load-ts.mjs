@@ -140,6 +140,8 @@ for (const name of [
   'NativeAuBECSDebitForm',
   'NativeStripeContainer',
   'NativePaymentMethodMessagingElement',
+  'createPaymentMethodMessaging',
+  'PaymentMethodMessagingElement',
   'NativeAddressSheet',
   'NativeApplePayButton',
   'NativeGooglePayButton',

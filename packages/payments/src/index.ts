@@ -19,6 +19,8 @@ export { PaymentIntent };
 export { default as NativeAuBECSDebitForm } from './specs/NativeAuBECSDebitForm';
 export { default as NativeStripeContainer } from './specs/NativeStripeContainer';
 export { default as NativePaymentMethodMessagingElement } from './specs/NativePaymentMethodMessagingElement';
+export { PaymentMethodMessagingElement } from './PaymentMethodMessagingElement';
+export type { PaymentMethodMessagingElementProps } from './PaymentMethodMessagingElement';
 export { default as NativeAddressSheet } from './specs/NativeAddressSheet';
 export { default as NativeApplePayButton } from './specs/NativeApplePayButton';
 export { default as NativeGooglePayButton } from './specs/NativeGooglePayButton';
@@ -40,3 +42,9 @@ export {
   NativeCardFormCommands,
   type NativeCardFormFocusChangeEvent,
 };
+export { createPaymentMethodMessaging } from './paymentMethodMessaging';
+export type {
+  CreatePaymentMethodMessagingOptions,
+  PaymentMethodMessagingController,
+  PaymentMethodMessagingControllerStatus,
+} from './paymentMethodMessaging';
