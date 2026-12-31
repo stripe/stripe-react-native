@@ -1,5 +1,6 @@
 @_spi(ReactNativeSDK) import StripeCore
 import StripePayments
+import StripeReactNativeCore
 
 public enum ErrorType {
     public static let Failed = "Failed"
@@ -108,4 +109,16 @@ public class Errors {
     }
 
     public static let MISSING_INIT_ERROR = Errors.createError(ErrorType.Failed, "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.")
+
+    public static func createClientMismatchError(_ mismatch: ProcessClientGuard.ClientMismatch) -> NSDictionary {
+        let value: NSDictionary = [
+            "code": ErrorType.Failed,
+            "message": mismatch.message,
+            "localizedMessage": mismatch.message,
+            "declineCode": NSNull(),
+            "stripeErrorCode": "client_mismatch",
+            "type": NSNull(),
+        ]
+        return ["error": value]
+    }
 }

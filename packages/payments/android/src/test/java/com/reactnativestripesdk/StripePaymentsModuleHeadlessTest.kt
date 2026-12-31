@@ -25,28 +25,28 @@ class StripePaymentsModuleHeadlessTest {
   @Test
   fun confirmPayment_withNothingInstalled_resolvesFailed() = runTest {
     assertNothingInstalledResolvesFailed { module, promise ->
-      module.confirmPayment("pi_secret", null, null, promise)
+      module.confirmPayment("pi_secret", null, null, null, promise)
     }
   }
 
   @Test
   fun confirmSetupIntent_withNothingInstalled_resolvesFailed() = runTest {
     assertNothingInstalledResolvesFailed { module, promise ->
-      module.confirmSetupIntent("seti_secret", JavaOnlyMap(), JavaOnlyMap(), promise)
+      module.confirmSetupIntent("seti_secret", JavaOnlyMap(), JavaOnlyMap(), null, promise)
     }
   }
 
   @Test
   fun handleNextAction_withNothingInstalled_resolvesFailed() = runTest {
     assertNothingInstalledResolvesFailed { module, promise ->
-      module.handleNextAction("pi_secret", null, promise)
+      module.handleNextAction("pi_secret", null, null, promise)
     }
   }
 
   @Test
   fun handleNextActionForSetup_withNothingInstalled_resolvesFailed() = runTest {
     assertNothingInstalledResolvesFailed { module, promise ->
-      module.handleNextActionForSetup("seti_secret", null, promise)
+      module.handleNextActionForSetup("seti_secret", null, null, promise)
     }
   }
 

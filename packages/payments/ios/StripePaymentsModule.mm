@@ -54,22 +54,26 @@ RCT_EXPORT_METHOD(createPaymentMethod:(nonnull NSDictionary *)params
 
 RCT_EXPORT_METHOD(handleNextAction:(nonnull NSString *)paymentIntentClientSecret
                          returnURL:(NSString *_Nullable)returnURL
+                            client:(nullable NSDictionary *)client
                            resolve:(nonnull RCTPromiseResolveBlock)resolve
                             reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   [StripePaymentsSdkImpl.shared handleNextAction:paymentIntentClientSecret
                                        returnURL:returnURL
+                                          client:client
                                         resolver:resolve
                                         rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(handleNextActionForSetup:(nonnull NSString *)setupIntentClientSecret
                                  returnURL:(NSString *_Nullable)returnURL
+                                    client:(nullable NSDictionary *)client
                                    resolve:(nonnull RCTPromiseResolveBlock)resolve
                                     reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   [StripePaymentsSdkImpl.shared handleNextActionForSetup:setupIntentClientSecret
                                                returnURL:returnURL
+                                                  client:client
                                                 resolver:resolve
                                                 rejecter:reject];
 }
@@ -77,12 +81,14 @@ RCT_EXPORT_METHOD(handleNextActionForSetup:(nonnull NSString *)setupIntentClient
 RCT_EXPORT_METHOD(confirmPayment:(nonnull NSString *)paymentIntentClientSecret
                           params:(NSDictionary *_Nullable)params
                          options:(nonnull NSDictionary *)options
+                          client:(nullable NSDictionary *)client
                          resolve:(nonnull RCTPromiseResolveBlock)resolve
                           reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   [StripePaymentsSdkImpl.shared confirmPayment:paymentIntentClientSecret
                                           data:params
                                        options:options
+                                        client:client
                                       resolver:resolve
                                       rejecter:reject];
 }
@@ -90,12 +96,14 @@ RCT_EXPORT_METHOD(confirmPayment:(nonnull NSString *)paymentIntentClientSecret
 RCT_EXPORT_METHOD(confirmSetupIntent:(nonnull NSString *)paymentIntentClientSecret
                               params:(nonnull NSDictionary *)params
                              options:(nonnull NSDictionary *)options
+                              client:(nullable NSDictionary *)client
                              resolve:(nonnull RCTPromiseResolveBlock)resolve
                               reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   [StripePaymentsSdkImpl.shared confirmSetupIntent:paymentIntentClientSecret
                                               data:params
                                            options:options
+                                            client:client
                                           resolver:resolve
                                           rejecter:reject];
 }

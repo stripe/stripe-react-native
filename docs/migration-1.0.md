@@ -147,6 +147,8 @@ Native Stripe has one process client. `@stripe/stripe-react-native` APIs run on 
 | --- | --- | --- |
 | `StripeCoreSdk.createRadarSession` | ios | Runs on the passed client when it differs from the process client, otherwise on the process client. The passed client is not installed. |
 | `StripeCoreSdk.createRadarSession` | android | Runs on the passed client when it differs from the process client, otherwise on the process client. The passed client is not installed. |
+| `@stripe/react-native-payments` `confirmPayment`, `confirmSetupIntent`, `handleNextAction`, `handleNextActionForSetup` | android | Runs on the client passed in. The passed client is not installed. |
+| `@stripe/react-native-payments` `confirmPayment`, `confirmSetupIntent`, `handleNextAction`, `handleNextActionForSetup` | ios | Uses the installed client. A client that differs from the installed one fails with `stripeErrorCode: 'client_mismatch'`. |
 
 `CardField`, `CardForm` and `AuBECSDebitForm` take no `client` prop. `CardField` and `CardForm` use the process client to look up the card number and to check whether to offer a choice of card network, so pay with that same client. Install a client before you mount them: on Android the app crashes if no client was ever installed. `AuBECSDebitForm` makes no network request.
 

@@ -12,6 +12,8 @@
   "StripePayments.createPaymentMethod": { "family": "payments-confirm" },
   "StripePayments.confirmPayment": { "family": "payments-confirm" },
   "StripePayments.confirmSetupIntent": { "family": "payments-confirm" },
+  "StripePayments.handleNextAction": { "family": "payments-confirm" },
+  "StripePayments.handleNextActionForSetup": { "family": "payments-confirm" },
   "StripePayments.createToken": { "family": "payments-confirm" },
   "StripePayments.retrievePaymentIntent": { "family": "payments-confirm" },
   "StripePayments.retrieveSetupIntent": { "family": "payments-confirm" },

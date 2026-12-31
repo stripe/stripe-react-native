@@ -329,13 +329,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
-    @objc(confirmSetupIntent:data:options:resolver:rejecter:)
+    @objc(confirmSetupIntent:data:options:client:resolver:rejecter:)
     public func confirmSetupIntent (setupIntentClientSecret: String,
                                     params: NSDictionary,
                                     options: NSDictionary,
+                                    client: NSDictionary? = nil,
                                     resolver resolve: @escaping RCTPromiseResolveBlock,
                                     rejecter reject: @escaping RCTPromiseRejectBlock) {
-        if rejectIfNotInstalled(resolve) {
+        if rejectIfConfirmClientCannotRun(client, surface: "confirmSetupIntent", resolve: resolve) {
             return
         }
         if !claimPaymentHandler(resolve) { return }
@@ -534,14 +535,15 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
-    @objc(handleNextAction:returnURL:resolver:rejecter:)
+    @objc(handleNextAction:returnURL:client:resolver:rejecter:)
     public func handleNextAction(
         paymentIntentClientSecret: String,
         returnURL: String?,
+        client: NSDictionary? = nil,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ){
-        if rejectIfNotInstalled(resolve) {
+        if rejectIfConfirmClientCannotRun(client, surface: "handleNextAction", resolve: resolve) {
             return
         }
         if !claimPaymentHandler(resolve) { return }
@@ -569,14 +571,15 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
-    @objc(handleNextActionForSetup:returnURL:resolver:rejecter:)
+    @objc(handleNextActionForSetup:returnURL:client:resolver:rejecter:)
     public func handleNextActionForSetup(
         setupIntentClientSecret: String,
         returnURL: String?,
+        client: NSDictionary? = nil,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ){
-        if rejectIfNotInstalled(resolve) {
+        if rejectIfConfirmClientCannotRun(client, surface: "handleNextActionForSetup", resolve: resolve) {
             return
         }
         if !claimPaymentHandler(resolve) { return }
@@ -604,15 +607,16 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
     }
 
-    @objc(confirmPayment:data:options:resolver:rejecter:)
+    @objc(confirmPayment:data:options:client:resolver:rejecter:)
     public func confirmPayment(
         paymentIntentClientSecret: String,
         params: NSDictionary?,
         options: NSDictionary,
+        client: NSDictionary? = nil,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        if rejectIfNotInstalled(resolve) {
+        if rejectIfConfirmClientCannotRun(client, surface: "confirmPayment", resolve: resolve) {
             return
         }
         if !claimPaymentHandler(resolve) { return }
@@ -809,6 +813,45 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             return true
         }
         return false
+    }
+
+    /// iOS confirm and next action still run on `STPPaymentHandler.shared()`.
+    /// A missing process client reports missing-init. A passed client fails with
+    /// `client_mismatch` when `STPAPIClient.shared` drifted or the client differs
+    /// from the installed one. A call with no client confirms on the installed handler.
+    func rejectIfConfirmClientCannotRun(
+        _ client: NSDictionary?,
+        surface: String,
+        resolve: RCTPromiseResolveBlock
+    ) -> Bool {
+        let process = StripeClientHolder.process
+        guard let process, !process.publishableKey.isEmpty else {
+            resolve(Errors.MISSING_INIT_ERROR)
+            return true
+        }
+        guard let client else {
+            return false
+        }
+        guard let publishableKey = client["publishableKey"] as? String, !publishableKey.isEmpty else {
+            resolve(Errors.createError(ErrorType.Failed, "You must provide publishableKey"))
+            return true
+        }
+        let shared = STPAPIClient.shared
+        if let mismatch = ProcessClientGuard.sharedDriftMismatch(
+            surface: surface,
+            sharedPublishableKey: shared.publishableKey,
+            sharedStripeAccountId: shared.stripeAccount,
+            against: process
+        ) {
+            resolve(Errors.createClientMismatchError(mismatch))
+            return true
+        }
+        guard let call = ProcessClientGuard.callClientOrNull(client, against: process),
+              let mismatch = ProcessClientGuard.mismatch(surface: surface, call: call, against: process) else {
+            return false
+        }
+        resolve(Errors.createClientMismatchError(mismatch))
+        return true
     }
 
     /// A passed client gets its own `STPAPIClient`, even when nothing is installed.

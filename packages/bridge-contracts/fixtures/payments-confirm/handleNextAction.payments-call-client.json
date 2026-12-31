@@ -1,0 +1,17 @@
+{
+  "method": "StripePayments.handleNextAction",
+  "description": "handleNextAction with a call client that has an empty publishable key fails before any confirmation starts.",
+  "input": {
+    "paymentIntentClientSecret": "pi_bridge_secret_abc",
+    "returnURL": "bridgecontracts://safepay",
+    "client": {
+      "publishableKey": ""
+    }
+  },
+  "expect": {
+    "shared": {
+      "result.error.code": "Failed",
+      "result.error.message": "You must provide publishableKey"
+    }
+  }
+}
