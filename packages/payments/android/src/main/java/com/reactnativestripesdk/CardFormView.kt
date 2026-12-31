@@ -33,6 +33,7 @@ import com.stripe.android.view.CardFormView
 import com.stripe.android.view.CardInputListener
 
 @SuppressLint("ViewConstructor")
+@Suppress("TooManyFunctions")
 class CardFormView(
   private val context: ThemedReactContext,
 ) : FrameLayout(context) {
@@ -41,6 +42,7 @@ class CardFormView(
     CardFormView(context, null, com.stripe.android.R.style.StripeCardFormView_Borderless)
   private var dangerouslyGetFullCardDetails: Boolean = false
   private var currentFocusedField: String? = null
+  private var defaultCountryCode: String? = null
   var cardParams: PaymentMethodCreateParams.Card? = null
   var cardAddress: Address? = null
   private val cardFormViewBinding = StripeCardFormViewBinding.bind(cardForm)
@@ -67,7 +69,13 @@ class CardFormView(
   }
 
   fun setDefaultValues(defaults: ReadableMap?) {
-    setCountry(defaults?.getString("countryCode"))
+    defaultCountryCode =
+      if (defaults?.hasKey("countryCode") == true) {
+        defaults.getString("countryCode")
+      } else {
+        null
+      }
+    setCountry(defaultCountryCode)
   }
 
   fun setDisabled(isDisabled: Boolean) {
@@ -125,6 +133,16 @@ class CardFormView(
     val cardNumberEditText = multilineWidgetBinding.etCardNumber
     cardNumberEditText.hideSoftKeyboard()
     cardNumberEditText.clearFocus()
+  }
+
+  fun requestClearFromJS() {
+    multilineWidgetBinding.etCardNumber.setText("")
+    multilineWidgetBinding.etExpiry.setText("")
+    multilineWidgetBinding.etCvc.setText("")
+    cardFormViewBinding.postalCode.setText("")
+    cardParams = null
+    cardAddress = null
+    defaultCountryCode?.let { setCountry(it) }
   }
 
   private fun onChangeFocus() {
