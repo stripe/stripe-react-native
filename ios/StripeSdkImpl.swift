@@ -103,12 +103,6 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     }
 #endif
 
-    var embeddedInstance: EmbeddedPaymentElement? {
-        get { StripeReactNativePayments.StripeSdkImpl.shared.embeddedInstance }
-        set { StripeReactNativePayments.StripeSdkImpl.shared.embeddedInstance = newValue }
-    }
-    lazy var embeddedInstanceDelegate = StripeSdkEmbeddedPaymentElementDelegate(sdkImpl: self)
-
     var authenticationSession: ASWebAuthenticationSession?
     var authenticationContextProvider: Any?
 

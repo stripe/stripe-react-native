@@ -1189,8 +1189,11 @@ class StripeSdkModule(
     configuration: ReadableMap,
     promise: Promise,
   ) {
-    bindInstalledClient()
-    promise.resolve(null)
+    paymentsOrResolveMissing(promise)?.createEmbeddedPaymentElement(
+      intentConfig,
+      configuration,
+      promise,
+    )
   }
 
   @ReactMethod
@@ -1198,8 +1201,7 @@ class StripeSdkModule(
     viewTag: Double,
     promise: Promise,
   ) {
-    bindInstalledClient()
-    // No-op on Android. JS dispatches confirm through the view command instead.
+    paymentsOrResolveMissing(promise)?.confirmEmbeddedPaymentElement(viewTag, promise)
   }
 
   @ReactMethod
@@ -1207,12 +1209,7 @@ class StripeSdkModule(
     intentConfig: ReadableMap,
     promise: Promise,
   ) {
-    promise.resolve(
-      createError(
-        ErrorType.Failed.toString(),
-        "not supported on Android; use the hook's update",
-      ),
-    )
+    paymentsOrResolveMissing(promise)?.updateEmbeddedPaymentElement(intentConfig, promise)
   }
 
   @ReactMethod
@@ -1220,7 +1217,7 @@ class StripeSdkModule(
     viewTag: Double,
     promise: Promise,
   ) {
-    // No-op on Android. JS dispatches clear through the view command instead.
+    paymentsOrResolveMissing(promise)?.clearEmbeddedPaymentOption(viewTag, promise)
   }
 
   @ReactMethod
