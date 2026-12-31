@@ -15,6 +15,7 @@ import type {
   HandleNextActionForSetupResult,
   HandleNextActionResult,
   InitPaymentSheetResult,
+  LinkController,
   PaymentIntent,
   PaymentMethod,
   PaymentSheet,
@@ -195,6 +196,21 @@ export interface Spec extends TurboModule {
       error?: string;
     }>
   ): Promise<void>;
+
+  // LinkController - Private Preview
+
+  /** @PrivatePreview */
+  initLinkController(
+    params: UnsafeObject<LinkController.Configuration>
+  ): Promise<UnsafeObject<LinkController.InitResult>>;
+
+  /** @PrivatePreview */
+  presentLinkController(): Promise<UnsafeObject<LinkController.PresentResult>>;
+
+  /** @PrivatePreview */
+  confirmLinkControllerSetupIntent(
+    params: UnsafeObject<{ clientSecret: string }>
+  ): Promise<UnsafeObject<LinkController.ConfirmSetupIntentResult>>;
 
   /** @PrivatePreview */
   addListener: (eventType: string) => void;

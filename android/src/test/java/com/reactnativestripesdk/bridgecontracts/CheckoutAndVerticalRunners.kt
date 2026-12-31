@@ -151,10 +151,20 @@ internal object CheckoutAndVerticalRunners {
         onrampResult { module, promise -> module.getCryptoTokenDisplayData(token, promise) }
       },
       "StripeSdk.initLinkController" to ::initLinkController,
+      "StripePayments.initLinkController" to ::initLinkController,
       "StripeSdk.presentLinkController" to {
         val linked = linkedModuleResult { module, promise -> module.presentLinkController(promise) }
         BridgeRunners
           .moduleResult { module, promise -> module.presentLinkController(promise) }
+          .with("completed" to linked.result)
+      },
+      "StripePayments.presentLinkController" to {
+        val linked =
+          linkedConfiguredModules { _, paymentsModule, promise ->
+            paymentsModule.presentLinkController(promise)
+          }
+        BridgeRunners
+          .paymentsModuleResult { module, promise -> module.presentLinkController(promise) }
           .with("completed" to linked.result)
       },
       "StripeSdk.confirmLinkControllerSetupIntent" to { fixture ->
@@ -162,6 +172,16 @@ internal object CheckoutAndVerticalRunners {
         val linked = linkedModuleResult { module, promise -> module.confirmLinkControllerSetupIntent(params, promise) }
         BridgeRunners
           .moduleResult { module, promise -> module.confirmLinkControllerSetupIntent(params, promise) }
+          .with("controller" to mapOf("clientSecret" to linked.confirmedClientSecret), "completed" to linked.result)
+      },
+      "StripePayments.confirmLinkControllerSetupIntent" to { fixture ->
+        val params = requireNotNull(fixture.map("params"))
+        val linked =
+          linkedConfiguredModules { _, paymentsModule, promise ->
+            paymentsModule.confirmLinkControllerSetupIntent(params, promise)
+          }
+        BridgeRunners
+          .paymentsModuleResult { module, promise -> module.confirmLinkControllerSetupIntent(params, promise) }
           .with("controller" to mapOf("clientSecret" to linked.confirmedClientSecret), "completed" to linked.result)
       },
     )
@@ -177,9 +197,64 @@ internal object CheckoutAndVerticalRunners {
    * presenter completes every flow with a card; the result is what the module resolves with.
    */
   private fun linkedModuleResult(call: (StripeSdkModule, FakePromise) -> Unit): Linked {
-    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    return linkedConfiguredModules { module, _, promise -> call(module, promise) }
+  }
+
+  private fun linkedConfiguredModules(
+    call: (StripeSdkModule, StripePaymentsModule, FakePromise) -> Unit,
+  ): Linked {
+    lateinit var module: StripeSdkModule
+    lateinit var paymentsModule: StripePaymentsModule
+    val context = linkPaymentsContext({ module }, { paymentsModule })
     val host = Robolectric.buildActivity(ComponentActivity::class.java).setup()
     context.onHostResume(host.get())
+    val recording = recordingLinkController()
+    val manager = LinkControllerManager(context, BridgeRunners.PUBLISHABLE_KEY, null)
+    setPrivateField(manager, "linkController", recording.controller)
+    manager.configure(JavaOnlyMap.of("merchantDisplayName", "Bridge Contracts, Inc."), FakePromise())
+    shadowOf(Looper.getMainLooper()).idle()
+    module = StripeSdkModule(context)
+    paymentsModule = StripePaymentsModule(context)
+    setPrivateField(paymentsModule, "linkControllerManager", manager)
+    val promise = FakePromise()
+    try {
+      call(module, paymentsModule, promise)
+      shadowOf(Looper.getMainLooper()).idle()
+      return Linked(BridgeRunners.settledValue(promise), recording.confirmedClientSecret)
+    } finally {
+      module.invalidate()
+      paymentsModule.invalidate()
+      context.onHostPause()
+      context.onHostDestroy()
+      host.pause().stop().destroy()
+    }
+  }
+
+  private fun linkPaymentsContext(
+    module: () -> StripeSdkModule,
+    paymentsModule: () -> StripePaymentsModule,
+  ): BridgeReactContext =
+    object : BridgeReactContext(RuntimeEnvironment.getApplication()) {
+      override fun <T : com.facebook.react.bridge.NativeModule> getNativeModule(
+        nativeModuleInterface: Class<T>,
+      ): T? =
+        when {
+          nativeModuleInterface.isInstance(module()) -> nativeModuleInterface.cast(module())
+          nativeModuleInterface.isInstance(paymentsModule()) ->
+            nativeModuleInterface.cast(paymentsModule())
+          else -> null
+        }
+    }
+
+  private class RecordingLink(
+    val controller: LinkController,
+    private val confirmedClientSecretRef: () -> Any?,
+  ) {
+    val confirmedClientSecret: Any?
+      get() = confirmedClientSecretRef()
+  }
+
+  private fun recordingLinkController(): RecordingLink {
     val paymentMethod = requireNotNull(PaymentMethod.fromJson(JSONObject(LINK_PAYMENT_METHOD)))
     var presentCallback: LinkController.PresentCallback? = null
     var confirmCallback: LinkController.ConfirmSetupIntentCallback? = null
@@ -216,23 +291,7 @@ internal object CheckoutAndVerticalRunners {
           else -> RETURNS_DEFAULTS.answer(invocation)
         }
       }
-    val manager = LinkControllerManager(context, BridgeRunners.PUBLISHABLE_KEY, null)
-    setPrivateField(manager, "linkController", controller)
-    manager.configure(JavaOnlyMap.of("merchantDisplayName", "Bridge Contracts, Inc."), FakePromise())
-    shadowOf(Looper.getMainLooper()).idle()
-    val module = StripeSdkModule(context)
-    setPrivateField(module, "linkControllerManager", manager)
-    val promise = FakePromise()
-    try {
-      call(module, promise)
-      shadowOf(Looper.getMainLooper()).idle()
-      return Linked(BridgeRunners.settledValue(promise), confirmedClientSecret)
-    } finally {
-      module.invalidate()
-      context.onHostPause()
-      context.onHostDestroy()
-      host.pause().stop().destroy()
-    }
+    return RecordingLink(controller) { confirmedClientSecret }
   }
 
   private const val LINK_PAYMENT_METHOD =

@@ -8,6 +8,7 @@
 import Foundation
 import React
 @_spi(LinkControllerPreview) import StripePaymentSheet
+import UIKit
 
 @MainActor protocol LinkControllerBridging: AnyObject {
     var paymentMethodPreview: LinkController.PaymentMethodPreview? { get }
@@ -177,7 +178,7 @@ extension StripeSdkImpl {
 
         func parseColor(_ hex: Any??) -> UIColor? {
             guard let str = hex as? String else { return nil }
-            return UIColor(hexString: str)
+            return StripeHexColor.make(str)
         }
 
         func traitColor(light: Any??, dark: Any??) -> UIColor? {

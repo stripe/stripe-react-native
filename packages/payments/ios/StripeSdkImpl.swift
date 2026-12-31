@@ -3,7 +3,7 @@ import PassKit
 import React
 @_spi(ReactNativeSDK) import StripeCore
 @_spi(ReactNativeSDK) import StripePayments
-@_spi(ReactNativeSDK) @_spi(CardFundingFilteringPrivatePreview) import StripePaymentSheet
+@_spi(LinkControllerPreview) @_spi(ReactNativeSDK) @_spi(CardFundingFilteringPrivatePreview) import StripePaymentSheet
 import StripeReactNativeCore
 import UIKit
 
@@ -56,6 +56,24 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     var setupIntentClientSecretForCustomerAttachCallback: ((String) -> Void)?
     var clientSecretProviderSetupIntentClientSecretCallback: ((String) -> Void)?
     @MainActor var customerSessionRequests: CustomerSessionRequestRegistry?
+
+    // LinkController - Private Preview
+    var linkController: LinkControllerBridging?
+    var linkControllerEmail: String?
+    var linkControllerPhone: String?
+    var createLinkController: (
+        LinkAppearance?,
+        LinkConfiguration,
+        @escaping (Result<LinkControllerBridging, Error>) -> Void
+    ) -> Void = { appearance, configuration, completion in
+        LinkController.create(
+            apiClient: STPAPIClient.shared,
+            appearance: appearance,
+            configuration: configuration
+        ) { result in
+            completion(result.map { $0 as LinkControllerBridging })
+        }
+    }
 
     var confirmPaymentResolver: RCTPromiseResolveBlock?
     var confirmPaymentClientSecret: String?

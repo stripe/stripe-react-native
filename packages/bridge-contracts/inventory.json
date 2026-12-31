@@ -119,5 +119,16 @@
   "StripeSdk.confirmLinkControllerSetupIntent": { "family": "link-controller" },
   "StripeSdk.confirmLinkControllerSetupIntent#result": {
     "family": "link-controller"
+  },
+  "StripePayments.initLinkController": { "family": "link-controller" },
+  "StripePayments.initLinkController#result": { "family": "link-controller" },
+  "StripePayments.presentLinkController#result": {
+    "family": "link-controller"
+  },
+  "StripePayments.confirmLinkControllerSetupIntent": {
+    "family": "link-controller"
+  },
+  "StripePayments.confirmLinkControllerSetupIntent#result": {
+    "family": "link-controller"
   }
 }

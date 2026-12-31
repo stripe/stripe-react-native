@@ -12,9 +12,9 @@ import StripeReactNativePayments
 import UIKit
 #if canImport(StripeCryptoOnramp)
 @_spi(CryptoOnrampAlpha) import StripeCryptoOnramp
-@_spi(LinkControllerPreview) @_spi(CryptoOnrampAlpha) @_spi(ReactNativeSDK) @_spi(AppearanceAPIAdditionsPreview) import StripePaymentSheet
+@_spi(CryptoOnrampAlpha) @_spi(ReactNativeSDK) @_spi(AppearanceAPIAdditionsPreview) import StripePaymentSheet
 #else
-@_spi(LinkControllerPreview) @_spi(ReactNativeSDK) import StripePaymentSheet
+@_spi(ReactNativeSDK) import StripePaymentSheet
 #endif
 
 @available(iOS 13.0, *)
@@ -89,24 +89,6 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     var applePayShippingMethods: [PKShippingMethod] = []
     var applePayShippingAddressErrors: [Error]?
     var applePayCouponCodeErrors: [Error]?
-
-    // LinkController - Private Preview
-    var linkController: LinkControllerBridging?
-    var linkControllerEmail: String?
-    var linkControllerPhone: String?
-    var createLinkController: (
-        LinkAppearance?,
-        LinkConfiguration,
-        @escaping (Result<LinkControllerBridging, Error>) -> Void
-    ) -> Void = { appearance, configuration, completion in
-        LinkController.create(
-            apiClient: STPAPIClient.shared,
-            appearance: appearance,
-            configuration: configuration
-        ) { result in
-            completion(result.map { $0 as LinkControllerBridging })
-        }
-    }
 
 #if canImport(StripeCryptoOnramp)
     var cryptoOnrampCoordinator: CryptoOnrampCoordinating?
