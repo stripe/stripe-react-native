@@ -29,6 +29,9 @@
 * [Fixed] When two custom payment method confirmations overlap, each one now completes from the result sent with its request id.
 * [Fixed] Android: `PaymentMethodMessagingElement` now rejects a non-integer `amount` instead of truncating it.
 * [Fixed] iOS: `PaymentMethodMessagingElement` now rejects a non-integer `amount`, drops unknown `paymentMethodTypes`, and reapplies its props after the native view is recycled.
+* [Fixed] iOS: a second `confirmPayment` started while one is open no longer drops the first result, and `confirmPayment`, `confirmSetupIntent`, `handleNextAction`, and `handleNextActionForSetup` return Failed with `A payment confirmation is already in progress.` when called while another of them is still open.
+* [Fixed] iOS: `confirmPayment`, `confirmSetupIntent`, `handleNextAction`, `handleNextActionForSetup`, `retrievePaymentIntent`, `retrieveSetupIntent`, `createPaymentMethod`, and `createTokenForCVCUpdate` report that Stripe has not been initialized when the process client is missing, even if a previous publishable key is still set.
+* [Fixed] iOS: when Stripe reports success without returning the intent, `confirmPayment`, `confirmSetupIntent`, `handleNextAction`, and `handleNextActionForSetup` return Failed with a message to check its status before retrying. Before, `confirmSetupIntent` crashed and the others never finished.
 * [Fixed] Android: `confirmPayment`, `confirmSetupIntent`, `handleNextAction`, and `handleNextActionForSetup` now return a `Failed` error that says to check the intent status before retrying if the host activity is destroyed while the confirmation is open, and a second confirmation started while one is open now returns Failed.
 
 ## 0.88.1 - 2026-12-22
