@@ -354,10 +354,10 @@ class EmbeddedPaymentElementViewManagerTest {
     val bridgeContext =
       object : BridgeReactContext(app) {
         override fun hasActiveReactInstance(): Boolean = true
-        private val stripeSdkModule by lazy { StripeSdkModule(this).also { it.initialize() } }
+        private val stripePaymentsModule by lazy { StripePaymentsModule(this) }
 
         override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? =
-          nativeModuleInterface.cast(stripeSdkModule)
+          nativeModuleInterface.cast(stripePaymentsModule)
 
         override fun <T : JavaScriptModule> getJSModule(jsInterface: Class<T>): T =
           requireNotNull(

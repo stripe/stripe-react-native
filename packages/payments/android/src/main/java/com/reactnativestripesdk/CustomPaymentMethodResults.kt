@@ -3,7 +3,7 @@ package com.reactnativestripesdk
 import com.facebook.react.bridge.ReadableMap
 import com.stripe.android.paymentelement.CustomPaymentMethodResult
 
-internal fun customPaymentMethodResultFromJs(resultFromJs: ReadableMap): CustomPaymentMethodResult {
+fun customPaymentMethodResultFromJs(resultFromJs: ReadableMap): CustomPaymentMethodResult {
   val status = resultFromJs.getString("status")
   return when (status) {
     "completed" ->
@@ -19,7 +19,7 @@ internal fun customPaymentMethodResultFromJs(resultFromJs: ReadableMap): CustomP
   }
 }
 
-internal fun customPaymentMethodResultFromFailure(error: CallbackRegistryException): CustomPaymentMethodResult =
+fun customPaymentMethodResultFromFailure(error: CallbackRegistryException): CustomPaymentMethodResult =
   CustomPaymentMethodResult.failed(
     displayMessage = error.message ?: "Custom payment failed",
   )

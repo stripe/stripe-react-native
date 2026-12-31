@@ -10,10 +10,12 @@ import com.facebook.react.ReactActivity
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.module.annotations.ReactModule
 import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.utils.DefaultActivityLifecycleCallbacks
+import kotlinx.coroutines.CompletableDeferred
 
 @ReactModule(name = StripePaymentsModule.NAME)
 class StripePaymentsModule(
@@ -27,8 +29,17 @@ class StripePaymentsModule(
   var cardFormView: CardFormView? = null
   var composeCompatView: StripeAbstractComposeView.CompatView? = null
 
+  // Root intentCreationCallback, confirmationTokenCreationCallback, and
+  // customPaymentMethodResultCallback complete these, because the Embedded
+  // view looks up this module after the move.
+  var embeddedIntentCreationCallback = CompletableDeferred<ReadableMap>()
+  var embeddedConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
+  val customPaymentMethodResults = CallbackRegistry<ReadableMap>()
+  val eventEmitter: EventEmitterCompat by lazy { EventEmitterCompat(reactApplicationContext) }
+
   override fun invalidate() {
     application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
+    customPaymentMethodResults.failAll("Stripe SDK was invalidated.")
     super.invalidate()
   }
 

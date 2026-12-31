@@ -98,6 +98,29 @@ class CustomPaymentMethodCallbackTest {
     }
 
   @Test
+  fun invalidateSucceedsWhenTheContextOnlyVendsTheRootModule() =
+    runBlocking {
+      lateinit var created: StripeSdkModule
+      val context =
+        object : BridgeReactContext(RuntimeEnvironment.getApplication()) {
+          override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? =
+            if (nativeModuleInterface.isInstance(created)) {
+              nativeModuleInterface.cast(created)
+            } else {
+              null
+            }
+        }
+      created = StripeSdkModule(context)
+      val pending = created.customPaymentMethodResults.begin("waiting")
+
+      created.invalidate()
+
+      val error = runCatching { pending.await() }.exceptionOrNull()
+      assertThat(error).isInstanceOf(CallbackRegistryException::class.java)
+      assertThat(error?.message).isEqualTo("Stripe SDK was invalidated.")
+    }
+
+  @Test
   fun paymentSheetConfirmEventIncludesRequestId() {
     ConfirmEventFixture().use { fixture ->
       val manager = PaymentSheetManager(fixture.context, JavaOnlyMap(), FakePromise())
@@ -134,6 +157,36 @@ class CustomPaymentMethodCallbackTest {
     }
   }
 
+  @Test
+  fun rootCustomPaymentMethodResultCallbackCompletesPaymentsWaiter() =
+    runBlocking {
+      ConfirmEventFixture().use { fixture ->
+        val pending = fixture.paymentsModule.customPaymentMethodResults.begin("waiting")
+
+        fixture.module.customPaymentMethodResultCallback(
+          JavaOnlyMap.of("status", "completed", "requestId", "waiting"),
+          FakePromise(),
+        )
+
+        assertThat(pending.await().getString("status")).isEqualTo("completed")
+        fixture.module.invalidate()
+      }
+    }
+
+  @Test
+  fun paymentsModuleInvalidateFailsPendingWaiter() =
+    runBlocking {
+      ConfirmEventFixture().use { fixture ->
+        val pending = fixture.paymentsModule.customPaymentMethodResults.begin("waiting")
+
+        fixture.paymentsModule.invalidate()
+
+        val error = runCatching { pending.await() }.exceptionOrNull()
+        assertThat(error).isInstanceOf(CallbackRegistryException::class.java)
+        assertThat(error?.message).isEqualTo("Stripe SDK was invalidated.")
+      }
+    }
+
   private fun module(): StripeSdkModule =
     StripeSdkModule(BridgeReactContext(RuntimeEnvironment.getApplication()))
 
@@ -143,6 +196,7 @@ class CustomPaymentMethodCallbackTest {
 
     val context: BridgeReactContext
     val module: StripeSdkModule
+    val paymentsModule: StripePaymentsModule
     val themedContext: ThemedReactContext
 
     private val emitter =
@@ -177,12 +231,19 @@ class CustomPaymentMethodCallbackTest {
       val app = RuntimeEnvironment.getApplication()
       DisplayMetricsHolder.initDisplayMetricsIfNotInitialized(app)
       lateinit var createdModule: StripeSdkModule
+      lateinit var createdPaymentsModule: StripePaymentsModule
       context =
         object : BridgeReactContext(app) {
           override fun hasActiveReactInstance(): Boolean = true
 
           override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? =
-            nativeModuleInterface.cast(createdModule)
+            when {
+              nativeModuleInterface.isInstance(createdModule) ->
+                nativeModuleInterface.cast(createdModule)
+              nativeModuleInterface.isInstance(createdPaymentsModule) ->
+                nativeModuleInterface.cast(createdPaymentsModule)
+              else -> null
+            }
 
           override fun <T : JavaScriptModule> getJSModule(jsInterface: Class<T>): T =
             requireNotNull(
@@ -196,7 +257,9 @@ class CustomPaymentMethodCallbackTest {
             )
         }
       createdModule = StripeSdkModule(context)
+      createdPaymentsModule = StripePaymentsModule(context)
       module = createdModule
+      paymentsModule = createdPaymentsModule
       val themed =
         ContextThemeWrapper(app, com.google.android.material.R.style.Theme_MaterialComponents_Light)
       themedContext = ThemedReactContext(context, themed, null, -1)

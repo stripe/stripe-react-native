@@ -5,6 +5,7 @@ import androidx.fragment.app.FragmentActivity
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyArray
 import com.facebook.react.bridge.JavaOnlyMap
+import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
 import com.google.common.truth.Truth.assertThat
@@ -30,7 +31,7 @@ import org.robolectric.util.ReflectionHelpers
 class StripeSdkModulePromiseTest {
   @Test
   fun updateEmbeddedPaymentElement_resolvesFailedInsteadOfHanging() = runTest {
-    runWithModule { module ->
+    runWithModule { module, _ ->
       val promise = FakePromise()
       module.updateEmbeddedPaymentElement(JavaOnlyMap(), promise)
       val result = promise.resolveCalls.awaitItem().value as ReadableMap
@@ -43,7 +44,7 @@ class StripeSdkModulePromiseTest {
 
   @Test
   fun dismissPlatformPay_resolvesFalse() = runTest {
-    runWithModule { module ->
+    runWithModule { module, _ ->
       val promise = FakePromise()
       module.dismissPlatformPay(promise)
       assertThat(promise.resolveCalls.awaitItem().value).isEqualTo(false)
@@ -53,7 +54,7 @@ class StripeSdkModulePromiseTest {
 
   @Test
   fun updatePlatformPaySheet_resolvesEmptyMap() = runTest {
-    runWithModule { module ->
+    runWithModule { module, _ ->
       val promise = FakePromise()
       module.updatePlatformPaySheet(null, null, null, promise)
       val result = promise.resolveCalls.awaitItem().value as ReadableMap
@@ -64,30 +65,30 @@ class StripeSdkModulePromiseTest {
 
   @Test
   fun intentCreationCallback_resolvesNullWhenOnlyEmbeddedIsWaiting() = runTest {
-    runWithModule { module ->
+    runWithModule { module, paymentsModule ->
       val promise = FakePromise()
       module.intentCreationCallback(JavaOnlyMap.of("clientSecret", "pi_secret"), promise)
       assertThat(promise.resolveCalls.awaitItem().value).isNull()
       promise.ensureAllEventsConsumed()
-      assertThat(module.embeddedIntentCreationCallback.isCompleted).isTrue()
+      assertThat(paymentsModule.embeddedIntentCreationCallback.isCompleted).isTrue()
     }
   }
 
   @Test
   fun confirmationTokenCreationCallback_resolvesNullWhenOnlyEmbeddedIsWaiting() = runTest {
-    runWithModule { module ->
+    runWithModule { module, paymentsModule ->
       val promise = FakePromise()
       module.confirmationTokenCreationCallback(JavaOnlyMap.of("clientSecret", "ct_secret"), promise)
       assertThat(promise.resolveCalls.awaitItem().value).isNull()
       promise.ensureAllEventsConsumed()
-      assertThat(module.embeddedConfirmationTokenCreationCallback.isCompleted).isTrue()
+      assertThat(paymentsModule.embeddedConfirmationTokenCreationCallback.isCompleted).isTrue()
       assertThat(module.paymentSheetConfirmationTokenCreationCallback.isCompleted).isTrue()
     }
   }
 
   @Test
   fun customerAdapterCallbacks_resolveOnceAfterComplete() = runTest {
-    runWithModule { module ->
+    runWithModule { module, _ ->
       val adapter = mock(ReactNativeCustomerAdapter::class.java)
       val fetchDeferred = CompletableDeferred<List<PaymentMethod>>()
       val attachDeferred = CompletableDeferred<PaymentMethod>()
@@ -144,7 +145,7 @@ class StripeSdkModulePromiseTest {
 
   @Test
   fun customerAdapterAttachAndDetach_decodeFailuresSettleFailed() = runTest {
-    runWithModule { module ->
+    runWithModule { module, _ ->
       val adapter = mock(ReactNativeCustomerAdapter::class.java)
       val attachDeferred = CompletableDeferred<PaymentMethod>()
       val detachDeferred = CompletableDeferred<PaymentMethod>()
@@ -221,13 +222,26 @@ class StripeSdkModulePromiseTest {
     promise.ensureAllEventsConsumed()
   }
 
-  private suspend fun runWithModule(block: suspend (StripeSdkModule) -> Unit) {
-    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-    val module = StripeSdkModule(context)
+  private suspend fun runWithModule(block: suspend (StripeSdkModule, StripePaymentsModule) -> Unit) {
+    lateinit var module: StripeSdkModule
+    lateinit var paymentsModule: StripePaymentsModule
+    val context =
+      object : BridgeReactContext(RuntimeEnvironment.getApplication()) {
+        override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? =
+          when {
+            nativeModuleInterface.isInstance(module) -> nativeModuleInterface.cast(module)
+            nativeModuleInterface.isInstance(paymentsModule) ->
+              nativeModuleInterface.cast(paymentsModule)
+            else -> null
+          }
+      }
+    module = StripeSdkModule(context)
+    paymentsModule = StripePaymentsModule(context)
     try {
-      block(module)
+      block(module, paymentsModule)
     } finally {
       module.invalidate()
+      paymentsModule.invalidate()
       shadowOf(Looper.getMainLooper()).idle()
       context.destroy()
     }
