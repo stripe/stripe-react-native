@@ -65,6 +65,7 @@ import type { OnrampConfig } from './api/onrampBackend';
 import CryptoOnrampFlow from './screens/Onramp/CryptoOnrampFlow';
 import RegisterCryptoUserScreen from './screens/Onramp/RegisterCryptoUserScreen';
 import PaymentMethodMessagingElementScreen from './screens/PaymentMethodMessagingElementScreen';
+import PaymentsMessagingElementScreen from './screens/PaymentsMessagingElementScreen';
 import LinkControllerScreen from './screens/LinkControllerScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -130,6 +131,7 @@ export type RootStackParamList = {
   CryptoOnrampFlow: OnrampConfig;
   RegisterCryptoUserScreen: undefined;
   PaymentMethodMessagingElementScreen: undefined;
+  PaymentsMessagingElementScreen: undefined;
   LinkControllerScreen: undefined;
 };
 
@@ -358,6 +360,10 @@ export default function App() {
           <Stack.Screen
             name="PaymentMethodMessagingElementScreen"
             component={PaymentMethodMessagingElementScreen}
+          />
+          <Stack.Screen
+            name="PaymentsMessagingElementScreen"
+            component={PaymentsMessagingElementScreen}
           />
           <Stack.Screen
             name="LinkControllerScreen"
