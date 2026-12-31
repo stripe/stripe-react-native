@@ -1407,7 +1407,7 @@ class StripePaymentsModule(
   // LinkController - Private Preview
 
   @ReactMethod
-  fun initLinkController(
+  override fun initLinkController(
     params: ReadableMap,
     promise: Promise,
   ) {
@@ -1424,7 +1424,7 @@ class StripePaymentsModule(
   }
 
   @ReactMethod
-  fun presentLinkController(promise: Promise) {
+  override fun presentLinkController(promise: Promise) {
     bindInstalledClient()
     val manager = linkControllerManager
     if (manager == null) {
@@ -1437,7 +1437,7 @@ class StripePaymentsModule(
   }
 
   @ReactMethod
-  fun confirmLinkControllerSetupIntent(
+  override fun confirmLinkControllerSetupIntent(
     params: ReadableMap,
     promise: Promise,
   ) {

@@ -99,55 +99,76 @@ extension BridgeRunners {
             }
         },
         "StripeSdk.initLinkController": { fixture in
-            let params = try require(fixture.dictionary("params"), "params")
-            // LinkController.create loads an elements session, so the module creates a recording
-            // controller instead; the roots are what the module passes to create.
-            let sdk = StripeReactNativePayments.StripeSdkImpl()
-            let controller = RecordingLinkController()
-            var created: (appearance: LinkAppearance?, configuration: LinkConfiguration)?
-            sdk.createLinkController = { appearance, configuration, completion in
-                created = (appearance, configuration)
-                completion(.success(controller))
-            }
-            let resolution = Resolution()
-            sdk.initLinkController(params, resolver: resolution.resolve, rejecter: resolution.reject)
-            return BridgeObservation(roots: [
-                "configuration": created?.configuration as Any,
-                "appearance": created?.appearance as Any,
-                "result": resolution.wait().result,
-            ])
+            try initLinkController(fixture)
+        },
+        "StripePayments.initLinkController": { fixture in
+            try initLinkController(fixture)
         },
         "StripeSdk.presentLinkController": { _ in
-            let observation = paymentsModuleResult { sdk, resolution in
-                sdk.presentLinkController(resolution.resolve, rejecter: resolution.reject)
-            }
-            let sdk = StripeReactNativePayments.StripeSdkImpl()
-            sdk.linkController = RecordingLinkController()
-            let presented = Resolution()
-            sdk.presentLinkController(presented.resolve, rejecter: presented.reject)
-            return BridgeObservation(roots: observation.roots.merging([
-                "completed": presented.wait().result,
-            ]) { first, _ in first })
+            presentLinkController()
+        },
+        "StripePayments.presentLinkController": { _ in
+            presentLinkController()
         },
         "StripeSdk.confirmLinkControllerSetupIntent": { fixture in
-            let params = try require(fixture.dictionary("params"), "params")
-            let observation = paymentsModuleResult { sdk, resolution in
-                sdk.confirmLinkControllerSetupIntent(params, resolver: resolution.resolve, rejecter: resolution.reject)
-            }
-            // A configured controller needs the network, so a module holding a recording one
-            // shows the client secret the module hands it.
-            let controller = RecordingLinkController()
-            let sdk = StripeReactNativePayments.StripeSdkImpl()
-            sdk.linkController = controller
-            let confirmed = Resolution()
-            sdk.confirmLinkControllerSetupIntent(params, resolver: confirmed.resolve, rejecter: confirmed.reject)
-            let completed = confirmed.wait().result
-            return BridgeObservation(roots: observation.roots.merging([
-                "controller": ["clientSecret": controller.confirmedClientSecret as Any] as NSDictionary,
-                "completed": completed,
-            ]) { first, _ in first })
+            try confirmLinkControllerSetupIntent(fixture)
+        },
+        "StripePayments.confirmLinkControllerSetupIntent": { fixture in
+            try confirmLinkControllerSetupIntent(fixture)
         },
     ].merging(onrampRunners) { first, _ in first }
+
+    private static func initLinkController(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let params = try require(fixture.dictionary("params"), "params")
+        // LinkController.create loads an elements session, so the module creates a recording
+        // controller instead; the roots are what the module passes to create.
+        let sdk = StripeReactNativePayments.StripeSdkImpl()
+        let controller = RecordingLinkController()
+        var created: (appearance: LinkAppearance?, configuration: LinkConfiguration)?
+        sdk.createLinkController = { appearance, configuration, completion in
+            created = (appearance, configuration)
+            completion(.success(controller))
+        }
+        let resolution = Resolution()
+        sdk.initLinkController(params, resolver: resolution.resolve, rejecter: resolution.reject)
+        return BridgeObservation(roots: [
+            "configuration": created?.configuration as Any,
+            "appearance": created?.appearance as Any,
+            "result": resolution.wait().result,
+        ])
+    }
+
+    private static func presentLinkController() -> BridgeObservation {
+        let observation = paymentsModuleResult { sdk, resolution in
+            sdk.presentLinkController(resolution.resolve, rejecter: resolution.reject)
+        }
+        let sdk = StripeReactNativePayments.StripeSdkImpl()
+        sdk.linkController = RecordingLinkController()
+        let presented = Resolution()
+        sdk.presentLinkController(presented.resolve, rejecter: presented.reject)
+        return BridgeObservation(roots: observation.roots.merging([
+            "completed": presented.wait().result,
+        ]) { first, _ in first })
+    }
+
+    private static func confirmLinkControllerSetupIntent(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let params = try require(fixture.dictionary("params"), "params")
+        let observation = paymentsModuleResult { sdk, resolution in
+            sdk.confirmLinkControllerSetupIntent(params, resolver: resolution.resolve, rejecter: resolution.reject)
+        }
+        // A configured controller needs the network, so a module holding a recording one
+        // shows the client secret the module hands it.
+        let controller = RecordingLinkController()
+        let sdk = StripeReactNativePayments.StripeSdkImpl()
+        sdk.linkController = controller
+        let confirmed = Resolution()
+        sdk.confirmLinkControllerSetupIntent(params, resolver: confirmed.resolve, rejecter: confirmed.reject)
+        let completed = confirmed.wait().result
+        return BridgeObservation(roots: observation.roots.merging([
+            "controller": ["clientSecret": controller.confirmedClientSecret as Any] as NSDictionary,
+            "completed": completed,
+        ]) { first, _ in first })
+    }
 
     /// Creates the controller through createCheckout, with the checkout session endpoints
     /// answered by CheckoutTestFixtures; the configuration root is the mapper createCheckout calls.
