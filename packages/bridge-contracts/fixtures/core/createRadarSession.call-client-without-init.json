@@ -1,0 +1,17 @@
+{
+  "method": "StripeCoreSdk.createRadarSession",
+  "description": "createRadarSession with a client before any process client is installed resolves the not-initialized error and creates no API client for the call's key.",
+  "input": {
+    "client": {
+      "publishableKey": "pk_test_bridge_call_client",
+      "stripeAccountId": "acct_bridge_call_client"
+    }
+  },
+  "expect": {
+    "shared": {
+      "result.error.code": "Failed",
+      "result.error.message": "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.",
+      "callClientCreated": false
+    }
+  }
+}

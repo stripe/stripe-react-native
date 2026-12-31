@@ -3,7 +3,8 @@
   "description": "createRadarSession resolves the Radar session id from a successful native response.",
   "input": {
     "client": {
-      "publishableKey": "pk_test_bridge_contracts"
+      "publishableKey": "pk_test_bridge_process",
+      "stripeAccountId": "acct_bridge_process"
     }
   },
   "expect": {

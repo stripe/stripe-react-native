@@ -357,10 +357,9 @@ enum BridgeRunners {
             let resolution = Resolution()
             StripeSdkModule.shared.createRadarSession(client: client, resolver: resolution.resolve, rejecter: resolution.reject)
             let result = resolution.wait().result
-            let used = try require(recordedRadarClient, "the API client createRadarSession used")
             return BridgeObservation(roots: [
                 "result": result as Any,
-                "callClientCreated": used !== shared,
+                "callClientCreated": recordedRadarClient != nil && recordedRadarClient !== shared,
             ])
         }
     }

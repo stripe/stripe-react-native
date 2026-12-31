@@ -267,10 +267,10 @@ final class CoreConstantsTests: XCTestCase {
         XCTAssertTrue(message?.contains("not been initialized") == true)
     }
 
-    func test_createRadarSession_ignoresPassedKeyAndDoesNotUseSharedWhenHolderIsEmpty() {
+    func test_createRadarSession_passedKeyStillRequiresProcessClientWhenHolderIsEmpty() {
         StripeClientHolder.clear()
         STPAPIClient.shared.publishableKey = "pk_test_stale_shared"
-        let expectation = expectation(description: "radar ignores passed key")
+        let expectation = expectation(description: "radar passed key still needs process client")
         StripeSdkModule.shared.createRadarSession(
             client: [
                 "publishableKey": "pk_test_passed",
@@ -289,6 +289,108 @@ final class CoreConstantsTests: XCTestCase {
         )
         wait(for: [expectation], timeout: 2)
         XCTAssertNil(StripeClientHolder.process)
+    }
+
+    func test_createRadarSession_usesPassedClientWhenItDiffersFromProcess() {
+        withRecordedRadarClient(
+            processKey: "pk_test_radar_process",
+            processAccount: "acct_radar_process"
+        ) { recorded in
+            let expectation = expectation(description: "radar uses passed client")
+            StripeSdkModule.shared.createRadarSession(
+                client: [
+                    "publishableKey": "pk_test_radar_call",
+                    "stripeAccountId": "acct_radar_call",
+                ],
+                resolver: { _ in expectation.fulfill() },
+                rejecter: { _, _, _ in
+                    XCTFail("Radar call-client resolves; it does not reject")
+                    expectation.fulfill()
+                }
+            )
+            wait(for: [expectation], timeout: 2)
+            let used = recorded()
+            XCTAssertEqual(used?.publishableKey, "pk_test_radar_call")
+            XCTAssertEqual(used?.stripeAccount, "acct_radar_call")
+            XCTAssertFalse(used === STPAPIClient.shared)
+            XCTAssertEqual(STPAPIClient.shared.publishableKey, "pk_test_radar_process")
+            XCTAssertEqual(StripeClientHolder.process?.publishableKey, "pk_test_radar_process")
+        }
+    }
+
+    func test_createRadarSession_usesSharedWhenPassedClientMatchesProcess() {
+        withRecordedRadarClient(
+            processKey: "pk_test_radar_process",
+            processAccount: "acct_radar_process"
+        ) { recorded in
+            let expectation = expectation(description: "radar uses process client")
+            StripeSdkModule.shared.createRadarSession(
+                client: [
+                    "publishableKey": "pk_test_radar_process",
+                    "stripeAccountId": "acct_radar_process",
+                ],
+                resolver: { _ in expectation.fulfill() },
+                rejecter: { _, _, _ in
+                    XCTFail("Radar process-client resolves; it does not reject")
+                    expectation.fulfill()
+                }
+            )
+            wait(for: [expectation], timeout: 2)
+            XCTAssertTrue(recorded() === STPAPIClient.shared)
+            XCTAssertEqual(STPAPIClient.shared.stripeAccount, "acct_radar_process")
+        }
+    }
+
+    func test_createRadarSession_usesPassedAccountWhenKeyMatchesProcess() {
+        let savedLiveMode = STPAPIClient.shared.userKeyLiveMode
+        STPAPIClient.shared.userKeyLiveMode = false
+        defer { STPAPIClient.shared.userKeyLiveMode = savedLiveMode }
+        withRecordedRadarClient(
+            processKey: "pk_test_radar_process",
+            processAccount: "acct_radar_process"
+        ) { recorded in
+            let expectation = expectation(description: "radar uses passed account")
+            StripeSdkModule.shared.createRadarSession(
+                client: [
+                    "publishableKey": "pk_test_radar_process",
+                    "stripeAccountId": "acct_radar_call",
+                ],
+                resolver: { _ in expectation.fulfill() },
+                rejecter: { _, _, _ in
+                    XCTFail("Radar call-account resolves; it does not reject")
+                    expectation.fulfill()
+                }
+            )
+            wait(for: [expectation], timeout: 2)
+            let used = recorded()
+            XCTAssertEqual(used?.publishableKey, "pk_test_radar_process")
+            XCTAssertEqual(used?.stripeAccount, "acct_radar_call")
+            XCTAssertFalse(used === STPAPIClient.shared)
+            XCTAssertEqual(STPAPIClient.shared.stripeAccount, "acct_radar_process")
+            XCTAssertEqual(used?.userKeyLiveMode, false)
+        }
+    }
+
+    func test_createRadarSession_blankAccountMatchesProcessClientWithNoAccount() {
+        withRecordedRadarClient(
+            processKey: "pk_test_radar_process",
+            processAccount: nil
+        ) { recorded in
+            let expectation = expectation(description: "radar blank account uses process client")
+            StripeSdkModule.shared.createRadarSession(
+                client: [
+                    "publishableKey": "pk_test_radar_process",
+                    "stripeAccountId": "   ",
+                ],
+                resolver: { _ in expectation.fulfill() },
+                rejecter: { _, _, _ in
+                    XCTFail("Radar blank account resolves; it does not reject")
+                    expectation.fulfill()
+                }
+            )
+            wait(for: [expectation], timeout: 2)
+            XCTAssertTrue(recorded() === STPAPIClient.shared)
+        }
     }
 
     func test_createRadarSession_resolvesIdFromStubbedSdkSuccess() {
@@ -560,9 +662,45 @@ final class CoreConstantsTests: XCTestCase {
         XCTAssertNil(StripeClientHolder.process)
     }
 
+    /// Records the `STPAPIClient` that `createRadarSession` runs on.
+    private func withRecordedRadarClient(
+        processKey: String,
+        processAccount: String?,
+        run: (@escaping () -> STPAPIClient?) -> Void
+    ) {
+        let owner = NSObject()
+        XCTAssertTrue(
+            StripeClientHolder.installProcess(
+                .init(publishableKey: processKey, stripeAccountId: processAccount),
+                urlScheme: nil,
+                merchantIdentifier: nil,
+                owner: owner
+            )
+        )
+        let original = class_getInstanceMethod(
+            STPAPIClient.self,
+            NSSelectorFromString("createRadarSessionWithCompletion:")
+        )
+        let replacement = class_getInstanceMethod(
+            STPAPIClient.self,
+            #selector(STPAPIClient.coreConstants_recordRadarSession(_:))
+        )
+        XCTAssertNotNil(original)
+        XCTAssertNotNil(replacement)
+        method_exchangeImplementations(original!, replacement!)
+        CoreConstantsRadarRecord.client = nil
+        defer {
+            method_exchangeImplementations(original!, replacement!)
+            CoreConstantsRadarRecord.client = nil
+            StripeClientHolder.clear()
+        }
+        run { CoreConstantsRadarRecord.client }
+    }
+
     /// Installs a process client and stubs `STPAPIClient.shared`, the Radar client
-    /// `radarAPIClient()` already returns. Fraud-detection ids are seeded so the
-    /// SDK does not need a live telemetry round trip before `radar/session`.
+    /// used when no client is passed or the passed client matches. Fraud-detection
+    /// ids are seeded so the SDK does not need a live telemetry round trip before
+    /// `radar/session`.
     private func withStubbedRadarAPI(
         status: Int,
         body: [String: Any],
@@ -719,5 +857,17 @@ public final class StripeCoreSdkBridgeChecks: NSObject {
     @objc(clearProcessClient)
     public static func clearProcessClient() {
         StripeClientHolder.clear()
+    }
+}
+
+private enum CoreConstantsRadarRecord {
+    static var client: STPAPIClient?
+}
+
+private extension STPAPIClient {
+    @objc(coreConstants_recordRadarSession:)
+    func coreConstants_recordRadarSession(_ completion: @escaping STPRadarSessionCompletionBlock) {
+        CoreConstantsRadarRecord.client = self
+        completion(STPRadarSession.decodedObject(fromAPIResponse: ["id": "rse_core_constants"]), nil)
     }
 }

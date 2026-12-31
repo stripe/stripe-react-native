@@ -6,6 +6,7 @@ import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.JavaScriptModule
 import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.FakePromise
@@ -26,6 +27,7 @@ import com.stripe.android.exception.CardException
 import com.stripe.android.model.RadarSession
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockConstruction
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -34,7 +36,7 @@ import org.robolectric.util.ReflectionHelpers
 /**
  * One runner per bridge method. Each calls the production mapper with the
  * fixture input and returns the objects the assertion keys resolve against.
- * Per-call client arguments are not passed to these runners.
+ * Radar call-client fixtures pass the fixture client. Other runners still omit it.
  */
 internal object BridgeRunners {
   val forMethod: Map<String, (BridgeFixture) -> BridgeObservation> by lazy {
@@ -303,6 +305,11 @@ internal object BridgeRunners {
   }
 
   private fun createRadarSession(fixture: BridgeFixture): BridgeObservation {
+    fixture.map("client")?.let { client ->
+      if (fixture.name.contains("call-client")) {
+        return createRadarSessionForClient(fixture, client)
+      }
+    }
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
     val module = com.reactnativestripe.core.StripeSdkModule(context)
     val promise = FakePromise()
@@ -331,7 +338,8 @@ internal object BridgeRunners {
               radarStripe { callback ->
                 callback.onSuccess(RadarSession("rse_bridge_contracts"))
               },
-            stripeAccountId = "acct_bridge",
+            publishableKey = "pk_test_bridge_process",
+            stripeAccountId = "acct_bridge_process",
           )
           context.onHostResume(requireNotNull(host).get())
         }
@@ -345,7 +353,7 @@ internal object BridgeRunners {
         }
         else -> error("unsupported createRadarSession fixture ${fixture.name}")
       }
-      module.createRadarSession(null, promise)
+      module.createRadarSession(fixture.map("client"), promise)
       shadowOf(Looper.getMainLooper()).idle()
       return BridgeObservation(roots = mapOf("result" to settledValue(promise)))
     } finally {
@@ -353,6 +361,112 @@ internal object BridgeRunners {
       setHolderFields(saved.stripe, saved.publishableKey, saved.stripeAccountId)
       ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
     }
+  }
+
+  private fun createRadarSessionForClient(
+    fixture: BridgeFixture,
+    client: ReadableMap,
+  ): BridgeObservation =
+    if (fixture.name.endsWith("without-init.json")) {
+      createRadarSessionWithClientWithoutInit(client)
+    } else {
+      createRadarSessionWithClient(client)
+    }
+
+  private fun createRadarSessionWithClient(client: ReadableMap): BridgeObservation {
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val module = com.reactnativestripe.core.StripeSdkModule(context)
+    val promise = FakePromise()
+    val saved = StripeClientHolder.installed()
+    val savedGeneration = StripeClientHolder.snapshot().generation
+    val savedCleared = StripeClientHolder.snapshot().cleared
+    val savedConfiguration = runCatching { PaymentConfiguration.getInstance(context) }.getOrNull()
+    val host =
+      Robolectric.buildActivity(AppCompatActivity::class.java).apply {
+        get().setTheme(androidx.appcompat.R.style.Theme_AppCompat)
+        setup()
+      }
+    try {
+      StripeClientHolder.install(context, mock(Stripe::class.java), "pk_test_bridge_process", "acct_bridge_process")
+      context.onHostResume(host.get())
+      val radarClient = recordRadarClient { module.createRadarSession(client, promise) }
+      val installed = PaymentConfiguration.getInstance(context)
+      return BridgeObservation(
+        roots =
+          mapOf(
+            "result" to settledValue(promise),
+            "radarClient" to radarClient,
+            "installed" to
+              mapOf(
+                "publishableKey" to installed.publishableKey,
+                "stripeAccountId" to installed.stripeAccountId,
+              ),
+          ),
+      )
+    } finally {
+      host.pause().stop().destroy()
+      setHolderFields(saved.stripe, saved.publishableKey, saved.stripeAccountId)
+      ReflectionHelpers.setField(StripeClientHolder, "generation", savedGeneration)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
+      if (savedConfiguration == null) {
+        PaymentConfiguration.clearInstance()
+      } else {
+        PaymentConfiguration.init(
+          context,
+          savedConfiguration.publishableKey,
+          savedConfiguration.stripeAccountId,
+        )
+      }
+      module.invalidate()
+    }
+  }
+
+  private fun createRadarSessionWithClientWithoutInit(client: ReadableMap): BridgeObservation {
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val module = com.reactnativestripe.core.StripeSdkModule(context)
+    val promise = FakePromise()
+    val saved = StripeClientHolder.installed()
+    val savedCleared = StripeClientHolder.snapshot().cleared
+    try {
+      setHolderFields(stripe = null, publishableKey = null, stripeAccountId = null)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", true)
+      val created =
+        mockConstruction(Stripe::class.java).use { construction ->
+          module.createRadarSession(client, promise)
+          shadowOf(Looper.getMainLooper()).idle()
+          construction.constructed().isNotEmpty()
+        }
+      return BridgeObservation(
+        roots = mapOf("result" to settledValue(promise), "callClientCreated" to created),
+      )
+    } finally {
+      setHolderFields(saved.stripe, saved.publishableKey, saved.stripeAccountId)
+      ReflectionHelpers.setField(StripeClientHolder, "cleared", savedCleared)
+      module.invalidate()
+    }
+  }
+
+  private fun recordRadarClient(call: () -> Unit): Map<String, Any?> {
+    val requestedAccounts = mutableListOf<String?>()
+    val constructedKeys = mutableListOf<String>()
+    val deliver = { account: String?, callback: ApiResultCallback<RadarSession> ->
+      requestedAccounts += account
+      callback.onSuccess(RadarSession("rse_bridge_contracts"))
+    }
+    setHolderFields(stripe = stubRadar(mock(Stripe::class.java), deliver))
+    mockConstruction(Stripe::class.java) { stripe, construction ->
+      constructedKeys += construction.arguments().filterIsInstance<String>().first()
+      stubRadar(stripe, deliver)
+    }.use {
+      call()
+      shadowOf(Looper.getMainLooper()).idle()
+    }
+    val installed = StripeClientHolder.installed()
+    return mapOf(
+      "publishableKey" to (constructedKeys.singleOrNull() ?: installed.publishableKey),
+      "stripeAccountId" to requestedAccounts.single(),
+      "isProcessClient" to constructedKeys.isEmpty(),
+    )
   }
 
   private fun radarCallsApi(name: String): Boolean =
