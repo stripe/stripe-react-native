@@ -5,6 +5,7 @@ import com.facebook.react.bridge.WritableMap
 import com.reactnativestripesdk.utils.createCanAddCardResult
 import com.reactnativestripesdk.utils.mapFinancialConnectionsEventErrorCode
 import com.reactnativestripesdk.utils.mapFromFinancialConnectionsEvent
+import com.reactnativestripesdk.utils.mapFromPaymentIntentResult
 import com.reactnativestripesdk.utils.mapNextAction
 import com.reactnativestripesdk.utils.mapPaymentMethodType
 import com.reactnativestripesdk.utils.mapToAddress
@@ -18,8 +19,10 @@ import com.reactnativestripesdk.utils.readableArrayOf
 import com.reactnativestripesdk.utils.readableMapOf
 import com.stripe.android.financialconnections.analytics.FinancialConnectionsEvent
 import com.stripe.android.model.CardBrand
+import com.stripe.android.model.PaymentIntent
 import com.stripe.android.model.PaymentMethod
 import com.stripe.android.model.StripeIntent
+import org.json.JSONObject
 import org.junit.Assert
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -547,6 +550,60 @@ class MappersTest {
     assertEquals(2, textBox.javaClass.getMethod("getBorderWidth").invoke(textBox))
     assertEquals(4, textBox.javaClass.getMethod("getCornerRadius").invoke(textBox))
     assertEquals(16, textBox.javaClass.getMethod("getTextFontSize").invoke(textBox))
+  }
+
+  @Test
+  fun mapFromPaymentIntentResult_UncanceledIntent_CanceledAtIsNull() {
+    val paymentIntent =
+      PaymentIntent.fromJson(
+        JSONObject(
+          """
+          {
+            "id": "pi_empty",
+            "object": "payment_intent",
+            "client_secret": "pi_empty_secret_abc",
+            "amount": 100,
+            "currency": "usd",
+            "status": "requires_payment_method",
+            "livemode": false,
+            "created": 10,
+            "payment_method_types": ["card"]
+          }
+          """.trimIndent(),
+        ),
+      )!!
+
+    val result = mapFromPaymentIntentResult(paymentIntent)
+
+    assertNull(result.getString("canceledAt"))
+    assertTrue(result.isNull("canceledAt"))
+  }
+
+  @Test
+  fun mapFromPaymentIntentResult_CanceledIntent_MapsCanceledAt() {
+    val paymentIntent =
+      PaymentIntent.fromJson(
+        JSONObject(
+          """
+          {
+            "id": "pi_canceled",
+            "object": "payment_intent",
+            "client_secret": "pi_canceled_secret_abc",
+            "amount": 100,
+            "currency": "usd",
+            "status": "canceled",
+            "livemode": false,
+            "created": 1700000000,
+            "canceled_at": 1700000100,
+            "payment_method_types": ["card"]
+          }
+          """.trimIndent(),
+        ),
+      )!!
+
+    val result = mapFromPaymentIntentResult(paymentIntent)
+
+    assertEquals("1700000100000", result.getString("canceledAt"))
   }
 }
 

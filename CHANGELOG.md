@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Unreleased
+
+**Fixes**
+
+* [Fixed] Android: payment method results now return SEPA Debit `last4` and AU BECS Debit details, and a PaymentIntent that was not canceled now returns `canceledAt` as `null`.
+
 ## 0.88.1 - 2026-12-22
 
 **Fixes**
