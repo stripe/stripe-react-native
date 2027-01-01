@@ -20,6 +20,7 @@ final class NativeCheckoutControllerInstance {
     let shippingAddressElement: ShippingAddressElement?
     private(set) lazy var session = CheckoutSessionSerializer.serialize(checkout.session)
 
+    let usesTypedEvents: Bool
     private let emitEvent: ([String: Any]) -> Void
     private let emitExpressCheckoutResult: ([String: Any]) -> Void
     private var observation: AnyCancellable?
@@ -36,7 +37,8 @@ final class NativeCheckoutControllerInstance {
         currencySelectorElement: CurrencySelectorElement? = nil,
         shippingAddressElement: ShippingAddressElement? = nil,
         emitExpressCheckoutResult: @escaping ([String: Any]) -> Void = { _ in },
-        emitEvent: @escaping ([String: Any]) -> Void
+        emitEvent: @escaping ([String: Any]) -> Void,
+        usesTypedEvents: Bool = false
     ) {
         self.checkout = checkout
         self.paymentElement = paymentElement
@@ -45,6 +47,7 @@ final class NativeCheckoutControllerInstance {
         self.shippingAddressElement = shippingAddressElement
         self.emitExpressCheckoutResult = emitExpressCheckoutResult
         self.emitEvent = emitEvent
+        self.usesTypedEvents = usesTypedEvents
     }
 
     /// Starts native snapshot observation for this bridge identifier.

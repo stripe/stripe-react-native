@@ -2,7 +2,7 @@ import React from 'react';
 import { LayoutAnimation } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { createStripeClient } from '@stripe/react-native-core';
-import { NativeEventEmitter, TurboModuleRegistry } from 'react-native';
+import { TurboModuleRegistry } from 'react-native';
 import {
   CheckoutCurrencySelectorElementView,
   CheckoutExpressCheckoutElementView,
@@ -32,15 +32,27 @@ jest.mock('../src/specs/NativeCheckoutExpressCheckoutElement', () => ({
 
 const getEnforcing = TurboModuleRegistry.getEnforcing.bind(TurboModuleRegistry);
 
+const listeners = new Map<string, Set<(event: unknown) => void>>();
+
+function emitter(name: string) {
+  return (listener: (event: unknown) => void) => {
+    const callbacks = listeners.get(name) ?? new Set();
+    listeners.set(name, callbacks);
+    callbacks.add(listener);
+    return {
+      remove: () => callbacks.delete(listener),
+    };
+  };
+}
+
 const native = {
   createCheckout: jest.fn(),
   destroyCheckout: jest.fn(),
-};
-
-const listeners = new Map<string, Set<(event: unknown) => void>>();
-const rootEmitter = {
-  addListener: jest.fn(),
-  removeListeners: jest.fn(),
+  checkoutControllerDidUpdate: emitter('checkoutControllerDidUpdate'),
+  checkoutServerUpdateRequested: emitter('checkoutServerUpdateRequested'),
+  checkoutExpressCheckoutDidComplete: emitter(
+    'checkoutExpressCheckoutDidComplete'
+  ),
 };
 
 const session: CheckoutSession = {
@@ -72,17 +84,6 @@ const options: CreateCheckoutOptions = {
 
 beforeEach(() => {
   listeners.clear();
-  jest
-    .spyOn(NativeEventEmitter.prototype, 'addListener')
-    .mockImplementation((name, listener) => {
-      const eventName = String(name);
-      const callbacks = listeners.get(eventName) ?? new Set();
-      listeners.set(eventName, callbacks);
-      callbacks.add(listener as (event: unknown) => void);
-      return {
-        remove: () => callbacks.delete(listener as (event: unknown) => void),
-      } as never;
-    });
   native.createCheckout.mockReset().mockResolvedValue({
     session,
     isCurrencySelectorAvailable: true,
@@ -93,9 +94,6 @@ beforeEach(() => {
   ) => {
     if (name === 'StripePayments') {
       return native;
-    }
-    if (name === 'StripeSdk') {
-      return rootEmitter;
     }
     return getEnforcing(name);
   }) as typeof TurboModuleRegistry.getEnforcing);

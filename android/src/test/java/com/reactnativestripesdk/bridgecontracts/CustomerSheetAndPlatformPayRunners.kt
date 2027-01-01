@@ -315,7 +315,7 @@ internal object CustomerSheetAndPlatformPayRunners {
     val paymentsModule = StripePaymentsModule(context).also { context.paymentsModule = it }
     try {
       if (fixture.method.startsWith("StripePayments.")) {
-        paymentsModule.initCustomerSheet(params, overrides, fixture.map("client"), promise)
+        paymentsModule.initCustomerSheet(params, overrides, fixture.map("client"), false, promise)
       } else {
         module.initCustomerSheet(params, overrides, promise)
       }

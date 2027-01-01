@@ -129,6 +129,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
     var customerSheetRequests = CustomerSheetJsRequests()
+    var customerSheetUsesTypedEvents = false
     @MainActor var customerSessionRequests: CustomerSessionRequestRegistry?
 
     // LinkController - Private Preview
@@ -449,6 +450,98 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         } else {
             emitter?.emitOnOrderTrackingCallback()
         }
+    }
+
+    func emitCheckoutControllerDidUpdate(_ value: [String: Any], usesTypedEvents: Bool) {
+        if usesTypedEvents {
+            paymentsTypedEmitter?.emitCheckoutControllerDidUpdate(value)
+        } else {
+            emitter?.emitCheckoutControllerDidUpdate(value)
+        }
+    }
+
+    func emitCheckoutServerUpdateRequested(_ value: [String: Any], usesTypedEvents: Bool) {
+        if usesTypedEvents {
+            paymentsTypedEmitter?.emitCheckoutServerUpdateRequested(value)
+        } else {
+            emitter?.emitCheckoutServerUpdateRequested(value)
+        }
+    }
+
+    func emitCheckoutExpressCheckoutDidComplete(_ value: [String: Any], usesTypedEvents: Bool) {
+        if usesTypedEvents {
+            paymentsTypedEmitter?.emitCheckoutExpressCheckoutDidComplete(value)
+        } else {
+            emitter?.emitCheckoutExpressCheckoutDidComplete(value)
+        }
+    }
+
+    func emitCustomerSheetFetchPaymentMethods(_ value: [String: Any]) {
+        if customerSheetUsesTypedEvents {
+            paymentsTypedEmitter?.emitOnCustomerAdapterFetchPaymentMethodsCallback(value)
+        } else {
+            emitter?.emitOnCustomerAdapterFetchPaymentMethodsCallback(value)
+        }
+    }
+
+    func emitCustomerSheetAttachPaymentMethod(_ value: [String: Any]) {
+        if customerSheetUsesTypedEvents {
+            paymentsTypedEmitter?.emitOnCustomerAdapterAttachPaymentMethodCallback(value)
+        } else {
+            emitter?.emitOnCustomerAdapterAttachPaymentMethodCallback(value)
+        }
+    }
+
+    func emitCustomerSheetDetachPaymentMethod(_ value: [String: Any]) {
+        if customerSheetUsesTypedEvents {
+            paymentsTypedEmitter?.emitOnCustomerAdapterDetachPaymentMethodCallback(value)
+        } else {
+            emitter?.emitOnCustomerAdapterDetachPaymentMethodCallback(value)
+        }
+    }
+
+    func emitCustomerSheetSetSelectedPaymentOption(_ value: [String: Any]) {
+        if customerSheetUsesTypedEvents {
+            paymentsTypedEmitter?.emitOnCustomerAdapterSetSelectedPaymentOptionCallback(value)
+        } else {
+            emitter?.emitOnCustomerAdapterSetSelectedPaymentOptionCallback(value)
+        }
+    }
+
+    func emitCustomerSheetFetchSelectedPaymentOption(_ value: [String: Any]) {
+        if customerSheetUsesTypedEvents {
+            paymentsTypedEmitter?.emitOnCustomerAdapterFetchSelectedPaymentOptionCallback(value)
+        } else {
+            emitter?.emitOnCustomerAdapterFetchSelectedPaymentOptionCallback(value)
+        }
+    }
+
+    func emitCustomerSheetSetupIntentClientSecretForCustomerAttach(_ value: [String: Any]) {
+        if customerSheetUsesTypedEvents {
+            paymentsTypedEmitter?.emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback(value)
+        } else {
+            emitter?.emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback(value)
+        }
+    }
+
+    func emitCustomerSheetSetupIntentClientSecret(_ value: [String: Any]) {
+        if customerSheetUsesTypedEvents {
+            paymentsTypedEmitter?.emitOnCustomerSessionProviderSetupIntentClientSecret(value)
+        } else {
+            emitter?.emitOnCustomerSessionProviderSetupIntentClientSecret(value)
+        }
+    }
+
+    func emitCustomerSheetCustomerSessionClientSecret(_ value: [String: Any]) {
+        if customerSheetUsesTypedEvents {
+            paymentsTypedEmitter?.emitOnCustomerSessionProviderCustomerSessionClientSecret(value)
+        } else {
+            emitter?.emitOnCustomerSessionProviderCustomerSessionClientSecret(value)
+        }
+    }
+
+    func customerSheetHasEmitter() -> Bool {
+        customerSheetUsesTypedEvents ? paymentsTypedEmitter != nil : emitter != nil
     }
 
     @objc(presentPaymentSheet:resolver:rejecter:)

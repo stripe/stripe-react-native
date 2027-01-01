@@ -422,7 +422,7 @@ internal object CheckoutAndVerticalRunners {
       }.use {
         if (fixture.method.startsWith("StripePayments.")) {
           BridgeRunners.paymentsModuleResult { module, promise ->
-            module.createCheckout(params, controllerId, fixture.map("client"), promise)
+            module.createCheckout(params, controllerId, fixture.map("client"), false, promise)
           }
         } else {
           BridgeRunners.moduleResult { module, promise ->

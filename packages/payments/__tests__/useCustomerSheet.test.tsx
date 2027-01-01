@@ -17,14 +17,14 @@ jest.mock('@stripe/react-native-core', () => {
   };
 });
 
-jest.mock('../src/customerSheetEvents', () => ({
-  addCustomerSheetListener: jest.fn(() => ({ remove: jest.fn() })),
-}));
-
 const contextClient = useStripeClient as jest.MockedFunction<
   typeof useStripeClient
 >;
 const getEnforcing = TurboModuleRegistry.getEnforcing.bind(TurboModuleRegistry);
+
+function emitter() {
+  return () => ({ remove: jest.fn() });
+}
 
 const native = {
   initCustomerSheet: jest.fn(),
@@ -32,6 +32,14 @@ const native = {
   retrieveCustomerSheetPaymentOptionSelection: jest.fn(),
   customerSheetRequestCallback: jest.fn(),
   clientSecretProviderCustomerSessionClientSecretCallback: jest.fn(),
+  onCustomerAdapterFetchPaymentMethodsCallback: emitter(),
+  onCustomerAdapterAttachPaymentMethodCallback: emitter(),
+  onCustomerAdapterDetachPaymentMethodCallback: emitter(),
+  onCustomerAdapterSetSelectedPaymentOptionCallback: emitter(),
+  onCustomerAdapterFetchSelectedPaymentOptionCallback: emitter(),
+  onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback: emitter(),
+  onCustomerSessionProviderSetupIntentClientSecret: emitter(),
+  onCustomerSessionProviderCustomerSessionClientSecret: emitter(),
 };
 
 const paymentOption = { label: 'Visa •••• 4242', image: 'img' };
@@ -86,7 +94,10 @@ describe('useCustomerSheet', () => {
         customerEphemeralKeySecret: 'ek_123',
       }),
       {},
-      expect.objectContaining({ publishableKey: 'pk_test_customer_sheet_hook' })
+      expect.objectContaining({
+        publishableKey: 'pk_test_customer_sheet_hook',
+      }),
+      true
     );
   });
 

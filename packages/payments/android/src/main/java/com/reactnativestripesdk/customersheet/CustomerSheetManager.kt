@@ -53,6 +53,7 @@ class CustomerSheetManager(
   private var arguments: ReadableMap,
   private var customerAdapterOverrides: ReadableMap,
   private var initPromise: Promise,
+  private val usesTypedEvents: Boolean = false,
 ) : StripeUIManager(context) {
   private var customerSheet: CustomerSheet? = null
   var customerAdapter: ReactNativeCustomerAdapter? = null
@@ -91,6 +92,7 @@ class CustomerSheetManager(
           context = context,
           intentConfiguration = intentConfiguration!!,
           requests = customerSheetRequests,
+          usesTypedEvents = usesTypedEvents,
         ).also { this.customerSessionProvider = it }
 
       customerSheet =
@@ -119,6 +121,7 @@ class CustomerSheetManager(
           setupIntentClientSecret,
           customerAdapterOverrides,
           customerSheetRequests,
+          usesTypedEvents,
         ).also { this.customerAdapter = it }
 
       customerSheet =
@@ -352,6 +355,7 @@ class CustomerSheetManager(
       setupIntentClientSecret: String?,
       customerAdapterOverrideParams: ReadableMap?,
       requests: CustomerSheetRequestStore,
+      usesTypedEvents: Boolean = false,
     ): ReactNativeCustomerAdapter {
       val ephemeralKeyProvider = {
         CustomerAdapter.Result.success(
@@ -396,6 +400,7 @@ class CustomerSheetManager(
         overridesSetupIntentClientSecretForCustomerAttach =
           customerAdapterOverrideParams.getBooleanOr("setupIntentClientSecretForCustomerAttach", false),
         requests = requests,
+        usesTypedEvents = usesTypedEvents,
       )
     }
 

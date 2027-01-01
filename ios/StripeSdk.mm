@@ -159,7 +159,7 @@ RCT_EXPORT_METHOD(createCheckout:(nonnull NSDictionary *)params
                          resolve:(nonnull RCTPromiseResolveBlock)resolve
                           reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripePaymentsSdkImpl.shared createCheckout:params controllerId:controllerId client:nil resolver:resolve rejecter:reject];
+  [StripePaymentsSdkImpl.shared createCheckout:params controllerId:controllerId client:nil usesTypedEvents:NO resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(clearCheckoutLocalCustomerData:(nonnull RCTPromiseResolveBlock)resolve
@@ -341,6 +341,7 @@ RCT_EXPORT_METHOD(initCustomerSheet:(nonnull NSDictionary *)params
     [StripePaymentsSdkImpl.shared initCustomerSheet:params
                    customerAdapterOverrides:customerAdapterOverrides
                                      client:nil
+                            usesTypedEvents:NO
                                    resolver:resolve
                                    rejecter:reject];
   });

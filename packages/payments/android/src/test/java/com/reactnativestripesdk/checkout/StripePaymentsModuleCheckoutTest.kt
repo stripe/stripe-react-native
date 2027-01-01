@@ -215,7 +215,7 @@ class StripePaymentsModuleCheckoutTest {
     val module = StripePaymentsModule(contextRule.context)
     val promise = mock(Promise::class.java)
     val caller = Thread {
-      module.createCheckout(JavaOnlyMap.of("clientSecret", "cs_test_secret_123"), "controller", null, promise)
+      module.createCheckout(JavaOnlyMap.of("clientSecret", "cs_test_secret_123"), "controller", null, false, promise)
     }
     caller.start()
     caller.join(2_000)
@@ -242,7 +242,8 @@ class StripePaymentsModuleCheckoutTest {
     module.createCheckout(
       JavaOnlyMap.of("clientSecret", "cs_test_secret_123"),
       "controller",
-      JavaOnlyMap.of("publishableKey", "pk_test_checkout_other"),
+        JavaOnlyMap.of("publishableKey", "pk_test_checkout_other"),
+      false,
       promise,
     )
     shadowOf(Looper.getMainLooper()).idle()
@@ -289,6 +290,7 @@ class StripePaymentsModuleCheckoutTest {
         JavaOnlyMap.of("clientSecret", "cs_test_secret_123"),
         "controller",
         JavaOnlyMap.of("publishableKey", "pk_test_checkout_installed"),
+        false,
         promise,
       )
       shadowOf(Looper.getMainLooper()).idle()

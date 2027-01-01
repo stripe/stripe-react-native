@@ -478,6 +478,50 @@ class StripePaymentsModule(
     }
   }
 
+  fun emitTypedCheckoutControllerDidUpdate(value: ReadableMap) {
+    emitCheckoutControllerDidUpdate(value)
+  }
+
+  fun emitTypedCheckoutServerUpdateRequested(value: ReadableMap) {
+    emitCheckoutServerUpdateRequested(value)
+  }
+
+  fun emitTypedCheckoutExpressCheckoutDidComplete(value: ReadableMap) {
+    emitCheckoutExpressCheckoutDidComplete(value)
+  }
+
+  fun emitTypedCustomerAdapterFetchPaymentMethods(value: ReadableMap) {
+    emitOnCustomerAdapterFetchPaymentMethodsCallback(value)
+  }
+
+  fun emitTypedCustomerAdapterAttachPaymentMethod(value: ReadableMap) {
+    emitOnCustomerAdapterAttachPaymentMethodCallback(value)
+  }
+
+  fun emitTypedCustomerAdapterDetachPaymentMethod(value: ReadableMap) {
+    emitOnCustomerAdapterDetachPaymentMethodCallback(value)
+  }
+
+  fun emitTypedCustomerAdapterSetSelectedPaymentOption(value: ReadableMap) {
+    emitOnCustomerAdapterSetSelectedPaymentOptionCallback(value)
+  }
+
+  fun emitTypedCustomerAdapterFetchSelectedPaymentOption(value: ReadableMap) {
+    emitOnCustomerAdapterFetchSelectedPaymentOptionCallback(value)
+  }
+
+  fun emitTypedCustomerAdapterSetupIntentClientSecretForCustomerAttach(value: ReadableMap) {
+    emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback(value)
+  }
+
+  fun emitTypedCustomerSessionProviderSetupIntentClientSecret(value: ReadableMap) {
+    emitOnCustomerSessionProviderSetupIntentClientSecret(value)
+  }
+
+  fun emitTypedCustomerSessionProviderCustomerSessionClientSecret(value: ReadableMap) {
+    emitOnCustomerSessionProviderCustomerSessionClientSecret(value)
+  }
+
   fun emitPaymentSheetCustomPaymentMethod(params: WritableMap) {
     val sheetId = paymentSheetManager?.loadedSheetId
     if (sheetId != null) {
@@ -538,6 +582,7 @@ class StripePaymentsModule(
     params: ReadableMap,
     customerAdapterOverrides: ReadableMap,
     client: ReadableMap?,
+    usesTypedEvents: Boolean?,
     promise: Promise,
   ) {
     if (client != null) {
@@ -568,6 +613,7 @@ class StripePaymentsModule(
             promise.resolve(value)
           }
         },
+        usesTypedEvents == true,
       )
     stripeUIManagers.add(pending)
     pending.create()
@@ -1110,6 +1156,7 @@ class StripePaymentsModule(
     params: ReadableMap,
     controllerId: String,
     client: ReadableMap?,
+    usesTypedEvents: Boolean?,
     promise: Promise,
   ) {
     if (client != null) {
@@ -1132,7 +1179,7 @@ class StripePaymentsModule(
           val mapped = CheckoutConfigurationMapper.map(
             params = params,
             context = reactApplicationContext,
-            didSelectPaymentOption = { emitCheckoutPaymentOptionSelection(controllerId) },
+            didSelectPaymentOption = { emitCheckoutPaymentOptionSelection(controllerId, usesTypedEvents == true) },
           )
           controller = CheckoutElementsController.Builder(
             reactApplicationContext.applicationContext as Application,
@@ -1159,6 +1206,7 @@ class StripePaymentsModule(
             isPaymentElementConfigured = params.getMap("paymentElement") != null,
             isShippingAddressElementConfigured = params.getMap("shippingAddressElement") != null,
             isExpressCheckoutElementConfigured = params.getMap("expressCheckoutElement") != null,
+            usesTypedEvents = usesTypedEvents == true,
           )
           check(!checkoutControllersInvalidated) { "Stripe SDK was invalidated." }
           scope.coroutineContext.ensureActive()
@@ -1191,8 +1239,11 @@ class StripePaymentsModule(
     }
   }
 
-  private fun emitCheckoutPaymentOptionSelection(controllerId: String) {
-    if (checkoutControllers[controllerId] != null) {
+  private fun emitCheckoutPaymentOptionSelection(
+    controllerId: String,
+    usesTypedEvents: Boolean,
+  ) {
+    if (!usesTypedEvents && checkoutControllers[controllerId] != null) {
       eventEmitter.emitCheckoutControllerDidSelectPaymentOption(
         Arguments.createMap().apply { putString("controllerId", controllerId) },
       )
@@ -1381,12 +1432,7 @@ class StripePaymentsModule(
       val instance = checkoutControllers.getValue(controllerId)
       controller.runServerUpdate {
         instance.requestServerUpdate(operationId) {
-          eventEmitter.emitCheckoutServerUpdateRequested(
-            Arguments.createMap().apply {
-              putString("controllerId", controllerId)
-              putString("operationId", operationId)
-            },
-          )
+          instance.emitServerUpdateRequested(controllerId, operationId)
         }
       }
     }

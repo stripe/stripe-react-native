@@ -157,12 +157,57 @@ export interface Spec extends TurboModule {
   readonly onOrderTrackingCallback: CodegenTypes.EventEmitter<{
     sheetId: string;
   }>;
+  readonly checkoutControllerDidUpdate: CodegenTypes.EventEmitter<
+    UnsafeObject<{
+      controllerId: string;
+      status: string;
+      session: Object;
+    }>
+  >;
+  readonly checkoutServerUpdateRequested: CodegenTypes.EventEmitter<{
+    controllerId: string;
+    operationId: string;
+  }>;
+  readonly checkoutExpressCheckoutDidComplete: CodegenTypes.EventEmitter<
+    UnsafeObject<{
+      controllerId: string;
+      result: Object;
+    }>
+  >;
+  readonly onCustomerAdapterFetchPaymentMethodsCallback: CodegenTypes.EventEmitter<{
+    requestId: string;
+  }>;
+  readonly onCustomerAdapterAttachPaymentMethodCallback: CodegenTypes.EventEmitter<{
+    requestId: string;
+    paymentMethodId: string;
+  }>;
+  readonly onCustomerAdapterDetachPaymentMethodCallback: CodegenTypes.EventEmitter<{
+    requestId: string;
+    paymentMethodId: string;
+  }>;
+  readonly onCustomerAdapterSetSelectedPaymentOptionCallback: CodegenTypes.EventEmitter<{
+    requestId: string;
+    paymentOption: string | null;
+  }>;
+  readonly onCustomerAdapterFetchSelectedPaymentOptionCallback: CodegenTypes.EventEmitter<{
+    requestId: string;
+  }>;
+  readonly onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback: CodegenTypes.EventEmitter<{
+    requestId: string;
+  }>;
+  readonly onCustomerSessionProviderSetupIntentClientSecret: CodegenTypes.EventEmitter<{
+    requestId: string;
+  }>;
+  readonly onCustomerSessionProviderCustomerSessionClientSecret: CodegenTypes.EventEmitter<{
+    requestId: string;
+  }>;
 
   /** @CheckoutSessionPrivatePreview */
   createCheckout(
     params: UnsafeObject<CheckoutCreateOptions>,
     controllerId: string,
-    client?: UnsafeObject<NativeCallClient> | null
+    client?: UnsafeObject<NativeCallClient> | null,
+    usesTypedEvents?: boolean
   ): Promise<CheckoutCreateResult>;
 
   /** @CheckoutSessionPrivatePreview */
@@ -224,7 +269,8 @@ export interface Spec extends TurboModule {
     customerAdapterOverrides: UnsafeObject<{
       [Property in keyof CustomerAdapter]: boolean;
     }>,
-    client?: UnsafeObject<NativeCallClient> | null
+    client?: UnsafeObject<NativeCallClient> | null,
+    usesTypedEvents?: boolean
   ): Promise<CustomerSheetInitResult>;
   presentCustomerSheet(
     params: UnsafeObject<CustomerSheetPresentParams>

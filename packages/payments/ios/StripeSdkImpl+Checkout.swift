@@ -13,11 +13,12 @@ extension StripeSdkImpl {
         resolve(nil)
     }
 
-    @objc(createCheckout:controllerId:client:resolver:rejecter:)
+    @objc(createCheckout:controllerId:client:usesTypedEvents:resolver:rejecter:)
     public func createCheckout(
         params: NSDictionary,
         controllerId: String,
         client: NSDictionary?,
+        usesTypedEvents: Bool = false,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
@@ -43,9 +44,11 @@ extension StripeSdkImpl {
                                   checkoutControllers[controllerId] != nil else {
                                 return
                             }
-                            emitter?.emitCheckoutControllerDidSelectPaymentOption([
-                                "controllerId": controllerId,
-                            ])
+                            if !usesTypedEvents {
+                                emitter?.emitCheckoutControllerDidSelectPaymentOption([
+                                    "controllerId": controllerId,
+                                ])
+                            }
                         },
                         expressCheckoutCompletion: { [weak self] result in
                             self?.checkoutControllers[controllerId]?.handleExpressCheckoutResult(result)
@@ -75,11 +78,12 @@ extension StripeSdkImpl {
                             ? nil
                             : checkout.getShippingAddressElement(),
                         emitExpressCheckoutResult: { [weak self] event in
-                            self?.emitter?.emitCheckoutExpressCheckoutDidComplete(event)
+                            self?.emitCheckoutExpressCheckoutDidComplete(event, usesTypedEvents: usesTypedEvents)
                         },
                         emitEvent: { [weak self] update in
-                            self?.emitter?.emitCheckoutControllerDidUpdate(update)
-                        }
+                            self?.emitCheckoutControllerDidUpdate(update, usesTypedEvents: usesTypedEvents)
+                        },
+                        usesTypedEvents: usesTypedEvents
                     )
                     checkoutControllers[controllerId] = instance
                     instance.start(controllerId: controllerId)
@@ -270,10 +274,10 @@ extension StripeSdkImpl {
     ) {
         performCheckoutMutation(controllerId: controllerId, resolver: resolve, rejecter: reject) { [weak self] instance in
             try await instance.runServerUpdate(operationId: operationId) { [weak self] in
-                self?.emitter?.emitCheckoutServerUpdateRequested([
+                self?.emitCheckoutServerUpdateRequested([
                     "controllerId": controllerId,
                     "operationId": operationId,
-                ])
+                ], usesTypedEvents: instance.usesTypedEvents)
             }
         }
     }

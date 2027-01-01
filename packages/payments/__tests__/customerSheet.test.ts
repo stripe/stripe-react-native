@@ -12,13 +12,23 @@ import type {
   CreateCustomerSheetOptions,
   CustomerAdapter,
 } from '../src';
-import { addCustomerSheetListener } from '../src/customerSheetEvents';
-
-jest.mock('../src/customerSheetEvents', () => ({
-  addCustomerSheetListener: jest.fn(),
-}));
-
 const getEnforcing = TurboModuleRegistry.getEnforcing.bind(TurboModuleRegistry);
+
+const listeners = new Map<
+  string,
+  (event: Record<string, unknown>) => unknown
+>();
+
+function emitter(name: string) {
+  return (handler: (event: Record<string, unknown>) => unknown) => {
+    listeners.set(name, handler);
+    return {
+      remove: () => {
+        listeners.delete(name);
+      },
+    };
+  };
+}
 
 const native = {
   initCustomerSheet: jest.fn(),
@@ -26,15 +36,34 @@ const native = {
   retrieveCustomerSheetPaymentOptionSelection: jest.fn(),
   customerSheetRequestCallback: jest.fn(),
   clientSecretProviderCustomerSessionClientSecretCallback: jest.fn(),
+  onCustomerAdapterFetchPaymentMethodsCallback: emitter(
+    'onCustomerAdapterFetchPaymentMethodsCallback'
+  ),
+  onCustomerAdapterAttachPaymentMethodCallback: emitter(
+    'onCustomerAdapterAttachPaymentMethodCallback'
+  ),
+  onCustomerAdapterDetachPaymentMethodCallback: emitter(
+    'onCustomerAdapterDetachPaymentMethodCallback'
+  ),
+  onCustomerAdapterSetSelectedPaymentOptionCallback: emitter(
+    'onCustomerAdapterSetSelectedPaymentOptionCallback'
+  ),
+  onCustomerAdapterFetchSelectedPaymentOptionCallback: emitter(
+    'onCustomerAdapterFetchSelectedPaymentOptionCallback'
+  ),
+  onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback: emitter(
+    'onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback'
+  ),
+  onCustomerSessionProviderSetupIntentClientSecret: emitter(
+    'onCustomerSessionProviderSetupIntentClientSecret'
+  ),
+  onCustomerSessionProviderCustomerSessionClientSecret: emitter(
+    'onCustomerSessionProviderCustomerSessionClientSecret'
+  ),
 };
 
 const paymentOption = { label: 'Visa •••• 4242', image: 'img' };
 const paymentMethod = { id: 'pm_123' };
-
-const listeners = new Map<
-  string,
-  (event: Record<string, unknown>) => unknown
->();
 
 function client(publishableKey = 'pk_test_customer_sheet'): StripeClient {
   return createStripeClient({ publishableKey });
@@ -66,14 +95,6 @@ beforeEach(() => {
     undefined
   );
   listeners.clear();
-  jest.mocked(addCustomerSheetListener).mockImplementation((event, handler) => {
-    listeners.set(event, handler);
-    return {
-      remove: () => {
-        listeners.delete(event);
-      },
-    };
-  });
   jest.spyOn(TurboModuleRegistry, 'getEnforcing').mockImplementation(((
     name: string
   ) => {
@@ -99,9 +120,10 @@ describe('createCustomerSheet', () => {
         merchantDisplayName: 'Example',
       }),
       {},
-      resolveClientArgs(stripe)
+      resolveClientArgs(stripe),
+      true
     );
-    expect(native.initCustomerSheet.mock.calls[0]).toHaveLength(3);
+    expect(native.initCustomerSheet.mock.calls[0]).toHaveLength(4);
   });
 
   it('throws when the client is missing and does not call native', async () => {
@@ -309,7 +331,8 @@ describe('createCustomerSheet', () => {
     expect(native.initCustomerSheet).toHaveBeenCalledWith(
       expect.not.objectContaining({ customerAdapter: adapter }),
       expect.objectContaining({ fetchPaymentMethods: true }),
-      expect.objectContaining({ publishableKey: 'pk_test_customer_sheet' })
+      expect.objectContaining({ publishableKey: 'pk_test_customer_sheet' }),
+      true
     );
     const handler = listeners.get(
       'onCustomerAdapterFetchPaymentMethodsCallback'

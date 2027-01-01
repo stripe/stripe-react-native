@@ -10,10 +10,11 @@ import React
 @_spi(ReactNativeSDK) import StripePaymentSheet
 extension StripeSdkImpl {
     @MainActor
-    @objc(initCustomerSheet:customerAdapterOverrides:client:resolver:rejecter:)
+    @objc(initCustomerSheet:customerAdapterOverrides:client:usesTypedEvents:resolver:rejecter:)
     public func initCustomerSheet(params: NSDictionary,
                                   customerAdapterOverrides: NSDictionary,
                                   client: NSDictionary?,
+                                  usesTypedEvents: Bool = false,
                                   resolver resolve: @escaping RCTPromiseResolveBlock,
                                   rejecter reject: @escaping RCTPromiseRejectBlock) {
         var configuration: CustomerSheet.Configuration
@@ -70,7 +71,7 @@ extension StripeSdkImpl {
                 onBehalfOf: intentConfigurationBase["onBehalfOf"] as? String,
                 setupIntentClientSecretProvider: { [requests] in
                     let response = try await self.askCustomerSheetJs(requests) { requestId in
-                        self.emitter?.emitOnCustomerSessionProviderSetupIntentClientSecret(["requestId": requestId])
+                        self.emitCustomerSheetSetupIntentClientSecret(["requestId": requestId])
                     }
                     guard let clientSecret = response["clientSecret"] as? String else {
                         throw NSError(
@@ -87,10 +88,10 @@ extension StripeSdkImpl {
             newSessionRequests = sessionRequests
             let customerSessionClientSecretProvider: () async throws -> CustomerSessionClientSecret = {
                 return try await sessionRequests.request { requestId in
-                    guard let emitter = self.emitter else {
+                    guard self.customerSheetHasEmitter() else {
                         throw CancellationError()
                     }
-                    emitter.emitOnCustomerSessionProviderCustomerSessionClientSecret(["requestId": requestId])
+                    self.emitCustomerSheetCustomerSessionClientSecret(["requestId": requestId])
                 }
             }
 
@@ -123,6 +124,7 @@ extension StripeSdkImpl {
         customerSheetConfiguration = configuration
         customerAdapter = newAdapter ?? customerAdapter
         customerSheet = newSheet
+        customerSheetUsesTypedEvents = usesTypedEvents
 
         resolve([])
     }
