@@ -11,6 +11,7 @@ import com.facebook.react.uimanager.DisplayMetricsHolder
 import com.facebook.react.uimanager.ThemedReactContext
 import com.reactnativestripesdk.utils.readableMapOf
 import com.stripe.android.paymentelement.EmbeddedPaymentElement
+import kotlinx.coroutines.channels.Channel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -18,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 class EmbeddedPaymentElementViewManagerTest {
@@ -315,6 +317,63 @@ class EmbeddedPaymentElementViewManagerTest {
   }
 
   @Test
+  fun setIntentConfiguration_MissingModeWithSurface_EmitsLoadingFailedForThatSurface() {
+    val manager = EmbeddedPaymentElementViewManager()
+    val fixture = embeddedElementFixture()
+    try {
+      val intentConfig = readableMapOf("confirmSurfaceId" to "embedded-intent")
+      manager.setIntentConfiguration(fixture.view, DynamicFromObject(intentConfig))
+      assertNull(fixture.view.latestIntentConfig)
+      assertEquals("embedded-intent", fixture.view.confirmSurfaceId)
+      assertEquals(1, fixture.loadingFailedMessages.size)
+    } finally {
+      fixture.close()
+    }
+  }
+
+  @Test
+  fun update_InvalidIntent_CompletesWithFailedStatusAndMessage() {
+    val manager = EmbeddedPaymentElementViewManager()
+    val fixture = embeddedElementFixture()
+    try {
+      fixture.view.adoptConfirmSurface("embedded-update")
+
+      manager.update(fixture.view, "{}")
+
+      val update = fixture.updateCompletePayloads.single() as ReadableMap
+      assertEquals("failed", update.getString("status"))
+      assertEquals(
+        "If `intentConfiguration` is provided, `intentConfiguration.mode` is required",
+        update.getString("message"),
+      )
+      assertEquals("embedded-update", update.getString("confirmSurfaceId"))
+      assertEquals(false, update.hasKey("updateRequestId"))
+    } finally {
+      fixture.close()
+    }
+  }
+
+  @Test
+  fun update_ValidIntent_QueuesTheIntentWithoutARequestId() {
+    val manager = EmbeddedPaymentElementViewManager()
+    val fixture = embeddedElementFixture()
+    try {
+      fixture.view.adoptConfirmSurface("embedded-update")
+
+      manager.update(
+        fixture.view,
+        """{"mode":{"type":"payment","amount":1234,"currencyCode":"usd"}}""",
+      )
+
+      val events = ReflectionHelpers.getField<Channel<*>>(fixture.view, "events")
+      val queued = events.tryReceive().getOrNull()
+      assertEquals("Update", queued?.javaClass?.simpleName)
+    } finally {
+      fixture.close()
+    }
+  }
+
+  @Test
   fun update_InvalidIntentConfiguration_ClearsLatestIntentConfigAndCompletesWithFailure() {
     val manager = EmbeddedPaymentElementViewManager()
     val fixture = embeddedElementFixture()
@@ -329,7 +388,12 @@ class EmbeddedPaymentElementViewManagerTest {
         "If `intentConfiguration` is provided, `intentConfiguration.mode` is required",
         fixture.loadingFailedMessages.single(),
       )
-      assertEquals(listOf(null), fixture.updateCompletePayloads)
+      val update = fixture.updateCompletePayloads.single() as ReadableMap
+      assertEquals("failed", update.getString("status"))
+      assertEquals(
+        "If `intentConfiguration` is provided, `intentConfiguration.mode` is required",
+        update.getString("message"),
+      )
     } finally {
       fixture.close()
     }

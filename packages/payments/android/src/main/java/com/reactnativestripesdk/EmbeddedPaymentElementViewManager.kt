@@ -45,6 +45,7 @@ class EmbeddedPaymentElementViewManager :
   override fun createViewInstance(ctx: ThemedReactContext): EmbeddedPaymentElementView = EmbeddedPaymentElementView(ctx)
 
   override fun onDropViewInstance(view: EmbeddedPaymentElementView) {
+    view.abandonConfirmWaiters()
     super.onDropViewInstance(view)
 
     view.handleOnDropViewInstance()
@@ -59,6 +60,10 @@ class EmbeddedPaymentElementViewManager :
   ) {
     val readableMap = cfg.asMapOrNull()
     if (readableMap == null) return
+
+    if (readableMap.hasKey("confirmSurfaceId")) {
+      view.adoptConfirmSurface(readableMap.getString("confirmSurfaceId"))
+    }
 
     val rowSelectionBehaviorType = mapToRowSelectionBehaviorType(readableMap)
     view.rowSelectionBehaviorType.value = rowSelectionBehaviorType
@@ -85,6 +90,9 @@ class EmbeddedPaymentElementViewManager :
   ) {
     val readableMap = cfg.asMapOrNull() ?: return
 
+    if (readableMap.hasKey("confirmSurfaceId")) {
+      view.adoptConfirmSurface(readableMap.getString("confirmSurfaceId"))
+    }
     view.setUseConfirmationTokenCallback(readableMap.hasKey("confirmationTokenConfirmHandler"))
 
     runCatching { parseIntentConfiguration(readableMap) }

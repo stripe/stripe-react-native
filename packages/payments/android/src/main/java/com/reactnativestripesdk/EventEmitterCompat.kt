@@ -91,8 +91,8 @@ class EventEmitterCompat(
     invoke("embeddedPaymentElementFormSheetConfirmComplete", value)
   }
 
-  fun emitEmbeddedPaymentElementRowSelectionImmediateAction() {
-    invoke("embeddedPaymentElementRowSelectionImmediateAction")
+  fun emitEmbeddedPaymentElementRowSelectionImmediateAction(value: ReadableMap? = null) {
+    invoke("embeddedPaymentElementRowSelectionImmediateAction", value)
   }
 
   fun emitEmbeddedPaymentElementLoadingFailed(value: ReadableMap?) {

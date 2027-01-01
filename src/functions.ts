@@ -33,6 +33,7 @@ import type {
   FinancialConnections,
   PlatformPay,
   CreateRadarSessionResult,
+  ConfirmationToken,
 } from './types';
 import { Platform, EventSubscription } from 'react-native';
 import type { CollectFinancialConnectionsAccountsParams } from './types/FinancialConnections';
@@ -360,7 +361,18 @@ export const initPaymentSheet = async (
     confirmHandlerCallback?.remove();
     confirmHandlerCallback = addListener(
       'onConfirmHandlerCallback',
-      ({ paymentMethod, shouldSavePaymentMethod }) => {
+      ({
+        paymentMethod,
+        shouldSavePaymentMethod,
+        requestId,
+      }: {
+        paymentMethod: PaymentMethod.Result;
+        shouldSavePaymentMethod: boolean;
+        requestId?: string;
+      }) => {
+        if (requestId) {
+          return;
+        }
         confirmHandler(
           paymentMethod,
           shouldSavePaymentMethod,
@@ -376,7 +388,16 @@ export const initPaymentSheet = async (
     confirmationTokenHandlerCallback?.remove();
     confirmationTokenHandlerCallback = addListener(
       'onConfirmationTokenHandlerCallback',
-      ({ confirmationToken }) => {
+      ({
+        confirmationToken,
+        requestId,
+      }: {
+        confirmationToken: ConfirmationToken.Result;
+        requestId?: string;
+      }) => {
+        if (requestId) {
+          return;
+        }
         confirmationTokenHandler(
           confirmationToken,
           NativeStripeSdk.confirmationTokenCreationCallback

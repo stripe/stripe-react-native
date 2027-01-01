@@ -55,22 +55,32 @@ class StripeSdkModulePromiseTest {
   @Test
   fun intentCreationCallback_resolvesNullWhenOnlyEmbeddedIsWaiting() = runTest {
     runWithModule { module, paymentsModule ->
+      val waiter = paymentsModule.embeddedIntentCreationResults.begin("req-root")
       val promise = FakePromise()
-      module.intentCreationCallback(JavaOnlyMap.of("clientSecret", "pi_secret"), promise)
+      module.intentCreationCallback(
+        JavaOnlyMap.of("clientSecret", "pi_secret", "requestId", "req-root"),
+        promise,
+      )
       assertThat(promise.resolveCalls.awaitItem().value).isNull()
       promise.ensureAllEventsConsumed()
-      assertThat(paymentsModule.embeddedIntentCreationCallback.isCompleted).isTrue()
+      assertThat(waiter.isCompleted).isTrue()
+      assertThat(waiter.getCompleted().getString("clientSecret")).isEqualTo("pi_secret")
     }
   }
 
   @Test
   fun confirmationTokenCreationCallback_resolvesNullWhenOnlyEmbeddedIsWaiting() = runTest {
     runWithModule { module, paymentsModule ->
+      val waiter = paymentsModule.embeddedConfirmationTokenCreationResults.begin("req-token-root")
       val promise = FakePromise()
-      module.confirmationTokenCreationCallback(JavaOnlyMap.of("clientSecret", "ct_secret"), promise)
+      module.confirmationTokenCreationCallback(
+        JavaOnlyMap.of("clientSecret", "ct_secret", "requestId", "req-token-root"),
+        promise,
+      )
       assertThat(promise.resolveCalls.awaitItem().value).isNull()
       promise.ensureAllEventsConsumed()
-      assertThat(paymentsModule.embeddedConfirmationTokenCreationCallback.isCompleted).isTrue()
+      assertThat(waiter.isCompleted).isTrue()
+      assertThat(waiter.getCompleted().getString("clientSecret")).isEqualTo("ct_secret")
     }
   }
 

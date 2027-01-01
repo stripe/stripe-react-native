@@ -36,6 +36,8 @@
 * [Fixed] iOS: `confirmPayment`, `confirmSetupIntent`, `handleNextAction`, `handleNextActionForSetup`, `retrievePaymentIntent`, `retrieveSetupIntent`, `createPaymentMethod`, and `createTokenForCVCUpdate` report that Stripe has not been initialized when the process client is missing, even if a previous publishable key is still set.
 * [Fixed] iOS: when Stripe reports success without returning the intent, `confirmPayment`, `confirmSetupIntent`, `handleNextAction`, and `handleNextActionForSetup` return Failed with a message to check its status before retrying. Before, `confirmSetupIntent` crashed and the others never finished.
 * [Fixed] Android: `confirmPayment`, `confirmSetupIntent`, `handleNextAction`, and `handleNextActionForSetup` now return a `Failed` error that says to check the intent status before retrying if the host activity is destroyed while the confirmation is open, and a second confirmation started while one is open now returns Failed.
+* [Fixed] Android: Embedded Payment Element fails a `confirm()` that cannot finish with a message to check the PaymentIntent or SetupIntent status before retrying, and a second confirm while one is open on a view with a surface id returns Failed.
+* [Changed] Android: a failed Embedded Payment Element `update()` now resolves `{ status: 'failed', message }` instead of `null`.
 
 ## 0.88.1 - 2026-12-22
 

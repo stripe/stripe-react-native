@@ -26,6 +26,15 @@ class CallbackRegistry<T> {
   }
 
   @Synchronized
+  fun fail(
+    requestId: String,
+    reason: String,
+  ): Boolean {
+    val waiter = pending.remove(requestId) ?: return false
+    return waiter.completeExceptionally(CallbackRegistryException(reason))
+  }
+
+  @Synchronized
   fun failAll(reason: String) {
     val waiters = pending.values.toList()
     pending.clear()

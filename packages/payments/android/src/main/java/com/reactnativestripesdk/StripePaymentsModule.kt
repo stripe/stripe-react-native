@@ -69,7 +69,6 @@ import com.stripe.android.model.PaymentMethod
 import com.stripe.android.model.SetupIntent
 import com.stripe.android.model.Token
 import com.stripe.android.paymentsheet.PaymentSheet
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -111,14 +110,14 @@ class StripePaymentsModule(
   var cardFormView: CardFormView? = null
   var composeCompatView: StripeAbstractComposeView.CompatView? = null
 
-  // This module's intentCreationCallback, confirmationTokenCreationCallback, and
-  // customPaymentMethodResultCallback complete these fields. Root methods forward here.
-  var embeddedIntentCreationCallback = CompletableDeferred<ReadableMap>()
-  var embeddedConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
   val customPaymentMethodResults = CallbackRegistry<ReadableMap>()
+  val embeddedIntentCreationResults = CallbackRegistry<ReadableMap>()
+  val embeddedConfirmationTokenCreationResults = CallbackRegistry<ReadableMap>()
   val eventEmitter: EventEmitterCompat by lazy { EventEmitterCompat(reactApplicationContext) }
 
   override fun invalidate() {
+    embeddedIntentCreationResults.failAll(PaymentLauncherManager.MODULE_TORN_DOWN_MESSAGE)
+    embeddedConfirmationTokenCreationResults.failAll(PaymentLauncherManager.MODULE_TORN_DOWN_MESSAGE)
     abandonPaymentLauncher(PaymentLauncherManager.MODULE_TORN_DOWN_MESSAGE)
     application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
     customPaymentMethodResults.failAll("Stripe SDK was invalidated.")
@@ -435,8 +434,12 @@ class StripePaymentsModule(
     params: ReadableMap,
     promise: Promise,
   ) {
-    embeddedIntentCreationCallback.complete(params)
-    paymentSheetManager?.paymentSheetIntentCreationCallback?.complete(params)
+    val requestId = if (params.hasKey("requestId")) params.getString("requestId") else null
+    if (requestId.isNullOrEmpty()) {
+      paymentSheetManager?.paymentSheetIntentCreationCallback?.complete(params)
+    } else {
+      embeddedIntentCreationResults.resolve(requestId, params)
+    }
     promise.resolve(null)
   }
 
@@ -445,8 +448,12 @@ class StripePaymentsModule(
     params: ReadableMap,
     promise: Promise,
   ) {
-    embeddedConfirmationTokenCreationCallback.complete(params)
-    paymentSheetManager?.paymentSheetConfirmationTokenCreationCallback?.complete(params)
+    val requestId = if (params.hasKey("requestId")) params.getString("requestId") else null
+    if (requestId.isNullOrEmpty()) {
+      paymentSheetManager?.paymentSheetConfirmationTokenCreationCallback?.complete(params)
+    } else {
+      embeddedConfirmationTokenCreationResults.resolve(requestId, params)
+    }
     promise.resolve(null)
   }
 
