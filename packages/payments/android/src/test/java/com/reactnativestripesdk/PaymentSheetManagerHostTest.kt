@@ -13,9 +13,15 @@ import com.reactnativestripesdk.utils.StripeUIManager
 import com.stripe.android.PaymentConfiguration
 import com.stripe.android.Stripe
 import com.stripe.android.core.reactnative.ReactNativeSdkInternal
+import com.stripe.android.paymentsheet.PaymentSheet
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito
+import org.mockito.Mockito.RETURNS_SELF
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockConstruction
+import org.mockito.Mockito.withSettings
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -73,6 +79,69 @@ class PaymentSheetManagerHostTest {
     ).isTrue()
     assertPresentationResultReceived()
     assertThat(shadowOf(firstHost).nextStartedActivityForResult).isNull()
+  }
+
+  @Test
+  fun flowControllerLoadWhileASheetIsOpenLeavesTheResultToPresent() = runScenario {
+    manager.present(presentPromise)
+    shadowOf(Looper.getMainLooper()).idle()
+    val launch = requireNotNull(shadowOf(firstHost).nextStartedActivityForResult)
+
+    val callbacks = mutableListOf<PaymentSheet.FlowController.ConfigCallback>()
+    val controller = mock(PaymentSheet.FlowController::class.java)
+    Mockito.doAnswer { callbacks.add(it.getArgument(2)) }.`when`(controller).configureWithPaymentIntent(
+      any(String::class.java),
+      any(PaymentSheet.Configuration::class.java),
+      any(PaymentSheet.FlowController.ConfigCallback::class.java),
+    )
+    val settings = withSettings().defaultAnswer(RETURNS_SELF)
+    mockConstruction(PaymentSheet.FlowController.Builder::class.java, settings) { builder, _ ->
+      Mockito.`when`(builder.build(any(FragmentActivity::class.java))).thenReturn(controller)
+    }.use {
+      manager.configure(
+        JavaOnlyMap.of(
+          "merchantDisplayName", "Load while open test",
+          "customFlow", true,
+          "paymentIntentClientSecret", "pi_flow_secret_flow",
+        ),
+        initPromise,
+      )
+    }
+
+    assertThat(
+      firstHost.activityResultRegistry.dispatchResult(launch.requestCode, Activity.RESULT_CANCELED, null),
+    ).isTrue()
+    initPromise.ensureAllEventsConsumed()
+    assertPresentationResultReceived()
+
+    callbacks.single().onConfigured(true, null)
+    assertInitializationSucceeded()
+  }
+
+  @Test
+  fun loadWithAnotherCallbackKindWhileASheetIsOpenLeavesTheResultToPresent() = runScenario {
+    manager.present(presentPromise)
+    shadowOf(Looper.getMainLooper()).idle()
+    val launch = requireNotNull(shadowOf(firstHost).nextStartedActivityForResult)
+
+    manager.configure(
+      JavaOnlyMap.of(
+        "merchantDisplayName", "Load while open test",
+        "intentConfiguration",
+        JavaOnlyMap.of(
+          "mode", JavaOnlyMap.of("type", "payment", "amount", 1000, "currencyCode", "usd"),
+          "confirmHandler", true,
+        ),
+      ),
+      initPromise,
+    )
+    assertInitializationSucceeded()
+
+    assertThat(
+      firstHost.activityResultRegistry.dispatchResult(launch.requestCode, Activity.RESULT_CANCELED, null),
+    ).isTrue()
+    initPromise.ensureAllEventsConsumed()
+    assertPresentationResultReceived()
   }
 
   @Test
@@ -211,6 +280,8 @@ class PaymentSheetManagerHostTest {
     initPromise.ensureAllEventsConsumed()
     presentPromise.ensureAllEventsConsumed()
   }
+
+  private fun <T> any(type: Class<T>): T = Mockito.any(type)
 
   private data class Scenario(
     val manager: PaymentSheetManager,

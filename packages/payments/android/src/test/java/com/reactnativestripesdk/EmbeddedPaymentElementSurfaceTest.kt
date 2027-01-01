@@ -150,6 +150,7 @@ class EmbeddedPaymentElementSurfaceTest {
       val confirm = harness.confirmPayloads.single()
       assertThat(confirm.getString("confirmSurfaceId")).isEqualTo("surface-embed-1")
       assertThat(confirm.getString("requestId")).isNotEmpty()
+      assertThat(confirm.getString("source")).isEqualTo("embedded")
       assertThat(confirm.getBoolean("shouldSavePaymentMethod")).isTrue()
       assertThat(confirm.getMap("paymentMethod")?.getString("id")).isEqualTo("pm_surface")
 
@@ -212,6 +213,8 @@ class EmbeddedPaymentElementSurfaceTest {
       val result = callback.onCreateIntent(mock(ConfirmationToken::class.java))
 
       assertThat(harness.tokenPayloads.single().getString("confirmSurfaceId")).isEqualTo("surface-embed-1")
+      assertThat(harness.tokenPayloads.single().getString("requestId")).isNotEmpty()
+      assertThat(harness.tokenPayloads.single().getString("source")).isEqualTo("embedded")
       assertThat(result).isInstanceOf(CreateIntentResult.Success::class.java)
       assertThat(ReflectionHelpers.getField<String>(result, "clientSecret")).isEqualTo("pi_surface_secret_surface")
     } finally {
@@ -523,6 +526,7 @@ class EmbeddedPaymentElementSurfaceTest {
       assertThat(harness.view.confirmSurfaceId).isNull()
       assertThat(harness.confirmPayloads.single().hasKey("confirmSurfaceId")).isFalse()
       assertThat(harness.confirmPayloads.single().getString("requestId")).isNotEmpty()
+      assertThat(harness.confirmPayloads.single().getString("source")).isEqualTo("embedded")
       assertThat(result).isInstanceOf(CreateIntentResult.Success::class.java)
       assertThat(ReflectionHelpers.getField<String>(result, "clientSecret"))
         .isEqualTo("pi_surface_secret_surface")
@@ -675,7 +679,7 @@ class EmbeddedPaymentElementSurfaceTest {
 
       assertThat(waiter.isCompleted).isTrue()
       assertThat(waiter.getCompleted().getString("clientSecret")).isEqualTo("pi_embedded")
-      assertThat(manager.paymentSheetIntentCreationCallback.isCompleted).isFalse()
+      assertThat(harness.module.paymentSheetIntentCreationResults.resolve("req-embed", JavaOnlyMap())).isFalse()
       assertThat(promise.resolveCalls.awaitItem().value).isNull()
       promise.ensureAllEventsConsumed()
     } finally {
@@ -701,9 +705,6 @@ class EmbeddedPaymentElementSurfaceTest {
 
       assertThat(first.isCompleted).isFalse()
       assertThat(second.isCompleted).isFalse()
-      assertThat(manager.paymentSheetIntentCreationCallback.isCompleted).isTrue()
-      assertThat(manager.paymentSheetIntentCreationCallback.getCompleted().getString("clientSecret"))
-        .isEqualTo("pi_sheet")
       assertThat(promise.resolveCalls.awaitItem().value).isNull()
       promise.ensureAllEventsConsumed()
     } finally {
@@ -733,7 +734,8 @@ class EmbeddedPaymentElementSurfaceTest {
 
       assertThat(waiter.isCompleted).isTrue()
       assertThat(waiter.getCompleted().getString("clientSecret")).isEqualTo("ct_embedded")
-      assertThat(manager.paymentSheetConfirmationTokenCreationCallback.isCompleted).isFalse()
+      assertThat(harness.module.paymentSheetConfirmationTokenCreationResults.resolve("req-token", JavaOnlyMap()))
+        .isFalse()
       assertThat(promise.resolveCalls.awaitItem().value).isNull()
       promise.ensureAllEventsConsumed()
     } finally {
@@ -759,10 +761,6 @@ class EmbeddedPaymentElementSurfaceTest {
 
       assertThat(first.isCompleted).isFalse()
       assertThat(second.isCompleted).isFalse()
-      assertThat(manager.paymentSheetConfirmationTokenCreationCallback.isCompleted).isTrue()
-      assertThat(
-        manager.paymentSheetConfirmationTokenCreationCallback.getCompleted().getString("clientSecret"),
-      ).isEqualTo("ct_sheet")
       assertThat(promise.resolveCalls.awaitItem().value).isNull()
       promise.ensureAllEventsConsumed()
     } finally {

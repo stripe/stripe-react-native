@@ -295,11 +295,16 @@ function setupIntentConfirmHandlers(
         paymentMethod,
         shouldSavePaymentMethod,
         requestId,
+        source,
       }: {
         paymentMethod: PaymentMethod.Result;
         shouldSavePaymentMethod: boolean;
         requestId?: string;
+        source?: string;
       }) => {
+        if (source === 'paymentSheet') {
+          return;
+        }
         confirmHandler(
           paymentMethod,
           shouldSavePaymentMethod,
@@ -331,10 +336,15 @@ function setupIntentConfirmHandlers(
       ({
         confirmationToken,
         requestId,
+        source,
       }: {
         confirmationToken: ConfirmationToken.Result;
         requestId?: string;
+        source?: string;
       }) => {
+        if (source === 'paymentSheet') {
+          return;
+        }
         confirmationTokenConfirmHandler(
           confirmationToken,
           (

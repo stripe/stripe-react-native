@@ -9,6 +9,7 @@ import com.stripe.android.core.reactnative.ReactNativeSdkInternal
 import com.stripe.android.paymentelement.CreateIntentWithConfirmationTokenCallback
 import com.stripe.android.paymentsheet.CreateIntentCallback
 import com.stripe.android.paymentsheet.PaymentSheet
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito
@@ -28,25 +29,29 @@ import org.robolectric.annotation.LooperMode
 @OptIn(ReactNativeSdkInternal::class)
 class PaymentSheetCallbackTest {
   @Test
-  fun flowControllerRebuildsWhenCallbackChanges() {
-    val settings = withSettings().defaultAnswer(RETURNS_SELF)
-    mockConstruction(PaymentSheet.FlowController.Builder::class.java, settings) { builder, _ ->
-      Mockito.`when`(builder.build(any(FragmentActivity::class.java)))
-        .thenReturn(mock(PaymentSheet.FlowController::class.java))
-    }.use { builders ->
-      runScenario { manager, promise ->
-        callbackSequence.forEachIndexed { index, kind ->
-          manager.configure(arguments(kind), promise)
-          assertThat(builders.constructed()).hasSize(index + 1)
-          assertCallback(builders.constructed().last(), kind)
+  fun flowControllerRebuildsWhenCallbackChanges() =
+    runTest {
+      val settings = withSettings().defaultAnswer(RETURNS_SELF)
+      mockConstruction(PaymentSheet.FlowController.Builder::class.java, settings) { builder, _ ->
+        Mockito.`when`(builder.build(any(FragmentActivity::class.java)))
+          .thenReturn(mock(PaymentSheet.FlowController::class.java))
+      }.use { builders ->
+        runScenario { manager ->
+          val loads = mutableListOf<FakePromise>()
+          callbackSequence.forEachIndexed { index, kind ->
+            manager.configure(arguments(kind), FakePromise().also { loads.add(it) })
+            assertThat(builders.constructed()).hasSize(index + 1)
+            assertCallback(builders.constructed().last(), kind)
 
-          // Reusing the same callback type must preserve the existing controller.
-          manager.configure(arguments(kind), promise)
-          assertThat(builders.constructed()).hasSize(index + 1)
+            // Reusing the same callback type must preserve the existing controller.
+            manager.configure(arguments(kind), FakePromise().also { loads.add(it) })
+            assertThat(builders.constructed()).hasSize(index + 1)
+          }
+          // No load has finished, so they all still wait for the newest one.
+          loads.forEach { it.ensureAllEventsConsumed() }
         }
       }
     }
-  }
 
   private fun assertCallback(builder: PaymentSheet.FlowController.Builder, kind: CallbackKind) {
     verify(builder, Mockito.times(if (kind == CallbackKind.IntentCreation) 1 else 0))
@@ -55,14 +60,13 @@ class PaymentSheetCallbackTest {
       .createIntentCallback(any(CreateIntentWithConfirmationTokenCallback::class.java))
   }
 
-  private fun runScenario(block: (PaymentSheetManager, FakePromise) -> Unit) {
+  private suspend fun runScenario(block: suspend (PaymentSheetManager) -> Unit) {
     val activityController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
     context.onHostResume(activityController.get())
-    val promise = FakePromise()
-    val manager = PaymentSheetManager(context, JavaOnlyMap(), promise)
+    val manager = PaymentSheetManager(context, JavaOnlyMap(), FakePromise())
     try {
-      block(manager, promise)
+      block(manager)
     } finally {
       manager.destroy()
       shadowOf(Looper.getMainLooper()).idle()
@@ -71,7 +75,6 @@ class PaymentSheetCallbackTest {
       context.destroy()
       activityController.pause().stop().destroy()
     }
-    promise.ensureAllEventsConsumed()
   }
 
   private fun arguments(kind: CallbackKind): JavaOnlyMap =

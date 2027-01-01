@@ -365,18 +365,33 @@ export const initPaymentSheet = async (
         paymentMethod,
         shouldSavePaymentMethod,
         requestId,
+        source,
       }: {
         paymentMethod: PaymentMethod.Result;
         shouldSavePaymentMethod: boolean;
         requestId?: string;
+        source?: string;
       }) => {
-        if (requestId) {
+        if (source === 'embedded') {
           return;
         }
         confirmHandler(
           paymentMethod,
           shouldSavePaymentMethod,
-          NativeStripeSdk.intentCreationCallback
+          (
+            callbackResult: PaymentSheet.IntentCreationCallbackParams & {
+              requestId?: string;
+            }
+          ) => {
+            if (requestId) {
+              NativeStripeSdk.intentCreationCallback({
+                ...callbackResult,
+                requestId,
+              });
+            } else {
+              NativeStripeSdk.intentCreationCallback(callbackResult);
+            }
+          }
         );
       }
     );
@@ -391,16 +406,31 @@ export const initPaymentSheet = async (
       ({
         confirmationToken,
         requestId,
+        source,
       }: {
         confirmationToken: ConfirmationToken.Result;
         requestId?: string;
+        source?: string;
       }) => {
-        if (requestId) {
+        if (source === 'embedded') {
           return;
         }
         confirmationTokenHandler(
           confirmationToken,
-          NativeStripeSdk.confirmationTokenCreationCallback
+          (
+            callbackResult: PaymentSheet.IntentCreationCallbackParams & {
+              requestId?: string;
+            }
+          ) => {
+            if (requestId) {
+              NativeStripeSdk.confirmationTokenCreationCallback({
+                ...callbackResult,
+                requestId,
+              });
+            } else {
+              NativeStripeSdk.confirmationTokenCreationCallback(callbackResult);
+            }
+          }
         );
       }
     );

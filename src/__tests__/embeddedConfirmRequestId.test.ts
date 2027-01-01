@@ -152,7 +152,63 @@ it('passes the confirmation token result through when the confirm event has no r
   expect(native.confirmationTokenCreationCallback).toHaveBeenCalledWith(result);
 });
 
-it('does not let Payment Sheet answer an Embedded confirm event that carries a request id', async () => {
+it('sends the Payment Sheet confirm request id back with the intent result', async () => {
+  const confirmHandler = jest.fn((_method, _save, intentCreationCallback) => {
+    intentCreationCallback({ clientSecret: 'pi_sheet_secret' });
+  });
+
+  await initPaymentSheet({
+    merchantDisplayName: 'Test',
+    intentConfiguration: {
+      mode: { amount: 100, currencyCode: 'USD' },
+      confirmHandler,
+    },
+  } as any);
+
+  emit('onConfirmHandlerCallback', {
+    paymentMethod: {},
+    shouldSavePaymentMethod: false,
+    requestId: 'req_sheet_intent',
+  });
+
+  expect(confirmHandler).toHaveBeenCalledTimes(1);
+  expect(confirmHandler.mock.calls[0][2]).not.toBe(
+    native.intentCreationCallback
+  );
+  expect(native.intentCreationCallback).toHaveBeenCalledWith({
+    clientSecret: 'pi_sheet_secret',
+    requestId: 'req_sheet_intent',
+  });
+});
+
+it('sends the Payment Sheet confirm request id back with the confirmation token result', async () => {
+  const confirmationTokenConfirmHandler = jest.fn(
+    (_token, confirmationTokenCreationCallback) => {
+      confirmationTokenCreationCallback({ clientSecret: 'ct_sheet_secret' });
+    }
+  );
+
+  await initPaymentSheet({
+    merchantDisplayName: 'Test',
+    intentConfiguration: {
+      mode: { amount: 100, currencyCode: 'USD' },
+      confirmationTokenConfirmHandler,
+    },
+  } as any);
+
+  emit('onConfirmationTokenHandlerCallback', {
+    confirmationToken: {},
+    requestId: 'req_sheet_token',
+  });
+
+  expect(confirmationTokenConfirmHandler).toHaveBeenCalledTimes(1);
+  expect(native.confirmationTokenCreationCallback).toHaveBeenCalledWith({
+    clientSecret: 'ct_sheet_secret',
+    requestId: 'req_sheet_token',
+  });
+});
+
+it('lets Payment Sheet and Embedded both echo a confirm event request id', async () => {
   const sheetConfirmHandler = jest.fn(
     (_method, _save, intentCreationCallback) => {
       intentCreationCallback({ clientSecret: 'pi_sheet_secret' });
@@ -179,23 +235,22 @@ it('does not let Payment Sheet answer an Embedded confirm event that carries a r
   emit('onConfirmHandlerCallback', {
     paymentMethod: {},
     shouldSavePaymentMethod: false,
-    requestId: 'req_embedded_intent',
+    requestId: 'req_shared_intent',
   });
 
-  expect(sheetConfirmHandler).not.toHaveBeenCalled();
-  expect(
-    native.intentCreationCallback.mock.calls.filter(
-      ([result]) => !(result as { requestId?: string } | undefined)?.requestId
-    )
-  ).toEqual([]);
+  expect(sheetConfirmHandler).toHaveBeenCalledTimes(1);
   expect(embeddedConfirmHandler).toHaveBeenCalledTimes(1);
   expect(native.intentCreationCallback).toHaveBeenCalledWith({
+    clientSecret: 'pi_sheet_secret',
+    requestId: 'req_shared_intent',
+  });
+  expect(native.intentCreationCallback).toHaveBeenCalledWith({
     clientSecret: 'pi_embedded_secret',
-    requestId: 'req_embedded_intent',
+    requestId: 'req_shared_intent',
   });
 });
 
-it('does not let Payment Sheet answer an Embedded confirmation token event that carries a request id', async () => {
+it('lets Payment Sheet and Embedded both echo a confirmation token event request id', async () => {
   const sheetConfirmationTokenHandler = jest.fn(
     (_token, confirmationTokenCreationCallback) => {
       confirmationTokenCreationCallback({ clientSecret: 'ct_sheet_secret' });
@@ -221,18 +276,153 @@ it('does not let Payment Sheet answer an Embedded confirmation token event that 
 
   emit('onConfirmationTokenHandlerCallback', {
     confirmationToken: {},
-    requestId: 'req_embedded_token',
+    requestId: 'req_shared_token',
   });
 
-  expect(sheetConfirmationTokenHandler).not.toHaveBeenCalled();
-  expect(
-    native.confirmationTokenCreationCallback.mock.calls.filter(
-      ([result]) => !(result as { requestId?: string } | undefined)?.requestId
-    )
-  ).toEqual([]);
+  expect(sheetConfirmationTokenHandler).toHaveBeenCalledTimes(1);
   expect(embeddedConfirmationTokenHandler).toHaveBeenCalledTimes(1);
+  expect(native.confirmationTokenCreationCallback).toHaveBeenCalledWith({
+    clientSecret: 'ct_sheet_secret',
+    requestId: 'req_shared_token',
+  });
+  expect(native.confirmationTokenCreationCallback).toHaveBeenCalledWith({
+    clientSecret: 'ct_embedded_secret',
+    requestId: 'req_shared_token',
+  });
+});
+
+async function mountBothConfirmHandlers() {
+  const sheetConfirmHandler = jest.fn(
+    (_method, _save, intentCreationCallback) => {
+      intentCreationCallback({ clientSecret: 'pi_sheet_secret' });
+    }
+  );
+  const embeddedConfirmHandler = jest.fn(
+    (_method, _save, intentCreationCallback) => {
+      intentCreationCallback({ clientSecret: 'pi_embedded_secret' });
+    }
+  );
+
+  await initPaymentSheet({
+    merchantDisplayName: 'Test',
+    intentConfiguration: {
+      mode: { amount: 100, currencyCode: 'USD' },
+      confirmHandler: sheetConfirmHandler,
+    },
+  } as any);
+  await mountEmbedded({
+    mode: { amount: 100, currencyCode: 'USD' },
+    confirmHandler: embeddedConfirmHandler,
+  });
+
+  return { sheetConfirmHandler, embeddedConfirmHandler };
+}
+
+async function mountBothConfirmationTokenHandlers() {
+  const sheetConfirmationTokenHandler = jest.fn(
+    (_token, confirmationTokenCreationCallback) => {
+      confirmationTokenCreationCallback({ clientSecret: 'ct_sheet_secret' });
+    }
+  );
+  const embeddedConfirmationTokenHandler = jest.fn(
+    (_token, confirmationTokenCreationCallback) => {
+      confirmationTokenCreationCallback({ clientSecret: 'ct_embedded_secret' });
+    }
+  );
+
+  await initPaymentSheet({
+    merchantDisplayName: 'Test',
+    intentConfiguration: {
+      mode: { amount: 100, currencyCode: 'USD' },
+      confirmationTokenConfirmHandler: sheetConfirmationTokenHandler,
+    },
+  } as any);
+  await mountEmbedded({
+    mode: { amount: 100, currencyCode: 'USD' },
+    confirmationTokenConfirmHandler: embeddedConfirmationTokenHandler,
+  });
+
+  return { sheetConfirmationTokenHandler, embeddedConfirmationTokenHandler };
+}
+
+it('runs only the Embedded confirm handler for an Embedded intent event', async () => {
+  const { sheetConfirmHandler, embeddedConfirmHandler } =
+    await mountBothConfirmHandlers();
+
+  emit('onConfirmHandlerCallback', {
+    paymentMethod: {},
+    shouldSavePaymentMethod: false,
+    requestId: 'req_embedded_intent',
+    source: 'embedded',
+  });
+
+  expect(embeddedConfirmHandler).toHaveBeenCalledTimes(1);
+  expect(sheetConfirmHandler).not.toHaveBeenCalled();
+  expect(embeddedConfirmHandler.mock.calls[0]).toHaveLength(3);
+  expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
+  expect(native.intentCreationCallback).toHaveBeenCalledWith({
+    clientSecret: 'pi_embedded_secret',
+    requestId: 'req_embedded_intent',
+  });
+});
+
+it('runs only the Payment Sheet confirm handler for a Payment Sheet intent event', async () => {
+  const { sheetConfirmHandler, embeddedConfirmHandler } =
+    await mountBothConfirmHandlers();
+
+  emit('onConfirmHandlerCallback', {
+    paymentMethod: {},
+    shouldSavePaymentMethod: false,
+    requestId: 'req_sheet_intent',
+    source: 'paymentSheet',
+  });
+
+  expect(sheetConfirmHandler).toHaveBeenCalledTimes(1);
+  expect(embeddedConfirmHandler).not.toHaveBeenCalled();
+  expect(sheetConfirmHandler.mock.calls[0]).toHaveLength(3);
+  expect(native.intentCreationCallback).toHaveBeenCalledTimes(1);
+  expect(native.intentCreationCallback).toHaveBeenCalledWith({
+    clientSecret: 'pi_sheet_secret',
+    requestId: 'req_sheet_intent',
+  });
+});
+
+it('runs only the Embedded confirmation token handler for an Embedded token event', async () => {
+  const { sheetConfirmationTokenHandler, embeddedConfirmationTokenHandler } =
+    await mountBothConfirmationTokenHandlers();
+
+  emit('onConfirmationTokenHandlerCallback', {
+    confirmationToken: {},
+    requestId: 'req_embedded_token',
+    source: 'embedded',
+  });
+
+  expect(embeddedConfirmationTokenHandler).toHaveBeenCalledTimes(1);
+  expect(sheetConfirmationTokenHandler).not.toHaveBeenCalled();
+  expect(embeddedConfirmationTokenHandler.mock.calls[0]).toHaveLength(2);
+  expect(native.confirmationTokenCreationCallback).toHaveBeenCalledTimes(1);
   expect(native.confirmationTokenCreationCallback).toHaveBeenCalledWith({
     clientSecret: 'ct_embedded_secret',
     requestId: 'req_embedded_token',
+  });
+});
+
+it('runs only the Payment Sheet confirmation token handler for a Payment Sheet token event', async () => {
+  const { sheetConfirmationTokenHandler, embeddedConfirmationTokenHandler } =
+    await mountBothConfirmationTokenHandlers();
+
+  emit('onConfirmationTokenHandlerCallback', {
+    confirmationToken: {},
+    requestId: 'req_sheet_token',
+    source: 'paymentSheet',
+  });
+
+  expect(sheetConfirmationTokenHandler).toHaveBeenCalledTimes(1);
+  expect(embeddedConfirmationTokenHandler).not.toHaveBeenCalled();
+  expect(sheetConfirmationTokenHandler.mock.calls[0]).toHaveLength(2);
+  expect(native.confirmationTokenCreationCallback).toHaveBeenCalledTimes(1);
+  expect(native.confirmationTokenCreationCallback).toHaveBeenCalledWith({
+    clientSecret: 'ct_sheet_secret',
+    requestId: 'req_sheet_token',
   });
 });

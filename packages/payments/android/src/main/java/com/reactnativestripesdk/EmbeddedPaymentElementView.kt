@@ -186,6 +186,7 @@ class EmbeddedPaymentElementView(
     requestId: String,
   ) {
     params.putString("requestId", requestId)
+    params.putString("source", "embedded")
     stampSurface(params)
   }
 

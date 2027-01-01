@@ -38,25 +38,19 @@ import com.reactnativestripesdk.utils.createResult
 import com.reactnativestripesdk.utils.getBooleanOr
 import com.reactnativestripesdk.utils.getIntegerList
 import com.reactnativestripesdk.utils.getStringList
-import com.reactnativestripesdk.utils.mapFromConfirmationToken
 import com.reactnativestripesdk.utils.mapFromCustomPaymentMethod
-import com.reactnativestripesdk.utils.mapFromPaymentMethod
 import com.reactnativestripesdk.utils.mapToPreferredNetworks
 import com.reactnativestripesdk.utils.parseCustomPaymentMethods
 import com.stripe.android.ExperimentalAllowsRemovalOfLastSavedPaymentMethodApi
 import com.stripe.android.core.reactnative.ReactNativeSdkInternal
 import com.stripe.android.model.PaymentMethod
 import com.stripe.android.paymentelement.ConfirmCustomPaymentMethodCallback
-import com.stripe.android.paymentelement.CreateIntentWithConfirmationTokenCallback
 import com.stripe.android.paymentelement.CustomPaymentMethodResultHandler
 import com.stripe.android.paymentsheet.CardFundingFilteringPrivatePreview
-import com.stripe.android.paymentsheet.CreateIntentCallback
-import com.stripe.android.paymentsheet.CreateIntentResult
 import com.stripe.android.paymentsheet.PaymentOptionResultCallback
 import com.stripe.android.paymentsheet.PaymentSheet
 import com.stripe.android.paymentsheet.PaymentSheetResult
 import com.stripe.android.paymentsheet.PaymentSheetResultCallback
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -88,13 +82,17 @@ class PaymentSheetManager(
   private var intentConfiguration: PaymentSheet.IntentConfiguration? = null
   private lateinit var paymentSheetConfiguration: PaymentSheet.Configuration
   private var confirmPromise: Promise? = null
+  private var confirmHostRef: WeakReference<FragmentActivity>? = null
   private var paymentSheetTimedOut = false
-  internal var paymentSheetIntentCreationCallback = CompletableDeferred<ReadableMap>()
-  internal var paymentSheetConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
   private var keepJsAwake: KeepJsAwakeTask? = null
   private var lastConfigureWasCustomFlow: Boolean? = null
   private var paymentSheetCallbackKind: CallbackKind? = null
   private var flowControllerCallbackKind: CallbackKind? = null
+
+  // Loads that are still waiting, newest last. They all get the newest load's answer.
+  private val waitingFlowControllerLoads = mutableListOf<Promise>()
+  private var presentSettled = false
+  private var presentViewModel: PromiseViewModel? = null
 
   private enum class CallbackKind { None, IntentCreation, ConfirmationToken }
 
@@ -104,6 +102,10 @@ class PaymentSheetManager(
   }
 
   override fun onDestroy() {
+    failPaymentSheetConfirmWaiters(context, UNKNOWN_PAYMENT_OUTCOME_MESSAGE)
+    settleConfirm(createError(PaymentSheetErrorType.Failed.toString(), UNKNOWN_PAYMENT_OUTCOME_MESSAGE))
+    settlePresent(createError(PaymentSheetErrorType.Failed.toString(), UNKNOWN_PAYMENT_OUTCOME_MESSAGE))
+    takeWaitingFlowControllerLoads().forEach { it.resolve(createMissingInitError()) }
     super.onDestroy()
     flowController = null
     paymentSheet = null
@@ -121,14 +123,14 @@ class PaymentSheetManager(
       return
     }
 
-    paymentIntentClientSecret = args.getString("paymentIntentClientSecret").orEmpty()
-    setupIntentClientSecret = args.getString("setupIntentClientSecret").orEmpty()
-    intentConfiguration =
+    val nextPaymentIntentClientSecret = args.getString("paymentIntentClientSecret").orEmpty()
+    val nextSetupIntentClientSecret = args.getString("setupIntentClientSecret").orEmpty()
+    val nextIntentConfiguration =
       resolvePaymentSheetValue(promise) {
         buildIntentConfiguration(args.getMap("intentConfiguration"))
       }.getOrElse { return }
 
-    paymentSheetConfiguration =
+    val nextPaymentSheetConfiguration =
       try {
         buildPaymentSheetConfiguration(args, context)
       } catch (error: PaymentSheetAppearanceException) {
@@ -138,13 +140,29 @@ class PaymentSheetManager(
         promise.resolve(createError(ErrorType.Failed.toString(), error))
         return
       }
-    val activity = getCurrentActivityOrResolveWithError(promise) ?: return
-    if (hostActivityRef?.get() !== activity) {
-      paymentSheet = null
-      flowController = null
-      hostActivityRef = WeakReference(activity)
+    if (
+      nextPaymentIntentClientSecret.isEmpty() &&
+      nextSetupIntentClientSecret.isEmpty() &&
+      nextIntentConfiguration == null
+    ) {
+      promise.resolve(
+        createError(
+          ErrorType.Failed.toString(),
+          "One of `paymentIntentClientSecret`, `setupIntentClientSecret`, or `intentConfiguration` is required",
+        ),
+      )
+      return
     }
-    configureMode(args, promise)
+    val activity = getCurrentActivityOrResolveWithError(promise) ?: return
+    configureMode(
+      args = args,
+      promise = promise,
+      activity = activity,
+      nextPaymentIntentClientSecret = nextPaymentIntentClientSecret,
+      nextSetupIntentClientSecret = nextSetupIntentClientSecret,
+      nextIntentConfiguration = nextIntentConfiguration,
+      nextPaymentSheetConfiguration = nextPaymentSheetConfiguration,
+    )
   }
 
   private inline fun <T> resolvePaymentSheetValue(
@@ -161,48 +179,83 @@ class PaymentSheetManager(
   private fun configureMode(
     args: ReadableMap,
     promise: Promise,
+    activity: FragmentActivity,
+    nextPaymentIntentClientSecret: String,
+    nextSetupIntentClientSecret: String,
+    nextIntentConfiguration: PaymentSheet.IntentConfiguration?,
+    nextPaymentSheetConfiguration: PaymentSheet.Configuration,
   ) {
     val callbackKind =
       when {
-        intentConfiguration == null -> CallbackKind.None
+        nextIntentConfiguration == null -> CallbackKind.None
         args.getMap("intentConfiguration")?.hasKey("confirmationTokenConfirmHandler") == true ->
           CallbackKind.ConfirmationToken
         else -> CallbackKind.IntentCreation
       }
+    settleConfirmIfHostIsGone()
+    if (hostActivityRef?.get() !== activity) {
+      paymentSheet = null
+      flowController = null
+      hostActivityRef = WeakReference(activity)
+    }
 
     // Native intent-creation callbacks are registered by the builder, not by configure/present.
     if (args.getBooleanOr("customFlow", false)) {
-      lastConfigureWasCustomFlow = true
-      if (flowController == null || flowControllerCallbackKind != callbackKind) {
-        initFlowController(callbackKind, promise)
-      }
-      configureFlowController(promise)
+      val controller =
+        if (flowController == null || flowControllerCallbackKind != callbackKind) {
+          initFlowController(callbackKind, activity).also {
+            flowController = it
+            flowControllerCallbackKind = callbackKind
+          }
+        } else {
+          flowController
+        }
+      configureFlowController(
+        promise = promise,
+        controller = controller,
+        callbackKind = callbackKind,
+        nextPaymentIntentClientSecret = nextPaymentIntentClientSecret,
+        nextSetupIntentClientSecret = nextSetupIntentClientSecret,
+        nextIntentConfiguration = nextIntentConfiguration,
+        nextPaymentSheetConfiguration = nextPaymentSheetConfiguration,
+      )
       return
     }
 
-    lastConfigureWasCustomFlow = false
     if (paymentSheet == null || paymentSheetCallbackKind != callbackKind) {
-      signal.unregister()
-      initPaymentSheet(callbackKind, promise)
+      // An open sheet still needs its launcher: unregistering it would lose the result.
+      if (presentViewModel == null) {
+        signal.unregister()
+      }
+      initPaymentSheet(callbackKind, activity)
     }
-    promise.resolve(Arguments.createMap())
+    commitConfigure(
+      customFlow = false,
+      paymentIntentClientSecret = nextPaymentIntentClientSecret,
+      setupIntentClientSecret = nextSetupIntentClientSecret,
+      intentConfiguration = nextIntentConfiguration,
+      paymentSheetConfiguration = nextPaymentSheetConfiguration,
+      paymentSheetCandidate = paymentSheet,
+      flowControllerCandidate = null,
+      callbackKind = callbackKind,
+    )
+    (takeWaitingFlowControllerLoads() + promise).forEach { it.resolve(Arguments.createMap()) }
   }
 
   private fun initPaymentSheet(
     callbackKind: CallbackKind,
-    promise: Promise,
+    activity: FragmentActivity,
   ) {
-    val activity = getCurrentActivityOrResolveWithError(promise) ?: return
     val promiseViewModel =
       ViewModelProvider.create(
         owner = activity,
         factory = PromiseViewModel.Factory,
       )[PromiseViewModel::class]
-    promiseViewModel.setPromise(promise)
     val builder = PaymentSheet.Builder(buildPaymentSheetResultCallback(promiseViewModel))
     when (callbackKind) {
-      CallbackKind.ConfirmationToken -> builder.createIntentCallback(buildCreateConfirmationTokenCallback())
-      CallbackKind.IntentCreation -> builder.createIntentCallback(buildIntentCreationCallback())
+      CallbackKind.ConfirmationToken ->
+        builder.createIntentCallback(paymentSheetConfirmationTokenCreationCallback(context))
+      CallbackKind.IntentCreation -> builder.createIntentCallback(paymentSheetIntentCreationCallback(context))
       CallbackKind.None -> Unit
     }
     @SuppressLint("RestrictedApi")
@@ -212,82 +265,25 @@ class PaymentSheetManager(
 
   private fun initFlowController(
     callbackKind: CallbackKind,
-    promise: Promise,
-  ) {
-    val activity = getCurrentActivityOrResolveWithError(promise) ?: return
+    activity: FragmentActivity,
+  ): PaymentSheet.FlowController? {
     val promiseViewModel =
       ViewModelProvider.create(
         owner = activity,
         factory = PromiseViewModel.Factory,
       )[PromiseViewModel::class]
-    promiseViewModel.setPromise(promise)
     val builder =
       PaymentSheet.FlowController.Builder(
         resultCallback = buildPaymentSheetResultCallback(promiseViewModel),
         paymentOptionResultCallback = buildPaymentOptionCallback(promiseViewModel),
       )
     when (callbackKind) {
-      CallbackKind.ConfirmationToken -> builder.createIntentCallback(buildCreateConfirmationTokenCallback())
-      CallbackKind.IntentCreation -> builder.createIntentCallback(buildIntentCreationCallback())
+      CallbackKind.ConfirmationToken ->
+        builder.createIntentCallback(paymentSheetConfirmationTokenCreationCallback(context))
+      CallbackKind.IntentCreation -> builder.createIntentCallback(paymentSheetIntentCreationCallback(context))
       CallbackKind.None -> Unit
     }
-    flowController = builder.confirmCustomPaymentMethodCallback(this).build(activity)
-    flowControllerCallbackKind = callbackKind
-  }
-
-  private fun buildCreateConfirmationTokenCallback(): CreateIntentWithConfirmationTokenCallback {
-    return CreateIntentWithConfirmationTokenCallback { confirmationToken ->
-      val stripeSdkModule: StripePaymentsModule? = context.getNativeModule(StripePaymentsModule::class.java)
-      val params =
-        Arguments.createMap().apply {
-          putMap("confirmationToken", mapFromConfirmationToken(confirmationToken))
-        }
-
-      stripeSdkModule?.eventEmitter?.emitOnConfirmationTokenHandlerCallback(params)
-
-      val resultFromJavascript = paymentSheetConfirmationTokenCreationCallback.await()
-      // reset the completable
-      paymentSheetConfirmationTokenCreationCallback = CompletableDeferred<ReadableMap>()
-
-      return@CreateIntentWithConfirmationTokenCallback resultFromJavascript.getString("clientSecret")?.let {
-        CreateIntentResult.Success(clientSecret = it)
-      }
-        ?: run {
-          val errorMap = resultFromJavascript.getMap("error")
-          CreateIntentResult.Failure(
-            cause = Exception(errorMap?.getString("message")),
-            displayMessage = errorMap?.getString("localizedMessage"),
-          )
-        }
-    }
-  }
-
-  private fun buildIntentCreationCallback(): CreateIntentCallback {
-    return CreateIntentCallback { paymentMethod, shouldSavePaymentMethod ->
-      val stripeSdkModule: StripePaymentsModule? = context.getNativeModule(StripePaymentsModule::class.java)
-      val params =
-        Arguments.createMap().apply {
-          putMap("paymentMethod", mapFromPaymentMethod(paymentMethod))
-          putBoolean("shouldSavePaymentMethod", shouldSavePaymentMethod)
-        }
-
-      stripeSdkModule?.eventEmitter?.emitOnConfirmHandlerCallback(params)
-
-      val resultFromJavascript = paymentSheetIntentCreationCallback.await()
-      // reset the completable
-      paymentSheetIntentCreationCallback = CompletableDeferred<ReadableMap>()
-
-      return@CreateIntentCallback resultFromJavascript.getString("clientSecret")?.let {
-        CreateIntentResult.Success(clientSecret = it)
-      }
-        ?: run {
-          val errorMap = resultFromJavascript.getMap("error")
-          CreateIntentResult.Failure(
-            cause = Exception(errorMap?.getString("message")),
-            displayMessage = errorMap?.getString("localizedMessage"),
-          )
-        }
-    }
+    return builder.confirmCustomPaymentMethodCallback(this).build(activity)
   }
 
   private fun buildPaymentSheetResultCallback(viewModel: PromiseViewModel): PaymentSheetResultCallback =
@@ -327,6 +323,7 @@ class PaymentSheetManager(
   private fun buildPaymentOptionCallback(viewModel: PromiseViewModel): PaymentOptionResultCallback {
     return PaymentOptionResultCallback { paymentOptionResult ->
       paymentOptionResult.paymentOption?.let { paymentOption ->
+        paymentSheetTimedOut = false
         // Convert drawable to bitmap asynchronously to avoid shared state issues
         CoroutineScope(Dispatchers.Default).launch {
           val imageString =
@@ -377,6 +374,8 @@ class PaymentSheetManager(
           factory = PromiseViewModel.Factory,
         )[PromiseViewModel::class]
       promiseViewModel.setPromise(promise)
+      presentViewModel = promiseViewModel
+      presentSettled = false
       this.promise = promise
       this.timeout = timeout
       onPresent()
@@ -385,7 +384,8 @@ class PaymentSheetManager(
 
   override fun onPresent() {
     keepJsAwake = KeepJsAwakeTask(context).apply { start() }
-    if (lastConfigureWasCustomFlow == false) {
+    // A load from a new host drops the old sheet, so the last load that succeeded may have no sheet any more.
+    if (lastConfigureWasCustomFlow == false && paymentSheet != null) {
       if (!paymentIntentClientSecret.isNullOrEmpty()) {
         paymentSheet?.presentWithPaymentIntent(
           paymentIntentClientSecret!!,
@@ -398,11 +398,13 @@ class PaymentSheetManager(
           intentConfiguration = intentConfiguration!!,
           configuration = paymentSheetConfiguration,
         )
+      } else {
+        settlePresent(createMissingInitError())
       }
     } else if (lastConfigureWasCustomFlow == true && flowController != null) {
       flowController?.presentPaymentOptions()
     } else {
-      promise?.resolve(createMissingInitError())
+      settlePresent(createMissingInitError())
     }
   }
 
@@ -454,58 +456,184 @@ class PaymentSheetManager(
   }
 
   fun confirmPayment(promise: Promise) {
-    this.confirmPromise = promise
-    flowController?.confirm()
-  }
-
-  private fun configureFlowController(promise: Promise) {
-    val onFlowControllerConfigure =
-      PaymentSheet.FlowController.ConfigCallback { success, error ->
-        handleFlowControllerConfigured(success, error, promise, flowController)
-      }
-
-    if (!paymentIntentClientSecret.isNullOrEmpty()) {
-      flowController?.configureWithPaymentIntent(
-        paymentIntentClientSecret = paymentIntentClientSecret!!,
-        configuration = paymentSheetConfiguration,
-        callback = onFlowControllerConfigure,
-      )
-    } else if (!setupIntentClientSecret.isNullOrEmpty()) {
-      flowController?.configureWithSetupIntent(
-        setupIntentClientSecret = setupIntentClientSecret!!,
-        configuration = paymentSheetConfiguration,
-        callback = onFlowControllerConfigure,
-      )
-    } else if (intentConfiguration != null) {
-      flowController?.configureWithIntentConfiguration(
-        intentConfiguration = intentConfiguration!!,
-        configuration = paymentSheetConfiguration,
-        callback = onFlowControllerConfigure,
-      )
-    } else {
+    if (confirmPromise != null) {
       promise.resolve(
         createError(
-          ErrorType.Failed.toString(),
-          "One of `paymentIntentClientSecret`, `setupIntentClientSecret`, or `intentConfiguration` is required",
+          PaymentSheetErrorType.Failed.toString(),
+          CONFIRM_ALREADY_IN_PROGRESS,
         ),
       )
       return
+    }
+    val controller = flowController
+    if (controller == null || lastConfigureWasCustomFlow != true) {
+      promise.resolve(createMissingInitError())
+      return
+    }
+    confirmPromise = promise
+    confirmHostRef = hostActivityRef
+    controller.confirm()
+  }
+
+  private fun configureFlowController(
+    promise: Promise,
+    controller: PaymentSheet.FlowController?,
+    callbackKind: CallbackKind,
+    nextPaymentIntentClientSecret: String,
+    nextSetupIntentClientSecret: String,
+    nextIntentConfiguration: PaymentSheet.IntentConfiguration?,
+    nextPaymentSheetConfiguration: PaymentSheet.Configuration,
+  ) {
+    waitingFlowControllerLoads.add(promise)
+    if (controller == null) {
+      takeWaitingFlowControllerLoads().forEach { it.resolve(createMissingInitError()) }
+      return
+    }
+    val onFlowControllerConfigure =
+      PaymentSheet.FlowController.ConfigCallback { success, error ->
+        finishFlowControllerConfigure(
+          success = success,
+          error = error,
+          promise = promise,
+          controller = controller,
+          callbackKind = callbackKind,
+          nextPaymentIntentClientSecret = nextPaymentIntentClientSecret,
+          nextSetupIntentClientSecret = nextSetupIntentClientSecret,
+          nextIntentConfiguration = nextIntentConfiguration,
+          nextPaymentSheetConfiguration = nextPaymentSheetConfiguration,
+        )
+      }
+
+    if (nextPaymentIntentClientSecret.isNotEmpty()) {
+      controller.configureWithPaymentIntent(
+        paymentIntentClientSecret = nextPaymentIntentClientSecret,
+        configuration = nextPaymentSheetConfiguration,
+        callback = onFlowControllerConfigure,
+      )
+    } else if (nextSetupIntentClientSecret.isNotEmpty()) {
+      controller.configureWithSetupIntent(
+        setupIntentClientSecret = nextSetupIntentClientSecret,
+        configuration = nextPaymentSheetConfiguration,
+        callback = onFlowControllerConfigure,
+      )
+    } else if (nextIntentConfiguration != null) {
+      controller.configureWithIntentConfiguration(
+        intentConfiguration = nextIntentConfiguration,
+        configuration = nextPaymentSheetConfiguration,
+        callback = onFlowControllerConfigure,
+      )
+    }
+  }
+
+  private fun finishFlowControllerConfigure(
+    success: Boolean,
+    error: Throwable?,
+    promise: Promise,
+    controller: PaymentSheet.FlowController,
+    callbackKind: CallbackKind,
+    nextPaymentIntentClientSecret: String,
+    nextSetupIntentClientSecret: String,
+    nextIntentConfiguration: PaymentSheet.IntentConfiguration?,
+    nextPaymentSheetConfiguration: PaymentSheet.Configuration,
+  ) {
+    if (waitingFlowControllerLoads.lastOrNull() !== promise) {
+      return
+    }
+    val promises = takeWaitingFlowControllerLoads()
+    if (!success) {
+      handleFlowControllerConfigured(false, error, promises, controller)
+      return
+    }
+    commitConfigure(
+      customFlow = true,
+      paymentIntentClientSecret = nextPaymentIntentClientSecret,
+      setupIntentClientSecret = nextSetupIntentClientSecret,
+      intentConfiguration = nextIntentConfiguration,
+      paymentSheetConfiguration = nextPaymentSheetConfiguration,
+      paymentSheetCandidate = null,
+      flowControllerCandidate = controller,
+      callbackKind = callbackKind,
+    )
+    handleFlowControllerConfigured(true, error, promises, controller)
+  }
+
+  private fun commitConfigure(
+    customFlow: Boolean,
+    paymentIntentClientSecret: String,
+    setupIntentClientSecret: String,
+    intentConfiguration: PaymentSheet.IntentConfiguration?,
+    paymentSheetConfiguration: PaymentSheet.Configuration,
+    paymentSheetCandidate: PaymentSheet?,
+    flowControllerCandidate: PaymentSheet.FlowController?,
+    callbackKind: CallbackKind,
+  ) {
+    this.paymentIntentClientSecret = paymentIntentClientSecret
+    this.setupIntentClientSecret = setupIntentClientSecret
+    this.intentConfiguration = intentConfiguration
+    this.paymentSheetConfiguration = paymentSheetConfiguration
+    lastConfigureWasCustomFlow = customFlow
+    if (customFlow) {
+      paymentSheet = null
+      flowController = flowControllerCandidate
+      flowControllerCallbackKind = callbackKind
+    } else {
+      flowController = null
+      paymentSheet = paymentSheetCandidate
+      paymentSheetCallbackKind = callbackKind
     }
   }
 
   private fun resolvePromise(viewModel: PromiseViewModel, value: Any?) {
     keepJsAwake?.stop()
+    if (presentSettled) {
+      return
+    }
+    presentSettled = true
     viewModel.resolve(value)
+    if (presentViewModel === viewModel) {
+      presentViewModel = null
+    }
+    promise = null
   }
 
   private fun resolvePaymentResult(viewModel: PromiseViewModel, map: WritableMap) {
     runWhenActivityAvailable(context) {
       confirmPromise?.let {
-        it.resolve(map)
-        confirmPromise = null
+        settleConfirm(map)
       } ?: run { resolvePromise(viewModel, map) }
     }
   }
+
+  private fun settleConfirm(value: Any?) {
+    val pending = confirmPromise ?: return
+    confirmPromise = null
+    pending.resolve(value)
+  }
+
+  private fun settlePresent(value: Any?) {
+    val viewModel = presentViewModel
+    if (viewModel != null) {
+      resolvePromise(viewModel, value)
+      return
+    }
+    if (presentSettled) {
+      return
+    }
+    presentSettled = true
+    promise?.resolve(value)
+    promise = null
+  }
+
+  // Another activity on top, such as our custom payment method one, doesn't end a confirm. A host that is gone does.
+  private fun settleConfirmIfHostIsGone() {
+    val host = confirmHostRef?.get()
+    if (host == null || host.isFinishing || host.isDestroyed) {
+      settleConfirm(createError(PaymentSheetErrorType.Failed.toString(), UNKNOWN_PAYMENT_OUTCOME_MESSAGE))
+    }
+  }
+
+  private fun takeWaitingFlowControllerLoads(): List<Promise> =
+    waitingFlowControllerLoads.toList().also { waitingFlowControllerLoads.clear() }
 
   override fun onConfirmCustomPaymentMethod(
     customPaymentMethod: PaymentSheet.CustomPaymentMethod,
@@ -583,6 +711,11 @@ class PaymentSheetManager(
         "No payment sheet has been initialized yet. You must call `initPaymentSheet` before `presentPaymentSheet`.",
       )
 
+    internal const val UNKNOWN_PAYMENT_OUTCOME_MESSAGE =
+      "The Payment Sheet could not finish. Check the PaymentIntent or SetupIntent status before retrying."
+    internal const val CONFIRM_ALREADY_IN_PROGRESS =
+      "A payment confirmation is already in progress."
+
     private const val CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS = 100L
   }
 }
@@ -617,9 +750,7 @@ internal fun runWhenActivityAvailable(
       }
 
       override fun onHostDestroy() {
-        if (didFinish.compareAndSet(false, true)) {
-          context.removeLifecycleEventListener(this)
-        }
+        // Keep waiting for the next resume.
       }
     }
 
@@ -800,19 +931,22 @@ fun mapToPaymentMethodLayout(str: String?): PaymentSheet.PaymentMethodLayout =
     else -> PaymentSheet.PaymentMethodLayout.Automatic
   }
 
+/** Answers every promise with the same result, each in its own map: React Native can send a map only once. */
 internal fun handleFlowControllerConfigured(
   success: Boolean,
   error: Throwable?,
-  promise: Promise,
+  promises: List<Promise>,
   flowController: PaymentSheet.FlowController?,
 ) {
   if (!success) {
-    promise.resolve(
-      createError(
-        PaymentSheetErrorType.Failed.toString(),
-        error?.message ?: "Failed to configure payment sheet",
-      ),
-    )
+    promises.forEach {
+      it.resolve(
+        createError(
+          PaymentSheetErrorType.Failed.toString(),
+          error?.message ?: "Failed to configure payment sheet",
+        ),
+      )
+    }
     return
   }
   flowController?.getPaymentOption()?.let { paymentOption ->
@@ -821,23 +955,26 @@ internal fun handleFlowControllerConfigured(
         try {
           convertDrawableToBase64(paymentOption.icon())
         } catch (e: Exception) {
-          val result =
-            createError(
-              PaymentSheetErrorType.Failed.toString(),
-              "Failed to process payment option image: ${e.message}",
+          promises.forEach {
+            it.resolve(
+              createError(
+                PaymentSheetErrorType.Failed.toString(),
+                "Failed to process payment option image: ${e.message}",
+              ),
             )
-          promise.resolve(result)
+          }
           return@launch
         }
 
-      val option: WritableMap = Arguments.createMap()
-      option.putString("label", paymentOption.label)
-      option.putString("image", imageString)
-      val result = createResult("paymentOption", option)
-      promise.resolve(result)
+      promises.forEach {
+        val option: WritableMap = Arguments.createMap()
+        option.putString("label", paymentOption.label)
+        option.putString("image", imageString)
+        it.resolve(createResult("paymentOption", option))
+      }
     }
   } ?: run {
-    promise.resolve(Arguments.createMap())
+    promises.forEach { it.resolve(Arguments.createMap()) }
   }
 }
 

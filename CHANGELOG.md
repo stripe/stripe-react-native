@@ -39,6 +39,11 @@
 * [Fixed] Android: Embedded Payment Element fails a `confirm()` that cannot finish with a message to check the PaymentIntent or SetupIntent status before retrying, and a second confirm while one is open on a view with a surface id returns Failed.
 * [Changed] Android: a failed Embedded Payment Element `update()` now resolves `{ status: 'failed', message }` instead of `null`.
 * [Fixed] Link Controller now settles every promise: destroying it answers a pending present or SetupIntent confirmation, a second present or confirmation while one is open fails, and a slower older initialization no longer replaces a newer controller.
+* [Fixed] Android: Payment Sheet matches each deferred confirm answer to its request, keeps the newest Flow Controller load, and settles confirm once. After a failed Flow Controller load, load the sheet again before you present or confirm.
+* [Fixed] Android: calling `initPaymentSheet` while a Payment Sheet is open no longer leaves `presentPaymentSheet` waiting forever. It now returns the open sheet's result.
+* [Changed] Android: `initPaymentSheet` without a payment intent secret, setup intent secret, or intent configuration now returns Failed.
+* [Fixed] Android: after Flow Controller payment options time out with a payment method already selected, the next confirm no longer reports Timeout when the payment completed.
+* [Fixed] Android: Payment Sheet and Embedded Payment Element each ignore the other's deferred confirm events, so an app that loaded both no longer creates two intents.
 
 ## 0.88.1 - 2026-12-22
 
