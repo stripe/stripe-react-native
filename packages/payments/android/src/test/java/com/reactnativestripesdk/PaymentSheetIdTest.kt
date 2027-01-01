@@ -55,6 +55,52 @@ class PaymentSheetIdTest {
   }
 
   @Test
+  fun confirmWithAWrongSheetIdFailsAndKeepsTheLoadedId() = runManager { manager, _ ->
+    val callbacks = mutableListOf<PaymentSheet.FlowController.ConfigCallback>()
+    val controller = mock(PaymentSheet.FlowController::class.java)
+    Mockito.doAnswer { invocation ->
+      callbacks.add(invocation.getArgument(2))
+      null
+    }.`when`(controller).configureWithPaymentIntent(
+      any(String::class.java),
+      any(PaymentSheet.Configuration::class.java),
+      any(PaymentSheet.FlowController.ConfigCallback::class.java),
+    )
+    val settings = withSettings().defaultAnswer(RETURNS_SELF)
+    mockConstruction(PaymentSheet.FlowController.Builder::class.java, settings) { builder, _ ->
+      Mockito.`when`(builder.build(any(FragmentActivity::class.java))).thenReturn(controller)
+    }.use {
+      val load = FakePromise()
+      manager.configure(
+        JavaOnlyMap.of(
+          "merchantDisplayName", "Promise test",
+          "paymentIntentClientSecret", "pi_test_secret_test",
+          "customFlow", true,
+          "sheetId", "sheet-a",
+        ),
+        load,
+      )
+      callbacks.single().onConfigured(true, null)
+      load.resolveCalls.awaitItem()
+
+      val wrong = FakePromise()
+      manager.confirmPayment(wrong, "sheet-b")
+      val wrongResult = wrong.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(wrongResult.getMap("error")?.getString("message"))
+        .isEqualTo("The Payment Sheet load was canceled. Load the sheet again.")
+      wrong.ensureAllEventsConsumed()
+
+      val missing = FakePromise()
+      manager.confirmPayment(missing, null)
+      val missingResult = missing.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(missingResult.getMap("error")?.getString("message"))
+        .isEqualTo("The Payment Sheet load was canceled. Load the sheet again.")
+      missing.ensureAllEventsConsumed()
+      assertThat(manager.loadedSheetId).isEqualTo("sheet-a")
+    }
+  }
+
+  @Test
   fun oldApiPresentFailsAfterANewApiLoadAndTheReverse() = runManager { manager, _ ->
     val first = FakePromise()
     manager.configure(
@@ -229,7 +275,7 @@ class PaymentSheetIdTest {
       load.resolveCalls.awaitItem()
 
       val confirm = FakePromise()
-      manager.confirmPayment(confirm)
+      manager.confirmPayment(confirm, "sheet-a")
       shadowOf(Looper.getMainLooper()).idle()
 
       val other = FakePromise()
@@ -455,6 +501,55 @@ class PaymentSheetIdTest {
     manager.present(present, null, "sheet-a")
     shadowOf(Looper.getMainLooper()).idle()
     present.resolveCalls.expectNoEvents()
+  }
+
+  @Test
+  fun failedSecondFlowControllerCreateLeavesTheFirstUsable() = runManager { manager, _ ->
+    val callbacks = mutableListOf<PaymentSheet.FlowController.ConfigCallback>()
+    val controller = mock(PaymentSheet.FlowController::class.java)
+    Mockito.doAnswer { callbacks.add(it.getArgument(2)) }.`when`(controller).configureWithPaymentIntent(
+      any(String::class.java),
+      any(PaymentSheet.Configuration::class.java),
+      any(PaymentSheet.FlowController.ConfigCallback::class.java),
+    )
+    val settings = withSettings().defaultAnswer(RETURNS_SELF)
+    mockConstruction(PaymentSheet.FlowController.Builder::class.java, settings) { builder, _ ->
+      Mockito.`when`(builder.build(any(FragmentActivity::class.java))).thenReturn(controller)
+    }.use {
+      val first = FakePromise()
+      manager.configure(
+        JavaOnlyMap.of(
+          "merchantDisplayName", "Promise test",
+          "paymentIntentClientSecret", "pi_test_secret_flow",
+          "customFlow", true,
+          "sheetId", "sheet-a",
+        ),
+        first,
+      )
+      callbacks.single().onConfigured(true, null)
+      first.resolveCalls.awaitItem()
+
+      val failed = FakePromise()
+      manager.configure(
+        JavaOnlyMap.of(
+          "merchantDisplayName", "",
+          "paymentIntentClientSecret", "pi_test_secret_next",
+          "customFlow", true,
+          "sheetId", "sheet-b",
+        ),
+        failed,
+      )
+      val result = failed.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(result.getMap("error")?.getString("message"))
+        .isEqualTo("merchantDisplayName cannot be empty or null.")
+      assertThat(manager.loadedSheetId).isEqualTo("sheet-a")
+      failed.ensureAllEventsConsumed()
+
+      val present = FakePromise()
+      manager.present(present, null, "sheet-a")
+      shadowOf(Looper.getMainLooper()).idle()
+      present.resolveCalls.expectNoEvents()
+    }
   }
 
   private fun runManager(block: suspend (PaymentSheetManager, FragmentActivity) -> Unit) =

@@ -51,11 +51,18 @@ internal fun PaymentSheetManager.buildPaymentSheetResultCallback(
     }
   }
 
-@Suppress("TooGenericExceptionCaught")
 internal fun PaymentSheetManager.buildPaymentOptionCallback(
   viewModel: PromiseViewModel,
 ): PaymentOptionResultCallback {
   return PaymentOptionResultCallback { paymentOptionResult ->
+    if (paymentSheetTimedOut && paymentOptionResult.didCancel) {
+      paymentSheetTimedOut = false
+      resolvePromise(
+        viewModel,
+        createError(PaymentSheetErrorType.Timeout.toString(), "The payment has timed out"),
+      )
+      return@PaymentOptionResultCallback
+    }
     paymentOptionResult.paymentOption?.let { paymentOption ->
       paymentSheetTimedOut = false
       // Convert drawable to bitmap asynchronously to avoid shared state issues
@@ -63,14 +70,8 @@ internal fun PaymentSheetManager.buildPaymentOptionCallback(
         val imageString =
           try {
             convertDrawableToBase64(paymentOption.icon())
-          } catch (e: Exception) {
-            val result =
-              createError(
-                PaymentSheetErrorType.Failed.toString(),
-                "Failed to process payment option image: ${e.message}",
-              )
-            resolvePromise(viewModel, result)
-            return@launch
+          } catch (_: Exception) {
+            ""
           }
 
         val option: WritableMap = Arguments.createMap()

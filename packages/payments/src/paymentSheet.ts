@@ -11,7 +11,9 @@ import type { Spec as NativeStripePaymentsSpec } from './specs/NativeStripePayme
 import { nativeIntentConfiguration } from './internal/nativeIntentConfiguration';
 import type {
   CreatePaymentSheetOptions,
+  FlowController,
   IntentConfiguration,
+  PaymentOption,
   PaymentSheetController,
   PaymentSheetControllerStatus,
   PaymentSheetResult,
@@ -23,8 +25,10 @@ export type {
   ConfirmationTokenEvent,
   OrderTrackingDetails,
   CreatePaymentSheetOptions,
+  FlowController,
   IntentConfiguration,
   PaymentMethodEvent,
+  PaymentOption,
   PaymentSheetController,
   PaymentSheetControllerStatus,
   PaymentSheetResult,
@@ -38,6 +42,7 @@ const REPLACED = 'A newer Payment Sheet replaced this one. Create it again.';
 const COMPLETED =
   'This Payment Sheet already completed a payment. Create it again.';
 const ALREADY_PRESENTING = 'A Payment Sheet present is already in progress.';
+const ALREADY_CONFIRMING = 'A payment confirmation is already in progress.';
 const EMPTY_PRESENT =
   'Payment Sheet returned no result. Check the PaymentIntent or SetupIntent status before retrying.';
 const UPDATE_NEEDS_INTENT =
@@ -46,6 +51,7 @@ const LATE_REQUEST = 'This Payment Sheet is no longer active.';
 
 type NativeResult = {
   error?: unknown;
+  paymentOption?: PaymentOption | null;
 } | null;
 
 type EventSubscription = { remove: () => void };
@@ -83,7 +89,10 @@ type Session = {
   loadedOptions: CreatePaymentSheetOptions;
   status: PaymentSheetControllerStatus;
   presenting: boolean;
+  confirming: boolean;
   endedMessage: string | null;
+  customFlow: boolean;
+  paymentOption: PaymentOption | null;
   updateGeneration: number;
   lastSuccessfulUpdateGeneration: number;
   failedNewestUpdateGeneration: number;
@@ -113,7 +122,7 @@ function endSession(session: Session, message: string): void {
   }
   session.endedMessage = message;
   session.status = 'destroyed';
-  if (!session.presenting) {
+  if (!busy(session)) {
     releaseSession(session);
   }
 }
@@ -142,7 +151,8 @@ function requireClient(client: StripeClient): void {
 
 function nativeParams(
   options: CreatePaymentSheetOptions,
-  sheetId: string
+  sheetId: string,
+  customFlow = false
 ): Record<string, unknown> {
   const {
     intent,
@@ -153,6 +163,9 @@ function nativeParams(
     ...rest
   } = options;
   const params: Record<string, unknown> = { ...rest, sheetId };
+  if (customFlow) {
+    params.customFlow = true;
+  }
 
   if (paymentIntentClientSecret != null) {
     params.paymentIntentClientSecret = paymentIntentClientSecret;
@@ -236,6 +249,58 @@ function toPresentResult(result: unknown): PaymentSheetResult {
     return { status: 'failed', error: new FailedError(error.message) };
   }
   return { status: 'completed' };
+}
+
+function readPaymentOption(result: unknown): PaymentOption | null {
+  if (result == null || typeof result !== 'object') {
+    return null;
+  }
+  const option = (result as { paymentOption?: unknown }).paymentOption;
+  if (
+    option == null ||
+    typeof option !== 'object' ||
+    typeof (option as PaymentOption).label !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    label: (option as PaymentOption).label,
+    image:
+      typeof (option as PaymentOption).image === 'string'
+        ? (option as PaymentOption).image
+        : '',
+  };
+}
+
+function toFlowPresentResult(
+  result: unknown,
+  session: Session
+): PaymentSheetResult {
+  const option = readPaymentOption(result);
+  if (option) {
+    session.paymentOption = option;
+  }
+  if (result == null) {
+    return { status: 'failed', error: new FailedError(EMPTY_PRESENT) };
+  }
+  if (typeof result === 'object' && result !== null && 'error' in result) {
+    const mapped = toPresentResult(result);
+    if (!option && mapped.status === 'canceled') {
+      session.paymentOption = null;
+    }
+    return mapped;
+  }
+  if (
+    typeof result === 'object' &&
+    result !== null &&
+    (result as { didCancel?: unknown }).didCancel === true
+  ) {
+    return { status: 'canceled' };
+  }
+  if (session.paymentOption) {
+    return { status: 'selected', paymentOption: session.paymentOption };
+  }
+  return { status: 'canceled' };
 }
 
 function bindSharedListeners(): void {
@@ -461,17 +526,24 @@ async function loadSheet(
   update = false
 ): Promise<void> {
   const result = (await nativeSdk().initPaymentSheet({
-    ...nativeParams(options, session.sheetId),
+    ...nativeParams(options, session.sheetId, session.customFlow),
     client: resolveClientArgs(session.client),
     ...(update ? { update: true } : {}),
   } as never)) as NativeResult;
   if (result?.error) {
     throw stripeErrorFromNative(result);
   }
+  if (session.customFlow) {
+    session.paymentOption = readPaymentOption(result);
+  }
+}
+
+function busy(session: Session): boolean {
+  return session.presenting || session.confirming;
 }
 
 function createController(session: Session): PaymentSheetController {
-  return {
+  const controller: PaymentSheetController = {
     get status() {
       return session.status;
     },
@@ -495,7 +567,9 @@ function createController(session: Session): PaymentSheetController {
           ...(options ?? {}),
           sheetId: session.sheetId,
         } as never);
-        const mapped = toPresentResult(result);
+        const mapped = session.customFlow
+          ? toFlowPresentResult(result, session)
+          : toPresentResult(result);
         if (mapped.status === 'completed' && session.endedMessage == null) {
           session.endedMessage = COMPLETED;
         }
@@ -509,7 +583,9 @@ function createController(session: Session): PaymentSheetController {
         session.presenting = false;
         if (session.endedMessage) {
           session.status = 'destroyed';
-          releaseSession(session);
+          if (!session.confirming) {
+            releaseSession(session);
+          }
         } else {
           session.status = 'ready';
         }
@@ -559,6 +635,101 @@ function createController(session: Session): PaymentSheetController {
       endSession(session, DESTROYED);
     },
   };
+  return controller;
+}
+
+function createFlowControllerHandle(session: Session): FlowController {
+  const sheet = createController(session);
+  return {
+    get status() {
+      return sheet.status;
+    },
+    present: (options) => sheet.present(options),
+    update: (patch) => sheet.update(patch),
+    destroy: () => sheet.destroy(),
+    get paymentOption() {
+      return session.paymentOption;
+    },
+    async confirm() {
+      if (session.endedMessage) {
+        return {
+          status: 'failed',
+          error: new FailedError(session.endedMessage),
+        };
+      }
+      if (session.confirming) {
+        return {
+          status: 'failed',
+          error: new FailedError(ALREADY_CONFIRMING),
+        };
+      }
+      session.confirming = true;
+      try {
+        const result = await nativeSdk().confirmPaymentSheetPayment(
+          session.sheetId
+        );
+        const mapped = toPresentResult(result);
+        if (mapped.status === 'completed') {
+          session.paymentOption = null;
+          if (session.endedMessage == null) {
+            session.endedMessage = COMPLETED;
+          }
+        }
+        return mapped;
+      } catch (error) {
+        return {
+          status: 'failed',
+          error: stripeErrorFromNative(error) as StripeError,
+        };
+      } finally {
+        session.confirming = false;
+        if (session.endedMessage && !session.presenting) {
+          session.status = 'destroyed';
+          releaseSession(session);
+        }
+      }
+    },
+  };
+}
+
+async function createSheetSession(
+  client: StripeClient,
+  options: CreatePaymentSheetOptions,
+  customFlow: boolean
+): Promise<Session> {
+  requireClient(client);
+  const session: Session = {
+    sheetId: `payment-sheet-${runtimeKey}-${nextSheetId}`,
+    client,
+    options,
+    loadedOptions: options,
+    status: 'ready',
+    presenting: false,
+    confirming: false,
+    endedMessage: null,
+    customFlow,
+    paymentOption: null,
+    updateGeneration: 0,
+    lastSuccessfulUpdateGeneration: 0,
+    failedNewestUpdateGeneration: 0,
+  };
+  nextSheetId += 1;
+  sessions.set(session.sheetId, session);
+  bindSharedListeners();
+  try {
+    await loadSheet(session);
+  } catch (error) {
+    session.endedMessage = DESTROYED;
+    session.status = 'destroyed';
+    sessions.delete(session.sheetId);
+    throw stripeErrorFromNative(error);
+  }
+  if (liveSession && liveSession !== session) {
+    endSession(liveSession, REPLACED);
+  }
+  liveSession = session;
+  session.loadedOptions = session.options;
+  return session;
 }
 
 /**
@@ -586,36 +757,42 @@ export async function createPaymentSheet(
   client: StripeClient,
   options: CreatePaymentSheetOptions
 ): Promise<PaymentSheetController> {
-  requireClient(client);
-  const session: Session = {
-    sheetId: `payment-sheet-${runtimeKey}-${nextSheetId}`,
-    client,
-    options,
-    loadedOptions: options,
-    status: 'ready',
-    presenting: false,
-    endedMessage: null,
-    updateGeneration: 0,
-    lastSuccessfulUpdateGeneration: 0,
-    failedNewestUpdateGeneration: 0,
-  };
-  nextSheetId += 1;
-  sessions.set(session.sheetId, session);
-  bindSharedListeners();
-  try {
-    await loadSheet(session);
-  } catch (error) {
-    session.endedMessage = DESTROYED;
-    session.status = 'destroyed';
-    sessions.delete(session.sheetId);
-    throw stripeErrorFromNative(error);
-  }
-  if (liveSession && liveSession !== session) {
-    endSession(liveSession, REPLACED);
-  }
-  liveSession = session;
-  session.loadedOptions = session.options;
+  const session = await createSheetSession(client, options, false);
   return createController(session);
+}
+
+/**
+ * Creates a Flow Controller. The sheet runs on the client you pass.
+ * Creating a controller does not install the client. A later successful
+ * Payment Sheet or Flow Controller create destroys this controller.
+ * `present` shows the payment options. Call `confirm` after the customer
+ * chooses.
+ *
+ * @param client Stripe client instance.
+ * @param options Payment Sheet configuration. Pass exactly one of
+ * `paymentIntentClientSecret`, `setupIntentClientSecret`, and `intent`.
+ * @returns The controller handle.
+ *
+ * @example
+ * ```ts
+ * const controller = await createFlowController(client, {
+ *   setupIntentClientSecret: 'seti_..._secret_...',
+ *   merchantDisplayName: 'Example Ltd.',
+ *   returnURL: 'myapp://stripe-redirect',
+ * });
+ * const selected = await controller.present();
+ * if (selected.status === 'selected') {
+ *   await controller.confirm();
+ * }
+ * await controller.destroy();
+ * ```
+ */
+export async function createFlowController(
+  client: StripeClient,
+  options: CreatePaymentSheetOptions
+): Promise<FlowController> {
+  const session = await createSheetSession(client, options, true);
+  return createFlowControllerHandle(session);
 }
 
 /**

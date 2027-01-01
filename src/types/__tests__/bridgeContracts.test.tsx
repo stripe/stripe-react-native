@@ -959,6 +959,9 @@ it('keeps the same argument counts on the payments spec as on the root spec for 
       if (perCallClientMethods.has(name)) {
         return paymentsArity !== rootArity + 1;
       }
+      if (name === 'confirmPaymentSheetPayment') {
+        return paymentsArity !== rootArity + 1;
+      }
       return paymentsArity !== rootArity;
     })
   ).toEqual([]);

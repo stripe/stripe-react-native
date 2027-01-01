@@ -113,7 +113,9 @@ export interface Spec extends TurboModule {
   presentPaymentSheet(
     options: UnsafeObject<PaymentSheet.PresentOptions>
   ): Promise<PresentPaymentSheetResult>;
-  confirmPaymentSheetPayment(): Promise<ConfirmPaymentSheetPaymentResult>;
+  confirmPaymentSheetPayment(
+    sheetId?: string | null
+  ): Promise<ConfirmPaymentSheetPaymentResult>;
   resetPaymentSheetCustomer(): Promise<null>;
   intentCreationCallback(
     result: UnsafeObject<

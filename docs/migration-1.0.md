@@ -161,6 +161,8 @@ Native Stripe has one process client. `@stripe/stripe-react-native` APIs run on 
 | `@stripe/react-native-payments` `createPaymentSheet` | android | Runs on the client you pass. The passed client is not installed. |
 | `@stripe/react-native-payments` `createEmbeddedPaymentElement` | ios | Runs on the client you pass. Apple Pay uses that client's merchant identifier. The passed client is not installed. |
 | `@stripe/react-native-payments` `createEmbeddedPaymentElement` | android | Runs on the client you pass. The element loads when `EmbeddedPaymentElementView` mounts. The passed client is not installed. |
+| `@stripe/react-native-payments` `createFlowController` | ios | Runs on the client you pass. The passed client is not installed. |
+| `@stripe/react-native-payments` `createFlowController` | android | Runs on the client you pass. The passed client is not installed. |
 
 `CardField`, `CardForm` and `AuBECSDebitForm` take no `client` prop. `CardField` and `CardForm` use the process client to look up the card number and to check whether to offer a choice of card network, so pay with that same client. Install a client before you mount them: on Android the app crashes if no client was ever installed. `AuBECSDebitForm` makes no network request.
 
@@ -348,7 +350,31 @@ function Screen() {
 }
 ```
 
+### Flow Controller
 
+Old: `initPaymentSheet` with `customFlow: true`, then `presentPaymentSheet` and `confirmPaymentSheetPayment`. Present resolves `{ paymentOption, didCancel }`. Closing the options without choosing still returns the earlier `paymentOption` with `didCancel: true`.
+
+New: `createFlowController(client, options)`, `usePaymentSheet`, and `useFlowController` from `@stripe/react-native-payments`. The controller has `present`, `confirm`, `paymentOption`, `update`, and `destroy`. `present` resolves `{ status: 'selected', paymentOption }`, `{ status: 'canceled' }`, or `{ status: 'failed', error }`. Closing the options without choosing resolves `canceled` and keeps the earlier `paymentOption`. A second `confirm` while one is running resolves `failed` with `A payment confirmation is already in progress.` `confirmPaymentSheetPayment` on the payments module takes the sheet id. The root package still calls it with no id.
+
+`usePaymentSheet` and `useFlowController` take `getConfiguration`, `client`, and `enabled`. `reload` returns a promise. `useFlowController` adds `selected` and `confirming`. After a failed or canceled `confirm`, or a `present` that fails or is dismissed, the hook stays `selected` when native still has the option. After a completed payment the hook `status` is `idle` and `error` is null; call `reload` before the next payment. If a newer Payment Sheet or Flow Controller replaced this one, `status` is `error` with `A newer Payment Sheet replaced this one. Call reload().` `present` and `confirm` then fail with `A newer Payment Sheet replaced this one. Create it again.`
+
+On iOS, Flow Controller `update` uses Stripe's `update(intentConfiguration:)`, which keeps the customer's choice. After `update` fails, call `update` again before `present` or `confirm`.
+
+```tsx
+import { createFlowController } from '@stripe/react-native-payments';
+
+const controller = await createFlowController(client, {
+  paymentIntentClientSecret,
+  merchantDisplayName: 'Example Ltd.',
+  returnURL: 'myapp://stripe-redirect',
+});
+
+const selected = await controller.present();
+if (selected.status === 'selected') {
+  await controller.confirm();
+}
+await controller.destroy();
+```
 
 ### `setReturnUrlSchemeOnAndroid`
 

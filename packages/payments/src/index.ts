@@ -98,20 +98,37 @@ export type {
 } from './useEmbeddedPaymentElement';
 export type { UseEmbeddedPaymentElementResult } from './useEmbeddedPaymentElement';
 export type { EmbeddedPaymentElementViewProps } from './EmbeddedPaymentElementView';
-export { createPaymentSheet, resetPaymentSheetCustomer } from './paymentSheet';
+export {
+  createPaymentSheet,
+  createFlowController,
+  resetPaymentSheetCustomer,
+} from './paymentSheet';
 export type {
   ApplePayParams,
   ConfirmationTokenEvent,
   CreatePaymentSheetOptions,
+  FlowController,
   IntentConfiguration,
   OrderTrackingDetails,
   PaymentMethodEvent,
+  PaymentOption,
   PaymentSheetController,
   PaymentSheetControllerStatus,
   PaymentSheetResult,
   PresentPaymentSheetOptions,
   UpdateResult,
 } from './paymentSheet';
+export { usePaymentSheet } from './usePaymentSheet';
+export { useFlowController } from './useFlowController';
+export type {
+  PaymentSheetHookStatus,
+  UsePaymentSheetOptions,
+  UsePaymentSheetResult,
+} from './usePaymentSheet';
+export type {
+  FlowControllerHookStatus,
+  UseFlowControllerResult,
+} from './useFlowController';
 export { createPaymentMethodMessaging } from './paymentMethodMessaging';
 export { usePaymentMethodMessaging } from './usePaymentMethodMessaging';
 export type {

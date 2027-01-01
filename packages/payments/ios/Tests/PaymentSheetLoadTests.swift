@@ -118,6 +118,163 @@ final class PaymentSheetLoadTests: XCTestCase {
         XCTAssertEqual(errorMessage(resolved), "The Payment Sheet load was canceled. Load the sheet again.")
     }
 
+    func test_confirmWithAWrongSheetIdFailsAndKeepsTheLoadedId() {
+        let sdk = StripeSdkImpl()
+        let flowController = FakeFlowController()
+        sdk.createPaymentSheetFlowController = { _, completion in
+            completion(.success(flowController))
+        }
+        var params = flowControllerParams(secret: "pi_flow_secret_1234567890") as! [String: Any]
+        params["sheetId"] = "sheet-a"
+        sdk.initPaymentSheet(
+            params: params as NSDictionary,
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+
+        var wrong: Any?
+        let wrongSettled = expectation(description: "wrong id confirm settles")
+        sdk.confirmPaymentSheetPayment(
+            sheetId: "sheet-b",
+            resolver: { value in
+                wrong = value
+                wrongSettled.fulfill()
+            },
+            rejecter: { _, _, _ in }
+        )
+        wait(for: [wrongSettled], timeout: 1)
+        XCTAssertEqual(errorMessage(wrong), "The Payment Sheet load was canceled. Load the sheet again.")
+
+        var missing: Any?
+        let missingSettled = expectation(description: "missing id confirm settles")
+        sdk.confirmPaymentSheetPayment(
+            sheetId: nil,
+            resolver: { value in
+                missing = value
+                missingSettled.fulfill()
+            },
+            rejecter: { _, _, _ in }
+        )
+        wait(for: [missingSettled], timeout: 1)
+        XCTAssertEqual(errorMessage(missing), "The Payment Sheet load was canceled. Load the sheet again.")
+        XCTAssertEqual(sdk.loadedPaymentSheet.sheetId, "sheet-a")
+        XCTAssertTrue(sdk.paymentSheetFlowController === flowController)
+    }
+
+    func test_overlappingFlowControllerUpdatesSettleTheFirstAndAFailedUpdateKeepsTheController() {
+        let sdk = StripeSdkImpl()
+        let flowController = FakeFlowController()
+        sdk.createPaymentSheetFlowController = { _, completion in
+            completion(.success(flowController))
+        }
+        let intent: [String: Any] = [
+            "merchantDisplayName": "Example, Inc.",
+            "customFlow": true,
+            "sheetId": "sheet-a",
+            "intentConfiguration": [
+                "mode": ["type": "payment", "amount": 1099, "currencyCode": "usd"],
+                "confirmHandler": true,
+            ],
+        ]
+        sdk.initPaymentSheet(
+            params: intent as NSDictionary,
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+
+        var first: Any?
+        var second: Any?
+        var update = intent
+        update["update"] = true
+        sdk.initPaymentSheet(
+            params: update as NSDictionary,
+            resolver: { first = $0 },
+            rejecter: { _, _, _ in }
+        )
+        update["intentConfiguration"] = [
+            "mode": ["type": "payment", "amount": 2099, "currencyCode": "usd"],
+            "confirmHandler": true,
+        ]
+        sdk.initPaymentSheet(
+            params: update as NSDictionary,
+            resolver: { second = $0 },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertEqual(errorMessage(first), "The Payment Sheet load was canceled. Load the sheet again.")
+        flowController.updateCompletion?(nil)
+        XCTAssertNil(errorMessage(second))
+
+        sdk.initPaymentSheet(
+            params: update as NSDictionary,
+            resolver: { first = $0 },
+            rejecter: { _, _, _ in }
+        )
+        flowController.updateCompletion?(loadFailed)
+        XCTAssertEqual(errorMessage(first), "load failed")
+        XCTAssertTrue(sdk.paymentSheetFlowController === flowController)
+
+        var blocked: Any?
+        let blockedSettled = expectation(description: "present after failed update settles")
+        sdk.presentPaymentSheet(
+            options: ["sheetId": "sheet-a"],
+            resolver: { value in
+                blocked = value
+                blockedSettled.fulfill()
+            },
+            rejecter: { _, _, _ in }
+        )
+        wait(for: [blockedSettled], timeout: 1)
+        XCTAssertEqual(
+            errorMessage(blocked),
+            "The Flow Controller update has not finished or failed. Update again."
+        )
+
+        sdk.createPaymentSheetFlowController = { _, completion in
+            completion(.failure(self.loadFailed))
+        }
+        var failedLoad: Any?
+        let failedLoadSettled = expectation(description: "failed load after failed update settles")
+        sdk.initPaymentSheet(
+            params: flowControllerParams(secret: "pi_flow_secret_1234567890"),
+            resolver: { value in
+                failedLoad = value
+                failedLoadSettled.fulfill()
+            },
+            rejecter: { _, _, _ in }
+        )
+        wait(for: [failedLoadSettled], timeout: 1)
+        XCTAssertEqual(errorMessage(failedLoad), "load failed")
+        XCTAssertTrue(sdk.paymentSheetFlowController === flowController)
+
+        var stillBlocked: Any?
+        let stillBlockedSettled = expectation(description: "present after failed load settles")
+        sdk.presentPaymentSheet(
+            options: ["sheetId": "sheet-a"],
+            resolver: { value in
+                stillBlocked = value
+                stillBlockedSettled.fulfill()
+            },
+            rejecter: { _, _, _ in }
+        )
+        wait(for: [stillBlockedSettled], timeout: 1)
+        XCTAssertEqual(
+            errorMessage(stillBlocked),
+            "The Flow Controller update has not finished or failed. Update again."
+        )
+
+        sdk.createPaymentSheetFlowController = { _, completion in
+            completion(.success(flowController))
+        }
+        sdk.initPaymentSheet(
+            params: update as NSDictionary,
+            resolver: { first = $0 },
+            rejecter: { _, _, _ in }
+        )
+        flowController.updateCompletion?(nil)
+        XCTAssertNil(errorMessage(first))
+        XCTAssertTrue(sdk.paymentSheetFlowController === flowController)
+    }
+
     func test_oldApiPresentFailsAfterANewApiLoadAndTheReverse() {
         let sdk = StripeSdkImpl()
         sdk.initPaymentSheet(
@@ -745,6 +902,7 @@ final class PaymentSheetLoadTests: XCTestCase {
         var results: [Any?] = []
         let started = expectation(description: "confirm starts")
         sdk.confirmPaymentSheetPayment(
+            sheetId: nil,
             resolver: { value in
                 results.append(value)
             },
@@ -778,6 +936,7 @@ final class PaymentSheetLoadTests: XCTestCase {
         var first: Any?
         let started = expectation(description: "confirm starts")
         sdk.confirmPaymentSheetPayment(
+            sheetId: nil,
             resolver: { first = $0 },
             rejecter: { _, _, _ in }
         )
@@ -789,6 +948,7 @@ final class PaymentSheetLoadTests: XCTestCase {
         var second: Any?
         let rejected = expectation(description: "second confirm settles")
         sdk.confirmPaymentSheetPayment(
+            sheetId: nil,
             resolver: { value in
                 second = value
                 rejected.fulfill()
@@ -808,6 +968,7 @@ final class PaymentSheetLoadTests: XCTestCase {
         var third: Any?
         let restarted = expectation(description: "confirm after cancel starts")
         sdk.confirmPaymentSheetPayment(
+            sheetId: nil,
             resolver: { third = $0 },
             rejecter: { _, _, _ in }
         )
@@ -835,6 +996,7 @@ final class PaymentSheetLoadTests: XCTestCase {
 
         let started = expectation(description: "confirm starts")
         sdk.confirmPaymentSheetPayment(
+            sheetId: nil,
             resolver: { _ in },
             rejecter: { _, _, _ in }
         )
@@ -854,6 +1016,7 @@ final class PaymentSheetLoadTests: XCTestCase {
         var later: Any?
         let laterStarted = expectation(description: "confirm after invalidate starts")
         sdk.confirmPaymentSheetPayment(
+            sheetId: nil,
             resolver: { later = $0 },
             rejecter: { _, _, _ in }
         )
@@ -871,6 +1034,7 @@ final class PaymentSheetLoadTests: XCTestCase {
         var afterLate: Any?
         let afterLateStarted = expectation(description: "confirm after the late result starts")
         sdk.confirmPaymentSheetPayment(
+            sheetId: nil,
             resolver: { value in
                 afterLate = value
             },
@@ -903,6 +1067,7 @@ final class PaymentSheetLoadTests: XCTestCase {
         var resolved: Any?
         let started = expectation(description: "confirm starts")
         sdk.confirmPaymentSheetPayment(
+            sheetId: nil,
             resolver: { resolved = $0 },
             rejecter: { _, _, _ in }
         )
@@ -930,6 +1095,7 @@ final class PaymentSheetLoadTests: XCTestCase {
 
         let started = expectation(description: "confirm starts")
         sdk.confirmPaymentSheetPayment(
+            sheetId: nil,
             resolver: { _ in },
             rejecter: { _, _, _ in }
         )
@@ -1026,6 +1192,12 @@ private final class FakeFlowController: PaymentSheetFlowControlling {
 
     func confirm(from viewController: UIViewController, completion: @escaping (PaymentSheetResult) -> Void) {
         confirmCompletion = completion
+    }
+
+    var updateCompletion: ((Error?) -> Void)?
+
+    func update(intentConfiguration: PaymentSheet.IntentConfiguration, completion: @escaping (Error?) -> Void) {
+        updateCompletion = completion
     }
 }
 

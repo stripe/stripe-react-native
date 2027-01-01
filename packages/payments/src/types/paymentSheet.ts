@@ -147,7 +147,10 @@ export type PresentPaymentSheetOptions = {
   timeout?: number;
 };
 
+export type PaymentOption = OldPaymentSheet.PaymentOption;
+
 export type PaymentSheetResult =
+  | { status: 'selected'; paymentOption: PaymentOption }
   | { status: 'completed' }
   | { status: 'canceled' }
   | { status: 'failed'; error: StripeError };
@@ -165,4 +168,13 @@ export interface PaymentSheetController {
   present(options?: PresentPaymentSheetOptions): Promise<PaymentSheetResult>;
   update(patch: Partial<IntentConfiguration>): Promise<UpdateResult>;
   destroy(): Promise<void>;
+}
+
+/**
+ * Headless controller for a loaded Flow Controller. `present` shows the
+ * payment options. `confirm` charges the selected option.
+ */
+export interface FlowController extends PaymentSheetController {
+  confirm(): Promise<PaymentSheetResult>;
+  readonly paymentOption: PaymentOption | null;
 }

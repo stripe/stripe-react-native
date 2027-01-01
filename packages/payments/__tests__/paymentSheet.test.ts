@@ -7,7 +7,11 @@ import {
   type StripeClient,
 } from '@stripe/react-native-core';
 import type { PaymentSheet } from '@stripe/stripe-react-native';
-import { createPaymentSheet, resetPaymentSheetCustomer } from '../src';
+import {
+  createFlowController,
+  createPaymentSheet,
+  resetPaymentSheetCustomer,
+} from '../src';
 import type { CreatePaymentSheetOptions } from '../src';
 
 const getEnforcing = TurboModuleRegistry.getEnforcing.bind(TurboModuleRegistry);
@@ -35,6 +39,7 @@ function emitter(name: keyof typeof listeners) {
 const native = {
   initPaymentSheet: jest.fn(),
   presentPaymentSheet: jest.fn(),
+  confirmPaymentSheetPayment: jest.fn(),
   resetPaymentSheetCustomer: jest.fn(),
   intentCreationCallback: jest.fn(),
   confirmationTokenCreationCallback: jest.fn(),
@@ -86,6 +91,7 @@ beforeEach(() => {
   });
   native.initPaymentSheet.mockResolvedValue([]);
   native.presentPaymentSheet.mockResolvedValue([]);
+  native.confirmPaymentSheetPayment.mockResolvedValue([]);
   native.resetPaymentSheetCustomer.mockResolvedValue(null);
   native.intentCreationCallback.mockResolvedValue(undefined);
   native.confirmationTokenCreationCallback.mockResolvedValue(undefined);
@@ -1011,6 +1017,159 @@ describe('createPaymentSheet', () => {
     expect(ids[0]).toEqual(expect.stringMatching(/^payment-sheet-/));
     expect(ids[1]).toEqual(expect.stringMatching(/^payment-sheet-/));
     expect(ids[0]).not.toBe(ids[1]);
+  });
+});
+
+describe('createFlowController', () => {
+  const option = { label: 'Visa •••• 4242', image: 'img' };
+
+  it('loads with customFlow and a sheetId', async () => {
+    native.initPaymentSheet.mockResolvedValueOnce({ paymentOption: option });
+    const controller = await createFlowController(
+      client(),
+      paymentIntentOptions
+    );
+
+    expect(controller.status).toBe('ready');
+    expect(controller.paymentOption).toEqual(option);
+    const params = native.initPaymentSheet.mock.calls[0][0];
+    expect(params.customFlow).toBe(true);
+    expect(params.sheetId).toEqual(expect.any(String));
+    await controller.destroy();
+  });
+
+  it('maps a selected present and keeps the option after cancel', async () => {
+    const controller = await createFlowController(
+      client(),
+      paymentIntentOptions
+    );
+    native.presentPaymentSheet.mockResolvedValueOnce({
+      paymentOption: option,
+      didCancel: false,
+    });
+    await expect(controller.present()).resolves.toEqual({
+      status: 'selected',
+      paymentOption: option,
+    });
+    expect(controller.paymentOption).toEqual(option);
+
+    native.presentPaymentSheet.mockResolvedValueOnce({
+      error: { code: 'Failed', message: 'Another sheet is on screen' },
+    });
+    await expect(controller.present()).resolves.toMatchObject({
+      status: 'failed',
+    });
+    expect(controller.paymentOption).toEqual(option);
+
+    native.presentPaymentSheet.mockResolvedValueOnce({
+      paymentOption: option,
+      didCancel: true,
+    });
+    await expect(controller.present()).resolves.toEqual({ status: 'canceled' });
+    expect(controller.paymentOption).toEqual(option);
+
+    native.presentPaymentSheet.mockResolvedValueOnce({
+      error: {
+        code: 'Canceled',
+        message: 'The payment option selection flow has been canceled',
+      },
+    });
+    await expect(controller.present()).resolves.toEqual({ status: 'canceled' });
+    expect(controller.paymentOption).toBeNull();
+    await controller.destroy();
+  });
+
+  it('refreshes paymentOption after update', async () => {
+    const controller = await createFlowController(client(), intentOptions);
+    native.initPaymentSheet.mockResolvedValueOnce({
+      paymentOption: { label: 'Updated card', image: 'img2' },
+    });
+    await expect(
+      controller.update({
+        mode: {
+          type: 'payment',
+          amount: 2099,
+          currencyCode: 'USD',
+          captureMethod: 'Automatic' as PaymentSheet.CaptureMethod,
+        },
+      })
+    ).resolves.toBe('succeeded');
+    expect(controller.paymentOption).toEqual({
+      label: 'Updated card',
+      image: 'img2',
+    });
+    await controller.destroy();
+  });
+
+  it('confirms with the sheet id and stops a second confirm', async () => {
+    const controller = await createFlowController(
+      client(),
+      paymentIntentOptions
+    );
+    let finish: (value: unknown) => void = () => undefined;
+    native.confirmPaymentSheetPayment.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+
+    const first = controller.confirm();
+    const second = await controller.confirm();
+    expect(second.status).toBe('failed');
+    if (second.status === 'failed') {
+      expect(second.error.message).toBe(
+        'A payment confirmation is already in progress.'
+      );
+    }
+    finish([]);
+    await expect(first).resolves.toEqual({ status: 'completed' });
+    expect(native.confirmPaymentSheetPayment).toHaveBeenCalledWith(
+      native.initPaymentSheet.mock.calls[0][0].sheetId
+    );
+    expect(controller.status).toBe('destroyed');
+    const again = await controller.confirm();
+    expect(again.status).toBe('failed');
+    if (again.status === 'failed') {
+      expect(again.error.message).toBe(
+        'This Payment Sheet already completed a payment. Create it again.'
+      );
+    }
+  });
+
+  it('replaces a Payment Sheet when a Flow Controller loads', async () => {
+    const sheet = await createPaymentSheet(client(), paymentIntentOptions);
+    native.initPaymentSheet.mockResolvedValueOnce({
+      paymentOption: option,
+    });
+    const controller = await createFlowController(
+      client(),
+      paymentIntentOptions
+    );
+
+    expect(sheet.status).toBe('destroyed');
+    const present = await sheet.present();
+    expect(present.status).toBe('failed');
+    if (present.status === 'failed') {
+      expect(present.error.message).toBe(
+        'A newer Payment Sheet replaced this one. Create it again.'
+      );
+    }
+    expect(controller.status).toBe('ready');
+    await controller.destroy();
+  });
+
+  it('returns failed when confirm runs after destroy', async () => {
+    const controller = await createFlowController(
+      client(),
+      paymentIntentOptions
+    );
+    await controller.destroy();
+    const result = await controller.confirm();
+    expect(result.status).toBe('failed');
+    if (result.status === 'failed') {
+      expect(result.error.message).toBe('This Payment Sheet was destroyed.');
+    }
   });
 });
 

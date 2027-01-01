@@ -463,7 +463,14 @@ class PaymentSheetManager(
     presentAfterTake(activity, promise, timeout)
   }
 
-  fun confirmPayment(promise: Promise) {
+  fun confirmPayment(
+    promise: Promise,
+    sheetId: String? = null,
+  ) {
+    if (!matchesLoadedSheetId(sheetId)) {
+      promise.resolve(createLoadAgainError())
+      return
+    }
     if (confirmPromise != null) {
       promise.resolve(
         createError(
@@ -950,16 +957,8 @@ internal fun handleFlowControllerConfigured(
       val imageString =
         try {
           convertDrawableToBase64(paymentOption.icon())
-        } catch (e: Exception) {
-          promises.forEach {
-            it.resolve(
-              createError(
-                PaymentSheetErrorType.Failed.toString(),
-                "Failed to process payment option image: ${e.message}",
-              ),
-            )
-          }
-          return@launch
+        } catch (_: Exception) {
+          ""
         }
 
       promises.forEach {

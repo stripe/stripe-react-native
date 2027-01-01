@@ -43,7 +43,7 @@ final class LiveSheetMissingInitTests: XCTestCase {
         assertMissingInitLeavesSlotFree(
             missingInitMessage: "No payment sheet has been initialized yet"
         ) { sdk, resolve, reject in
-            sdk.confirmPaymentSheetPayment(resolver: resolve, rejecter: reject)
+            sdk.confirmPaymentSheetPayment(sheetId: nil, resolver: resolve, rejecter: reject)
         }
     }
 
