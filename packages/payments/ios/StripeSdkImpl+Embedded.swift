@@ -19,7 +19,7 @@ extension StripeSdkImpl {
                                            resolve: @escaping RCTPromiseResolveBlock,
                                            reject: @escaping RCTPromiseRejectBlock) {
     let intentConfiguration: PaymentSheet.IntentConfiguration
-    switch buildIntentConfiguration(intentConfigurationParams: intentConfig) {
+    switch buildIntentConfiguration(intentConfigurationParams: intentConfig, source: "embedded") {
     case .success(let builtIntentConfig):
       intentConfiguration = builtIntentConfig
     case .failure(let error):
@@ -121,7 +121,7 @@ extension StripeSdkImpl {
     reject: @escaping RCTPromiseRejectBlock
   ) {
     let intentConfiguration: PaymentSheet.IntentConfiguration
-    switch buildIntentConfiguration(intentConfigurationParams: intentConfig) {
+    switch buildIntentConfiguration(intentConfigurationParams: intentConfig, source: "embedded") {
     case .success(let builtIntentConfig):
       intentConfiguration = builtIntentConfig
     case .failure(let error):

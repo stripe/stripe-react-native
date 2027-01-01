@@ -36,8 +36,9 @@ public final class CallbackWaiter<Value>: @unchecked Sendable {
 }
 
 /// Holds in-flight callbacks keyed by a request id that native creates.
-/// `begin` registers a waiter, `resolve` completes that waiter, and `failAll`
-/// fails every waiter. A missing, unknown, or finished id completes nothing.
+/// `begin` registers a waiter, `resolve` completes that waiter, `fail` fails
+/// one waiter, and `failAll` fails every waiter. A missing, unknown, or
+/// finished id completes nothing.
 public final class CallbackRegistry<Value> {
     private var pending: [String: CallbackWaiter<Value>] = [:]
     private let lock = NSLock()
@@ -59,6 +60,16 @@ public final class CallbackRegistry<Value> {
         lock.unlock()
         guard let waiter else { return false }
         waiter.complete(.success(value))
+        return true
+    }
+
+    @discardableResult
+    func fail(_ requestId: String, _ reason: String) -> Bool {
+        lock.lock()
+        let waiter = pending.removeValue(forKey: requestId)
+        lock.unlock()
+        guard let waiter else { return false }
+        waiter.complete(.failure(CallbackRegistryFailure(reason: reason)))
         return true
     }
 
