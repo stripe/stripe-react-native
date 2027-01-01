@@ -3,6 +3,7 @@ import {
   FailedError,
   StripeWebUnsupportedError,
   createStripeClient,
+  resolveClientArgs,
   type StripeClient,
 } from '@stripe/react-native-core';
 import { createCustomerSheet } from '../src';
@@ -88,7 +89,7 @@ afterEach(() => {
 });
 
 describe('createCustomerSheet', () => {
-  it('initializes native Customer Sheet without sending the client', async () => {
+  it('initializes native Customer Sheet with the call client', async () => {
     const stripe = client();
     await createCustomerSheet(stripe, legacy);
     expect(native.initCustomerSheet).toHaveBeenCalledWith(
@@ -97,9 +98,10 @@ describe('createCustomerSheet', () => {
         customerEphemeralKeySecret: 'ek_123',
         merchantDisplayName: 'Example',
       }),
-      {}
+      {},
+      resolveClientArgs(stripe)
     );
-    expect(native.initCustomerSheet.mock.calls[0]).toHaveLength(2);
+    expect(native.initCustomerSheet.mock.calls[0]).toHaveLength(3);
   });
 
   it('throws when the client is missing and does not call native', async () => {
@@ -306,7 +308,8 @@ describe('createCustomerSheet', () => {
     });
     expect(native.initCustomerSheet).toHaveBeenCalledWith(
       expect.not.objectContaining({ customerAdapter: adapter }),
-      expect.objectContaining({ fetchPaymentMethods: true })
+      expect.objectContaining({ fetchPaymentMethods: true }),
+      expect.objectContaining({ publishableKey: 'pk_test_customer_sheet' })
     );
     const handler = listeners.get(
       'onCustomerAdapterFetchPaymentMethodsCallback'

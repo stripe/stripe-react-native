@@ -340,6 +340,7 @@ RCT_EXPORT_METHOD(initCustomerSheet:(nonnull NSDictionary *)params
   dispatch_async(dispatch_get_main_queue(), ^{
     [StripePaymentsSdkImpl.shared initCustomerSheet:params
                    customerAdapterOverrides:customerAdapterOverrides
+                                     client:nil
                                    resolver:resolve
                                    rejecter:reject];
   });

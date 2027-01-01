@@ -35,7 +35,7 @@ export type CustomerSheetHookStatus =
  */
 export type UseCustomerSheetOptions = {
   getConfiguration: () => Promise<CreateCustomerSheetOptions>;
-  /** Pass the installed client. Defaults to the client from `StripeClientProvider`. */
+  /** Defaults to the client from `StripeClientProvider`. */
   client?: StripeClient;
   enabled?: boolean;
 };
@@ -60,11 +60,15 @@ function notReady(): { status: 'failed'; error: FailedError } {
 
 /**
  * Creates a Customer Sheet from `getConfiguration` and keeps it until unmount,
- * disable, or `reload()`. Pass the installed client. The native Customer Sheet
- * methods do not take a per-call client yet, so the controller runs on the
- * installed client: mount a root `StripeClientProvider` or call
- * `installStripeClient` first. Creating the controller does not install that
- * client. `enabled: false` leaves `status` at `idle`, and `reload` rejects.
+ * disable, or `reload()`. The controller runs on the client passed in, or on
+ * the provider's client. Creating the controller does not install that client.
+ * On iOS the sheet uses that client's `STPAPIClient`. iOS still looks up card
+ * numbers with the installed client. US bank account linking needs that
+ * client to be the installed one. On Android, install that client first and keep it
+ * installed while you use the sheet; a client that differs from the installed
+ * one fails with `stripeErrorCode: 'client_mismatch'`. On Android, if that
+ * happens after the provider's client changes, call `reload()`.
+ * `enabled: false` leaves `status` at `idle`, and `reload` rejects.
  * `getConfiguration` runs on mount when `enabled` is true, on `reload()`, when
  * `client` changes, and when `enabled` becomes true.
  */

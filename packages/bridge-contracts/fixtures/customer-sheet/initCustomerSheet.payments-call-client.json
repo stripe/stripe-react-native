@@ -1,0 +1,26 @@
+{
+  "method": "StripePayments.initCustomerSheet",
+  "description": "initCustomerSheet with a call client. Android resolves client_mismatch when that client differs from the installed one. iOS accepts the call client.",
+  "input": {
+    "params": {
+      "customerId": "cus_bridge_contracts",
+      "customerEphemeralKeySecret": "ek_test_bridge_contracts"
+    },
+    "customerAdapterOverrides": {},
+    "client": {
+      "publishableKey": "pk_test_customer_sheet_call"
+    }
+  },
+  "expect": {
+    "ios": {
+      "result.error": null
+    },
+    "android": {
+      "result.error.stripeErrorCode": "client_mismatch"
+    }
+  },
+  "platformOnly": {
+    "result.error.stripeErrorCode": "Android Customer Sheet cannot use another client, so initCustomerSheet resolves client_mismatch. iOS runs on the call client.",
+    "result.error": "iOS initCustomerSheet with a call client succeeds. Android fails with client_mismatch before a sheet exists."
+  }
+}

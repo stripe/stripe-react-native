@@ -1,6 +1,7 @@
 import { TurboModuleRegistry, type EventSubscription } from 'react-native';
 import {
   FailedError,
+  resolveClientArgs,
   stripeErrorFromNative,
   type StripeClient,
   type StripeError,
@@ -24,7 +25,8 @@ const PRESENTING = 'A Customer Sheet presentation is already in progress.';
 type NativeCustomerSheet = {
   initCustomerSheet(
     params: Record<string, unknown>,
-    customerAdapterOverrides: Record<string, boolean>
+    customerAdapterOverrides: Record<string, boolean>,
+    client?: ReturnType<typeof resolveClientArgs> | null
   ): Promise<unknown>;
   presentCustomerSheet(params: Record<string, unknown>): Promise<unknown>;
   retrieveCustomerSheetPaymentOptionSelection(): Promise<unknown>;
@@ -336,10 +338,14 @@ function markDestroyed(controller: LiveController): void {
 }
 
 /**
- * Creates a Customer Sheet and returns a controller. Pass the installed client.
- * The native Customer Sheet methods do not take a per-call client yet, so this
- * call runs on the installed client: mount a root `StripeClientProvider` or
- * call `installStripeClient` first. The call does not install that client.
+ * Creates a Customer Sheet and returns a controller. The call runs on the
+ * client passed in and does not install that client. On iOS the sheet uses
+ * that client's `STPAPIClient`. iOS still looks up card numbers with the
+ * installed client. US bank account linking needs that client to be the
+ * installed one.
+ * On Android, install that client first and keep it installed while you use
+ * the sheet; a client that differs from the installed one fails with
+ * `stripeErrorCode: 'client_mismatch'`.
  * Throws if configuration fails. One controller is live: creating another
  * marks the previous one destroyed. `destroy` marks this JavaScript controller
  * destroyed. It removes its adapter listeners after any open presentation
@@ -367,7 +373,8 @@ export async function createCustomerSheet(
   try {
     result = await nativeSdk().initCustomerSheet(
       nativeInitParams(options),
-      adapterOverrides(options.customerAdapter)
+      adapterOverrides(options.customerAdapter),
+      resolveClientArgs(client)
     );
   } catch (error) {
     throw stripeErrorFromNative(error);

@@ -492,9 +492,15 @@ class StripePaymentsModule(
   override fun initCustomerSheet(
     params: ReadableMap,
     customerAdapterOverrides: ReadableMap,
+    client: ReadableMap?,
     promise: Promise,
   ) {
-    if (!bindClientOrResolveMissing(promise)) {
+    if (client != null) {
+      errorIfCallClientCannotRun(client, "initCustomerSheet")?.let {
+        promise.resolve(it)
+        return
+      }
+    } else if (!bindClientOrResolveMissing(promise)) {
       return
     }
 

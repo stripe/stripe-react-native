@@ -812,7 +812,7 @@ class StripeSdkModule(
     customerAdapterOverrides: ReadableMap,
     promise: Promise,
   ) {
-    paymentsOrResolveMissing(promise)?.initCustomerSheet(params, customerAdapterOverrides, promise)
+    paymentsOrResolveMissing(promise)?.initCustomerSheet(params, customerAdapterOverrides, null, promise)
   }
 
   @ReactMethod

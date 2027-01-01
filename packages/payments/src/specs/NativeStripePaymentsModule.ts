@@ -195,7 +195,8 @@ export interface Spec extends TurboModule {
     params: UnsafeObject<CustomerSheetInitParams>,
     customerAdapterOverrides: UnsafeObject<{
       [Property in keyof CustomerAdapter]: boolean;
-    }>
+    }>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<CustomerSheetInitResult>;
   presentCustomerSheet(
     params: UnsafeObject<CustomerSheetPresentParams>

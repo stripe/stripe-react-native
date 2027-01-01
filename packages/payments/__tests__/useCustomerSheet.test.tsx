@@ -80,7 +80,14 @@ describe('useCustomerSheet', () => {
     );
     expect(result.current.status).toBe('loading');
     await waitFor(() => expect(result.current.status).toBe('ready'));
-    expect(native.initCustomerSheet).toHaveBeenCalled();
+    expect(native.initCustomerSheet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customerId: 'cus_123',
+        customerEphemeralKeySecret: 'ek_123',
+      }),
+      {},
+      expect.objectContaining({ publishableKey: 'pk_test_customer_sheet_hook' })
+    );
   });
 
   it('uses the provider client when client is omitted', async () => {
