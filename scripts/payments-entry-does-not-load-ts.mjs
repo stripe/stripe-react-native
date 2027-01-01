@@ -181,6 +181,8 @@ for (const name of [
   'NativeEmbeddedPaymentElement',
   'NativeEmbeddedPaymentElementCommands',
   'PaymentIntent',
+  'createCustomerSheet',
+  'useCustomerSheet',
 ]) {
   if (payments[name] === undefined) {
     throw new Error(

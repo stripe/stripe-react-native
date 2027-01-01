@@ -92,3 +92,22 @@ export type {
   UsePaymentMethodMessagingOptions,
   UsePaymentMethodMessagingResult,
 } from './usePaymentMethodMessaging';
+export { createCustomerSheet } from './customerSheet';
+export { useCustomerSheet } from './useCustomerSheet';
+export type {
+  ClientSecretProvider,
+  CreateCustomerSheetOptions,
+  CustomerAdapter,
+  CustomerPaymentOption,
+  CustomerSessionClientSecret,
+  CustomerSheetController,
+  CustomerSheetControllerStatus,
+  CustomerSheetIntentConfiguration,
+  CustomerSheetResult,
+  PresentCustomerSheetOptions,
+} from './customerSheet';
+export type {
+  CustomerSheetHookStatus,
+  UseCustomerSheetOptions,
+  UseCustomerSheetResult,
+} from './useCustomerSheet';
