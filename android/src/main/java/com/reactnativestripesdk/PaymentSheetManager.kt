@@ -355,8 +355,10 @@ class PaymentSheetManager(
 
   private fun buildPaymentSheetResultCallback(viewModel: PromiseViewModel): PaymentSheetResultCallback =
     PaymentSheetResultCallback { paymentResult ->
-      if (paymentSheetTimedOut) {
-        paymentSheetTimedOut = false
+      val timedOut = paymentSheetTimedOut
+      paymentSheetTimedOut = false
+      // The timeout can run out while the sheet is closing after a completed payment.
+      if (timedOut && paymentResult !is PaymentSheetResult.Completed) {
         resolvePaymentResult(
           viewModel,
           createError(PaymentSheetErrorType.Timeout.toString(), "The payment has timed out"),
@@ -390,6 +392,7 @@ class PaymentSheetManager(
   private fun buildPaymentOptionCallback(viewModel: PromiseViewModel): PaymentOptionResultCallback {
     return PaymentOptionResultCallback { paymentOptionResult ->
       paymentOptionResult.paymentOption?.let { paymentOption ->
+        paymentSheetTimedOut = false
         // Convert drawable to bitmap asynchronously to avoid shared state issues
         CoroutineScope(Dispatchers.Default).launch {
           val imageString =
@@ -501,7 +504,7 @@ class PaymentSheetManager(
     Handler(Looper.getMainLooper())
       .postDelayed(
         {
-          paymentSheetActivity?.let {
+          paymentSheetActivity?.takeUnless { it.isFinishing }?.let {
             it.finish()
             paymentSheetTimedOut = true
           }

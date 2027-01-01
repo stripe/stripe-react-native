@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Unreleased
+
+**Fixes**
+
+* [Fixed] Android: `presentPaymentSheet` and `confirmPaymentSheetPayment` no longer return a `Timeout` error instead of the real result when the `presentPaymentSheet` timeout runs out after the sheet has reported a completed payment or while the options sheet is closing with a payment method selected.
+
 ## 0.88.1 - 2026-12-22
 
 **Fixes**
