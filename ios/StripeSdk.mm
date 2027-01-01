@@ -38,6 +38,7 @@ RCT_EXPORT_MODULE(StripeSdk)
   [StripeSdkImpl.shared invalidateCustomPaymentMethodResults];
   [StripeSdkImpl.shared invalidateLinkController];
   [StripeSdkImpl.shared invalidatePaymentSheetIntentCreationResults];
+  [StripePaymentsSdkImpl.shared invalidateCreatePlatformPayPaymentMethod];
   [super invalidate];
 }
 

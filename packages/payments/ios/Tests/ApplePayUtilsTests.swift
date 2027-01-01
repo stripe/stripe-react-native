@@ -488,6 +488,21 @@ class ApplePayUtilsTests: XCTestCase {
         XCTAssertEqual(paymentRequest?.supportedNetworks, [.visa])
     }
 
+    func test_createPaymentRequest_supportedCountriesFromArray() {
+        let params: NSDictionary = [
+            "merchantCountryCode": TestFixtures.COUNTRY_CODE,
+            "currencyCode": "USD",
+            "cartItems": TestFixtures.CART_ITEM_DICTIONARY,
+            "supportedCountries": ["US", "CA"],
+        ]
+
+        let (error, paymentRequest) = ApplePayUtils.createPaymentRequest(
+            merchantIdentifier: TestFixtures.MERCHANT_ID, params: params)
+
+        XCTAssertNil(error)
+        XCTAssertEqual(paymentRequest?.supportedCountries, Set(["US", "CA"]))
+    }
+
     private struct TestFixtures {
         static let MERCHANT_ID = "merchant.com.id"
         static let COUNTRY_CODE = "US"

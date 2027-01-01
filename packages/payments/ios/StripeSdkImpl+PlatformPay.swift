@@ -13,43 +13,46 @@ extension StripeSdkImpl {
                                        resolver resolve: @escaping RCTPromiseResolveBlock,
                                        rejecter reject: @escaping RCTPromiseRejectBlock)
     {
-        let couponUpdateHandlerIsNil: Bool = {
-            if #available(iOS 15.0, *), self.couponCodeUpdateCompletion == nil {
-                return true
+        runPlatformPayOnMain { [weak self] in
+            guard let self else { return }
+            let couponUpdateHandlerIsNil: Bool = {
+                if #available(iOS 15.0, *), self.couponCodeUpdateCompletion == nil {
+                    return true
+                }
+                return false
+            }()
+
+            if self.shippingMethodUpdateCompletion == nil && self.shippingContactUpdateCompletion == nil && couponUpdateHandlerIsNil {
+                resolve(Errors.createError(ErrorType.Failed, "You can use this method only after either onShippingContactSelected, onShippingMethodSelected, or onCouponCodeEntered callbacks are triggered"))
+                return
             }
-            return false
-        }()
 
-        if shippingMethodUpdateCompletion == nil && shippingContactUpdateCompletion == nil && couponUpdateHandlerIsNil {
-            resolve(Errors.createError(ErrorType.Failed, "You can use this method only after either onShippingContactSelected, onShippingMethodSelected, or onCouponCodeEntered callbacks are triggered"))
-            return
+            do {
+                self.applePaySummaryItems = try ApplePayUtils.buildPaymentSummaryItems(items: summaryItems as? [[String: Any]])
+            } catch {
+                resolve(Errors.createError(ErrorType.Failed, error.localizedDescription))
+                return
+            }
+
+            self.applePayShippingMethods = ApplePayUtils.buildShippingMethods(items: shippingMethods as? [[String: Any]])
+
+            do {
+                (self.applePayShippingAddressErrors, self.applePayCouponCodeErrors) = try ApplePayUtils.buildApplePayErrors(errorItems: errors)
+            } catch {
+                resolve(Errors.createError(ErrorType.Failed, error.localizedDescription))
+                return
+            }
+
+            self.shippingMethodUpdateCompletion?(PKPaymentRequestShippingMethodUpdate.init(paymentSummaryItems: self.applePaySummaryItems))
+            self.shippingContactUpdateCompletion?(PKPaymentRequestShippingContactUpdate.init(errors: self.applePayShippingAddressErrors, paymentSummaryItems: self.applePaySummaryItems, shippingMethods: self.applePayShippingMethods))
+            if #available(iOS 15.0, *) {
+                self.couponCodeUpdateCompletion?(PKPaymentRequestCouponCodeUpdate.init(errors: self.applePayCouponCodeErrors, paymentSummaryItems: self.applePaySummaryItems, shippingMethods: self.applePayShippingMethods))
+                self.couponCodeUpdateCompletion = nil
+            }
+            self.shippingMethodUpdateCompletion = nil
+            self.shippingContactUpdateCompletion = nil
+            resolve([])
         }
-
-        do {
-            applePaySummaryItems = try ApplePayUtils.buildPaymentSummaryItems(items: summaryItems as? [[String: Any]])
-        } catch {
-            resolve(Errors.createError(ErrorType.Failed, error.localizedDescription))
-            return
-        }
-
-        applePayShippingMethods = ApplePayUtils.buildShippingMethods(items: shippingMethods as? [[String: Any]])
-
-        do {
-            (applePayShippingAddressErrors, applePayCouponCodeErrors) = try ApplePayUtils.buildApplePayErrors(errorItems: errors)
-        } catch {
-            resolve(Errors.createError(ErrorType.Failed, error.localizedDescription))
-            return
-        }
-
-        shippingMethodUpdateCompletion?(PKPaymentRequestShippingMethodUpdate.init(paymentSummaryItems: applePaySummaryItems))
-        shippingContactUpdateCompletion?(PKPaymentRequestShippingContactUpdate.init(errors: applePayShippingAddressErrors, paymentSummaryItems: applePaySummaryItems, shippingMethods: applePayShippingMethods))
-        if #available(iOS 15.0, *) {
-            couponCodeUpdateCompletion?(PKPaymentRequestCouponCodeUpdate.init(errors: applePayCouponCodeErrors, paymentSummaryItems: applePaySummaryItems, shippingMethods: applePayShippingMethods))
-            self.couponCodeUpdateCompletion = nil
-        }
-        self.shippingMethodUpdateCompletion = nil
-        self.shippingContactUpdateCompletion = nil
-        resolve([])
     }
 
     @objc(isPlatformPaySupported:resolver:rejecter:)
@@ -59,48 +62,109 @@ extension StripeSdkImpl {
         resolve(StripeAPI.deviceSupportsApplePay())
     }
 
+    private func runPlatformPayOnMain(_ work: @escaping () -> Void) {
+        if Thread.isMainThread {
+            work()
+        } else {
+            DispatchQueue.main.async(execute: work)
+        }
+    }
+
+    private func applePayIsInProgress() -> Bool {
+        createPlatformPayPaymentMethodResolver != nil
+            || applePaymentAuthorizationController != nil
+            || confirmApplePayResolver != nil
+    }
+
     @objc(createPlatformPayPaymentMethod:usesDeprecatedTokenFlow:resolver:rejecter:)
     public func createPlatformPayPaymentMethod(params: NSDictionary,
                                                usesDeprecatedTokenFlow: Bool,
                                                resolver resolve: @escaping RCTPromiseResolveBlock,
                                                rejecter reject: @escaping RCTPromiseRejectBlock) {
-        guard let applePayPatams = params["applePay"] as? NSDictionary else {
-            resolve(Errors.createError(ErrorType.Failed, "You must provide the `applePay` parameter."))
-            return
-        }
-        let (error, paymentRequest) = ApplePayUtils.createPaymentRequest(merchantIdentifier: merchantIdentifier, params: applePayPatams)
-        guard let paymentRequest = paymentRequest else {
-            resolve(error)
-            return
-        }
-
-        self.applePaySummaryItems = paymentRequest.paymentSummaryItems
-        self.applePayShippingMethods = paymentRequest.shippingMethods ?? []
-        self.applePayShippingAddressErrors = nil
-        self.applePayCouponCodeErrors = nil
-        platformPayUsesDeprecatedTokenFlow = usesDeprecatedTokenFlow
-        applePaymentMethodFlowCanBeCanceled = true
-        createPlatformPayPaymentMethodResolver = resolve
-        self.applePaymentAuthorizationController = PKPaymentAuthorizationViewController(paymentRequest: paymentRequest)
-        if let applePaymentAuthorizationController = self.applePaymentAuthorizationController {
-            applePaymentAuthorizationController.delegate = self.applePayContextHandler
-            DispatchQueue.main.async {
-                let vc = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
-                vc.present(
-                    applePaymentAuthorizationController,
-                    animated: true,
-                    completion: nil
-                )
+        runPlatformPayOnMain { [weak self] in
+            guard let self else { return }
+            guard let applePayPatams = params["applePay"] as? NSDictionary else {
+                resolve(Errors.createError(ErrorType.Failed, "You must provide the `applePay` parameter."))
+                return
             }
-        } else {
-            resolve(Errors.createError(ErrorType.Failed, "Invalid in-app payment request. Search the iOS logs for `NSUnderlyingError` to get more information."))
+            if self.applePayIsInProgress() {
+                resolve(Errors.createError(ErrorType.Failed, "Apple Pay is already in progress"))
+                return
+            }
+            let (error, paymentRequest) = ApplePayUtils.createPaymentRequest(merchantIdentifier: self.merchantIdentifier, params: applePayPatams)
+            guard let paymentRequest = paymentRequest else {
+                resolve(error)
+                return
+            }
+
+            self.applePaySummaryItems = paymentRequest.paymentSummaryItems
+            self.applePayShippingMethods = paymentRequest.shippingMethods ?? []
+            self.applePayShippingAddressErrors = nil
+            self.applePayCouponCodeErrors = nil
+            self.platformPayUsesDeprecatedTokenFlow = usesDeprecatedTokenFlow
+            self.applePaymentMethodFlowCanBeCanceled = true
+            self.createPlatformPayPaymentMethodResolver = resolve
+            self.applePaymentAuthorizationController = PKPaymentAuthorizationViewController(paymentRequest: paymentRequest)
+            if let applePaymentAuthorizationController = self.applePaymentAuthorizationController {
+                applePaymentAuthorizationController.delegate = self.applePayContextHandler
+                DispatchQueue.main.async { [weak self] in
+                    self?.presentCreatePlatformPaySheet(applePaymentAuthorizationController)
+                }
+            } else {
+                self.createPlatformPayPaymentMethodResolver = nil
+                self.applePaymentMethodFlowCanBeCanceled = false
+                resolve(Errors.createError(ErrorType.Failed, "Invalid in-app payment request. Search the iOS logs for `NSUnderlyingError` to get more information."))
+            }
+        }
+    }
+
+    private func presentCreatePlatformPaySheet(_ controller: PKPaymentAuthorizationViewController) {
+        guard applePaymentAuthorizationController === controller else { return }
+        let vc = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
+        // On a screen that is still opening or closing, UIKit opens the sheet later or never,
+        // and a dismiss before then does nothing. Wait for that screen first.
+        if vc.isBeingPresented || vc.isBeingDismissed, let transition = vc.transitionCoordinator {
+            transition.animate(alongsideTransition: nil) { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.presentCreatePlatformPaySheet(controller)
+                }
+            }
+            return
+        }
+        vc.present(
+            controller,
+            animated: true,
+            completion: { [weak self] in
+                self?.settleCreatePlatformPayPaymentMethodIfPresentationFailed(controller)
+            }
+        )
+        DispatchQueue.main.async { [weak self] in
+            self?.settleCreatePlatformPayPaymentMethodIfPresentationFailed(controller)
         }
     }
 
     @objc(dismissPlatformPay:rejecter:)
     public func dismissPlatformPay(resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-        let didDismiss = maybeDismissApplePay()
-        resolve(didDismiss)
+        runPlatformPayOnMain { [weak self] in
+            guard let self else { return }
+            let didDismiss = self.maybeDismissApplePay()
+            resolve(didDismiss)
+        }
+    }
+
+    @objc public func invalidateCreatePlatformPayPaymentMethod() {
+        let invalidate = { [weak self] in
+            guard let self else { return }
+            // Same as dismiss: an unauthorized create settles as canceled and the
+            // sheet closes. An authorized create keeps its resolver until Stripe
+            // answers, so a newer call is refused until then.
+            _ = self.maybeDismissApplePay()
+        }
+        if Thread.isMainThread {
+            invalidate()
+        } else {
+            DispatchQueue.main.async(execute: invalidate)
+        }
     }
 
     @objc(confirmPlatformPay:params:isPaymentIntent:resolver:rejecter:)
@@ -111,39 +175,45 @@ extension StripeSdkImpl {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard let applePayPatams = params["applePay"] as? NSDictionary else {
-            resolve(Errors.createError(ErrorType.Failed, "You must provide the `applePay` parameter."))
-            return
-        }
-        let (error, paymentRequest) = ApplePayUtils.createPaymentRequest(merchantIdentifier: merchantIdentifier, params: applePayPatams)
-        guard let paymentRequest = paymentRequest else {
-            resolve(error)
-            return
-        }
-
-        // Prevent multiple simultaneous Apple Pay presentations
-        if self.confirmApplePayResolver != nil {
-            resolve(Errors.createError(ErrorType.Failed, "Apple Pay is already in progress"))
-            return
-        }
-
-        self.applePaySummaryItems = paymentRequest.paymentSummaryItems
-        self.applePayShippingMethods = paymentRequest.shippingMethods ?? []
-        self.applePayShippingAddressErrors = nil
-        self.applePayCouponCodeErrors = nil
-        self.orderTrackingHandler = nil
-        self.confirmApplePayResolver = resolve
-        if isPaymentIntent {
-            self.confirmApplePayPaymentClientSecret = clientSecret
-        } else {
-            self.confirmApplePaySetupClientSecret = clientSecret
-        }
-        if let applePayContext = STPApplePayContext(paymentRequest: paymentRequest, delegate: self.applePayContextHandler) {
-            DispatchQueue.main.async {
-                applePayContext.presentApplePay(completion: nil)
+        runPlatformPayOnMain { [weak self] in
+            guard let self else { return }
+            guard let applePayPatams = params["applePay"] as? NSDictionary else {
+                resolve(Errors.createError(ErrorType.Failed, "You must provide the `applePay` parameter."))
+                return
             }
-        } else {
-            resolve(Errors.createError(ErrorType.Failed, "Payment not completed"))
+            let (error, paymentRequest) = ApplePayUtils.createPaymentRequest(merchantIdentifier: self.merchantIdentifier, params: applePayPatams)
+            guard let paymentRequest = paymentRequest else {
+                resolve(error)
+                return
+            }
+
+            // Prevent multiple simultaneous Apple Pay presentations
+            if self.applePayIsInProgress() {
+                resolve(Errors.createError(ErrorType.Failed, "Apple Pay is already in progress"))
+                return
+            }
+
+            self.applePaySummaryItems = paymentRequest.paymentSummaryItems
+            self.applePayShippingMethods = paymentRequest.shippingMethods ?? []
+            self.applePayShippingAddressErrors = nil
+            self.applePayCouponCodeErrors = nil
+            self.orderTrackingHandler = nil
+            self.confirmApplePayResolver = resolve
+            if isPaymentIntent {
+                self.confirmApplePayPaymentClientSecret = clientSecret
+            } else {
+                self.confirmApplePaySetupClientSecret = clientSecret
+            }
+            if let applePayContext = STPApplePayContext(paymentRequest: paymentRequest, delegate: self.applePayContextHandler) {
+                DispatchQueue.main.async {
+                    applePayContext.presentApplePay(completion: nil)
+                }
+            } else {
+                self.confirmApplePayResolver = nil
+                self.confirmApplePayPaymentClientSecret = nil
+                self.confirmApplePaySetupClientSecret = nil
+                resolve(Errors.createError(ErrorType.Failed, "Payment not completed"))
+            }
         }
     }
 }

@@ -23,7 +23,7 @@ extension StripeSdkImpl {
         if platformPayUsesDeprecatedTokenFlow {
             STPAPIClient.shared.createToken(with: payment) { token, error in
                 if let error = error {
-                    self.createPlatformPayPaymentMethodResolver?(Errors.createError(ErrorType.Failed, error))
+                    self.settleCreatePlatformPayPaymentMethod(Errors.createError(ErrorType.Failed, error))
                 } else {
                     var promiseResult = [
                         "token": token != nil ? Mappers.mapFromToken(token: token!.splitApplePayAddressByNewline()) : [:],
@@ -32,14 +32,14 @@ extension StripeSdkImpl {
                         promiseResult["shippingContact"] = Mappers.mapFromShippingContact(shippingContact: shippingContact)
                     }
 
-                    self.createPlatformPayPaymentMethodResolver?(promiseResult)
+                    self.settleCreatePlatformPayPaymentMethod(promiseResult)
                 }
                 completion(PKPaymentAuthorizationResult.init(status: .success, errors: nil))
             }
         } else {
             STPAPIClient.shared.createPaymentMethod(with: payment) { paymentMethod, error in
                 if let error = error {
-                    self.createPlatformPayPaymentMethodResolver?(Errors.createError(ErrorType.Failed, error))
+                    self.settleCreatePlatformPayPaymentMethod(Errors.createError(ErrorType.Failed, error))
                 } else {
                     var promiseResult = [
                         "paymentMethod": Mappers.mapFromPaymentMethod(paymentMethod?.splitApplePayAddressByNewline()) ?? [:]
@@ -48,7 +48,7 @@ extension StripeSdkImpl {
                         promiseResult["shippingContact"] = Mappers.mapFromShippingContact(shippingContact: shippingContact)
                     }
 
-                    self.createPlatformPayPaymentMethodResolver?(promiseResult)
+                    self.settleCreatePlatformPayPaymentMethod(promiseResult)
                 }
                 completion(PKPaymentAuthorizationResult.init(status: .success, errors: nil))
             }
@@ -58,21 +58,46 @@ extension StripeSdkImpl {
     public func paymentAuthorizationViewControllerDidFinish(
         _ controller: PKPaymentAuthorizationViewController
     ) {
-        if applePaymentMethodFlowCanBeCanceled {
-            self.createPlatformPayPaymentMethodResolver?(Errors.createError(ErrorType.Canceled, "The payment has been canceled"))
-            applePaymentMethodFlowCanBeCanceled = false
-        }
+        guard applePaymentAuthorizationController === controller else { return }
         _ = maybeDismissApplePay()
     }
 
     func maybeDismissApplePay() -> Bool {
-        if let applePaymentAuthorizationController = applePaymentAuthorizationController {
-            DispatchQueue.main.async {
-                applePaymentAuthorizationController.dismiss(animated: true)
-            }
-            return true
+        cancelOutstandingCreatePlatformPayPaymentMethod()
+        guard let applePaymentAuthorizationController = applePaymentAuthorizationController else {
+            return false
         }
-        return false
+        self.applePaymentAuthorizationController = nil
+        DispatchQueue.main.async {
+            applePaymentAuthorizationController.dismiss(animated: true)
+        }
+        return true
+    }
+
+    func settleCreatePlatformPayPaymentMethod(_ result: Any) {
+        let resolver = createPlatformPayPaymentMethodResolver
+        createPlatformPayPaymentMethodResolver = nil
+        applePaymentMethodFlowCanBeCanceled = false
+        resolver?(result)
+    }
+
+    private func cancelOutstandingCreatePlatformPayPaymentMethod() {
+        guard applePaymentMethodFlowCanBeCanceled else { return }
+        settleCreatePlatformPayPaymentMethod(
+            Errors.createError(ErrorType.Canceled, "The payment has been canceled")
+        )
+    }
+
+    func settleCreatePlatformPayPaymentMethodIfPresentationFailed(
+        _ controller: PKPaymentAuthorizationViewController
+    ) {
+        guard applePaymentAuthorizationController === controller else { return }
+        guard applePaymentMethodFlowCanBeCanceled else { return }
+        guard controller.presentingViewController == nil, !controller.isBeingPresented else { return }
+        applePaymentAuthorizationController = nil
+        settleCreatePlatformPayPaymentMethod(
+            Errors.createError(ErrorType.Failed, "Unable to present Apple Pay.")
+        )
     }
 
     @available(iOS 15.0, *)

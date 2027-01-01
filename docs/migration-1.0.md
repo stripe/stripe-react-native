@@ -152,6 +152,12 @@ Native Stripe has one process client. `@stripe/stripe-react-native` APIs run on 
 
 `CardField`, `CardForm` and `AuBECSDebitForm` take no `client` prop. `CardField` and `CardForm` use the process client to look up the card number and to check whether to offer a choice of card network, so pay with that same client. Install a client before you mount them: on Android the app crashes if no client was ever installed. `AuBECSDebitForm` makes no network request.
 
+### Platform Pay payment method
+
+Old: `createPlatformPayPaymentMethod(params)` from `@stripe/stripe-react-native` resolves `{ paymentMethod, shippingContact }` or `{ error }`.
+
+New: `createPlatformPayPaymentMethod(client, params)` and `useCreatePlatformPayPaymentMethod({ client? })` from `@stripe/react-native-payments`. Pass the installed client. The native Platform Pay methods do not take a per-call client yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first. Success returns `{ paymentMethod, shippingContact? }`. A cancel throws `CanceledError`. Other failures throw `StripeError`. The hook `status` is `idle`, `loading`, or `error`, returns to `idle` after success, and returns to `idle` after a cancel. Calls that use `supportsCouponCode` or `couponCode` stay on the root package for now.
+
 ### Preview native APIs this release uses
 
 This release uses native preview / SPI surfaces that the pinned SDKs already expose:
