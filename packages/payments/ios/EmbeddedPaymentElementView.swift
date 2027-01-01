@@ -27,8 +27,22 @@ public class EmbeddedPaymentElementContainerView: UIView, UIGestureRecognizerDel
     public override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil {
-            // Only attach when we have a valid window
-            attachPaymentElementIfAvailable()
+            guard StripeSdkImpl.shared.embeddedInstance != nil else {
+                return
+            }
+            LiveSheet.shared.takeEmbeddedOrWait(view: self) { taken in
+                guard self.window != nil else {
+                    if taken {
+                        LiveSheet.shared.releaseIfOwner(self)
+                    }
+                    return
+                }
+                if taken {
+                    self.attachPaymentElementIfAvailable()
+                } else {
+                    StripeSdkImpl.shared.emitter?.emitEmbeddedPaymentElementLoadingFailed(["message": LiveSheet.message])
+                }
+            }
         }
     }
 

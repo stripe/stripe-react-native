@@ -114,27 +114,36 @@ extension StripeSdkImpl {
         }
 
         DispatchQueue.main.async {
-            self.customerSheetViewController = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
-            if let customerSheetViewController = self.customerSheetViewController {
-                customerSheetViewController.modalPresentationStyle = CustomerSheetUtils.getModalPresentationStyle(params["presentationStyle"] as? String)
-                customerSheetViewController.modalTransitionStyle = CustomerSheetUtils.getModalTransitionStyle(params["animationStyle"] as? String)
-                if let customerSheet = self.customerSheet {
-                    if let timeout = params["timeout"] as? Double {
-                        self.scheduleOnMain(timeout / 1000) {
-                            if let customerSheetViewController = self.customerSheetViewController {
-                                customerSheetViewController.dismiss(animated: true)
-                                resolve(Errors.createError(ErrorType.Timeout, "The payment has timed out."))
-                            }
-                        }
-                    }
-                    customerSheet.present(
-                        from: customerSheetViewController, completion: { result in
-                            resolve(CustomerSheetUtils.interpretResult(result: result))
-                        })
-                } else {
-                    resolve(Errors.createError(ErrorType.Failed, "CustomerSheet has not been properly initialized."))
+            let customerSheetViewController = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
+            self.customerSheetViewController = customerSheetViewController
+            customerSheetViewController.modalPresentationStyle = CustomerSheetUtils.getModalPresentationStyle(params["presentationStyle"] as? String)
+            customerSheetViewController.modalTransitionStyle = CustomerSheetUtils.getModalTransitionStyle(params["animationStyle"] as? String)
+            guard let customerSheet = self.customerSheet else {
+                resolve(Errors.createError(ErrorType.Failed, "CustomerSheet has not been properly initialized."))
+                return
+            }
+            let owner: AnyObject = customerSheet
+            LiveSheet.shared.takeSheetOrWait(owner: owner, presenter: customerSheetViewController) { taken in
+                if !taken {
+                    resolve(Errors.createError(ErrorType.Failed, LiveSheet.message))
                     return
                 }
+                if let timeout = params["timeout"] as? Double {
+                    self.scheduleOnMain(timeout / 1000) {
+                        if let customerSheetViewController = self.customerSheetViewController {
+                            customerSheetViewController.dismiss(animated: true)
+                            LiveSheet.shared.releaseIfOwner(owner)
+                            resolve(Errors.createError(ErrorType.Timeout, "The payment has timed out."))
+                        }
+                    }
+                }
+                customerSheet.present(
+                    from: customerSheetViewController, completion: { [weak owner] result in
+                            if let owner {
+                                LiveSheet.shared.releaseIfOwner(owner)
+                            }
+                            resolve(CustomerSheetUtils.interpretResult(result: result))
+                    })
             }
         }
     }

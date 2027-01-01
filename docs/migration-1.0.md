@@ -206,6 +206,18 @@ A missing `merchantDisplayName` throws `FailedError` with `merchantDisplayName i
 
 `@stripe/stripe-react-native` still exposes `initLinkController`, `presentLinkController`, `confirmLinkControllerSetupIntent`, and `useLinkController` until an app switches imports.
 
+### One live sheet or Embedded Payment Element
+
+Old: an app could present Payment Sheet, Flow Controller, or Customer Sheet while another of those was open, or keep more than one `EmbeddedPaymentElementView` mounted.
+
+New: `@stripe/stripe-react-native` and `@stripe/react-native-payments` allow only one Payment Sheet, Flow Controller, Customer Sheet, or Embedded Payment Element to be live at a time, on Android and iOS. A second `presentPaymentSheet`, Flow Controller `confirmPaymentSheetPayment`, or `presentCustomerSheet` resolves Failed with `Only one Stripe sheet or Embedded Payment Element can be live at a time. Dismiss the open sheet or unmount the other EmbeddedPaymentElementView first.` On Android, a second Embedded Payment Element reports that message on the load-failure event, and `confirm` on that view fails with the same message. On iOS, the second element's hook sets `loadingError` to that message. If its create was rejected, `confirm` throws because the element is not ready. If both elements were created before either view mounted, the second view reports the load-failure event, and `confirm` is not blocked. Checkout, Link, Platform Pay, and Address Sheet do not take part.
+
+A stack navigator that runs only in JavaScript keeps lower screens attached. Two `EmbeddedPaymentElementView` instances then stay mounted, and the second fails after a one-second wait. Unmount the previous screen's `EmbeddedPaymentElementView` before mounting the next one, or use a native stack that detaches the lower screen.
+
+`presentPaymentSheet` and `presentCustomerSheet` fail while an Embedded Payment Element is on screen. Unmount the `EmbeddedPaymentElementView` before presenting a sheet. Dismiss the sheet before mounting an Embedded Payment Element.
+
+The load-failure event is shared. A blocked second element can set `loadingError` on the first element as well. On Android, a blocked `confirm` or `update` can also finish the first element's open call of the same kind as failed.
+
 ### Preview native APIs this release uses
 
 This release uses native preview / SPI surfaces that the pinned SDKs already expose:
