@@ -551,6 +551,11 @@ private final class RecordingTypedEmitter: NSObject, StripePaymentsTypedEmitter,
     func emitOnConfirmationTokenHandlerCallback(_ value: [String: Any]) {}
     func emitOnCustomPaymentMethodConfirmHandlerCallback(_ value: [String: Any]) {}
     func emitOnOrderTrackingCallback(_ value: [String: Any]) {}
+    func emitOnEmbeddedPaymentElementDidUpdateHeight(_ value: [String: Any]) {}
+    func emitOnEmbeddedPaymentElementDidUpdatePaymentOption(_ value: [String: Any]) {}
+    func emitOnEmbeddedPaymentElementLoadingFailed(_ value: [String: Any]) {}
+    func emitOnEmbeddedPaymentElementConfirmComplete(_ value: [String: Any]) {}
+    func emitOnEmbeddedPaymentElementRowSelectionImmediateAction(_ value: [String: Any]) {}
     func emitCheckoutControllerDidUpdate(_ value: [String: Any]) { record("checkoutControllerDidUpdate", value) }
     func emitCheckoutServerUpdateRequested(_ value: [String: Any]) { record("checkoutServerUpdateRequested", value) }
     func emitCheckoutExpressCheckoutDidComplete(_ value: [String: Any]) { record("checkoutExpressCheckoutDidComplete", value) }

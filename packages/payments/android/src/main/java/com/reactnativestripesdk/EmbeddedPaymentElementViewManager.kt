@@ -21,6 +21,7 @@ import com.reactnativestripesdk.utils.getStringList
 import com.reactnativestripesdk.utils.mapToPreferredNetworks
 import com.reactnativestripesdk.utils.parseCustomPaymentMethods
 import com.stripe.android.ExperimentalAllowsRemovalOfLastSavedPaymentMethodApi
+import com.stripe.android.core.ApiConfiguration
 import com.stripe.android.paymentelement.EmbeddedPaymentElement
 import com.stripe.android.paymentsheet.CardFundingFilteringPrivatePreview
 import com.stripe.android.paymentsheet.PaymentSheet
@@ -64,6 +65,7 @@ class EmbeddedPaymentElementViewManager :
     if (readableMap.hasKey("confirmSurfaceId")) {
       view.adoptConfirmSurface(readableMap.getString("confirmSurfaceId"))
     }
+    view.paymentsTypedEvents = readableMap.getBooleanOr("paymentsTypedEvents", false)
 
     val rowSelectionBehaviorType = mapToRowSelectionBehaviorType(readableMap)
     view.rowSelectionBehaviorType.value = rowSelectionBehaviorType
@@ -92,6 +94,9 @@ class EmbeddedPaymentElementViewManager :
 
     if (readableMap.hasKey("confirmSurfaceId")) {
       view.adoptConfirmSurface(readableMap.getString("confirmSurfaceId"))
+    }
+    if (readableMap.hasKey("paymentsTypedEvents")) {
+      view.paymentsTypedEvents = readableMap.getBoolean("paymentsTypedEvents")
     }
     view.setUseConfirmationTokenCallback(readableMap.hasKey("confirmationTokenConfirmHandler"))
 
@@ -125,6 +130,7 @@ class EmbeddedPaymentElementViewManager :
   @OptIn(
     ExperimentalAllowsRemovalOfLastSavedPaymentMethodApi::class,
     CardFundingFilteringPrivatePreview::class,
+    com.stripe.android.core.ApiConfigurationPreview::class,
   )
   fun parseElementConfiguration(
     map: ReadableMap,
@@ -186,7 +192,26 @@ class EmbeddedPaymentElementViewManager :
     primaryButtonLabel?.let { configurationBuilder.primaryButtonLabel(it) }
     paymentMethodOrder?.let { configurationBuilder.paymentMethodOrder(it) }
 
+    applyClient(map, configurationBuilder)
+
     return configurationBuilder.build()
+  }
+
+  @OptIn(com.stripe.android.core.ApiConfigurationPreview::class)
+  private fun applyClient(
+    map: ReadableMap,
+    configurationBuilder: EmbeddedPaymentElement.Configuration.Builder,
+  ) {
+    val client = map.getMap("client") ?: return
+    val key = client.getString("publishableKey")
+    if (key.isNullOrEmpty()) {
+      throw IllegalArgumentException("You must provide publishableKey")
+    }
+    val apiConfiguration = ApiConfiguration(key)
+    client.getString("stripeAccountId")?.takeIf { it.isNotEmpty() }?.let {
+      apiConfiguration.stripeAccountId(it)
+    }
+    configurationBuilder.apiConfiguration(apiConfiguration)
   }
 
   fun parseIntentConfiguration(map: ReadableMap): PaymentSheet.IntentConfiguration {

@@ -80,6 +80,24 @@ export {
   NativeCardFormCommands,
   type NativeCardFormFocusChangeEvent,
 };
+export { createEmbeddedPaymentElement } from './embeddedPaymentElement';
+export { useEmbeddedPaymentElement } from './useEmbeddedPaymentElement';
+export { EmbeddedPaymentElementView } from './EmbeddedPaymentElementView';
+export type {
+  CreateEmbeddedPaymentElementOptions,
+  EmbeddedFormSheetAction,
+  EmbeddedPaymentElementController,
+  EmbeddedPaymentElementControllerStatus,
+  EmbeddedPaymentElementResult,
+  EmbeddedRowSelectionBehavior,
+  PaymentOptionDisplayData,
+} from './embeddedPaymentElement';
+export type {
+  EmbeddedPaymentElementHookStatus,
+  UseEmbeddedPaymentElementOptions,
+} from './useEmbeddedPaymentElement';
+export type { UseEmbeddedPaymentElementResult } from './useEmbeddedPaymentElement';
+export type { EmbeddedPaymentElementViewProps } from './EmbeddedPaymentElementView';
 export { createPaymentSheet, resetPaymentSheetCustomer } from './paymentSheet';
 export type {
   ApplePayParams,

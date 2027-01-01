@@ -17,6 +17,7 @@ public class EmbeddedPaymentElementContainerView: UIView, UIGestureRecognizerDel
     private weak var shownElement: EmbeddedPaymentElement?
     private var didShowElement = false
     @objc public var confirmSurfaceId: String?
+    @objc public var paymentsTypedEvents = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -54,7 +55,7 @@ public class EmbeddedPaymentElementContainerView: UIView, UIGestureRecognizerDel
                     if let confirmSurfaceId = self.confirmSurfaceId {
                         payload["confirmSurfaceId"] = confirmSurfaceId
                     }
-                    StripeSdkImpl.shared.emitter?.emitEmbeddedPaymentElementLoadingFailed(payload)
+                    StripeSdkImpl.shared.emitEmbeddedLoadingFailed(payload, typedEvents: self.paymentsTypedEvents)
                 }
             }
         }
@@ -110,7 +111,7 @@ public class EmbeddedPaymentElementContainerView: UIView, UIGestureRecognizerDel
         if let confirmSurfaceId {
             payload["confirmSurfaceId"] = confirmSurfaceId
         }
-        StripeSdkImpl.shared.emitter?.emitEmbeddedPaymentElementLoadingFailed(payload)
+        StripeSdkImpl.shared.emitEmbeddedLoadingFailed(payload, typedEvents: paymentsTypedEvents)
     }
 
     private func removePaymentElement() {

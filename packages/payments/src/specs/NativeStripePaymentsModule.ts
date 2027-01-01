@@ -201,6 +201,31 @@ export interface Spec extends TurboModule {
   readonly onCustomerSessionProviderCustomerSessionClientSecret: CodegenTypes.EventEmitter<{
     requestId: string;
   }>;
+  readonly onEmbeddedPaymentElementDidUpdateHeight: CodegenTypes.EventEmitter<{
+    confirmSurfaceId: string;
+    height: number;
+  }>;
+  readonly onEmbeddedPaymentElementDidUpdatePaymentOption: CodegenTypes.EventEmitter<{
+    confirmSurfaceId: string;
+    paymentOption: Object | null;
+  }>;
+  readonly onEmbeddedPaymentElementLoadingFailed: CodegenTypes.EventEmitter<{
+    confirmSurfaceId: string;
+    message: string;
+  }>;
+  readonly onEmbeddedPaymentElementConfirmComplete: CodegenTypes.EventEmitter<{
+    confirmSurfaceId: string;
+    status: string;
+    error?: string;
+  }>;
+  readonly onEmbeddedPaymentElementUpdateComplete: CodegenTypes.EventEmitter<{
+    confirmSurfaceId: string;
+    status: string;
+    message?: string;
+  }>;
+  readonly onEmbeddedPaymentElementRowSelectionImmediateAction: CodegenTypes.EventEmitter<{
+    confirmSurfaceId: string;
+  }>;
 
   /** @CheckoutSessionPrivatePreview */
   createCheckout(

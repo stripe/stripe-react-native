@@ -1,0 +1,44 @@
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- tapOn: "Accept a payment"
+- scrollUntilVisible:
+    element:
+      text: "Payments Embedded"
+    direction: DOWN
+- tapOn: "Payments Embedded"
+- extendedWaitUntil:
+    visible: "Card"
+    timeout: 150000
+- tapOn:
+    text: "Card"
+- tapOn:
+    text: "Card number. Supported cards include.*"
+- inputText: "4242424242424242"
+- inputText: "0145"
+- inputText: "123"
+- scrollUntilVisible:
+    element:
+      id: primary_button # Android
+    optional: true
+- scrollUntilVisible:
+    element:
+      text: "Continue" # iOS
+    optional: true
+- tapOn:
+    id: primary_button # Android
+    optional: true
+- tapOn:
+    text: "Continue" # iOS
+    optional: true
+- scrollUntilVisible:
+    element:
+      text: "Pay"
+    timeout: 30000
+- tapOn: "Pay"
+- extendedWaitUntil:
+    visible:
+      id: "payments_embedded_result"
+      text: "pay:completed"
+    timeout: 150000
