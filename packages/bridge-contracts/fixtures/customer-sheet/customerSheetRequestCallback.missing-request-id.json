@@ -1,0 +1,13 @@
+{
+  "method": "StripeSdk.customerSheetRequestCallback",
+  "description": "An answer without requestId. Both platforms reject it before looking for a request.",
+  "input": {
+    "response": { "error": "The adapter is unavailable." }
+  },
+  "expect": {
+    "shared": {
+      "result.error.code": "Failed",
+      "result.error.message": "Missing Customer Sheet request ID"
+    }
+  }
+}

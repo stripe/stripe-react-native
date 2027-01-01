@@ -200,24 +200,15 @@ export interface Spec extends TurboModule {
     params: UnsafeObject<CustomerSheetPresentParams>
   ): Promise<CustomerSheetResult>;
   retrieveCustomerSheetPaymentOptionSelection(): Promise<CustomerSheetResult>;
-  customerAdapterFetchPaymentMethodsCallback(
-    paymentMethods: ReadonlyArray<Object>
-  ): Promise<void>;
-  customerAdapterAttachPaymentMethodCallback(
-    paymentMethod: Object
-  ): Promise<void>;
-  customerAdapterDetachPaymentMethodCallback(
-    paymentMethod: Object
-  ): Promise<void>;
-  customerAdapterSetSelectedPaymentOptionCallback(): Promise<void>;
-  customerAdapterFetchSelectedPaymentOptionCallback(
-    paymentOption: string | null
-  ): Promise<void>;
-  customerAdapterSetupIntentClientSecretForCustomerAttachCallback(
-    clientSecret: string
-  ): Promise<void>;
-  clientSecretProviderSetupIntentClientSecretCallback(
-    setupIntentClientSecret: string
+  customerSheetRequestCallback(
+    response: UnsafeObject<{
+      requestId: string;
+      error?: string;
+      paymentMethods?: ReadonlyArray<Object>;
+      paymentMethod?: Object;
+      paymentOption?: string | null;
+      clientSecret?: string;
+    }>
   ): Promise<void>;
   clientSecretProviderCustomerSessionClientSecretCallback(
     customerSessionClientSecret: UnsafeObject<{

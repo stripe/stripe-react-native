@@ -320,56 +320,13 @@ RCT_EXPORT_METHOD(retrieveCustomerSheetPaymentOptionSelection:(nonnull RCTPromis
   [StripePaymentsSdkImpl.shared retrieveCustomerSheetPaymentOptionSelection:resolve rejecter:reject];
 }
 
-RCT_EXPORT_METHOD(customerAdapterFetchPaymentMethodsCallback:(nonnull NSArray *)paymentMethods
-                                                     resolve:(nonnull RCTPromiseResolveBlock)resolve
-                                                      reject:(nonnull RCTPromiseRejectBlock)reject)
+RCT_EXPORT_METHOD(customerSheetRequestCallback:(nonnull NSDictionary *)response
+                                       resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                        reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripePaymentsSdkImpl.shared customerAdapterFetchPaymentMethodsCallback:paymentMethods resolver:resolve rejecter:reject];
-}
-
-RCT_EXPORT_METHOD(customerAdapterAttachPaymentMethodCallback:(nonnull NSDictionary *)paymentMethod
-                                                     resolve:(nonnull RCTPromiseResolveBlock)resolve
-                                                      reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  [StripePaymentsSdkImpl.shared customerAdapterAttachPaymentMethodCallback:paymentMethod resolver:resolve rejecter:reject];
-}
-
-RCT_EXPORT_METHOD(customerAdapterDetachPaymentMethodCallback:(nonnull NSDictionary *)paymentMethod
-                                                     resolve:(nonnull RCTPromiseResolveBlock)resolve
-                                                      reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  [StripePaymentsSdkImpl.shared customerAdapterDetachPaymentMethodCallback:paymentMethod resolver:resolve rejecter:reject];
-}
-
-RCT_EXPORT_METHOD(customerAdapterSetSelectedPaymentOptionCallback:(nonnull RCTPromiseResolveBlock)resolve
-                                                           reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  [StripePaymentsSdkImpl.shared customerAdapterSetSelectedPaymentOptionCallback:resolve rejecter:reject];
-}
-
-RCT_EXPORT_METHOD(customerAdapterFetchSelectedPaymentOptionCallback:(NSString *_Nullable)paymentOption
-                                                            resolve:(nonnull RCTPromiseResolveBlock)resolve
-                                                             reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  [StripePaymentsSdkImpl.shared customerAdapterFetchSelectedPaymentOptionCallback:paymentOption
-                                                                 resolver:resolve
-                                                                 rejecter:reject];
-}
-
-RCT_EXPORT_METHOD(customerAdapterSetupIntentClientSecretForCustomerAttachCallback:(nonnull NSString *)clientSecret
-                                                                          resolve:(nonnull RCTPromiseResolveBlock)resolve
-                                                                           reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  [StripePaymentsSdkImpl.shared customerAdapterSetupIntentClientSecretForCustomerAttachCallback:clientSecret
-                                                                               resolver:resolve
-                                                                               rejecter:reject];
-}
-
-RCT_EXPORT_METHOD(clientSecretProviderSetupIntentClientSecretCallback:(nonnull NSString *)setupIntentClientSecret
-                                                                      resolve:(nonnull RCTPromiseResolveBlock)resolve
-                                                                       reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  [StripePaymentsSdkImpl.shared clientSecretProviderSetupIntentClientSecretCallback:setupIntentClientSecret resolver:resolve rejecter:reject];
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [StripePaymentsSdkImpl.shared customerSheetRequestCallback:response resolver:resolve rejecter:reject];
+  });
 }
 
 RCT_EXPORT_METHOD(clientSecretProviderCustomerSessionClientSecretCallback:(nonnull NSDictionary *)customerSessionClientSecret

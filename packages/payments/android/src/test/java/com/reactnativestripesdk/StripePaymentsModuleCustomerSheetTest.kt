@@ -3,20 +3,15 @@ package com.reactnativestripesdk
 import android.os.Looper
 import androidx.fragment.app.FragmentActivity
 import com.facebook.react.bridge.BridgeReactContext
-import com.facebook.react.bridge.JavaOnlyArray
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
 import com.google.common.truth.Truth.assertThat
 import com.reactnativestripesdk.customersheet.CustomerSheetManager
 import com.reactnativestripesdk.utils.readableArrayOf
-import com.stripe.android.model.PaymentMethod
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.mockito.Mockito.mock
-import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -29,93 +24,55 @@ import org.robolectric.util.ReflectionHelpers
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class StripePaymentsModuleCustomerSheetTest {
   @Test
-  fun customerAdapterCallbacks_resolveOnceAfterComplete() = runTest {
+  fun customerSheetRequestCallback_resolvesOnceAfterComplete() = runTest {
     runWithModule { module ->
-      val adapter = mock(ReactNativeCustomerAdapter::class.java)
-      val fetchDeferred = CompletableDeferred<List<PaymentMethod>>()
-      val attachDeferred = CompletableDeferred<PaymentMethod>()
-      val detachDeferred = CompletableDeferred<PaymentMethod>()
-      val setSelectedDeferred = CompletableDeferred<Unit>()
-      val fetchSelectedDeferred = CompletableDeferred<String?>()
-      val setupIntentDeferred = CompletableDeferred<String>()
-      `when`(adapter.fetchPaymentMethodsCallback).thenReturn(fetchDeferred)
-      `when`(adapter.attachPaymentMethodCallback).thenReturn(attachDeferred)
-      `when`(adapter.detachPaymentMethodCallback).thenReturn(detachDeferred)
-      `when`(adapter.setSelectedPaymentOptionCallback).thenReturn(setSelectedDeferred)
-      `when`(adapter.fetchSelectedPaymentOptionCallback).thenReturn(fetchSelectedDeferred)
-      `when`(adapter.setupIntentClientSecretForCustomerAttachCallback).thenReturn(setupIntentDeferred)
-
-      val manager = mock(CustomerSheetManager::class.java)
-      `when`(manager.customerAdapter).thenReturn(adapter)
+      val manager = CustomerSheetManager(
+        BridgeReactContext(RuntimeEnvironment.getApplication()),
+        JavaOnlyMap(),
+        JavaOnlyMap(),
+        FakePromise(),
+      )
+      val waiter = manager.customerSheetRequests.begin("req_1")
       ReflectionHelpers.setField(module, "customerSheetManager", manager)
 
       assertSettlesOnce { promise ->
-        module.customerAdapterFetchPaymentMethodsCallback(JavaOnlyArray(), promise)
+        module.customerSheetRequestCallback(
+          JavaOnlyMap.of("requestId", "req_1", "clientSecret", "seti_secret"),
+          promise,
+        )
       }
-      assertThat(fetchDeferred.isCompleted).isTrue()
+      assertThat(waiter.isCompleted).isTrue()
+      assertThat(waiter.getCompleted().getString("clientSecret")).isEqualTo("seti_secret")
 
-      assertSettlesOnce { promise ->
-        module.customerAdapterAttachPaymentMethodCallback(paymentMethodMap(), promise)
-      }
-      assertThat(attachDeferred.isCompleted).isTrue()
-      assertThat(attachDeferred.getCompletionExceptionOrNull()).isNull()
-
-      assertSettlesOnce { promise ->
-        module.customerAdapterDetachPaymentMethodCallback(paymentMethodMap(), promise)
-      }
-      assertThat(detachDeferred.isCompleted).isTrue()
-      assertThat(detachDeferred.getCompletionExceptionOrNull()).isNull()
-
-      assertSettlesOnce { promise ->
-        module.customerAdapterSetSelectedPaymentOptionCallback(promise)
-      }
-      assertThat(setSelectedDeferred.isCompleted).isTrue()
-
-      assertSettlesOnce { promise ->
-        module.customerAdapterFetchSelectedPaymentOptionCallback("pm_123", promise)
-      }
-      assertThat(fetchSelectedDeferred.isCompleted).isTrue()
-      assertThat(fetchSelectedDeferred.getCompletionExceptionOrNull()).isNull()
-
-      assertSettlesOnce { promise ->
-        module.customerAdapterSetupIntentClientSecretForCustomerAttachCallback("seti_secret", promise)
-      }
-      assertThat(setupIntentDeferred.isCompleted).isTrue()
-      assertThat(setupIntentDeferred.getCompletionExceptionOrNull()).isNull()
+      val duplicate = FakePromise()
+      module.customerSheetRequestCallback(
+        JavaOnlyMap.of("requestId", "req_1", "clientSecret", "again"),
+        duplicate,
+      )
+      val duplicateResult = duplicate.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(duplicateResult.getMap("error")?.getString("code")).isEqualTo("Failed")
     }
   }
 
   @Test
-  fun customerAdapterAttachAndDetach_decodeFailuresSettleFailed() = runTest {
+  fun customerSheetRequestCallback_unknownAndMissingIdsSettleFailed() = runTest {
     runWithModule { module ->
-      val adapter = mock(ReactNativeCustomerAdapter::class.java)
-      val attachDeferred = CompletableDeferred<PaymentMethod>()
-      val detachDeferred = CompletableDeferred<PaymentMethod>()
-      `when`(adapter.attachPaymentMethodCallback).thenReturn(attachDeferred)
-      `when`(adapter.detachPaymentMethodCallback).thenReturn(detachDeferred)
+      val missing = FakePromise()
+      module.customerSheetRequestCallback(JavaOnlyMap(), missing)
+      val missingResult = missing.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(missingResult.getMap("error")?.getString("code")).isEqualTo("Failed")
+      assertThat(missingResult.getMap("error")?.getString("message"))
+        .isEqualTo("Missing Customer Sheet request ID")
 
-      val manager = mock(CustomerSheetManager::class.java)
-      `when`(manager.customerAdapter).thenReturn(adapter)
-      ReflectionHelpers.setField(module, "customerSheetManager", manager)
-
-      // Empty maps do not decode to a Stripe PaymentMethod.
-      val invalidPaymentMethodJson = JavaOnlyMap()
-
-      val attachPromise = FakePromise()
-      module.customerAdapterAttachPaymentMethodCallback(invalidPaymentMethodJson, attachPromise)
-      val attachResult = attachPromise.resolveCalls.awaitItem().value as ReadableMap
-      assertThat(attachResult.getMap("error")?.getString("code")).isEqualTo("Failed")
-      assertThat(attachDeferred.isCompleted).isTrue()
-      assertThat(attachDeferred.getCompletionExceptionOrNull()).isNotNull()
-      attachPromise.ensureAllEventsConsumed()
-
-      val detachPromise = FakePromise()
-      module.customerAdapterDetachPaymentMethodCallback(invalidPaymentMethodJson, detachPromise)
-      val detachResult = detachPromise.resolveCalls.awaitItem().value as ReadableMap
-      assertThat(detachResult.getMap("error")?.getString("code")).isEqualTo("Failed")
-      assertThat(detachDeferred.isCompleted).isTrue()
-      assertThat(detachDeferred.getCompletionExceptionOrNull()).isNotNull()
-      detachPromise.ensureAllEventsConsumed()
+      val unknown = FakePromise()
+      module.customerSheetRequestCallback(
+        JavaOnlyMap.of("requestId", "unknown"),
+        unknown,
+      )
+      val unknownResult = unknown.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(unknownResult.getMap("error")?.getString("code")).isEqualTo("Failed")
+      assertThat(unknownResult.getMap("error")?.getString("message"))
+        .isEqualTo("Unknown or completed Customer Sheet request ID")
     }
   }
 
@@ -175,16 +132,4 @@ class StripePaymentsModuleCustomerSheetTest {
       context.destroy()
     }
   }
-
-  private fun paymentMethodMap(): JavaOnlyMap =
-    JavaOnlyMap.of(
-      "id",
-      "pm_123",
-      "object",
-      "payment_method",
-      "type",
-      "card",
-      "card",
-      JavaOnlyMap.of("brand", "visa", "last4", "4242"),
-    )
 }

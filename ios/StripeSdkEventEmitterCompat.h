@@ -9,13 +9,13 @@
 - (void)emitOnConfirmationTokenHandlerCallback:(NSDictionary *)value;
 - (void)emitOnFinancialConnectionsEvent:(NSDictionary *)value;
 - (void)emitOnOrderTrackingCallback;
-- (void)emitOnCustomerAdapterFetchPaymentMethodsCallback;
+- (void)emitOnCustomerAdapterFetchPaymentMethodsCallback:(NSDictionary *)value;
 - (void)emitOnCustomerAdapterAttachPaymentMethodCallback:(NSDictionary *)value;
 - (void)emitOnCustomerAdapterDetachPaymentMethodCallback:(NSDictionary *)value;
 - (void)emitOnCustomerAdapterSetSelectedPaymentOptionCallback:(NSDictionary *)value;
-- (void)emitOnCustomerAdapterFetchSelectedPaymentOptionCallback;
-- (void)emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback;
-- (void)emitOnCustomerSessionProviderSetupIntentClientSecret;
+- (void)emitOnCustomerAdapterFetchSelectedPaymentOptionCallback:(NSDictionary *)value;
+- (void)emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback:(NSDictionary *)value;
+- (void)emitOnCustomerSessionProviderSetupIntentClientSecret:(NSDictionary *)value;
 - (void)emitOnCustomerSessionProviderCustomerSessionClientSecret:(NSDictionary *)value;
 - (void)emitEmbeddedPaymentElementDidUpdateHeight:(NSDictionary *)value;
 - (void)emitEmbeddedPaymentElementWillPresent;

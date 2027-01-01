@@ -828,74 +828,11 @@ class StripeSdkModule(
   }
 
   @ReactMethod
-  override fun customerAdapterFetchPaymentMethodsCallback(
-    paymentMethodJsonObjects: ReadableArray,
+  override fun customerSheetRequestCallback(
+    response: ReadableMap,
     promise: Promise,
   ) {
-    paymentsOrResolveMissing(promise)?.customerAdapterFetchPaymentMethodsCallback(
-      paymentMethodJsonObjects,
-      promise,
-    )
-  }
-
-  @ReactMethod
-  override fun customerAdapterAttachPaymentMethodCallback(
-    paymentMethodJson: ReadableMap,
-    promise: Promise,
-  ) {
-    paymentsOrResolveMissing(promise)?.customerAdapterAttachPaymentMethodCallback(
-      paymentMethodJson,
-      promise,
-    )
-  }
-
-  @ReactMethod
-  override fun customerAdapterDetachPaymentMethodCallback(
-    paymentMethodJson: ReadableMap,
-    promise: Promise,
-  ) {
-    paymentsOrResolveMissing(promise)?.customerAdapterDetachPaymentMethodCallback(
-      paymentMethodJson,
-      promise,
-    )
-  }
-
-  @ReactMethod
-  override fun customerAdapterSetSelectedPaymentOptionCallback(promise: Promise) {
-    paymentsOrResolveMissing(promise)?.customerAdapterSetSelectedPaymentOptionCallback(promise)
-  }
-
-  @ReactMethod
-  override fun customerAdapterFetchSelectedPaymentOptionCallback(
-    paymentOption: String?,
-    promise: Promise,
-  ) {
-    paymentsOrResolveMissing(promise)?.customerAdapterFetchSelectedPaymentOptionCallback(
-      paymentOption,
-      promise,
-    )
-  }
-
-  @ReactMethod
-  override fun customerAdapterSetupIntentClientSecretForCustomerAttachCallback(
-    clientSecret: String,
-    promise: Promise,
-  ) {
-    paymentsOrResolveMissing(promise)?.customerAdapterSetupIntentClientSecretForCustomerAttachCallback(
-      clientSecret,
-      promise,
-    )
-  }
-
-  @ReactMethod
-  override fun clientSecretProviderSetupIntentClientSecretCallback(
-    setupIntentClientSecret: String,
-    promise: Promise,
-  ) {
-    paymentsOrResolveMissing(promise)?.clientSecretProviderSetupIntentClientSecretCallback(
-      setupIntentClientSecret,
-      promise,
-    )
+    paymentsOrResolveMissing(promise)?.customerSheetRequestCallback(response, promise)
   }
 
   @ReactMethod

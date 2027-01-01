@@ -15,6 +15,8 @@ extension StripeSdkImpl {
                                   customerAdapterOverrides: NSDictionary,
                                   resolver resolve: @escaping RCTPromiseResolveBlock,
                                   rejecter reject: @escaping RCTPromiseRejectBlock) {
+        customerSheetRequests.failAll("CustomerSheet was replaced.")
+        customerSheetRequests = CustomerSheetJsRequests()
         customerSessionRequests?.invalidate()
         customerSessionRequests = nil
 
@@ -51,15 +53,18 @@ extension StripeSdkImpl {
             let intentConfiguration: CustomerSheet.IntentConfiguration = CustomerSheet.IntentConfiguration(
                 paymentMethodTypes: intentConfigurationBase["paymentMethodTypes"] as? [String],
                 onBehalfOf: intentConfigurationBase["onBehalfOf"] as? String,
-                setupIntentClientSecretProvider: {
-                    return try await withCheckedThrowingContinuation { continuation in
-                        // Store the continuation to be resumed later
-                        self.clientSecretProviderSetupIntentClientSecretCallback = { clientSecret in
-                            continuation.resume(returning: clientSecret)
-                        }
-                        // Emit the event to JS
-                        self.emitter?.emitOnCustomerSessionProviderSetupIntentClientSecret()
+                setupIntentClientSecretProvider: { [requests = self.customerSheetRequests] in
+                    let response = try await self.askCustomerSheetJs(requests) { requestId in
+                        self.emitter?.emitOnCustomerSessionProviderSetupIntentClientSecret(["requestId": requestId])
                     }
+                    guard let clientSecret = response["clientSecret"] as? String else {
+                        throw NSError(
+                            domain: "StripeReactNative",
+                            code: 0,
+                            userInfo: [NSLocalizedDescriptionKey: "Missing SetupIntent client secret"]
+                        )
+                    }
+                    return clientSecret
                 }
             )
 
@@ -164,57 +169,18 @@ extension StripeSdkImpl {
         }
     }
 
-    @objc(customerAdapterFetchPaymentMethodsCallback:resolver:rejecter:)
-    public func customerAdapterFetchPaymentMethodsCallback(paymentMethods: [NSDictionary],
-                                                           resolver resolve: @escaping RCTPromiseResolveBlock,
-                                                           rejecter reject: @escaping RCTPromiseRejectBlock) {
-        let decodedPaymentMethods = paymentMethods.compactMap { STPPaymentMethod.decodedObject(fromAPIResponse: $0 as? [AnyHashable: Any]) }
-        self.fetchPaymentMethodsCallback?(decodedPaymentMethods)
-        resolve([])
-    }
-
-    @objc(customerAdapterAttachPaymentMethodCallback:resolver:rejecter:)
-    public func customerAdapterAttachPaymentMethodCallback(unusedPaymentMethod: NSDictionary,
-                                                           resolver resolve: @escaping RCTPromiseResolveBlock,
-                                                           rejecter reject: @escaping RCTPromiseRejectBlock) {
-        self.attachPaymentMethodCallback?()
-        resolve([])
-    }
-
-    @objc(customerAdapterDetachPaymentMethodCallback:resolver:rejecter:)
-    public func customerAdapterDetachPaymentMethodCallback(unusedPaymentMethod: NSDictionary,
-                                                           resolver resolve: @escaping RCTPromiseResolveBlock,
-                                                           rejecter reject: @escaping RCTPromiseRejectBlock) {
-        self.detachPaymentMethodCallback?()
-        resolve([])
-    }
-
-    @objc(customerAdapterSetSelectedPaymentOptionCallback:rejecter:)
-    public func customerAdapterSetSelectedPaymentOptionCallback(resolver resolve: @escaping RCTPromiseResolveBlock,
-                                                                rejecter reject: @escaping RCTPromiseRejectBlock) {
-        self.setSelectedPaymentOptionCallback?()
-        resolve([])
-    }
-
-    @objc(customerAdapterFetchSelectedPaymentOptionCallback:resolver:rejecter:)
-    public func customerAdapterFetchSelectedPaymentOptionCallback(paymentOption: String?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-        if let paymentOption = paymentOption {
-            self.fetchSelectedPaymentOptionCallback?(CustomerPaymentOption.init(value: paymentOption))
-        } else {
-            self.fetchSelectedPaymentOptionCallback?(nil)
+    @objc(customerSheetRequestCallback:resolver:rejecter:)
+    public func customerSheetRequestCallback(response: NSDictionary,
+                                             resolver resolve: @escaping RCTPromiseResolveBlock,
+                                             rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let requestId = response["requestId"] as? String else {
+            resolve(Errors.createError(ErrorType.Failed, "Missing Customer Sheet request ID"))
+            return
         }
-        resolve([])
-    }
-
-    @objc(customerAdapterSetupIntentClientSecretForCustomerAttachCallback:resolver:rejecter:)
-    public func customerAdapterSetupIntentClientSecretForCustomerAttachCallback(clientSecret: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-        self.setupIntentClientSecretForCustomerAttachCallback?(clientSecret)
-        resolve([])
-    }
-
-    @objc(clientSecretProviderSetupIntentClientSecretCallback:resolver:rejecter:)
-    public func clientSecretProviderSetupIntentClientSecretCallback(setupIntentClientSecret: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-        self.clientSecretProviderSetupIntentClientSecretCallback?(setupIntentClientSecret)
+        guard customerSheetRequests.resolve(requestId, response) else {
+            resolve(Errors.createError(ErrorType.Failed, "Unknown or completed Customer Sheet request ID"))
+            return
+        }
         resolve([])
     }
 

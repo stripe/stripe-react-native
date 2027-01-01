@@ -16,13 +16,18 @@ final class BridgeRecordingEmitter: NSObject, StripeSdkEmitter {
     func emitOnConfirmationTokenHandlerCallback(_ value: [String: Any]) {}
     func emitOnFinancialConnectionsEvent(_ value: [String: Any]) {}
     func emitOnOrderTrackingCallback() {}
-    func emitOnCustomerAdapterFetchPaymentMethodsCallback() {}
-    func emitOnCustomerAdapterAttachPaymentMethodCallback(_ value: [String: Any]) {}
-    func emitOnCustomerAdapterDetachPaymentMethodCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterFetchPaymentMethodsCallback(_ value: [String: Any]) {}
+    // The adapter emits these off the main thread, and the runner reads them on it.
+    func emitOnCustomerAdapterAttachPaymentMethodCallback(_ value: [String: Any]) {
+        DispatchQueue.main.async { self.events["attach"] = value }
+    }
+    func emitOnCustomerAdapterDetachPaymentMethodCallback(_ value: [String: Any]) {
+        DispatchQueue.main.async { self.events["detach"] = value }
+    }
     func emitOnCustomerAdapterSetSelectedPaymentOptionCallback(_ value: [String: Any]) {}
-    func emitOnCustomerAdapterFetchSelectedPaymentOptionCallback() {}
-    func emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback() {}
-    func emitOnCustomerSessionProviderSetupIntentClientSecret() {}
+    func emitOnCustomerAdapterFetchSelectedPaymentOptionCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback(_ value: [String: Any]) {}
+    func emitOnCustomerSessionProviderSetupIntentClientSecret(_ value: [String: Any]) {}
     func emitOnCustomerSessionProviderCustomerSessionClientSecret(_ value: [String: Any]) {}
     func emitEmbeddedPaymentElementDidUpdateHeight(_ value: [String: Any]) {}
     func emitEmbeddedPaymentElementWillPresent() {}

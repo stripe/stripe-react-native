@@ -100,23 +100,42 @@ Native Code Continues Execution
 
 ### Step 1: Emit an Event from Native Code
 
-Create the native code that will request data from JavaScript.
+Create the native code that will request data from JavaScript. Each request has its own id, because two can be open at once and each answer must reach the request that asked for it.
 
 #### Android Implementation
 
 **File:** `packages/payments/android/src/main/java/com/reactnativestripesdk/customersheet/ReactNativeCustomerSessionProvider.kt` (or similar)
 
 ```kotlin
-internal var provideSetupIntentClientSecretCallback: CompletableDeferred<String>? = null
+override suspend fun provideSetupIntentClientSecret(customerId: String): Result<String> =
+  try {
+    // Emit the event with a new request id, then wait for the answer to that id
+    val response =
+      CustomerSheetRequests.ask(requests) { requestId ->
+        stripePaymentsModule?.eventEmitter?.emitOnCustomerSessionProviderSetupIntentClientSecret(
+          Arguments.createMap().apply { putString("requestId", requestId) },
+        )
+      }
+    response.getString("error")?.let { return Result.failure(IllegalStateException(it)) }
+    val clientSecret = response.getString("clientSecret")
+    if (clientSecret.isNullOrEmpty()) {
+      Result.failure(IllegalStateException("Missing SetupIntent client secret"))
+    } else {
+      Result.success(clientSecret)
+    }
+  } catch (error: CallbackRegistryException) {
+    Result.failure(error) // The sheet was destroyed first
+  } // ... other exceptions ...
+```
 
-override suspend fun provideSetupIntentClientSecret(customerId: String): Result<String> {
-  return suspendCancellableCoroutine { continuation ->
-    // Store the continuation to resume later
-    provideSetupIntentClientSecretCallback = continuation
+**File:** `packages/payments/android/src/main/java/com/reactnativestripesdk/customersheet/CustomerSheetRequests.kt`
 
-    // Emit the event to JavaScript
-    stripePaymentsModule?.eventEmitter?.emitOnCustomerSessionProviderSetupIntentClientSecret()
-  }
+```kotlin
+suspend fun ask(requests: CustomerSheetRequestStore, emit: (String) -> Unit): ReadableMap {
+  val requestId = UUID.randomUUID().toString()
+  val waiter = requests.begin(requestId)
+  emit(requestId)
+  return waiter.await()
 }
 ```
 
@@ -125,8 +144,20 @@ override suspend fun provideSetupIntentClientSecret(customerId: String): Result<
 **File:** `packages/payments/ios/StripeSdkImpl.swift`
 
 ```swift
-// Store the continuation as a property
-var clientSecretProviderSetupIntentClientSecretCallback: ((String) -> Void)? = nil
+// The open requests of the current sheet
+var customerSheetRequests = CustomerSheetJsRequests()
+
+func askCustomerSheetJs(
+  _ requests: CustomerSheetJsRequests,
+  _ emit: @escaping (String) -> Void
+) async throws -> NSDictionary {
+  let requestId = UUID().uuidString
+  let waiter = try requests.begin(requestId)
+  emit(requestId)
+  let response = try await waiter.value()
+  // ... throw when response["error"] is set ...
+  return response
+}
 ```
 
 **File:** `packages/payments/ios/StripeSdkImpl+CustomerSheet.swift`
@@ -134,16 +165,15 @@ var clientSecretProviderSetupIntentClientSecretCallback: ((String) -> Void)? = n
 ```swift
 let intentConfiguration = CustomerSheet.IntentConfiguration(
   // ... other parameters ...
-  setupIntentClientSecretProvider: {
-    return try await withCheckedThrowingContinuation { continuation in
-      // Store the continuation to be resumed later
-      self.clientSecretProviderSetupIntentClientSecretCallback = { clientSecret in
-        continuation.resume(returning: clientSecret)
-      }
-
-      // Emit the event to JavaScript
-      self.emitter?.emitOnCustomerSessionProviderSetupIntentClientSecret()
+  setupIntentClientSecretProvider: { [requests = self.customerSheetRequests] in
+    // Emit the event with a new request id, then wait for the answer to that id
+    let response = try await self.askCustomerSheetJs(requests) { requestId in
+      self.emitter?.emitOnCustomerSessionProviderSetupIntentClientSecret(["requestId": requestId])
     }
+    guard let clientSecret = response["clientSecret"] as? String else {
+      // ... throw "Missing SetupIntent client secret" ...
+    }
+    return clientSecret
   }
 )
 ```
@@ -159,31 +189,30 @@ Add your event to the `Events` type:
 ```typescript
 type Events = {
   // ... existing events ...
-  onCustomerSessionProviderSetupIntentClientSecret: EventEmitter<void>; // No parameters
-  // OR if you need to pass data:
-  onCustomerSessionProviderSetupIntentClientSecret: EventEmitter<{
-    customerId: string;
+  onCustomerSessionProviderSetupIntentClientSecret: CodegenTypes.EventEmitter<{
+    requestId: string;
+  }>;
+  // OR if the request also passes data:
+  onCustomerAdapterAttachPaymentMethodCallback: CodegenTypes.EventEmitter<{
+    requestId: string;
+    paymentMethodId: string;
   }>;
 };
 ```
 
 **Guidelines:**
-- Use `EventEmitter<void>` if no data is passed from native to JS
-- Use `EventEmitter<{ param: type }>` for simple parameters
-- Use `EventEmitter<UnsafeObject<any>>` for complex objects (use sparingly)
+- Always include `requestId: string` if native waits for an answer
+- Use `CodegenTypes.EventEmitter<void>` if no data is passed from native to JS
+- Use `CodegenTypes.EventEmitter<{ param: type }>` for simple parameters
+- Use `CodegenTypes.EventEmitter<UnsafeObject<any>>` for complex objects (use sparingly)
 
 #### 2b. Implement Android Emitter
 
 **File:** `packages/payments/android/src/main/java/com/reactnativestripesdk/EventEmitterCompat.kt`
 
 ```kotlin
-fun emitOnCustomerSessionProviderSetupIntentClientSecret(value: ReadableMap? = null) {
+fun emitOnCustomerSessionProviderSetupIntentClientSecret(value: ReadableMap) {
   invoke("onCustomerSessionProviderSetupIntentClientSecret", value)
-}
-
-// For events with no parameters:
-fun emitOnCustomerSessionProviderSetupIntentClientSecret() {
-  invoke("onCustomerSessionProviderSetupIntentClientSecret")
 }
 ```
 
@@ -199,13 +228,13 @@ fun emitOnCustomerSessionProviderSetupIntentClientSecret() {
   func emitOnCustomerSessionProviderSetupIntentClientSecret(_ value: [String: Any])
 
   // For events without parameters:
-  func emitOnCustomerSessionProviderSetupIntentClientSecret()
+  func emitOnOrderTrackingCallback()
 }
 ```
 
 ### Step 3: Define Native Callback Signatures
 
-These are the methods JavaScript will call to return data to native code.
+This is the method JavaScript will call to return data to native code. One callback answers every Customer Sheet request: `requestId` says which one, and either `error` or the field that request needs holds the answer.
 
 #### 3a. TypeScript Spec
 
@@ -215,8 +244,13 @@ These are the methods JavaScript will call to return data to native code.
 export interface Spec extends TurboModule {
   // ... existing methods ...
 
-  clientSecretProviderSetupIntentClientSecretCallback(
-    setupIntentClientSecret: string
+  customerSheetRequestCallback(
+    response: UnsafeObject<{
+      requestId: string;
+      error?: string;
+      // ... one optional field for each other kind of answer ...
+      clientSecret?: string;
+    }>
   ): Promise<void>;
 }
 ```
@@ -230,19 +264,19 @@ Android specs are generated from the TypeScript spec during the native build. No
 **File:** `ios/StripeSdk.mm`
 
 ```objc
-RCT_EXPORT_METHOD(clientSecretProviderSetupIntentClientSecretCallback:(nonnull NSString *)setupIntentClientSecret
-                  resolve:(nonnull RCTPromiseResolveBlock)resolve
-                  reject:(nonnull RCTPromiseRejectBlock)reject)
+RCT_EXPORT_METHOD(customerSheetRequestCallback:(nonnull NSDictionary *)response
+                                       resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                        reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripePaymentsSdkImpl.shared clientSecretProviderSetupIntentClientSecretCallback:setupIntentClientSecret
-                                                                   resolver:resolve
-                                                                   rejecter:reject];
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [StripePaymentsSdkImpl.shared customerSheetRequestCallback:response resolver:resolve rejecter:reject];
+  });
 }
 ```
 
 ### Step 4: Implement JavaScript Event Listener
 
-Listen for the native event and invoke the callback with the result.
+Listen for the native event and invoke the callback with the same `requestId` and the result. If the user-provided function throws, send its message as `error`, so native fails that request instead of waiting forever.
 
 **File:** `src/components/CustomerSheet.tsx` (or relevant component)
 
@@ -250,100 +284,97 @@ Listen for the native event and invoke the callback with the result.
 // Declare the EventSubscription at the top of the file
 let setupIntentClientSecretProviderCallback: EventSubscription | null = null;
 
-const configureClientSecretProviderEventListeners = (
+async function answerCustomerSheetRequest(
+  requestId: string,
+  run: () => Promise<Omit<CustomerSheetRequestResponse, 'requestId'>>
+): Promise<void> {
+  let response: CustomerSheetRequestResponse;
+  try {
+    // Execute the user-provided function (e.g., API call)
+    response = { requestId, ...(await run()) };
+  } catch (error) {
+    response = { requestId, error: customerSheetRequestError(error) };
+  }
+  // Return the result to native code
+  await NativeStripeSdk.customerSheetRequestCallback(response);
+}
+
+function configureClientSecretProviderEventListeners(
   clientSecretProvider: ClientSecretProvider
-): void => {
+): void {
   // Remove existing listener to prevent duplicates
   setupIntentClientSecretProviderCallback?.remove();
 
   // Register the event listener
   setupIntentClientSecretProviderCallback = addListener(
     'onCustomerSessionProviderSetupIntentClientSecret',
-    async () => {
-      try {
-        // Execute the user-provided function (e.g., API call)
-        const setupIntentClientSecret =
-          await clientSecretProvider.provideSetupIntentClientSecret();
-
-        // Return the result to native code
-        await NativeStripeSdk.clientSecretProviderSetupIntentClientSecretCallback(
-          setupIntentClientSecret
-        );
-      } catch (error) {
-        // Handle errors appropriately
-        console.error('Failed to provide setup intent client secret:', error);
-      }
+    async ({ requestId }) => {
+      await answerCustomerSheetRequest(requestId, async () => ({
+        clientSecret:
+          await clientSecretProvider.provideSetupIntentClientSecret(),
+      }));
     }
   );
-};
+}
 ```
 
-**If the event includes parameters from native:**
-
-```typescript
-setupIntentClientSecretProviderCallback = addListener(
-  'onCustomerSessionProviderSetupIntentClientSecret',
-  async ({ customerId }) => { // Destructure parameters
-    const setupIntentClientSecret =
-      await clientSecretProvider.provideSetupIntentClientSecret(customerId);
-
-    await NativeStripeSdk.clientSecretProviderSetupIntentClientSecretCallback(
-      setupIntentClientSecret
-    );
-  }
-);
-```
+**If the event includes other parameters from native,** destructure them next to `requestId`, as the `onCustomerAdapterAttachPaymentMethodCallback` listener does with `async ({ requestId, paymentMethodId }) => { ... }`.
 
 **Important:** Don't forget to clean up listeners when the component unmounts or is reconfigured.
 
 ### Step 5: Complete the Native Callback Implementation
 
-Resume the async operation started in Step 1 with the data from JavaScript.
+Find the request from Step 1 by its id and complete it with the data from JavaScript. A missing, unknown or already completed id resolves an error and leaves the other requests waiting.
 
 #### Android Implementation
 
 **File:** `packages/payments/android/src/main/java/com/reactnativestripesdk/StripePaymentsModule.kt`
 
 ```kotlin
-override fun clientSecretProviderSetupIntentClientSecretCallback(
-  setupIntentClientSecret: String,
-  promise: Promise
-) {
-  customerSheetFragment?.let {
-    // Resume the coroutine with the result from JavaScript
-    it.customerSessionProvider?.provideSetupIntentClientSecretCallback?.resume(
-      Result.success(setupIntentClientSecret)
-    )
-    promise.resolve(null)
-  } ?: run {
-    promise.reject(
-      "CustomerSheetNotInitialized",
-      "Customer Sheet must be initialized before calling this callback"
-    )
+override fun customerSheetRequestCallback(response: ReadableMap, promise: Promise) {
+  val requestId = runCatching { response.getString("requestId") }.getOrNull()
+  if (requestId == null) {
+    promise.resolve(createError(ErrorType.Failed.toString(), "Missing Customer Sheet request ID"))
+    return
   }
+  // Complete the matching request with the response from JavaScript
+  val snapshot = CustomerSheetRequests.copy(response)
+  val completed = customerSheetManager?.customerSheetRequests?.resolve(requestId, snapshot) == true
+  if (!completed) {
+    promise.resolve(createError(ErrorType.Failed.toString(), "Unknown or completed Customer Sheet request ID"))
+    return
+  }
+  promise.resolve(Arguments.createMap())
 }
 ```
+
+`customerSheetRequests` is a `CustomerSheetRequestStore`, which keeps the open requests of one sheet in a `CallbackRegistry<ReadableMap>`. `resolve` completes the one with that id and returns `false` if there is none. `CustomerSheetManager` calls `failAll` on it when the sheet is destroyed, so no request is left open.
 
 #### iOS Implementation
 
 **File:** `packages/payments/ios/StripeSdkImpl+CustomerSheet.swift`
 
 ```swift
-@objc(clientSecretProviderSetupIntentClientSecretCallback:resolver:rejecter:)
-public func clientSecretProviderSetupIntentClientSecretCallback(
-  setupIntentClientSecret: String,
+@objc(customerSheetRequestCallback:resolver:rejecter:)
+public func customerSheetRequestCallback(
+  response: NSDictionary,
   resolver resolve: @escaping RCTPromiseResolveBlock,
   rejecter reject: @escaping RCTPromiseRejectBlock
-) -> Void {
-  // Resume the continuation with the result from JavaScript
-  self.clientSecretProviderSetupIntentClientSecretCallback?(setupIntentClientSecret)
-
-  // Clear the callback
-  self.clientSecretProviderSetupIntentClientSecretCallback = nil
-
+) {
+  guard let requestId = response["requestId"] as? String else {
+    resolve(Errors.createError(ErrorType.Failed, "Missing Customer Sheet request ID"))
+    return
+  }
+  // Complete the matching request with the response from JavaScript
+  guard customerSheetRequests.resolve(requestId, response) else {
+    resolve(Errors.createError(ErrorType.Failed, "Unknown or completed Customer Sheet request ID"))
+    return
+  }
   resolve([])
 }
 ```
+
+`CustomerSheetJsRequests` in `packages/payments/ios/CustomerSheet/CustomerSheetJsRequests.swift` is the iOS version of `CustomerSheetRequestStore`. Its `failAll` runs when the sheet is replaced or the module is invalidated.
 
 ---
 
@@ -400,14 +431,15 @@ useEffect(() => {
 **Solution:** Wrap callback logic in try-catch blocks and handle failures gracefully.
 
 ```typescript
-async () => {
+async ({ requestId }) => {
+  let response: CustomerSheetRequestResponse;
   try {
-    const result = await userProvidedFunction();
-    await NativeStripeSdk.callback(result);
+    response = { requestId, ...(await userProvidedFunction()) };
   } catch (error) {
-    console.error('Error:', error);
-    // Consider how to communicate errors back to native
+    // Native fails this request instead of waiting forever
+    response = { requestId, error: customerSheetRequestError(error) };
   }
+  await NativeStripeSdk.customerSheetRequestCallback(response);
 }
 ```
 
@@ -434,14 +466,14 @@ DispatchQueue.main.async {
 ## Platform-Specific Considerations
 
 ### iOS
-- **Async/Await:** Uses Swift continuations (`withCheckedThrowingContinuation`)
-- **Callbacks:** Stored as optional closures (`((String) -> Void)?`)
+- **Async/Await:** Native waits with `async`/`await` for the answer to its request
+- **Callbacks:** Each open request is kept by its `requestId` (`CustomerSheetJsRequests`), not in one stored closure
 - **Threading:** UI operations must run on main thread
 - **Memory:** Be careful with retain cycles; use `[weak self]` when needed
 
 ### Android
-- **Async/Await:** Uses Kotlin coroutines and `suspendCancellableCoroutine`
-- **Callbacks:** Uses `CancellableContinuation` or `CompletableDeferred`
+- **Async/Await:** Uses Kotlin coroutines; a `suspend` function waits for the answer to its request
+- **Callbacks:** Each open request is a `CompletableDeferred` kept by its `requestId` (`CustomerSheetRequestStore`)
 - **Threading:** React Native bridge handles threading automatically
 - **Lifecycle:** Be aware of Activity/Fragment lifecycle when storing callbacks
 

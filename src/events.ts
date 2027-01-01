@@ -58,19 +58,30 @@ type Events = {
     UnsafeObject<FinancialConnectionsEvent>
   >;
   onOrderTrackingCallback: CodegenTypes.EventEmitter<void>;
-  onCustomerAdapterFetchPaymentMethodsCallback: CodegenTypes.EventEmitter<void>;
+  onCustomerAdapterFetchPaymentMethodsCallback: CodegenTypes.EventEmitter<{
+    requestId: string;
+  }>;
   onCustomerAdapterAttachPaymentMethodCallback: CodegenTypes.EventEmitter<{
+    requestId: string;
     paymentMethodId: string;
   }>;
   onCustomerAdapterDetachPaymentMethodCallback: CodegenTypes.EventEmitter<{
+    requestId: string;
     paymentMethodId: string;
   }>;
   onCustomerAdapterSetSelectedPaymentOptionCallback: CodegenTypes.EventEmitter<{
+    requestId: string;
     paymentOption: string;
   }>;
-  onCustomerAdapterFetchSelectedPaymentOptionCallback: CodegenTypes.EventEmitter<void>;
-  onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback: CodegenTypes.EventEmitter<void>;
-  onCustomerSessionProviderSetupIntentClientSecret: CodegenTypes.EventEmitter<void>;
+  onCustomerAdapterFetchSelectedPaymentOptionCallback: CodegenTypes.EventEmitter<{
+    requestId: string;
+  }>;
+  onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback: CodegenTypes.EventEmitter<{
+    requestId: string;
+  }>;
+  onCustomerSessionProviderSetupIntentClientSecret: CodegenTypes.EventEmitter<{
+    requestId: string;
+  }>;
   onCustomerSessionProviderCustomerSessionClientSecret: CodegenTypes.EventEmitter<{
     requestId: string;
   }>;

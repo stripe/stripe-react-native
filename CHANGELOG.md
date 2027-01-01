@@ -31,6 +31,8 @@
 * [Fixed] iOS: `dismissPlatformPay` now settles an open `createPlatformPayPaymentMethod` promise as canceled.
 * [Fixed] iOS: `createPlatformPayPaymentMethod` and `createPlatformPayToken` called while another screen is closing now open Apple Pay after that screen has closed. Before, the sheet did not open and the promise never settled.
 * [Fixed] iOS: Apple Pay now applies `supportedCountries` from JavaScript for `createPlatformPayPaymentMethod`, `confirmPlatformPay`, and onramp Apple Pay.
+* [Fixed] Customer Sheet now matches each adapter or SetupIntent answer to the request that asked for it, reports an error from the app instead of hanging, and fails open requests when the sheet is replaced or the module is invalidated.
+* [Fixed] Customer Sheet `fetchPaymentMethods` now fails when a returned payment method cannot be read, instead of dropping that payment method.
 * [Fixed] Android: Address Sheet uses the publishable key of the Stripe client installed when the sheet opens.
 * [Fixed] Android: Address Sheet reports a missing activity instead of failing silently, and applies props from the same commit before presenting.
 * [Fixed] iOS: Address Sheet reports that Stripe has not been initialized when the process client is missing, even if a previous publishable key is still set.

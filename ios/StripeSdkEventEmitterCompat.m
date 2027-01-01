@@ -54,9 +54,9 @@
   [self sendEventWithName:@"onOrderTrackingCallback" body:@{}];
 }
 
-- (void)emitOnCustomerAdapterFetchPaymentMethodsCallback
+- (void)emitOnCustomerAdapterFetchPaymentMethodsCallback:(NSDictionary *)value
 {
-  [self sendEventWithName:@"onCustomerAdapterFetchPaymentMethodsCallback" body:@{}];
+  [self sendEventWithName:@"onCustomerAdapterFetchPaymentMethodsCallback" body:value];
 }
 
 - (void)emitOnCustomerAdapterAttachPaymentMethodCallback:(NSDictionary *)value
@@ -74,19 +74,19 @@
   [self sendEventWithName:@"onCustomerAdapterSetSelectedPaymentOptionCallback" body:value];
 }
 
-- (void)emitOnCustomerAdapterFetchSelectedPaymentOptionCallback
+- (void)emitOnCustomerAdapterFetchSelectedPaymentOptionCallback:(NSDictionary *)value
 {
-  [self sendEventWithName:@"onCustomerAdapterFetchSelectedPaymentOptionCallback" body:@{}];
+  [self sendEventWithName:@"onCustomerAdapterFetchSelectedPaymentOptionCallback" body:value];
 }
 
-- (void)emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback
+- (void)emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback:(NSDictionary *)value
 {
-  [self sendEventWithName:@"onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback" body:@{}];
+  [self sendEventWithName:@"onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback" body:value];
 }
 
-- (void)emitOnCustomerSessionProviderSetupIntentClientSecret
+- (void)emitOnCustomerSessionProviderSetupIntentClientSecret:(NSDictionary *)value
 {
-  [self sendEventWithName:@"onCustomerSessionProviderSetupIntentClientSecret" body:@{}];
+  [self sendEventWithName:@"onCustomerSessionProviderSetupIntentClientSecret" body:value];
 }
 
 - (void)emitOnCustomerSessionProviderCustomerSessionClientSecret:(NSDictionary *)value

@@ -9,8 +9,10 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
+import com.facebook.react.bridge.JavaScriptModule
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.GooglePayLauncherManager
@@ -23,10 +25,14 @@ import com.reactnativestripesdk.customersheet.buildCustomerSheetConfiguration
 import com.reactnativestripesdk.withInstalledClient
 import com.stripe.android.GooglePayJsonFactory
 import com.stripe.android.PaymentConfiguration
+import com.stripe.android.customersheet.CustomerAdapter
 import com.stripe.android.customersheet.CustomerSheet
 import com.stripe.android.model.PaymentMethod
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import org.json.JSONArray
 import org.json.JSONObject
 import org.mockito.Mockito.mock
@@ -42,6 +48,21 @@ internal class ModuleReactContext : BridgeReactContext(RuntimeEnvironment.getApp
   var module: NativeModule? = null
   var paymentsModule: NativeModule? = null
 
+  /** Receives the events sent to JavaScript. Without it, sending one fails as it does with no CatalystInstance. */
+  var onEvent: ((ReadableMap) -> Unit)? = null
+
+  override fun <T : JavaScriptModule> getJSModule(jsInterface: Class<T>): T? {
+    val listener = onEvent ?: return super.getJSModule(jsInterface)
+    val emitter =
+      object : DeviceEventManagerModule.RCTDeviceEventEmitter {
+        override fun emit(
+          eventName: String,
+          data: Any?,
+        ) = listener(data as ReadableMap)
+      }
+    return jsInterface.cast(emitter)
+  }
+
   override fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? =
     sequenceOf(module, paymentsModule)
       .firstOrNull { nativeModuleInterface.isInstance(it) }
@@ -55,52 +76,8 @@ internal object CustomerSheetAndPlatformPayRunners {
       "StripePayments.initCustomerSheet" to ::initCustomerSheet,
       "StripeSdk.presentCustomerSheet" to { fixture -> presentCustomerSheet(fixture, payments = false) },
       "StripePayments.presentCustomerSheet" to { fixture -> presentCustomerSheet(fixture, payments = true) },
-      "StripeSdk.customerAdapterFetchPaymentMethodsCallback" to ::fetchPaymentMethodsCallback,
-      "StripePayments.customerAdapterFetchPaymentMethodsCallback" to ::fetchPaymentMethodsCallback,
-      "StripeSdk.customerAdapterAttachPaymentMethodCallback" to { fixture ->
-        adapterCallback { module, _, adapter, promise ->
-          val deferred = CompletableDeferred<PaymentMethod>()
-          adapter.attachPaymentMethodCallback = deferred
-          module.customerAdapterAttachPaymentMethodCallback(
-            requireNotNull(fixture.map("paymentMethod")),
-            promise,
-          )
-          deferred
-        }
-      },
-      "StripePayments.customerAdapterAttachPaymentMethodCallback" to { fixture ->
-        adapterCallback { _, paymentsModule, adapter, promise ->
-          val deferred = CompletableDeferred<PaymentMethod>()
-          adapter.attachPaymentMethodCallback = deferred
-          paymentsModule.customerAdapterAttachPaymentMethodCallback(
-            requireNotNull(fixture.map("paymentMethod")),
-            promise,
-          )
-          deferred
-        }
-      },
-      "StripeSdk.customerAdapterDetachPaymentMethodCallback" to { fixture ->
-        adapterCallback { module, _, adapter, promise ->
-          val deferred = CompletableDeferred<PaymentMethod>()
-          adapter.detachPaymentMethodCallback = deferred
-          module.customerAdapterDetachPaymentMethodCallback(
-            requireNotNull(fixture.map("paymentMethod")),
-            promise,
-          )
-          deferred
-        }
-      },
-      "StripePayments.customerAdapterDetachPaymentMethodCallback" to { fixture ->
-        adapterCallback { _, paymentsModule, adapter, promise ->
-          val deferred = CompletableDeferred<PaymentMethod>()
-          adapter.detachPaymentMethodCallback = deferred
-          paymentsModule.customerAdapterDetachPaymentMethodCallback(
-            requireNotNull(fixture.map("paymentMethod")),
-            promise,
-          )
-          deferred
-        }
-      },
+      "StripeSdk.customerSheetRequestCallback" to ::customerSheetRequestCallback,
+      "StripePayments.customerSheetRequestCallback" to ::customerSheetRequestCallback,
       "StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback" to { fixture ->
         BridgeRunners.moduleResult { module, promise ->
           module.clientSecretProviderCustomerSessionClientSecretCallback(
@@ -352,62 +329,49 @@ internal object CustomerSheetAndPlatformPayRunners {
     }
   }
 
-  /**
-   * Builds a CustomerSheet manager with an ephemeral key and every adapter override,
-   * stores it on the payments module, then lets [deliver] install the deferred the
-   * adapter would await and call the module named by the fixture key.
-   */
-  private fun adapterCallback(
-    deliver: (StripeSdkModule, StripePaymentsModule, ReactNativeCustomerAdapter, FakePromise) -> CompletableDeferred<*>,
-  ): BridgeObservation =
-    withInstalledClient(BridgeRunners.PUBLISHABLE_KEY) {
-      adapterCallbackWithInstalledClient(deliver)
+  private fun customerSheetRequestCallback(fixture: BridgeFixture): BridgeObservation {
+    val response = requireNotNull(fixture.map("response"))
+    val requestId = runCatching { response.getString("requestId") }.getOrNull()
+    val paymentMethod = response.getMap("paymentMethod")
+    val waits = requestId != null && (response.hasKey("paymentMethods") || paymentMethod != null)
+    if (!waits) {
+      return if (fixture.method.startsWith("StripePayments.")) {
+        BridgeRunners.paymentsModuleResult { module, promise ->
+          module.customerSheetRequestCallback(response, promise)
+        }
+      } else {
+        BridgeRunners.moduleResult { module, promise ->
+          module.customerSheetRequestCallback(response, promise)
+        }
+      }
     }
-
-  private fun adapterCallbackWithInstalledClient(
-    deliver: (StripeSdkModule, StripePaymentsModule, ReactNativeCustomerAdapter, FakePromise) -> CompletableDeferred<*>,
-  ): BridgeObservation {
     val context = ModuleReactContext()
     val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
     context.onHostResume(host.get())
     val module = StripeSdkModule(context).also { context.module = it }
     val paymentsModule = StripePaymentsModule(context).also { context.paymentsModule = it }
-    val overrides = JavaOnlyMap()
-    for (name in ADAPTER_OVERRIDES) overrides.putBoolean(name, true)
-    val manager =
-      CustomerSheetManager(
-        context,
-        JavaOnlyMap.of(
-          "merchantDisplayName",
-          "Bridge Contracts, Inc.",
-          "customerId",
-          "cus_bridge_contracts",
-          "customerEphemeralKeySecret",
-          "ek_test_bridge_contracts",
-        ),
-        overrides,
-        FakePromise(),
-      )
+    val manager = CustomerSheetManager(context, JavaOnlyMap(), JavaOnlyMap(), FakePromise())
     try {
-      manager.create()
-      idle()
-      // StripePaymentsModule.initCustomerSheet stores the manager here after its own init check.
       StripePaymentsModule::class.java.getDeclaredField("customerSheetManager").apply {
         isAccessible = true
         set(paymentsModule, manager)
       }
-      val adapter = requireNotNull(manager.customerAdapter) { "CustomerSheet did not build an adapter" }
-      val promise = FakePromise()
-      val deferred = deliver(module, paymentsModule, adapter, promise)
-      idle()
-      return BridgeObservation(
-        roots =
-          mapOf(
-            "result" to BridgeRunners.settledValue(promise),
-            "delivered" to deferred.completedOrNull(),
-          ),
-        aliases = PAYMENT_METHOD_ALIASES,
-      )
+      val answer = { body: ReadableMap ->
+        val promise = FakePromise()
+        if (fixture.method.startsWith("StripePayments.")) {
+          paymentsModule.customerSheetRequestCallback(body, promise)
+        } else {
+          module.customerSheetRequestCallback(body, promise)
+        }
+        idle()
+        BridgeRunners.settledValue(promise)
+      }
+      if (paymentMethod != null) {
+        return BridgeObservation(roots = paymentMethodAnswers(context, manager, paymentMethod, answer))
+      }
+      val waiter = manager.customerSheetRequests.begin(requireNotNull(requestId))
+      val result = answer(response)
+      return BridgeObservation(roots = mapOf("result" to result, "delivered" to waiter.completedOrNull()))
     } finally {
       manager.destroy()
       idle()
@@ -419,47 +383,49 @@ internal object CustomerSheetAndPlatformPayRunners {
     }
   }
 
-  private fun fetchPaymentMethodsCallback(fixture: BridgeFixture): BridgeObservation {
-    val paymentMethods = requireNotNull(fixture.array("paymentMethods"))
-    if (paymentMethods.size() == 0) {
-      return if (fixture.method.startsWith("StripePayments.")) {
-        BridgeRunners.paymentsModuleResult { module, promise ->
-          module.customerAdapterFetchPaymentMethodsCallback(paymentMethods, promise)
+  /**
+   * Answers a real attach and a real detach with [paymentMethod], and reports how each
+   * adapter call ended. The adapter makes its own request ids.
+   */
+  @OptIn(ExperimentalCoroutinesApi::class)
+  private fun paymentMethodAnswers(
+    context: ModuleReactContext,
+    manager: CustomerSheetManager,
+    paymentMethod: ReadableMap,
+    answer: (ReadableMap) -> Any?,
+  ): Map<String, Any?> {
+    val adapter =
+      ReactNativeCustomerAdapter(
+        context,
+        mock(CustomerAdapter::class.java),
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        manager.customerSheetRequests,
+      )
+    val calls =
+      mapOf<String, suspend () -> CustomerAdapter.Result<PaymentMethod>>(
+        "attach" to { adapter.attachPaymentMethod("pm_bridge_contracts") },
+        "detach" to { adapter.detachPaymentMethod("pm_bridge_contracts") },
+      )
+    val roots = mutableMapOf<String, Any?>()
+    for ((name, run) in calls) {
+      var requestId: String? = null
+      context.onEvent = { requestId = it.getString("requestId") }
+      val call = CoroutineScope(Dispatchers.Unconfined).async { run() }
+      roots["result"] = answer(JavaOnlyMap.of("requestId", requestId, "paymentMethod", paymentMethod))
+      roots[name] =
+        when (val ended = call.getCompleted()) {
+          is CustomerAdapter.Result.Failure -> ended.displayMessage
+          else -> "completed"
         }
-      } else {
-        BridgeRunners.moduleResult { module, promise ->
-          module.customerAdapterFetchPaymentMethodsCallback(paymentMethods, promise)
-        }
-      }
     }
-    return adapterCallback { module, paymentsModule, adapter, promise ->
-      val deferred = CompletableDeferred<List<PaymentMethod>>()
-      adapter.fetchPaymentMethodsCallback = deferred
-      if (fixture.method.startsWith("StripePayments.")) {
-        paymentsModule.customerAdapterFetchPaymentMethodsCallback(paymentMethods, promise)
-      } else {
-        module.customerAdapterFetchPaymentMethodsCallback(paymentMethods, promise)
-      }
-      deferred
-    }
+    return roots
   }
 
   @OptIn(ExperimentalCoroutinesApi::class)
   private fun CompletableDeferred<*>.completedOrNull(): Any? = if (isCompleted) getCompleted() else null
-
-  private val ADAPTER_OVERRIDES =
-    listOf(
-      "fetchPaymentMethods",
-      "attachPaymentMethod",
-      "detachPaymentMethod",
-      "setSelectedPaymentOption",
-      "fetchSelectedPaymentOption",
-      "setupIntentClientSecretForCustomerAttach",
-    )
-
-  private val PAYMENT_METHOD_ALIASES =
-    mapOf(
-      "delivered.0.card.expMonth" to "delivered.0.card.expiryMonth",
-      "delivered.0.card.expYear" to "delivered.0.card.expiryYear",
-    )
 }

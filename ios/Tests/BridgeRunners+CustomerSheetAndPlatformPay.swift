@@ -14,12 +14,8 @@ extension BridgeRunners {
         "StripePayments.initCustomerSheet": initCustomerSheet,
         "StripeSdk.presentCustomerSheet": presentCustomerSheet,
         "StripePayments.presentCustomerSheet": presentCustomerSheet,
-        "StripeSdk.customerAdapterFetchPaymentMethodsCallback": fetchPaymentMethodsCallback,
-        "StripePayments.customerAdapterFetchPaymentMethodsCallback": fetchPaymentMethodsCallback,
-        "StripeSdk.customerAdapterAttachPaymentMethodCallback": attachPaymentMethodCallback,
-        "StripePayments.customerAdapterAttachPaymentMethodCallback": attachPaymentMethodCallback,
-        "StripeSdk.customerAdapterDetachPaymentMethodCallback": detachPaymentMethodCallback,
-        "StripePayments.customerAdapterDetachPaymentMethodCallback": detachPaymentMethodCallback,
+        "StripeSdk.customerSheetRequestCallback": customerSheetRequestCallback,
+        "StripePayments.customerSheetRequestCallback": customerSheetRequestCallback,
         "StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback": customerSessionClientSecretCallback,
         "StripePayments.clientSecretProviderCustomerSessionClientSecretCallback": customerSessionClientSecretCallback,
         "StripeSdk.isPlatformPaySupported": { fixture in
@@ -95,52 +91,79 @@ extension BridgeRunners {
         }
     }
 
-    private static func fetchPaymentMethodsCallback(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let paymentMethods = try require(fixture.array("paymentMethods") as? [NSDictionary], "paymentMethods")
+    private static func customerSheetRequestCallback(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let response = try require(fixture.dictionary("response"), "response")
+        if response["paymentMethod"] != nil {
+            return paymentMethodAnswers(response)
+        }
         let sdk = StripeReactNativePayments.StripeSdkImpl()
-        var delivered: [STPPaymentMethod]?
-        // A non-empty list stands for an adapter call that is waiting for it.
-        if !paymentMethods.isEmpty {
-            sdk.fetchPaymentMethodsCallback = { delivered = $0 }
+        var delivered: NSDictionary?
+        if let requestId = response["requestId"] as? String, response["paymentMethods"] != nil {
+            let waiter = try sdk.customerSheetRequests.begin(requestId)
+            Task {
+                delivered = try? await waiter.value()
+            }
         }
         let resolution = Resolution()
-        sdk.customerAdapterFetchPaymentMethodsCallback(
-            paymentMethods: paymentMethods,
+        sdk.customerSheetRequestCallback(
+            response: response,
             resolver: resolution.resolve,
             rejecter: resolution.reject
         )
-        return BridgeObservation(
-            roots: ["result": resolution.result, "delivered": delivered.map { $0 as NSArray }],
-            aliases: ["delivered.0.id": "delivered.0.stripeId"]
-        )
+        if response["paymentMethods"] != nil {
+            spinMainRunLoop { delivered != nil }
+        }
+        return BridgeObservation(roots: ["result": resolution.result, "delivered": delivered as Any])
     }
 
-    private static func attachPaymentMethodCallback(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let paymentMethod = try require(fixture.dictionary("paymentMethod"), "paymentMethod")
+    /// Answers a real attach and a real detach with the fixture's payment method, and reports
+    /// how each adapter call ended. The adapter makes its own request ids.
+    private static func paymentMethodAnswers(_ response: NSDictionary) -> BridgeObservation {
         let sdk = StripeReactNativePayments.StripeSdkImpl()
-        var delivered = false
-        sdk.attachPaymentMethodCallback = { delivered = true }
-        let resolution = Resolution()
-        sdk.customerAdapterAttachPaymentMethodCallback(
-            unusedPaymentMethod: paymentMethod,
-            resolver: resolution.resolve,
-            rejecter: resolution.reject
+        let emitter = BridgeRecordingEmitter()
+        sdk.emitter = emitter
+        let adapter = ReactNativeCustomerAdapter(
+            fetchPaymentMethods: true,
+            attachPaymentMethod: true,
+            detachPaymentMethod: true,
+            setSelectedPaymentOption: true,
+            fetchSelectedPaymentOption: true,
+            setupIntentClientSecretForCustomerAttach: true,
+            customerId: "cus_bridge_contracts",
+            ephemeralKeySecret: "ek_test_bridge_contracts",
+            setupIntentClientSecret: nil,
+            stripeSdk: sdk,
+            requests: sdk.customerSheetRequests
         )
-        return BridgeObservation(roots: ["result": resolution.result, "delivered": delivered])
-    }
-
-    private static func detachPaymentMethodCallback(_ fixture: BridgeFixture) throws -> BridgeObservation {
-        let paymentMethod = try require(fixture.dictionary("paymentMethod"), "paymentMethod")
-        let sdk = StripeReactNativePayments.StripeSdkImpl()
-        var delivered = false
-        sdk.detachPaymentMethodCallback = { delivered = true }
-        let resolution = Resolution()
-        sdk.customerAdapterDetachPaymentMethodCallback(
-            unusedPaymentMethod: paymentMethod,
-            resolver: resolution.resolve,
-            rejecter: resolution.reject
-        )
-        return BridgeObservation(roots: ["result": resolution.result, "delivered": delivered])
+        let calls: [(name: String, run: () async throws -> Void)] = [
+            ("attach", { try await adapter.attachPaymentMethod("pm_bridge_contracts") }),
+            ("detach", { try await adapter.detachPaymentMethod(paymentMethodId: "pm_bridge_contracts") }),
+        ]
+        var roots: [String: Any?] = [:]
+        for call in calls {
+            var outcome: String?
+            Task { @MainActor in
+                do {
+                    try await call.run()
+                    outcome = "completed"
+                } catch {
+                    outcome = error.localizedDescription
+                }
+            }
+            spinMainRunLoop { emitter.events[call.name] != nil }
+            let answer = NSMutableDictionary(dictionary: response)
+            answer["requestId"] = (emitter.events[call.name] as? [String: Any])?["requestId"]
+            let resolution = Resolution()
+            sdk.customerSheetRequestCallback(
+                response: answer,
+                resolver: resolution.resolve,
+                rejecter: resolution.reject
+            )
+            spinMainRunLoop { outcome != nil }
+            roots["result"] = resolution.result
+            roots[call.name] = outcome
+        }
+        return BridgeObservation(roots: roots)
     }
 
     private static func customerSessionClientSecretCallback(_ fixture: BridgeFixture) throws -> BridgeObservation {

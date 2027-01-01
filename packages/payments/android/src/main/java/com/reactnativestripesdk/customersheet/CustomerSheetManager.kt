@@ -54,6 +54,7 @@ class CustomerSheetManager(
   private var customerSheet: CustomerSheet? = null
   var customerAdapter: ReactNativeCustomerAdapter? = null
   var customerSessionProvider: ReactNativeCustomerSessionProvider? = null
+  val customerSheetRequests = CustomerSheetRequestStore()
   private var presentPromise: Promise? = null
   private var keepJsAwake: KeepJsAwakeTask? = null
 
@@ -83,6 +84,7 @@ class CustomerSheetManager(
         ReactNativeCustomerSessionProvider(
           context = context,
           intentConfiguration = intentConfiguration!!,
+          requests = customerSheetRequests,
         ).also { this.customerSessionProvider = it }
 
       customerSheet =
@@ -110,6 +112,7 @@ class CustomerSheetManager(
           customerEphemeralKeySecret,
           setupIntentClientSecret,
           customerAdapterOverrides,
+          customerSheetRequests,
         ).also { this.customerAdapter = it }
 
       customerSheet =
@@ -134,6 +137,7 @@ class CustomerSheetManager(
   }
 
   override fun onDestroy() {
+    customerSheetRequests.failAll("CustomerSheet was destroyed.")
     customerSessionProvider?.invalidate()
     customerSessionProvider = null
     super.onDestroy()
@@ -298,6 +302,7 @@ class CustomerSheetManager(
       customerEphemeralKeySecret: String,
       setupIntentClientSecret: String?,
       customerAdapterOverrideParams: ReadableMap?,
+      requests: CustomerSheetRequestStore,
     ): ReactNativeCustomerAdapter {
       val ephemeralKeyProvider = {
         CustomerAdapter.Result.success(
@@ -341,6 +346,7 @@ class CustomerSheetManager(
           customerAdapterOverrideParams.getBooleanOr("fetchSelectedPaymentOption", false),
         overridesSetupIntentClientSecretForCustomerAttach =
           customerAdapterOverrideParams.getBooleanOr("setupIntentClientSecretForCustomerAttach", false),
+        requests = requests,
       )
     }
 

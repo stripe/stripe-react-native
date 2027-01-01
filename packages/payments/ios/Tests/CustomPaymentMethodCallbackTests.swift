@@ -113,13 +113,13 @@ private final class CustomPaymentMethodConfirmEmitter: NSObject, StripeSdkEmitte
     func emitOnConfirmationTokenHandlerCallback(_ value: [String: Any]) {}
     func emitOnFinancialConnectionsEvent(_ value: [String: Any]) {}
     func emitOnOrderTrackingCallback() {}
-    func emitOnCustomerAdapterFetchPaymentMethodsCallback() {}
+    func emitOnCustomerAdapterFetchPaymentMethodsCallback(_ value: [String: Any]) {}
     func emitOnCustomerAdapterAttachPaymentMethodCallback(_ value: [String: Any]) {}
     func emitOnCustomerAdapterDetachPaymentMethodCallback(_ value: [String: Any]) {}
     func emitOnCustomerAdapterSetSelectedPaymentOptionCallback(_ value: [String: Any]) {}
-    func emitOnCustomerAdapterFetchSelectedPaymentOptionCallback() {}
-    func emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback() {}
-    func emitOnCustomerSessionProviderSetupIntentClientSecret() {}
+    func emitOnCustomerAdapterFetchSelectedPaymentOptionCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback(_ value: [String: Any]) {}
+    func emitOnCustomerSessionProviderSetupIntentClientSecret(_ value: [String: Any]) {}
     func emitOnCustomerSessionProviderCustomerSessionClientSecret(_ value: [String: Any]) {}
     func emitEmbeddedPaymentElementDidUpdateHeight(_ value: [String: Any]) {}
     func emitEmbeddedPaymentElementWillPresent() {}

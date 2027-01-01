@@ -24,6 +24,32 @@ let setupIntentClientSecretProviderCallback: EventSubscription | null = null;
 let customerSessionClientSecretProviderCallback: EventSubscription | null =
   null;
 
+function customerSheetRequestError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+type CustomerSheetRequestResponse = {
+  requestId: string;
+  error?: string;
+  paymentMethods?: readonly object[];
+  paymentMethod?: object;
+  paymentOption?: string | null;
+  clientSecret?: string;
+};
+
+async function answerCustomerSheetRequest(
+  requestId: string,
+  run: () => Promise<Omit<CustomerSheetRequestResponse, 'requestId'>>
+): Promise<void> {
+  let response: CustomerSheetRequestResponse;
+  try {
+    response = { requestId, ...(await run()) };
+  } catch (error) {
+    response = { requestId, error: customerSheetRequestError(error) };
+  }
+  await NativeStripeSdk.customerSheetRequestCallback(response);
+}
+
 /** Initialize an instance of Customer Sheet with your desired configuration. */
 const initialize = async (
   params: CustomerSheetInitParams
@@ -64,17 +90,17 @@ const configureCustomerAdapterEventListeners = (
     fetchPaymentMethodsCallback?.remove();
     fetchPaymentMethodsCallback = addListener(
       'onCustomerAdapterFetchPaymentMethodsCallback',
-      async () => {
-        if (customerAdapter.fetchPaymentMethods) {
-          const paymentMethods = await customerAdapter.fetchPaymentMethods();
-          await NativeStripeSdk.customerAdapterFetchPaymentMethodsCallback(
-            paymentMethods
-          );
-        } else {
+      async ({ requestId }) => {
+        await answerCustomerSheetRequest(requestId, async () => {
+          if (customerAdapter.fetchPaymentMethods) {
+            return {
+              paymentMethods: await customerAdapter.fetchPaymentMethods(),
+            };
+          }
           throw new Error(
             '[@stripe/stripe-react-native] Tried to call `fetchPaymentMethods` on your CustomerAdapter, but no matching method was found.'
           );
-        }
+        });
       }
     );
   }
@@ -83,18 +109,18 @@ const configureCustomerAdapterEventListeners = (
     attachPaymentMethodCallback?.remove();
     attachPaymentMethodCallback = addListener(
       'onCustomerAdapterAttachPaymentMethodCallback',
-      async ({ paymentMethodId }) => {
-        if (customerAdapter.attachPaymentMethod) {
-          const paymentMethod =
-            await customerAdapter.attachPaymentMethod(paymentMethodId);
-          await NativeStripeSdk.customerAdapterAttachPaymentMethodCallback(
-            paymentMethod
-          );
-        } else {
+      async ({ requestId, paymentMethodId }) => {
+        await answerCustomerSheetRequest(requestId, async () => {
+          if (customerAdapter.attachPaymentMethod) {
+            return {
+              paymentMethod:
+                await customerAdapter.attachPaymentMethod(paymentMethodId),
+            };
+          }
           throw new Error(
             '[@stripe/stripe-react-native] Tried to call `attachPaymentMethod` on your CustomerAdapter, but no matching method was found.'
           );
-        }
+        });
       }
     );
   }
@@ -103,18 +129,18 @@ const configureCustomerAdapterEventListeners = (
     detachPaymentMethodCallback?.remove();
     detachPaymentMethodCallback = addListener(
       'onCustomerAdapterDetachPaymentMethodCallback',
-      async ({ paymentMethodId }) => {
-        if (customerAdapter.detachPaymentMethod) {
-          const paymentMethod =
-            await customerAdapter.detachPaymentMethod(paymentMethodId);
-          await NativeStripeSdk.customerAdapterDetachPaymentMethodCallback(
-            paymentMethod
-          );
-        } else {
+      async ({ requestId, paymentMethodId }) => {
+        await answerCustomerSheetRequest(requestId, async () => {
+          if (customerAdapter.detachPaymentMethod) {
+            return {
+              paymentMethod:
+                await customerAdapter.detachPaymentMethod(paymentMethodId),
+            };
+          }
           throw new Error(
             '[@stripe/stripe-react-native] Tried to call `detachPaymentMethod` on your CustomerAdapter, but no matching method was found.'
           );
-        }
+        });
       }
     );
   }
@@ -123,15 +149,16 @@ const configureCustomerAdapterEventListeners = (
     setSelectedPaymentOptionCallback?.remove();
     setSelectedPaymentOptionCallback = addListener(
       'onCustomerAdapterSetSelectedPaymentOptionCallback',
-      async ({ paymentOption }) => {
-        if (customerAdapter.setSelectedPaymentOption) {
-          await customerAdapter.setSelectedPaymentOption(paymentOption);
-          await NativeStripeSdk.customerAdapterSetSelectedPaymentOptionCallback();
-        } else {
+      async ({ requestId, paymentOption }) => {
+        await answerCustomerSheetRequest(requestId, async () => {
+          if (customerAdapter.setSelectedPaymentOption) {
+            await customerAdapter.setSelectedPaymentOption(paymentOption);
+            return {};
+          }
           throw new Error(
             '[@stripe/stripe-react-native] Tried to call `setSelectedPaymentOption` on your CustomerAdapter, but no matching method was found.'
           );
-        }
+        });
       }
     );
   }
@@ -140,18 +167,17 @@ const configureCustomerAdapterEventListeners = (
     fetchSelectedPaymentOptionCallback?.remove();
     fetchSelectedPaymentOptionCallback = addListener(
       'onCustomerAdapterFetchSelectedPaymentOptionCallback',
-      async () => {
-        if (customerAdapter.fetchSelectedPaymentOption) {
-          const paymentOption =
-            await customerAdapter.fetchSelectedPaymentOption();
-          await NativeStripeSdk.customerAdapterFetchSelectedPaymentOptionCallback(
-            paymentOption
-          );
-        } else {
+      async ({ requestId }) => {
+        await answerCustomerSheetRequest(requestId, async () => {
+          if (customerAdapter.fetchSelectedPaymentOption) {
+            return {
+              paymentOption: await customerAdapter.fetchSelectedPaymentOption(),
+            };
+          }
           throw new Error(
             '[@stripe/stripe-react-native] Tried to call `fetchSelectedPaymentOption` on your CustomerAdapter, but no matching method was found.'
           );
-        }
+        });
       }
     );
   }
@@ -160,18 +186,18 @@ const configureCustomerAdapterEventListeners = (
     setupIntentClientSecretForCustomerAttachCallback?.remove();
     setupIntentClientSecretForCustomerAttachCallback = addListener(
       'onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback',
-      async () => {
-        if (customerAdapter.setupIntentClientSecretForCustomerAttach) {
-          const clientSecret =
-            await customerAdapter.setupIntentClientSecretForCustomerAttach();
-          await NativeStripeSdk.customerAdapterSetupIntentClientSecretForCustomerAttachCallback(
-            clientSecret
-          );
-        } else {
+      async ({ requestId }) => {
+        await answerCustomerSheetRequest(requestId, async () => {
+          if (customerAdapter.setupIntentClientSecretForCustomerAttach) {
+            return {
+              clientSecret:
+                await customerAdapter.setupIntentClientSecretForCustomerAttach(),
+            };
+          }
           throw new Error(
             '[@stripe/stripe-react-native] Tried to call `setupIntentClientSecretForCustomerAttach` on your CustomerAdapter, but no matching method was found.'
           );
-        }
+        });
       }
     );
   }
@@ -193,12 +219,11 @@ function configureClientSecretProviderEventListeners(
   setupIntentClientSecretProviderCallback?.remove();
   setupIntentClientSecretProviderCallback = addListener(
     'onCustomerSessionProviderSetupIntentClientSecret',
-    async () => {
-      const setupIntentClientSecret =
-        await clientSecretProvider.provideSetupIntentClientSecret();
-      await NativeStripeSdk.clientSecretProviderSetupIntentClientSecretCallback(
-        setupIntentClientSecret
-      );
+    async ({ requestId }) => {
+      await answerCustomerSheetRequest(requestId, async () => ({
+        clientSecret:
+          await clientSecretProvider.provideSetupIntentClientSecret(),
+      }));
     }
   );
   customerSessionClientSecretProviderCallback?.remove();

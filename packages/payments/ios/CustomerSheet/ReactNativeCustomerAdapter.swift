@@ -16,6 +16,7 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
     var overridesFetchSelectedPaymentOption: Bool
     var overridesSetupIntentClientSecretForCustomerAttach: Bool
     var stripeSdk: StripeSdkImpl
+    let requests: CustomerSheetJsRequests
 
     init(
         fetchPaymentMethods: Bool,
@@ -27,7 +28,8 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
         customerId: String,
         ephemeralKeySecret: String,
         setupIntentClientSecret: String?,
-        stripeSdk: StripeSdkImpl
+        stripeSdk: StripeSdkImpl,
+        requests: CustomerSheetJsRequests
     ) {
         self.overridesFetchPaymentMethods = fetchPaymentMethods
         self.overridesAttachPaymentMethod = attachPaymentMethod
@@ -36,6 +38,7 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
         self.overridesFetchSelectedPaymentOption = fetchSelectedPaymentOption
         self.overridesSetupIntentClientSecretForCustomerAttach = setupIntentClientSecretForCustomerAttach
         self.stripeSdk = stripeSdk
+        self.requests = requests
 
         if let setupIntentClientSecret = setupIntentClientSecret {
             super.init(
@@ -57,11 +60,25 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
 
     override func fetchPaymentMethods() async throws -> [STPPaymentMethod] {
         if self.overridesFetchPaymentMethods {
-            return await withCheckedContinuation({ continuation in
-                fetchPaymentMethods { paymentMethods in
-                    continuation.resume(returning: paymentMethods)
-                }
-            })
+            let response = try await askJs { requestId in
+                self.stripeSdk.emitter?.emitOnCustomerAdapterFetchPaymentMethodsCallback(["requestId": requestId])
+            }
+            guard let paymentMethods = response["paymentMethods"] as? [NSDictionary] else {
+                throw NSError(
+                    domain: "StripeReactNative",
+                    code: 0,
+                    userInfo: [NSLocalizedDescriptionKey: "Missing payment methods"]
+                )
+            }
+            let decoded = paymentMethods.compactMap { STPPaymentMethod.decodedObject(fromAPIResponse: $0 as? [AnyHashable: Any]) }
+            if decoded.count != paymentMethods.count {
+                throw NSError(
+                    domain: "StripeReactNative",
+                    code: 0,
+                    userInfo: [NSLocalizedDescriptionKey: "There was an error converting Payment Method JSON to a Stripe Payment Method"]
+                )
+            }
+            return decoded
         } else {
             return try await super.fetchPaymentMethods()
         }
@@ -69,11 +86,12 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
 
     override func attachPaymentMethod(_ paymentMethodId: String) async throws {
         if self.overridesAttachPaymentMethod {
-            return await withCheckedContinuation({ continuation in
-                attachPaymentMethod(paymentMethodId) {
-                    continuation.resume(returning: ())
-                }
-            })
+            _ = try await askJs { requestId in
+                self.stripeSdk.emitter?.emitOnCustomerAdapterAttachPaymentMethodCallback([
+                    "requestId": requestId,
+                    "paymentMethodId": paymentMethodId,
+                ])
+            }
         } else {
             return try await super.attachPaymentMethod(paymentMethodId)
         }
@@ -81,11 +99,12 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
 
     override func detachPaymentMethod(paymentMethodId: String) async throws {
         if self.overridesDetachPaymentMethod {
-            return await withCheckedContinuation({ continuation in
-                detachPaymentMethod(paymentMethodId) {
-                    continuation.resume(returning: ())
-                }
-            })
+            _ = try await askJs { requestId in
+                self.stripeSdk.emitter?.emitOnCustomerAdapterDetachPaymentMethodCallback([
+                    "requestId": requestId,
+                    "paymentMethodId": paymentMethodId,
+                ])
+            }
         } else {
             return try await super.detachPaymentMethod(paymentMethodId: paymentMethodId)
         }
@@ -93,11 +112,12 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
 
     override func setSelectedPaymentOption(paymentOption: CustomerPaymentOption?) async throws {
         if self.overridesSetSelectedPaymentOption {
-            return await withCheckedContinuation({ continuation in
-                setSelectedPaymentOption(paymentOption) {
-                    continuation.resume(returning: ())
-                }
-            })
+            _ = try await askJs { requestId in
+                self.stripeSdk.emitter?.emitOnCustomerAdapterSetSelectedPaymentOptionCallback([
+                    "requestId": requestId,
+                    "paymentOption": paymentOption?.value as Any,
+                ])
+            }
         } else {
             return try await super.setSelectedPaymentOption(paymentOption: paymentOption)
         }
@@ -105,11 +125,13 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
 
     override func fetchSelectedPaymentOption() async throws -> CustomerPaymentOption? {
         if self.overridesFetchSelectedPaymentOption {
-            return await withCheckedContinuation({ continuation in
-                fetchSelectedPaymentOption { paymentOption in
-                    continuation.resume(returning: paymentOption)
-                }
-            })
+            let response = try await askJs { requestId in
+                self.stripeSdk.emitter?.emitOnCustomerAdapterFetchSelectedPaymentOptionCallback(["requestId": requestId])
+            }
+            if let paymentOption = response["paymentOption"] as? String {
+                return CustomerPaymentOption(value: paymentOption)
+            }
+            return nil
         } else {
             return try await super.fetchSelectedPaymentOption()
         }
@@ -117,57 +139,25 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
 
     override func setupIntentClientSecretForCustomerAttach() async throws -> String {
         if self.overridesSetupIntentClientSecretForCustomerAttach {
-            return await withCheckedContinuation({ continuation in
-                setupIntentClientSecretForCustomerAttach { clientSecret in
-                    continuation.resume(returning: clientSecret)
-                }
-            })
+            let response = try await askJs { requestId in
+                self.stripeSdk.emitter?.emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback([
+                    "requestId": requestId,
+                ])
+            }
+            guard let clientSecret = response["clientSecret"] as? String else {
+                throw NSError(
+                    domain: "StripeReactNative",
+                    code: 0,
+                    userInfo: [NSLocalizedDescriptionKey: "Missing SetupIntent client secret"]
+                )
+            }
+            return clientSecret
         } else {
             return try await super.setupIntentClientSecretForCustomerAttach()
         }
     }
-}
 
-extension ReactNativeCustomerAdapter {
-    func fetchPaymentMethods(completion: @escaping ([STPPaymentMethod]) -> Void) {
-        DispatchQueue.main.async {
-            self.stripeSdk.fetchPaymentMethodsCallback = completion
-            self.stripeSdk.emitter?.emitOnCustomerAdapterFetchPaymentMethodsCallback()
-        }
-    }
-
-    func attachPaymentMethod(_ paymentMethodId: String, completion: @escaping () -> Void) {
-        DispatchQueue.main.async {
-            self.stripeSdk.attachPaymentMethodCallback = completion
-            self.stripeSdk.emitter?.emitOnCustomerAdapterAttachPaymentMethodCallback(["paymentMethodId": paymentMethodId])
-        }
-    }
-
-    func detachPaymentMethod(_ paymentMethodId: String, completion: @escaping () -> Void) {
-        DispatchQueue.main.async {
-            self.stripeSdk.detachPaymentMethodCallback = completion
-            self.stripeSdk.emitter?.emitOnCustomerAdapterDetachPaymentMethodCallback(["paymentMethodId": paymentMethodId])
-        }
-    }
-
-    func setSelectedPaymentOption(_ paymentOption: CustomerPaymentOption?, completion: @escaping () -> Void) {
-        DispatchQueue.main.async {
-            self.stripeSdk.setSelectedPaymentOptionCallback = completion
-            self.stripeSdk.emitter?.emitOnCustomerAdapterSetSelectedPaymentOptionCallback(["paymentOption": paymentOption?.value])
-        }
-    }
-
-    func fetchSelectedPaymentOption(completion: @escaping (CustomerPaymentOption?) -> Void) {
-        DispatchQueue.main.async {
-            self.stripeSdk.fetchSelectedPaymentOptionCallback = completion
-            self.stripeSdk.emitter?.emitOnCustomerAdapterFetchSelectedPaymentOptionCallback()
-        }
-    }
-
-    func setupIntentClientSecretForCustomerAttach(completion: @escaping (String) -> Void) {
-        DispatchQueue.main.async {
-            self.stripeSdk.setupIntentClientSecretForCustomerAttachCallback = completion
-            self.stripeSdk.emitter?.emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback()
-        }
+    private func askJs(_ emit: @escaping (String) -> Void) async throws -> NSDictionary {
+        try await stripeSdk.askCustomerSheetJs(requests, emit)
     }
 }

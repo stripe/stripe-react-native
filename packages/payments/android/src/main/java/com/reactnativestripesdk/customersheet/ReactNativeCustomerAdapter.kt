@@ -1,10 +1,15 @@
 package com.reactnativestripesdk
 
-import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.ReadableArray
+import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.UnexpectedNativeTypeException
+import com.reactnativestripesdk.customersheet.CustomerSheetRequestStore
+import com.reactnativestripesdk.customersheet.CustomerSheetRequests
 import com.stripe.android.customersheet.CustomerAdapter
 import com.stripe.android.model.PaymentMethod
-import kotlinx.coroutines.CompletableDeferred
+import org.json.JSONException
+import org.json.JSONObject
 
 class ReactNativeCustomerAdapter(
   val context: ReactApplicationContext,
@@ -15,23 +20,18 @@ class ReactNativeCustomerAdapter(
   private val overridesSetSelectedPaymentOption: Boolean,
   private val overridesFetchSelectedPaymentOption: Boolean,
   private val overridesSetupIntentClientSecretForCustomerAttach: Boolean,
+  private val requests: CustomerSheetRequestStore,
 ) : CustomerAdapter by adapter {
   private val stripePaymentsModule = context.getNativeModule(StripePaymentsModule::class.java)
 
-  var fetchPaymentMethodsCallback: CompletableDeferred<List<PaymentMethod>>? = null
-  var attachPaymentMethodCallback: CompletableDeferred<PaymentMethod>? = null
-  var detachPaymentMethodCallback: CompletableDeferred<PaymentMethod>? = null
-  internal var setSelectedPaymentOptionCallback: CompletableDeferred<Unit>? = null
-  internal var fetchSelectedPaymentOptionCallback: CompletableDeferred<String?>? = null
-  internal var setupIntentClientSecretForCustomerAttachCallback: CompletableDeferred<String>? = null
-
   override suspend fun retrievePaymentMethods(): CustomerAdapter.Result<List<PaymentMethod>> {
     if (overridesFetchPaymentMethods) {
-      CompletableDeferred<List<PaymentMethod>>().also {
-        fetchPaymentMethodsCallback = it
-        stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterFetchPaymentMethodsCallback()
-        val resultFromJavascript = it.await()
-        return CustomerAdapter.Result.success(resultFromJavascript)
+      return askJs({ requestId ->
+        stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterFetchPaymentMethodsCallback(
+          CustomerSheetRequests.payload(requestId),
+        )
+      }) { response ->
+        decodePaymentMethods(response.getArray("paymentMethods"))
       }
     }
 
@@ -40,12 +40,14 @@ class ReactNativeCustomerAdapter(
 
   override suspend fun attachPaymentMethod(paymentMethodId: String): CustomerAdapter.Result<PaymentMethod> {
     if (overridesAttachPaymentMethod) {
-      CompletableDeferred<PaymentMethod>().also {
-        attachPaymentMethodCallback = it
-        val params = Arguments.createMap().also { it.putString("paymentMethodId", paymentMethodId) }
+      return askJs({ requestId ->
+        val params =
+          CustomerSheetRequests.payload(requestId).also {
+            it.putString("paymentMethodId", paymentMethodId)
+          }
         stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterAttachPaymentMethodCallback(params)
-        val resultFromJavascript = it.await()
-        return CustomerAdapter.Result.success(resultFromJavascript)
+      }) { response ->
+        decodePaymentMethod(response.getMap("paymentMethod"))
       }
     }
 
@@ -54,12 +56,14 @@ class ReactNativeCustomerAdapter(
 
   override suspend fun detachPaymentMethod(paymentMethodId: String): CustomerAdapter.Result<PaymentMethod> {
     if (overridesDetachPaymentMethod) {
-      CompletableDeferred<PaymentMethod>().also {
-        detachPaymentMethodCallback = it
-        val params = Arguments.createMap().also { it.putString("paymentMethodId", paymentMethodId) }
+      return askJs({ requestId ->
+        val params =
+          CustomerSheetRequests.payload(requestId).also {
+            it.putString("paymentMethodId", paymentMethodId)
+          }
         stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterDetachPaymentMethodCallback(params)
-        val resultFromJavascript = it.await()
-        return CustomerAdapter.Result.success(resultFromJavascript)
+      }) { response ->
+        decodePaymentMethod(response.getMap("paymentMethod"))
       }
     }
 
@@ -67,15 +71,17 @@ class ReactNativeCustomerAdapter(
   }
 
   override suspend fun setSelectedPaymentOption(
-    paymentOption: CustomerAdapter.PaymentOption?
+    paymentOption: CustomerAdapter.PaymentOption?,
   ): CustomerAdapter.Result<Unit> {
     if (overridesSetSelectedPaymentOption) {
-      CompletableDeferred<Unit>().also {
-        setSelectedPaymentOptionCallback = it
-        val params = Arguments.createMap().also { it.putString("paymentOption", paymentOption?.id) }
+      return askJs({ requestId ->
+        val params =
+          CustomerSheetRequests.payload(requestId).also {
+            it.putString("paymentOption", paymentOption?.id)
+          }
         stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterSetSelectedPaymentOptionCallback(params)
-        val resultFromJavascript = it.await()
-        return CustomerAdapter.Result.success(resultFromJavascript)
+      }) {
+        Unit
       }
     }
 
@@ -84,17 +90,22 @@ class ReactNativeCustomerAdapter(
 
   override suspend fun retrieveSelectedPaymentOption(): CustomerAdapter.Result<CustomerAdapter.PaymentOption?> {
     if (overridesFetchSelectedPaymentOption) {
-      CompletableDeferred<String?>().also {
-        fetchSelectedPaymentOptionCallback = it
-        stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterFetchSelectedPaymentOptionCallback()
-        val resultFromJavascript = it.await()
-        return CustomerAdapter.Result.success(
-          if (resultFromJavascript != null) {
-            CustomerAdapter.PaymentOption.fromId(resultFromJavascript)
+      return askJs({ requestId ->
+        stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterFetchSelectedPaymentOptionCallback(
+          CustomerSheetRequests.payload(requestId),
+        )
+      }) { response ->
+        val paymentOption =
+          if (response.hasKey("paymentOption") && !response.isNull("paymentOption")) {
+            response.getString("paymentOption")
           } else {
             null
-          },
-        )
+          }
+        if (paymentOption != null) {
+          CustomerAdapter.PaymentOption.fromId(paymentOption)
+        } else {
+          null
+        }
       }
     }
 
@@ -103,14 +114,76 @@ class ReactNativeCustomerAdapter(
 
   override suspend fun setupIntentClientSecretForCustomerAttach(): CustomerAdapter.Result<String> {
     if (overridesSetupIntentClientSecretForCustomerAttach) {
-      CompletableDeferred<String>().also {
-        setupIntentClientSecretForCustomerAttachCallback = it
-        stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback()
-        val resultFromJavascript = it.await()
-        return CustomerAdapter.Result.success(resultFromJavascript)
+      return askJs({ requestId ->
+        stripePaymentsModule?.eventEmitter
+          ?.emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback(
+            CustomerSheetRequests.payload(requestId),
+          )
+      }) { response ->
+        response.getString("clientSecret")
+          ?: throw IllegalArgumentException("Missing SetupIntent client secret")
       }
     }
 
     return adapter.setupIntentClientSecretForCustomerAttach()
+  }
+
+  private suspend fun <T> askJs(
+    emit: (String) -> Unit,
+    parse: (ReadableMap) -> T,
+  ): CustomerAdapter.Result<T> =
+    try {
+      val response = CustomerSheetRequests.ask(requests, emit)
+      response.getString("error")?.let {
+        return CustomerAdapter.Result.failure(Exception(it), it)
+      }
+      CustomerAdapter.Result.success(parse(response))
+    } catch (error: CallbackRegistryException) {
+      CustomerAdapter.Result.failure(error, error.message ?: "CustomerSheet was destroyed.")
+    } catch (error: IllegalArgumentException) {
+      CustomerAdapter.Result.failure(error, error.message ?: UNREADABLE_PAYMENT_METHOD)
+    } catch (error: UnexpectedNativeTypeException) {
+      CustomerAdapter.Result.failure(error, error.message ?: UNREADABLE_PAYMENT_METHOD)
+    } catch (error: ClassCastException) {
+      CustomerAdapter.Result.failure(error, error.message ?: UNREADABLE_PAYMENT_METHOD)
+    }
+
+  private fun decodePaymentMethods(paymentMethodJsonObjects: ReadableArray?): List<PaymentMethod> {
+    if (paymentMethodJsonObjects == null) {
+      throw IllegalArgumentException(UNREADABLE_PAYMENT_METHOD)
+    }
+    val paymentMethods = mutableListOf<PaymentMethod>()
+    for (index in 0 until paymentMethodJsonObjects.size()) {
+      paymentMethods.add(decodePaymentMethod(paymentMethodJsonObjects.getMap(index)))
+    }
+    return paymentMethods
+  }
+
+  private fun decodePaymentMethod(paymentMethodJson: ReadableMap?): PaymentMethod {
+    if (paymentMethodJson == null) {
+      throw IllegalArgumentException(UNREADABLE_PAYMENT_METHOD)
+    }
+    return decodePaymentMethodJson(paymentMethodJson.toHashMap() as HashMap<*, *>)
+  }
+
+  private fun decodePaymentMethodJson(paymentMethodJson: HashMap<*, *>): PaymentMethod {
+    val decoded =
+      try {
+        PaymentMethod.fromJson(JSONObject(paymentMethodJson))
+      } catch (_: JSONException) {
+        null
+      } catch (_: IllegalArgumentException) {
+        null
+      }
+    val paymentMethod = decoded ?: throw IllegalArgumentException(UNREADABLE_PAYMENT_METHOD)
+    if (paymentMethod.id.isNullOrEmpty()) {
+      throw IllegalArgumentException(UNREADABLE_PAYMENT_METHOD)
+    }
+    return paymentMethod
+  }
+
+  companion object {
+    internal const val UNREADABLE_PAYMENT_METHOD =
+      "There was an error converting Payment Method JSON to a Stripe Payment Method"
   }
 }
