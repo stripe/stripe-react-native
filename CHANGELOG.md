@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Unreleased
+
+**Fixes**
+
+* [Fixed] Android: `CustomerSheet.present` with a `timeout` now returns a `Timeout` error when the sheet closes, instead of never resolving.
+
 ## 0.88.1 - 2026-12-22
 
 **Fixes**

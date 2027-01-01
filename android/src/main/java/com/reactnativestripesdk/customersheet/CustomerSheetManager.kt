@@ -55,6 +55,9 @@ class CustomerSheetManager(
   internal var customerSessionProvider: ReactNativeCustomerSessionProvider? = null
   private var presentPromise: Promise? = null
   private var keepJsAwake: KeepJsAwakeTask? = null
+  private val timeoutHandler = Handler(Looper.getMainLooper())
+  private var timeoutRunnable: Runnable? = null
+  private var timeoutCallbacks: DefaultActivityLifecycleCallbacks? = null
 
   override fun onCreate() {
     val headerTextForSelectionScreen = arguments.getString("headerTextForSelectionScreen")
@@ -173,6 +176,7 @@ class CustomerSheetManager(
   }
 
   private fun handleResult(result: CustomerSheetResult) {
+    cancelPresentTimeout()
     when (result) {
       is CustomerSheetResult.Failed -> {
         resolvePresentPromise(createError(ErrorType.Failed.toString(), result.exception))
@@ -219,6 +223,7 @@ class CustomerSheetManager(
   }
 
   override fun onPresent() {
+    cancelPresentTimeout()
     keepJsAwake = context.let { KeepJsAwakeTask(it).apply { start() } }
     presentPromise = promise
     val timeout = timeout
@@ -230,7 +235,7 @@ class CustomerSheetManager(
   }
 
   private fun presentWithTimeout(timeout: Long) {
-    var activities: MutableList<Activity> = mutableListOf()
+    val activities = mutableListOf<Activity>()
     val activityLifecycleCallbacks =
       object : DefaultActivityLifecycleCallbacks() {
         override fun onActivityCreated(
@@ -241,21 +246,19 @@ class CustomerSheetManager(
         }
 
         override fun onActivityDestroyed(activity: Activity) {
-          activities = mutableListOf()
-          context.currentActivity?.application?.unregisterActivityLifecycleCallbacks(this)
+          activities.remove(activity)
         }
       }
 
-    Handler(Looper.getMainLooper())
-      .postDelayed(
-        {
-          // customerSheetActivity?.finish()
-          for (a in activities) {
-            a.finish()
-          }
-        },
-        timeout,
-      )
+    val runnable =
+      Runnable {
+        activities.filterNot { it.isFinishing }.forEach { it.finish() }
+        // Since stripe-android 23.12.0, a sheet that closes without a result doesn't call back.
+        resolvePresentPromise(createError("Timeout", "The payment has timed out."))
+      }
+    timeoutCallbacks = activityLifecycleCallbacks
+    timeoutRunnable = runnable
+    timeoutHandler.postDelayed(runnable, timeout)
 
     context
       .currentActivity
@@ -263,6 +266,15 @@ class CustomerSheetManager(
       ?.registerActivityLifecycleCallbacks(activityLifecycleCallbacks)
 
     customerSheet?.present() ?: run { resolvePresentPromise(createMissingInitError()) }
+  }
+
+  private fun cancelPresentTimeout() {
+    timeoutRunnable?.let { timeoutHandler.removeCallbacks(it) }
+    timeoutRunnable = null
+    timeoutCallbacks?.let {
+      context.currentActivity?.application?.unregisterActivityLifecycleCallbacks(it)
+    }
+    timeoutCallbacks = null
   }
 
   internal fun retrievePaymentOptionSelection(promise: Promise) {
@@ -308,6 +320,8 @@ class CustomerSheetManager(
           Log.e("StripeReactNative", "No promise found for CustomerSheet.present")
           return
         }
+    this.presentPromise = null
+    cancelPresentTimeout()
     keepJsAwake?.stop()
     keepJsAwake = null
     presentPromise.resolve(value)
