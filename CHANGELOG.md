@@ -26,6 +26,7 @@
 * [Added] `@stripe/react-native-payments` exports `createPlatformPayPaymentMethod` and `useCreatePlatformPayPaymentMethod`, which present Apple Pay or Google Pay and return a PaymentMethod without confirming an intent. Pass the installed client: native Platform Pay does not take a per-call client yet.
 * [Added] `@stripe/react-native-payments/checkout` exports `createCheckout(client, options)`, which creates a Checkout Session controller. Pass the installed client: native Checkout does not take a per-call client yet.
 * [Added] `@stripe/react-native-payments/checkout` exports `useCheckout`, `CheckoutPaymentElementView`, and `CheckoutCurrencySelectorElementView`. The hook loads a Checkout Session, and the views render the Payment Element and the currency selector inline.
+* [Added] `@stripe/react-native-payments/checkout` exports `CheckoutExpressCheckoutElementView`. `createCheckout` and `useCheckout` accept `expressCheckoutElement`, and the element is `null` when no express payment method is available.
 
 **Fixes**
 

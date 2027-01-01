@@ -5,11 +5,13 @@ import { createStripeClient } from '@stripe/react-native-core';
 import { NativeEventEmitter, TurboModuleRegistry } from 'react-native';
 import {
   CheckoutCurrencySelectorElementView,
+  CheckoutExpressCheckoutElementView,
   CheckoutPaymentElementView,
   createCheckout,
 } from '../src/checkout';
 import type {
   CheckoutCurrencySelectorElement,
+  CheckoutExpressCheckoutElement,
   CheckoutPaymentElement,
   CheckoutSession,
   CreateCheckoutOptions,
@@ -20,6 +22,10 @@ jest.mock('../src/specs/NativeCheckoutPaymentElement', () => ({
   default: require('react-native').View,
 }));
 jest.mock('../src/specs/NativeCheckoutCurrencySelectorElement', () => ({
+  __esModule: true,
+  default: require('react-native').View,
+}));
+jest.mock('../src/specs/NativeCheckoutExpressCheckoutElement', () => ({
   __esModule: true,
   default: require('react-native').View,
 }));
@@ -235,4 +241,74 @@ it('follows Currency Selector height and ignores a repeated height', async () =>
   await act(async () => {
     await checkout.destroy();
   });
+});
+
+it('renders the Express Checkout Element and follows native height', async () => {
+  const walletSession: CheckoutSession = {
+    ...session,
+    availableExpressCheckoutPaymentMethods: {
+      applePay: { available: true, type: 'apple_pay' },
+      googlePay: { available: true, type: 'google_pay' },
+      link: { available: false, type: 'link' },
+    },
+  };
+  native.createCheckout.mockResolvedValueOnce({
+    session: walletSession,
+    isCurrencySelectorAvailable: true,
+  });
+  const checkout = await createCheckout(
+    createStripeClient({ publishableKey: 'pk_test_checkout' }),
+    {
+      ...options,
+      expressCheckoutElement: { onResult: jest.fn() },
+    }
+  );
+  const onHeightChanged = jest.fn();
+  const view = render(
+    <CheckoutExpressCheckoutElementView
+      element={checkout.expressCheckoutElement!}
+      onHeightChanged={onHeightChanged}
+    />
+  );
+  const nativeElement = view.UNSAFE_getByType(require('react-native').View);
+  expect(nativeElement.props.controllerId).toBe(
+    native.createCheckout.mock.calls[0][1]
+  );
+  act(() => {
+    fireEvent(nativeElement, 'heightChanged', {
+      nativeEvent: { height: 56 },
+    });
+  });
+  expect(onHeightChanged).toHaveBeenCalledWith(56);
+  expect(
+    view.UNSAFE_getByType(require('react-native').View).props.style
+  ).toEqual(expect.arrayContaining([expect.objectContaining({ height: 56 })]));
+  act(() => {
+    fireEvent(nativeElement, 'heightChanged', {
+      nativeEvent: { height: 56 },
+    });
+    fireEvent(nativeElement, 'heightChanged', {
+      nativeEvent: {},
+    });
+  });
+  expect(onHeightChanged).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    await checkout.destroy();
+  });
+  expect(view.UNSAFE_queryByType(require('react-native').View)).toBeNull();
+});
+
+it('renders nothing for an unbound Express Checkout Element', () => {
+  const unbound = render(
+    <CheckoutExpressCheckoutElementView
+      element={{} as CheckoutExpressCheckoutElement}
+    />
+  );
+  const missing = render(
+    <CheckoutExpressCheckoutElementView
+      element={null as unknown as CheckoutExpressCheckoutElement}
+    />
+  );
+  expect(unbound.UNSAFE_queryByType(require('react-native').View)).toBeNull();
+  expect(missing.UNSAFE_queryByType(require('react-native').View)).toBeNull();
 });

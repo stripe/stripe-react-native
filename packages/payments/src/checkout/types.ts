@@ -332,6 +332,11 @@ export type CreateCheckoutOptions = {
    * the element when Adaptive Pricing is available.
    */
   currencySelectorElement?: CheckoutCurrencySelectorElementConfiguration;
+  /**
+   * Configuration for the Checkout-owned Express Checkout Element.
+   * `onResult` stays in JavaScript.
+   */
+  expressCheckoutElement?: CheckoutExpressCheckoutElementConfiguration;
 };
 
 /**
@@ -410,6 +415,90 @@ export type CheckoutCurrencySelectorElementColors = {
 export type CheckoutCurrencySelectorElement = Record<string, never>;
 
 /**
+ * Preview. Configuration for the Checkout-owned Express Checkout Element.
+ *
+ * @beta
+ */
+export type CheckoutExpressCheckoutElementConfiguration = {
+  /**
+   * Apple Pay configuration. iOS only. Enabled when `iosMerchantIdentifier` is
+   * set on the installed Stripe client.
+   */
+  applePay?: {
+    /** The type of Apple Pay button to display. */
+    buttonType?:
+      | 'plain'
+      | 'buy'
+      | 'setUp'
+      | 'inStore'
+      | 'donate'
+      | 'checkout'
+      | 'book'
+      | 'subscribe'
+      | 'reload'
+      | 'addMoney'
+      | 'topUp'
+      | 'order'
+      | 'rent'
+      | 'support'
+      | 'contribute'
+      | 'tip'
+      | 'continue';
+  };
+  /** Google Pay configuration. Android only. */
+  googlePay?: {
+    /** Controls when Google Pay is displayed. Defaults to `automatic`. */
+    display?: 'automatic' | 'never';
+    /** An optional label to display with the amount. Google Pay may omit it. */
+    label?: string;
+    /** The type of Google Pay button to display. Defaults to `pay`. */
+    buttonType?:
+      | 'buy'
+      | 'book'
+      | 'checkout'
+      | 'donate'
+      | 'order'
+      | 'pay'
+      | 'subscribe'
+      | 'plain';
+    /** Additional card networks to enable, for example `INTERAC`. */
+    additionalEnabledNetworks?: string[];
+  };
+  /** Link configuration. */
+  link?: {
+    /** Controls when Link is displayed. Defaults to `automatic`. */
+    display?: 'automatic' | 'never';
+  };
+  /** Customizes the appearance of Express Checkout Element. */
+  appearance?: {
+    /** Theme of the express payment buttons. Defaults to `automatic`. */
+    buttonTheme?: 'automatic' | 'light' | 'dark';
+    /** Arranges the express payment buttons in a grid. */
+    buttonLayout?: {
+      /** Maximum number of columns. Must be an integer between 1 and 10, inclusive. */
+      maxColumns?: number;
+      /** Maximum number of rows. Must be an integer between 1 and 10, inclusive. */
+      maxRows?: number;
+    };
+    /**
+     * Border radius of the express payment buttons, in density-independent
+     * pixels. Omit to use the platform default.
+     */
+    borderRadius?: number;
+  };
+  /** Called when a payment finishes through Express Checkout Element. */
+  onResult: (result: CheckoutResult) => void;
+};
+
+/**
+ * Preview. The Checkout-owned Express Checkout Element. Render it with
+ * `CheckoutExpressCheckoutElementView`.
+ *
+ * @beta
+ */
+export type CheckoutExpressCheckoutElement = Record<string, never>;
+
+/**
  * Preview. Headless handle for a live Checkout Session.
  *
  * Pass the installed client to `createCheckout`. Several controllers may live
@@ -422,6 +511,7 @@ export type CheckoutController = {
   readonly session: CheckoutSession;
   readonly paymentElement: CheckoutPaymentElement | null;
   readonly currencySelectorElement: CheckoutCurrencySelectorElement | null;
+  readonly expressCheckoutElement: CheckoutExpressCheckoutElement | null;
   updateEmail(email: string | null): Promise<void>;
   updateShippingAddress(
     params: CheckoutUpdateShippingAddressParams

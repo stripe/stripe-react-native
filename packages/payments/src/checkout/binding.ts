@@ -1,6 +1,7 @@
 import type {
   CheckoutController,
   CheckoutCurrencySelectorElement,
+  CheckoutExpressCheckoutElement,
   CheckoutPaymentElement,
 } from './types';
 
@@ -26,6 +27,10 @@ const paymentElements = new WeakMap<
 >();
 const currencySelectorElements = new WeakMap<
   CheckoutCurrencySelectorElement,
+  CheckoutController
+>();
+const expressCheckoutElements = new WeakMap<
+  CheckoutExpressCheckoutElement,
   CheckoutController
 >();
 
@@ -57,6 +62,7 @@ export function attachCheckoutBinding(
     controllerId: string;
     paymentElement: CheckoutPaymentElement | null;
     currencySelectorElement: CheckoutCurrencySelectorElement | null;
+    expressCheckoutElement: CheckoutExpressCheckoutElement | null;
   }
 ): void {
   const state: BindingState = {
@@ -72,6 +78,9 @@ export function attachCheckoutBinding(
   }
   if (ids.currencySelectorElement != null) {
     currencySelectorElements.set(ids.currencySelectorElement, controller);
+  }
+  if (ids.expressCheckoutElement != null) {
+    expressCheckoutElements.set(ids.expressCheckoutElement, controller);
   }
 }
 
@@ -113,4 +122,14 @@ export function checkoutElementBinding(
     paymentElements.get(element as CheckoutPaymentElement) ??
       currencySelectorElements.get(element as CheckoutCurrencySelectorElement)
   );
+}
+
+/** Returns the binding for an Express Checkout Element. */
+export function checkoutExpressElementBinding(
+  element: CheckoutExpressCheckoutElement | null
+): CheckoutBinding | null {
+  if (element == null) {
+    return null;
+  }
+  return bindingFor(expressCheckoutElements.get(element));
 }

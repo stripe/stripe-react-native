@@ -10,6 +10,7 @@ import { createCheckout } from './createCheckout';
 import type {
   CheckoutController,
   CheckoutCurrencySelectorElement,
+  CheckoutExpressCheckoutElement,
   CheckoutPaymentElement,
   CheckoutResult,
   CheckoutSession,
@@ -60,6 +61,7 @@ export type UseCheckoutResult = {
   session: CheckoutSession | null;
   paymentElement: CheckoutPaymentElement | null;
   currencySelectorElement: CheckoutCurrencySelectorElement | null;
+  expressCheckoutElement: CheckoutExpressCheckoutElement | null;
   error: Error | null;
   reload: () => Promise<void>;
   updateEmail: (email: string | null) => Promise<void>;
@@ -213,6 +215,8 @@ export function useCheckout(options: UseCheckoutOptions): UseCheckoutResult {
       ready && controller != null ? controller.paymentElement : null,
     currencySelectorElement:
       ready && controller != null ? controller.currencySelectorElement : null,
+    expressCheckoutElement:
+      ready && controller != null ? controller.expressCheckoutElement : null,
     error: status === 'error' ? error : null,
     ...methods,
   };

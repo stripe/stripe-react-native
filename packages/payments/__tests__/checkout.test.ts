@@ -471,6 +471,113 @@ describe('createCheckout', () => {
     });
   });
 
+  it('does not send onResult and exposes Express Checkout only when a wallet is available', async () => {
+    const onResult = jest.fn();
+    native.createCheckout.mockResolvedValueOnce({ session });
+    const unavailable = await createCheckout(client(), {
+      ...options,
+      expressCheckoutElement: { onResult },
+    });
+    expect(native.createCheckout.mock.calls[0][0]).toEqual({
+      clientSecret: 'cs_test_secret',
+      returnURL: 'example://checkout',
+      paymentElement: {},
+      expressCheckoutElement: {},
+    });
+    expect(unavailable.expressCheckoutElement).toBeNull();
+    await unavailable.destroy();
+
+    const walletSession: CheckoutSession = {
+      ...session,
+      availableExpressCheckoutPaymentMethods: {
+        applePay: { available: false, type: 'apple_pay' },
+        googlePay: { available: true, type: 'google_pay' },
+        link: { available: false, type: 'link' },
+      },
+    };
+    native.createCheckout.mockResolvedValueOnce({ session: walletSession });
+    const available = await createCheckout(client(), {
+      ...options,
+      expressCheckoutElement: {
+        googlePay: { buttonType: 'pay' },
+        onResult,
+      },
+    });
+    expect(
+      native.createCheckout.mock.calls[1][0].expressCheckoutElement
+    ).toEqual({ googlePay: { buttonType: 'pay' } });
+    expect(available.expressCheckoutElement).not.toBeNull();
+    const handle = available.expressCheckoutElement;
+    emit('checkoutControllerDidUpdate', {
+      controllerId: native.createCheckout.mock.calls[1][1],
+      status: 'ready',
+      session: walletSession,
+    });
+    expect(available.expressCheckoutElement).toBe(handle);
+    emit('checkoutControllerDidUpdate', {
+      controllerId: native.createCheckout.mock.calls[1][1],
+      status: 'ready',
+      session,
+    });
+    expect(available.expressCheckoutElement).toBeNull();
+    emit('checkoutControllerDidUpdate', {
+      controllerId: native.createCheckout.mock.calls[1][1],
+      status: 'ready',
+      session: walletSession,
+    });
+    expect(available.expressCheckoutElement).toBe(handle);
+    await available.destroy();
+
+    native.createCheckout.mockResolvedValueOnce({ session: walletSession });
+    const omitted = await createCheckout(client(), options);
+    expect(omitted.expressCheckoutElement).toBeNull();
+    await omitted.destroy();
+  });
+
+  it('maps Express Checkout completed to succeeded and ignores another controller', async () => {
+    const onResult = jest.fn();
+    const otherResult = jest.fn();
+    const walletSession: CheckoutSession = {
+      ...session,
+      availableExpressCheckoutPaymentMethods: {
+        applePay: { available: true, type: 'apple_pay' },
+        googlePay: { available: false, type: 'google_pay' },
+        link: { available: false, type: 'link' },
+      },
+    };
+    native.createCheckout.mockResolvedValue({ session: walletSession });
+    const first = await createCheckout(client(), {
+      ...options,
+      expressCheckoutElement: { onResult },
+    });
+    const second = await createCheckout(client(), {
+      ...options,
+      expressCheckoutElement: { onResult: otherResult },
+    });
+    const firstId = native.createCheckout.mock.calls[0][1];
+    emit('checkoutExpressCheckoutDidComplete', {
+      controllerId: firstId,
+      result: { status: 'completed', paymentStatus: 'paid' },
+    });
+    expect(onResult).toHaveBeenCalledWith({
+      status: 'succeeded',
+      paymentStatus: 'paid',
+    });
+    emit('checkoutExpressCheckoutDidComplete', {
+      controllerId: firstId,
+      result: { status: 'canceled' },
+    });
+    expect(onResult).toHaveBeenLastCalledWith({ status: 'canceled' });
+    expect(otherResult).not.toHaveBeenCalled();
+    await first.destroy();
+    emit('checkoutExpressCheckoutDidComplete', {
+      controllerId: firstId,
+      result: { status: 'canceled' },
+    });
+    expect(onResult).toHaveBeenCalledTimes(2);
+    await second.destroy();
+  });
+
   it('does not expose a Payment Element that was not configured', async () => {
     const checkout = await createCheckout(client(), {
       clientSecret: 'cs_test_secret',

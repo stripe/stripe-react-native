@@ -406,6 +406,44 @@ describe('useCheckout', () => {
     hook.unmount();
   });
 
+  it('returns a null Express Checkout Element until a wallet is available', async () => {
+    const onResult = jest.fn();
+    const hook = renderCheckout({
+      getConfiguration: async () => ({
+        ...options,
+        expressCheckoutElement: { onResult },
+      }),
+    });
+    expect(hook.result.current.expressCheckoutElement).toBeNull();
+    await waitFor(() => expect(hook.result.current.status).toBe('ready'));
+    expect(hook.result.current.expressCheckoutElement).toBeNull();
+    const walletSession = {
+      ...session,
+      availableExpressCheckoutPaymentMethods: {
+        applePay: { available: true, type: 'apple_pay' },
+        googlePay: { available: false, type: 'google_pay' },
+        link: { available: false, type: 'link' },
+      },
+    };
+    act(() => {
+      emit('checkoutControllerDidUpdate', {
+        controllerId: native.createCheckout.mock.calls[0][1],
+        status: 'ready',
+        session: walletSession,
+      });
+    });
+    expect(hook.result.current.expressCheckoutElement).not.toBeNull();
+    emit('checkoutExpressCheckoutDidComplete', {
+      controllerId: native.createCheckout.mock.calls[0][1],
+      result: { status: 'completed', paymentStatus: 'paid' },
+    });
+    expect(onResult).toHaveBeenCalledWith({
+      status: 'succeeded',
+      paymentStatus: 'paid',
+    });
+    hook.unmount();
+  });
+
   it('stays idle when enabled is false', async () => {
     const getConfiguration = jest.fn(async () => options);
     const hook = renderCheckout({ enabled: false, getConfiguration });
@@ -509,6 +547,7 @@ describe('checkout exports', () => {
       'useCheckout',
       'CheckoutPaymentElementView',
       'CheckoutCurrencySelectorElementView',
+      'CheckoutExpressCheckoutElementView',
       'createCheckout',
     ]) {
       expect(checkout[name]).toEqual(expect.anything());

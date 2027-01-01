@@ -79,3 +79,22 @@ export function addCheckoutServerUpdateListener(
     }
   );
 }
+
+/** Forwards Express Checkout payment results only to their owning controller. */
+export function addCheckoutExpressResultListener(
+  controllerId: string,
+  listener: (result: unknown) => void
+) {
+  return checkoutEmitter().addListener(
+    'checkoutExpressCheckoutDidComplete',
+    (event) => {
+      if (
+        event != null &&
+        typeof event === 'object' &&
+        (event as { controllerId?: unknown }).controllerId === controllerId
+      ) {
+        listener((event as { result?: unknown }).result);
+      }
+    }
+  );
+}
