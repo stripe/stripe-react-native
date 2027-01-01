@@ -931,6 +931,7 @@ it('keeps the same argument counts on the payments spec as on the root spec for 
     'handleNextActionForSetup',
     'initLinkController',
     'confirmLinkControllerSetupIntent',
+    'createPlatformPayPaymentMethod',
   ]);
   expect(
     movedHeadlessMethods.filter((name) => {

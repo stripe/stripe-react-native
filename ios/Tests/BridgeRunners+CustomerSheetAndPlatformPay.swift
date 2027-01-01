@@ -254,7 +254,7 @@ extension BridgeRunners {
     }
 
     /// Both Platform Pay entry points build the PKPaymentRequest the same way before presenting a sheet.
-    /// The merchant identifier is the one `initialise` stored, which is what production passes.
+    /// A call with no client uses the identifier `initialise` stored. A passed client uses its own.
     private static func applePayRequest(_ fixture: BridgeFixture) throws -> BridgeObservation {
         let applePay = try require(fixture.dictionary("params")?["applePay"] as? NSDictionary, "params.applePay")
         let client = STPAPIClient.shared
@@ -282,8 +282,9 @@ extension BridgeRunners {
             "merchantIdentifier": "merchant.com.stripe.bridge",
             "appInfo": ["name": "bridge-contracts"],
         ], resolver: resolution.resolve, rejecter: resolution.reject)
+        let merchantIdentifier = sdk.merchantIdentifierForPlatformPayCreate(fixture.dictionary("client"))
         let (error, request) = ApplePayUtils.createPaymentRequest(
-            merchantIdentifier: sdk.merchantIdentifier,
+            merchantIdentifier: merchantIdentifier,
             params: applePay
         )
         return BridgeObservation(roots: ["applePayRequest": request, "result": error])

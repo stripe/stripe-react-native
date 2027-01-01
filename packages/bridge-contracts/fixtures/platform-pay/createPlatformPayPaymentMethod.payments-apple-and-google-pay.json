@@ -65,7 +65,7 @@
     }
   },
   "platformOnly": {
-    "applePayRequest.merchantIdentifier": "PaymentMethodParams.applePay is documented as iOS only; the identifier comes from the installed client.",
+    "applePayRequest.merchantIdentifier": "PaymentMethodParams.applePay is documented as iOS only; the identifier comes from the installed client when no call client is passed.",
     "applePayRequest.countryCode": "PaymentMethodParams.applePay is documented as iOS only.",
     "applePayRequest.currencyCode": "PaymentMethodParams.applePay is documented as iOS only.",
     "applePayRequest.paymentSummaryItems.0.label": "PaymentMethodParams.applePay is documented as iOS only.",

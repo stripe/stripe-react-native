@@ -69,7 +69,7 @@ Mounting a root `StripeClientProvider` configures native Stripe for that client.
 
 Old: `merchantIdentifier` on `initStripe` or `StripeProvider`.
 
-New: `iosMerchantIdentifier` on `createStripeClient`. Installing that client applies the value. `iosMerchantIdentifier` is not part of the client's identity: client comparisons use the publishable key and `stripeAccountId` only.
+New: `iosMerchantIdentifier` on `createStripeClient`. Installing that client applies the value. `createPlatformPayPaymentMethod` uses the merchant identifier of the client passed in. `iosMerchantIdentifier` is not part of the client's identity: client comparisons use the publishable key and `stripeAccountId` only.
 
 ### `urlScheme`
 
@@ -168,7 +168,7 @@ New: `createCustomerSheet(client, options)` and `useCustomerSheet({ client?, ena
 
 Old: `createPlatformPayPaymentMethod(params)` from `@stripe/stripe-react-native` resolves `{ paymentMethod, shippingContact }` or `{ error }`.
 
-New: `createPlatformPayPaymentMethod(client, params)` and `useCreatePlatformPayPaymentMethod({ client? })` from `@stripe/react-native-payments`. Pass the installed client. The native Platform Pay methods do not take a per-call client yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first. Success returns `{ paymentMethod, shippingContact? }`. A cancel throws `CanceledError`. Other failures throw `StripeError`. The hook `status` is `idle`, `loading`, or `error`, returns to `idle` after success, and returns to `idle` after a cancel. Calls that use `supportsCouponCode` or `couponCode` stay on the root package for now.
+New: `createPlatformPayPaymentMethod(client, params)` and `useCreatePlatformPayPaymentMethod({ client? })` from `@stripe/react-native-payments`. Each call runs on the client passed in and does not install that client. Success returns `{ paymentMethod, shippingContact? }`. A cancel throws `CanceledError`. Other failures throw `StripeError`. The hook `status` is `idle`, `loading`, or `error`, returns to `idle` after success, and returns to `idle` after a cancel. Calls that use `supportsCouponCode` or `couponCode` stay on the root package for now.
 
 ### Link Controller
 

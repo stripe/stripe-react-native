@@ -92,6 +92,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     var applePaymentAuthorizationController: PKPaymentAuthorizationViewController?
     lazy var applePayContextHandler = ApplePayContextHandler(sdk: self)
     var createPlatformPayPaymentMethodResolver: RCTPromiseResolveBlock?
+    var createPlatformPayPaymentMethodApiClient: STPAPIClient?
     var platformPayUsesDeprecatedTokenFlow = false
     var applePaymentMethodFlowCanBeCanceled = false
 

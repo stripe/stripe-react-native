@@ -54,6 +54,7 @@ import com.reactnativestripesdk.utils.mapToBankAccountType
 import com.reactnativestripesdk.utils.mapToPaymentMethodType
 import com.reactnativestripesdk.utils.mapToShippingDetails
 import com.stripe.android.ApiResultCallback
+import com.stripe.android.GooglePayConfig
 import com.stripe.android.GooglePayJsonFactory
 import com.stripe.android.Stripe
 import com.stripe.android.checkout.CheckoutElementsController
@@ -143,9 +144,7 @@ class StripePaymentsModule(
       linkControllerManager = null
       pendingLinkControllerManager?.destroy()
       pendingLinkControllerManager = null
-      platformPayLauncher?.destroy()
-      platformPayLauncher = null
-      createPlatformPayPaymentMethodPromise = null
+      clearCreatePlatformPayPaymentMethod()
     }
   }
 
@@ -1545,6 +1544,7 @@ class StripePaymentsModule(
   override fun createPlatformPayPaymentMethod(
     params: ReadableMap,
     usesDeprecatedTokenFlow: Boolean,
+    client: ReadableMap?,
     promise: Promise,
   ) {
     val googlePayParams: ReadableMap =
@@ -1557,9 +1557,7 @@ class StripePaymentsModule(
         )
         return
       }
-    if (!bindClientOrResolveMissing(promise)) {
-      return
-    }
+    val call = confirmCall(client, promise) ?: return
     UiThreadUtil.runOnUiThread {
       if (createPlatformPayPaymentMethodPromise != null) {
         promise.resolve(createError("Failed", "A Google Pay request is already in progress."))
@@ -1569,26 +1567,44 @@ class StripePaymentsModule(
       createPlatformPayPaymentMethodPromise = promise
       try {
         platformPayLauncher = GooglePayRequestLauncher(reactApplicationContext) { result ->
-          platformPayLauncher?.destroy()
-          platformPayLauncher = null
-          createPlatformPayPaymentMethodPromise = null
+          clearCreatePlatformPayPaymentMethod()
           GooglePayRequestHelper.handleGooglePaymentMethodResult(
-            result, stripe, usesDeprecatedTokenFlow, promise,
+            result, call.stripe, usesDeprecatedTokenFlow, promise,
           )
         }
         val request = GooglePayRequestHelper.createPaymentRequest(
           activity,
-          GooglePayJsonFactory(reactApplicationContext),
+          googlePayJsonFactory(client, call),
           googlePayParams,
         )
         platformPayLauncher?.launch(activity, request)
       } catch (error: Exception) {
-        platformPayLauncher?.destroy()
-        platformPayLauncher = null
-        createPlatformPayPaymentMethodPromise = null
+        clearCreatePlatformPayPaymentMethod()
         promise.resolve(createError("Failed", error))
       }
     }
+  }
+
+  private fun googlePayJsonFactory(
+    client: ReadableMap?,
+    call: ConfirmCall,
+  ): GooglePayJsonFactory {
+    if (client == null) {
+      return GooglePayJsonFactory(reactApplicationContext)
+    }
+    val config =
+      if (call.stripeAccountId.isNullOrEmpty()) {
+        GooglePayConfig(call.publishableKey)
+      } else {
+        GooglePayConfig(call.publishableKey, call.stripeAccountId)
+      }
+    return GooglePayJsonFactory(config)
+  }
+
+  private fun clearCreatePlatformPayPaymentMethod() {
+    platformPayLauncher?.destroy()
+    platformPayLauncher = null
+    createPlatformPayPaymentMethodPromise = null
   }
 
   override fun dismissPlatformPay(promise: Promise?) {

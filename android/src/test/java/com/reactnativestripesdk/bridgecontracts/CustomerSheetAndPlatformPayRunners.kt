@@ -125,7 +125,7 @@ internal object CustomerSheetAndPlatformPayRunners {
         val context = BridgeReactContext(RuntimeEnvironment.getApplication())
         PaymentConfiguration.init(context, BridgeRunners.PUBLISHABLE_KEY)
         val googlePay = requireNotNull(fixture.map("params")?.getMap("googlePay"))
-        val request = googlePayRequestJson(context, googlePay)
+        val request = googlePayRequestJson(context, googlePay, fixture.map("client"))
         BridgeObservation(roots = mapOf("googlePayRequest" to jsonValue(request)))
       },
       "StripeSdk.confirmPlatformPay" to { fixture -> googlePayLauncher(fixture) },
@@ -140,6 +140,7 @@ internal object CustomerSheetAndPlatformPayRunners {
   private fun googlePayRequestJson(
     context: BridgeReactContext,
     googlePay: ReadableMap,
+    client: ReadableMap? = null,
   ): JSONObject {
     val companion = GooglePayRequestHelper.Companion
     val method =
@@ -147,7 +148,21 @@ internal object CustomerSheetAndPlatformPayRunners {
         it.name.startsWith("createPaymentDataRequestJson") && it.parameterCount == 2
       }
     method.isAccessible = true
-    return method.invoke(companion, GooglePayJsonFactory(context), googlePay) as JSONObject
+    val factory =
+      if (client == null) {
+        GooglePayJsonFactory(context)
+      } else {
+        val key = requireNotNull(client.getString("publishableKey"))
+        val account = client.getString("stripeAccountId")
+        val config =
+          if (account.isNullOrEmpty()) {
+            com.stripe.android.GooglePayConfig(key)
+          } else {
+            com.stripe.android.GooglePayConfig(key, account)
+          }
+        GooglePayJsonFactory(config)
+      }
+    return method.invoke(companion, factory, googlePay) as JSONObject
   }
 
   private fun googlePayLauncher(fixture: BridgeFixture): BridgeObservation {

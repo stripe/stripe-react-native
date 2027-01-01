@@ -1,6 +1,7 @@
 import { TurboModuleRegistry } from 'react-native';
 import {
   FailedError,
+  resolveClientArgs,
   stripeErrorFromNative,
   type StripeClient,
 } from '@stripe/react-native-core';
@@ -69,11 +70,9 @@ function readShippingContact(result: unknown): ShippingContact | undefined {
  * Presents Apple Pay or Google Pay and returns a PaymentMethod without
  * confirming a PaymentIntent or SetupIntent.
  *
- * Pass the installed client. The native Platform Pay methods do not take a
- * per-call client yet, so this call runs on the installed client: mount a root
- * `StripeClientProvider` or call `installStripeClient` first. The call does not
- * install that client. A cancel throws `CanceledError`. A second call while a
- * wallet sheet is open throws `FailedError` and leaves the first call alone.
+ * Runs on the client passed in. The call does not install that client. A
+ * cancel throws `CanceledError`. A second call while a wallet sheet is open
+ * throws `FailedError` and leaves the first call alone.
  *
  * @param client Stripe client instance.
  * @param params Apple Pay / Google Pay sheet config.
@@ -124,7 +123,11 @@ export async function createPlatformPayPaymentMethod(
       TurboModuleRegistry.getEnforcing<NativeStripePaymentsSpec>(
         'StripePayments'
       );
-    const result = await sdk.createPlatformPayPaymentMethod(params, false);
+    const result = await sdk.createPlatformPayPaymentMethod(
+      params,
+      false,
+      resolveClientArgs(client)
+    );
     const nativeError = readNativeError(result);
     if (nativeError != null) {
       throw stripeErrorFromNative({ error: nativeError });

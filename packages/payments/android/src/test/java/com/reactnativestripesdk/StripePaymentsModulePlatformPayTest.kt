@@ -49,7 +49,7 @@ class StripePaymentsModulePlatformPayTest {
     val module = StripePaymentsModule(context)
     val promise = FakePromise()
 
-    module.createPlatformPayPaymentMethod(JavaOnlyMap(), false, promise)
+    module.createPlatformPayPaymentMethod(JavaOnlyMap(), false, null, promise)
 
     val resolved = promise.resolveCalls.asChannel().tryReceive().getOrNull()
     val result = resolved?.value as ReadableMap

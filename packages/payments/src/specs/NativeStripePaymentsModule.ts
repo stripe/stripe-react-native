@@ -260,7 +260,8 @@ export interface Spec extends TurboModule {
   ): Promise<boolean>;
   createPlatformPayPaymentMethod(
     params: UnsafeObject<PlatformPay.PaymentMethodParams>,
-    usesDeprecatedTokenFlow: boolean
+    usesDeprecatedTokenFlow: boolean,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<PlatformPay.PaymentMethodResult | PlatformPay.TokenResult>;
   dismissPlatformPay(): Promise<boolean>;
   updatePlatformPaySheet(
