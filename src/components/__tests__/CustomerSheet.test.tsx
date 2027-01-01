@@ -13,6 +13,7 @@ jest.mock('../../specs/NativeStripeSdkModule', () => ({
   default: {
     initCustomerSheet: jest.fn(),
     clientSecretProviderCustomerSessionClientSecretCallback: jest.fn(),
+    customerSheetRequestCallback: jest.fn(),
   },
 }));
 
@@ -66,23 +67,33 @@ beforeEach(() => {
   jest.resetAllMocks();
   native.initCustomerSheet.mockResolvedValue({});
   native.clientSecretProviderCustomerSessionClientSecretCallback.mockResolvedValue();
+  native.customerSheetRequestCallback.mockResolvedValue();
   jest.mocked(addListener).mockImplementation((event, handler) => {
     const listener = handler as Handler;
     if (event === eventName) {
       listeners.add(listener);
     }
+    adapterListeners.set(event, handler as AdapterHandler);
     return {
       remove: () => {
         listeners.delete(listener);
+        adapterListeners.delete(event);
       },
     } as EventSubscription;
   });
 });
 
+type AdapterHandler = (event: {
+  requestId: string;
+  paymentMethodId?: string;
+}) => Promise<void>;
+const adapterListeners = new Map<string, AdapterHandler>();
+
 afterEach(async () => {
   cleanupProviders.splice(0).forEach((complete) => complete());
   await Promise.allSettled(responses.splice(0));
   listeners.clear();
+  adapterListeners.clear();
 });
 
 it.each([
@@ -199,4 +210,97 @@ it('does not send a second response when the native callback rejects', async () 
   expect(
     native.clientSecretProviderCustomerSessionClientSecretCallback
   ).toHaveBeenCalledTimes(1);
+});
+
+it('answers overlapping adapter requests with the matching request id', async () => {
+  let resolveFirst!: (value: unknown) => void;
+  let resolveSecond!: (value: unknown) => void;
+  const first = new Promise((resolve) => {
+    resolveFirst = resolve;
+  });
+  const second = new Promise((resolve) => {
+    resolveSecond = resolve;
+  });
+  await CustomerSheet.initialize({
+    merchantDisplayName: 'Test',
+    customerId: 'cus_test',
+    customerEphemeralKeySecret: 'ek_test',
+    customerAdapter: {
+      fetchPaymentMethods: jest
+        .fn()
+        .mockReturnValueOnce(first)
+        .mockReturnValueOnce(second),
+    },
+  });
+  const handler = adapterListeners.get(
+    'onCustomerAdapterFetchPaymentMethodsCallback'
+  )!;
+  const responseA = handler({ requestId: 'A' });
+  const responseB = handler({ requestId: 'B' });
+  resolveSecond([{ id: 'pm_B' }]);
+  await responseB;
+  resolveFirst([{ id: 'pm_A' }]);
+  await responseA;
+  expect(native.customerSheetRequestCallback.mock.calls).toEqual([
+    [{ requestId: 'B', paymentMethods: [{ id: 'pm_B' }] }],
+    [{ requestId: 'A', paymentMethods: [{ id: 'pm_A' }] }],
+  ]);
+});
+
+it('sends the adapter error message with the matching request id', async () => {
+  await CustomerSheet.initialize({
+    merchantDisplayName: 'Test',
+    customerId: 'cus_test',
+    customerEphemeralKeySecret: 'ek_test',
+    customerAdapter: {
+      fetchPaymentMethods: async () => {
+        throw new Error('Adapter failed');
+      },
+    },
+  });
+  await adapterListeners.get('onCustomerAdapterFetchPaymentMethodsCallback')!({
+    requestId: 'A',
+  });
+  expect(native.customerSheetRequestCallback).toHaveBeenCalledWith({
+    requestId: 'A',
+    error: 'Adapter failed',
+  });
+});
+
+it('answers attach and detach with the payment method and request id', async () => {
+  const paymentMethod = { id: 'pm_attached' };
+  await CustomerSheet.initialize({
+    merchantDisplayName: 'Test',
+    customerId: 'cus_test',
+    customerEphemeralKeySecret: 'ek_test',
+    customerAdapter: {
+      attachPaymentMethod: async () => paymentMethod as any,
+      detachPaymentMethod: async () => paymentMethod as any,
+    },
+  });
+  await adapterListeners.get('onCustomerAdapterAttachPaymentMethodCallback')!({
+    requestId: 'attach',
+    paymentMethodId: 'pm_attached',
+  });
+  await adapterListeners.get('onCustomerAdapterDetachPaymentMethodCallback')!({
+    requestId: 'detach',
+    paymentMethodId: 'pm_attached',
+  });
+  expect(native.customerSheetRequestCallback.mock.calls).toEqual([
+    [{ requestId: 'attach', paymentMethod }],
+    [{ requestId: 'detach', paymentMethod }],
+  ]);
+});
+
+it('sends a SetupIntent secret with the request id from the session provider', async () => {
+  const merchant = provider();
+  merchant.provideSetupIntentClientSecret.mockResolvedValue('seti_secret');
+  await initialize(merchant);
+  await adapterListeners.get(
+    'onCustomerSessionProviderSetupIntentClientSecret'
+  )!({ requestId: 'setup' });
+  expect(native.customerSheetRequestCallback).toHaveBeenCalledWith({
+    requestId: 'setup',
+    clientSecret: 'seti_secret',
+  });
 });

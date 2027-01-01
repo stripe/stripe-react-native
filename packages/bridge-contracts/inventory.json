@@ -49,13 +49,7 @@
   "StripeSdk.initCustomerSheet": { "family": "customer-sheet" },
   "StripeSdk.initCustomerSheet#result": { "family": "customer-sheet" },
   "StripeSdk.presentCustomerSheet": { "family": "customer-sheet" },
-  "StripeSdk.customerAdapterFetchPaymentMethodsCallback": {
-    "family": "customer-sheet"
-  },
-  "StripeSdk.customerAdapterAttachPaymentMethodCallback": {
-    "family": "customer-sheet"
-  },
-  "StripeSdk.customerAdapterDetachPaymentMethodCallback": {
+  "StripeSdk.customerSheetRequestCallback": {
     "family": "customer-sheet"
   },
   "StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback": {
@@ -64,13 +58,7 @@
   "StripePayments.initCustomerSheet": { "family": "customer-sheet" },
   "StripePayments.initCustomerSheet#result": { "family": "customer-sheet" },
   "StripePayments.presentCustomerSheet": { "family": "customer-sheet" },
-  "StripePayments.customerAdapterFetchPaymentMethodsCallback": {
-    "family": "customer-sheet"
-  },
-  "StripePayments.customerAdapterAttachPaymentMethodCallback": {
-    "family": "customer-sheet"
-  },
-  "StripePayments.customerAdapterDetachPaymentMethodCallback": {
+  "StripePayments.customerSheetRequestCallback": {
     "family": "customer-sheet"
   },
   "StripePayments.clientSecretProviderCustomerSessionClientSecretCallback": {

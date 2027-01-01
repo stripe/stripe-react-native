@@ -49,6 +49,13 @@ class ReactNativeCustomerSessionProviderTest {
       runCurrent()
       assertEquals(2, fixture.ids.size)
       assertNotEquals(fixture.ids[0], fixture.ids[1])
+      assertEquals(
+        listOf(
+          "onCustomerSessionProviderCustomerSessionClientSecret",
+          "onCustomerSessionProviderCustomerSessionClientSecret",
+        ),
+        fixture.events,
+      )
       for (index in order) {
         assertNull(fixture.respond(success(fixture.ids[index], "$index")).getMap("error"))
         runCurrent()
@@ -177,6 +184,25 @@ class ReactNativeCustomerSessionProviderTest {
   }
 
   @Test
+  fun `setup intent secret uses a request id and settles the bridge`() = providerTest {
+    val fixture = fixture()
+    val request = async { fixture.provider.provideSetupIntentClientSecret("cus_test") }
+    runCurrent()
+    assertEquals(1, fixture.ids.size)
+    assertEquals(listOf("onCustomerSessionProviderSetupIntentClientSecret"), fixture.events)
+    val promise = mock(Promise::class.java)
+    var result: ReadableMap? = null
+    doAnswer { result = it.getArgument(0); null }.`when`(promise).resolve(any())
+    fixture.module.customerSheetRequestCallback(
+      JavaOnlyMap.of("requestId", fixture.ids.single(), "clientSecret", "seti_secret"),
+      promise,
+    )
+    runCurrent()
+    assertEquals("seti_secret", request.await().getOrThrow())
+    assertNull(result?.getMap("error"))
+  }
+
+  @Test
   fun `manager destruction and module invalidation cancel requests before replacement`() = providerTest {
     for (invalidateModule in listOf(false, true)) {
       val old = fixture()
@@ -226,10 +252,11 @@ class ReactNativeCustomerSessionProviderTest {
     }
     val module: StripePaymentsModule = StripePaymentsModule(context)
     val ids = mutableListOf<String>()
+    val events = mutableListOf<String>()
     var onEmit: (String) -> Unit = {}
     private val emitter = object : DeviceEventManagerModule.RCTDeviceEventEmitter {
       override fun emit(eventName: String, data: Any?) {
-        assertEquals("onCustomerSessionProviderCustomerSessionClientSecret", eventName)
+        events.add(eventName)
         val id = (data as ReadableMap).getString("requestId")!!
         ids.add(id)
         onEmit(id)
@@ -239,8 +266,12 @@ class ReactNativeCustomerSessionProviderTest {
     val manager: CustomerSheetManager
 
     init {
-      provider = ReactNativeCustomerSessionProvider(context, CustomerSheet.IntentConfiguration.Builder().build())
       manager = CustomerSheetManager(context, JavaOnlyMap(), JavaOnlyMap(), mock(Promise::class.java))
+      provider = ReactNativeCustomerSessionProvider(
+        context,
+        CustomerSheet.IntentConfiguration.Builder().build(),
+        manager.customerSheetRequests,
+      )
       manager.customerSessionProvider = provider
       ReflectionHelpers.setField(module, "customerSheetManager", manager)
       ReflectionHelpers.getField<MutableList<StripeUIManager>>(module, "stripeUIManagers").add(manager)

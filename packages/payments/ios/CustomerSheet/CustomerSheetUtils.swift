@@ -119,7 +119,8 @@ class CustomerSheetUtils {
             customerId: customerId,
             ephemeralKeySecret: ephemeralKeySecret,
             setupIntentClientSecret: setupIntentClientSecret,
-            stripeSdk: stripeSdk
+            stripeSdk: stripeSdk,
+            requests: stripeSdk.customerSheetRequests
         )
     }
 

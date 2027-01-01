@@ -47,8 +47,8 @@ class EventEmitterCompat(
     invoke("onFinancialConnectionsEvent", value)
   }
 
-  fun emitOnCustomerAdapterFetchPaymentMethodsCallback() {
-    invoke("onCustomerAdapterFetchPaymentMethodsCallback")
+  fun emitOnCustomerAdapterFetchPaymentMethodsCallback(value: ReadableMap) {
+    invoke("onCustomerAdapterFetchPaymentMethodsCallback", value)
   }
 
   fun emitOnCustomerAdapterAttachPaymentMethodCallback(value: ReadableMap?) {
@@ -63,16 +63,16 @@ class EventEmitterCompat(
     invoke("onCustomerAdapterSetSelectedPaymentOptionCallback", value)
   }
 
-  fun emitOnCustomerAdapterFetchSelectedPaymentOptionCallback() {
-    invoke("onCustomerAdapterFetchSelectedPaymentOptionCallback")
+  fun emitOnCustomerAdapterFetchSelectedPaymentOptionCallback(value: ReadableMap) {
+    invoke("onCustomerAdapterFetchSelectedPaymentOptionCallback", value)
   }
 
-  fun emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback() {
-    invoke("onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback")
+  fun emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback(value: ReadableMap) {
+    invoke("onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback", value)
   }
 
-  fun emitOnCustomerSessionProviderSetupIntentClientSecret() {
-    invoke("onCustomerSessionProviderSetupIntentClientSecret")
+  fun emitOnCustomerSessionProviderSetupIntentClientSecret(value: ReadableMap) {
+    invoke("onCustomerSessionProviderSetupIntentClientSecret", value)
   }
 
   fun emitOnCustomerSessionProviderCustomerSessionClientSecret(value: ReadableMap) {

@@ -688,22 +688,6 @@ function checkoutAndVerticalAdapters(): typeof adapters {
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 function customerSheetAndPlatformPayAdapters(): typeof adapters {
-  const adapterCallback =
-    (
-      adapterMethod: 'attachPaymentMethod' | 'detachPaymentMethod',
-      event: string,
-      nativeMethod: string
-    ) =>
-    async ({ paymentMethod }: Record<string, any>) => {
-      await CustomerSheet.initialize({
-        customerId: 'cus_bridge_contracts',
-        customerEphemeralKeySecret: 'ek_test_bridge_contracts',
-        customerAdapter: { [adapterMethod]: async () => toJs(paymentMethod) },
-      });
-      mockListeners[event]({ paymentMethodId: 'pm_bridge_contracts' });
-      await flush();
-      return { mock: native[nativeMethod], args: [paymentMethod] };
-    };
   return {
     'StripeSdk.initCustomerSheet': async ({
       params,
@@ -719,33 +703,41 @@ function customerSheetAndPlatformPayAdapters(): typeof adapters {
       await CustomerSheet.present(toJs(params));
       return { mock: native.presentCustomerSheet, args: [params] };
     },
-    'StripeSdk.customerAdapterFetchPaymentMethodsCallback': async ({
-      paymentMethods,
-    }) => {
-      await CustomerSheet.initialize({
-        customerId: 'cus_bridge_contracts',
-        customerEphemeralKeySecret: 'ek_test_bridge_contracts',
-        customerAdapter: {
-          fetchPaymentMethods: async () => toJs(paymentMethods),
-        },
-      });
-      mockListeners.onCustomerAdapterFetchPaymentMethodsCallback({});
-      await flush();
+    'StripeSdk.customerSheetRequestCallback': async ({ response }) => {
+      const { requestId, paymentMethods, paymentMethod } = response;
+      if (paymentMethods) {
+        await CustomerSheet.initialize({
+          customerId: 'cus_bridge_contracts',
+          customerEphemeralKeySecret: 'ek_test_bridge_contracts',
+          customerAdapter: {
+            fetchPaymentMethods: async () => toJs(paymentMethods),
+          },
+        });
+        mockListeners.onCustomerAdapterFetchPaymentMethodsCallback({
+          requestId,
+        });
+        await flush();
+      } else if (paymentMethod) {
+        await CustomerSheet.initialize({
+          customerId: 'cus_bridge_contracts',
+          customerEphemeralKeySecret: 'ek_test_bridge_contracts',
+          customerAdapter: {
+            attachPaymentMethod: async () => toJs(paymentMethod),
+          },
+        });
+        mockListeners.onCustomerAdapterAttachPaymentMethodCallback({
+          requestId,
+          paymentMethodId: 'pm_bridge_contracts',
+        });
+        await flush();
+      } else {
+        await native.customerSheetRequestCallback(response);
+      }
       return {
-        mock: native.customerAdapterFetchPaymentMethodsCallback,
-        args: [paymentMethods],
+        mock: native.customerSheetRequestCallback,
+        args: [response],
       };
     },
-    'StripeSdk.customerAdapterAttachPaymentMethodCallback': adapterCallback(
-      'attachPaymentMethod',
-      'onCustomerAdapterAttachPaymentMethodCallback',
-      'customerAdapterAttachPaymentMethodCallback'
-    ),
-    'StripeSdk.customerAdapterDetachPaymentMethodCallback': adapterCallback(
-      'detachPaymentMethod',
-      'onCustomerAdapterDetachPaymentMethodCallback',
-      'customerAdapterDetachPaymentMethodCallback'
-    ),
     'StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback':
       async ({ customerSessionClientSecret }) => {
         const { requestId, customerId, clientSecret, error } =
@@ -911,13 +903,7 @@ const movedHeadlessMethods = [
   'initCustomerSheet',
   'presentCustomerSheet',
   'retrieveCustomerSheetPaymentOptionSelection',
-  'customerAdapterFetchPaymentMethodsCallback',
-  'customerAdapterAttachPaymentMethodCallback',
-  'customerAdapterDetachPaymentMethodCallback',
-  'customerAdapterSetSelectedPaymentOptionCallback',
-  'customerAdapterFetchSelectedPaymentOptionCallback',
-  'customerAdapterSetupIntentClientSecretForCustomerAttachCallback',
-  'clientSecretProviderSetupIntentClientSecretCallback',
+  'customerSheetRequestCallback',
   'clientSecretProviderCustomerSessionClientSecretCallback',
   'initLinkController',
   'presentLinkController',

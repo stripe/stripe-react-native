@@ -118,13 +118,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     var scheduleOnMain: (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
-    var fetchPaymentMethodsCallback: (([STPPaymentMethod]) -> Void)?
-    var attachPaymentMethodCallback: (() -> Void)?
-    var detachPaymentMethodCallback: (() -> Void)?
-    var setSelectedPaymentOptionCallback: (() -> Void)?
-    var fetchSelectedPaymentOptionCallback: ((CustomerPaymentOption?) -> Void)?
-    var setupIntentClientSecretForCustomerAttachCallback: ((String) -> Void)?
-    var clientSecretProviderSetupIntentClientSecretCallback: ((String) -> Void)?
+    var customerSheetRequests = CustomerSheetJsRequests()
     @MainActor var customerSessionRequests: CustomerSessionRequestRegistry?
 
     // LinkController - Private Preview
@@ -159,9 +153,24 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     @objc public func invalidateCustomerSessionRequests() {
         DispatchQueue.main.async {
+            self.customerSheetRequests.failAll("CustomerSheet was destroyed.")
             self.customerSessionRequests?.invalidate()
             self.customerSessionRequests = nil
         }
+    }
+
+    func askCustomerSheetJs(
+        _ requests: CustomerSheetJsRequests,
+        _ emit: @escaping (String) -> Void
+    ) async throws -> NSDictionary {
+        let requestId = UUID().uuidString
+        let waiter = try requests.begin(requestId)
+        emit(requestId)
+        let response = try await waiter.value()
+        if let error = response["error"] as? String {
+            throw NSError(domain: "StripeReactNative", code: 0, userInfo: [NSLocalizedDescriptionKey: error])
+        }
+        return response
     }
 
     @objc public func invalidateCheckoutControllers() {

@@ -3,6 +3,9 @@ package com.reactnativestripesdk
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.UnexpectedNativeTypeException
+import com.reactnativestripesdk.customersheet.CustomerSheetRequestStore
+import com.reactnativestripesdk.customersheet.CustomerSheetRequests
 import com.stripe.android.customersheet.CustomerSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -12,10 +15,10 @@ import java.util.concurrent.ConcurrentHashMap
 class ReactNativeCustomerSessionProvider(
   val context: ReactApplicationContext,
   val intentConfiguration: CustomerSheet.IntentConfiguration,
+  private val requests: CustomerSheetRequestStore,
 ) : CustomerSheet.CustomerSessionProvider() {
   private val stripePaymentsModule = context.getNativeModule(StripePaymentsModule::class.java)
 
-  internal var provideSetupIntentClientSecretCallback: CompletableDeferred<String>? = null
   private val pendingCustomerSessions =
     ConcurrentHashMap<String, CompletableDeferred<CustomerSheet.CustomerSessionClientSecret>>()
   private var isInvalidated = false
@@ -23,14 +26,30 @@ class ReactNativeCustomerSessionProvider(
   override suspend fun intentConfiguration(): Result<CustomerSheet.IntentConfiguration> =
     Result.success(intentConfiguration)
 
-  override suspend fun provideSetupIntentClientSecret(customerId: String): Result<String> {
-    CompletableDeferred<String>().also {
-      provideSetupIntentClientSecretCallback = it
-      stripePaymentsModule?.eventEmitter?.emitOnCustomerSessionProviderSetupIntentClientSecret()
-      val resultFromJavascript = it.await()
-      return Result.success(resultFromJavascript)
+  override suspend fun provideSetupIntentClientSecret(customerId: String): Result<String> =
+    try {
+      val response =
+        CustomerSheetRequests.ask(requests) { requestId ->
+          stripePaymentsModule?.eventEmitter?.emitOnCustomerSessionProviderSetupIntentClientSecret(
+            Arguments.createMap().apply { putString("requestId", requestId) },
+          )
+        }
+      response.getString("error")?.let { return Result.failure(IllegalStateException(it)) }
+      val clientSecret = response.getString("clientSecret")
+      if (clientSecret.isNullOrEmpty()) {
+        Result.failure(IllegalStateException("Missing SetupIntent client secret"))
+      } else {
+        Result.success(clientSecret)
+      }
+    } catch (error: CallbackRegistryException) {
+      Result.failure(error)
+    } catch (error: kotlinx.coroutines.CancellationException) {
+      Result.failure(error)
+    } catch (error: UnexpectedNativeTypeException) {
+      Result.failure(error)
+    } catch (error: ClassCastException) {
+      Result.failure(error)
     }
-  }
 
   override suspend fun providesCustomerSessionClientSecret(): Result<CustomerSheet.CustomerSessionClientSecret> {
     val requestId = UUID.randomUUID().toString()
