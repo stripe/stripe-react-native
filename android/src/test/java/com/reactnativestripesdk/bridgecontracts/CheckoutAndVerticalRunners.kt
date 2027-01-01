@@ -211,7 +211,8 @@ internal object CheckoutAndVerticalRunners {
     val recording = recordingLinkController()
     val manager = LinkControllerManager(context, BridgeRunners.PUBLISHABLE_KEY, null)
     setPrivateField(manager, "linkController", recording.controller)
-    manager.configure(JavaOnlyMap.of("merchantDisplayName", "Bridge Contracts, Inc."), FakePromise())
+    val configured = FakePromise()
+    manager.configure(JavaOnlyMap.of("merchantDisplayName", "Bridge Contracts, Inc."), configured::resolve)
     shadowOf(Looper.getMainLooper()).idle()
     module = StripeSdkModule(context)
     paymentsModule = StripePaymentsModule(context)
@@ -595,7 +596,7 @@ internal object CheckoutAndVerticalRunners {
     val manager = LinkControllerManager(context, BridgeRunners.PUBLISHABLE_KEY, null)
     setPrivateField(manager, "linkController", controller)
     val promise = FakePromise()
-    manager.configure(params, promise)
+    manager.configure(params, promise::resolve)
     shadowOf(Looper.getMainLooper()).idle()
     val configuration =
       mockingDetails(controller).invocations.singleOrNull { it.method.name.startsWith("configure") }?.arguments?.first()

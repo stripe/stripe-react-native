@@ -90,6 +90,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     var linkController: LinkControllerBridging?
     var linkControllerEmail: String?
     var linkControllerPhone: String?
+    var cancelLinkControllerInit: (() -> Void)?
+    var linkControllerPresentResolver: RCTPromiseResolveBlock?
+    var linkControllerConfirmResolver: RCTPromiseResolveBlock?
     var createLinkController: (
         LinkAppearance?,
         LinkConfiguration,

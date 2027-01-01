@@ -97,6 +97,7 @@ class StripePaymentsModule(
   private var paymentSheetManager: PaymentSheetManager? = null
   private var customerSheetManager: CustomerSheetManager? = null
   private var linkControllerManager: LinkControllerManager? = null
+  private var pendingLinkControllerManager: LinkControllerManager? = null
   private var createPlatformPayPaymentMethodPromise: Promise? = null
   private var platformPayLauncher: GooglePayRequestLauncher? = null
   private var googlePayLauncherManager: GooglePayLauncherManager? = null
@@ -133,9 +134,11 @@ class StripePaymentsModule(
       checkoutControllers.clear()
       controllers.forEach { it.destroy() }
     }
-    linkControllerManager?.destroy()
-    linkControllerManager = null
     UiThreadUtil.runOnUiThread {
+      linkControllerManager?.destroy()
+      linkControllerManager = null
+      pendingLinkControllerManager?.destroy()
+      pendingLinkControllerManager = null
       platformPayLauncher?.destroy()
       platformPayLauncher = null
       createPlatformPayPaymentMethodPromise = null
@@ -1742,13 +1745,53 @@ class StripePaymentsModule(
     if (!bindClientOrResolveMissing(promise)) {
       return
     }
-    linkControllerManager?.destroy()
-    linkControllerManager = LinkControllerManager(
-      context = reactApplicationContext,
-      publishableKey = publishableKey,
-      stripeAccountId = stripeAccountId,
-    )
-    linkControllerManager?.configure(params, promise)
+    UiThreadUtil.runOnUiThread {
+      if (params.getString("merchantDisplayName") == null) {
+        promise.resolve(createError(ErrorType.Failed.toString(), "merchantDisplayName is required."))
+        return@runOnUiThread
+      }
+      // Configure into a pending manager. The previous manager stays current until
+      // this init succeeds, and a newer init destroys this one before it can publish.
+      val pending = LinkControllerManager(
+        context = reactApplicationContext,
+        publishableKey = publishableKey,
+        stripeAccountId = stripeAccountId,
+      )
+      val previousPending = pendingLinkControllerManager
+      pendingLinkControllerManager = pending
+      previousPending?.destroy()
+      pending.configure(params) { value ->
+        finishLinkControllerInit(pending, value, promise)
+      }
+    }
+  }
+
+  private fun finishLinkControllerInit(
+    pending: LinkControllerManager,
+    value: Any?,
+    promise: Promise,
+  ) {
+    if (pendingLinkControllerManager === pending) {
+      if (linkControllerConfigured(value)) {
+        val previous = linkControllerManager
+        if (previous !== pending) {
+          previous?.destroy()
+        }
+        linkControllerManager = pending
+        if (pendingLinkControllerManager === pending) {
+          pendingLinkControllerManager = null
+        }
+      } else {
+        pendingLinkControllerManager = null
+        pending.destroy()
+      }
+    }
+    promise.resolve(value)
+  }
+
+  private fun linkControllerConfigured(value: Any?): Boolean {
+    val map = value as? ReadableMap ?: return false
+    return !map.hasKey("error")
   }
 
   @ReactMethod
@@ -1780,7 +1823,9 @@ class StripePaymentsModule(
       promise.resolve(createError(ErrorType.Failed.toString(), "clientSecret is required."))
       return
     }
-    manager.confirmSetupIntent(clientSecret, promise)
+    UiThreadUtil.runOnUiThread {
+      manager.confirmSetupIntent(clientSecret, promise)
+    }
   }
 
   companion object {
