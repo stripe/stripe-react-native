@@ -5,7 +5,7 @@
   "expect": {
     "shared": {
       "result.error.code": "Failed",
-      "result.error.message": "LinkController has not been initialized. Call initLinkController first.",
+      "result.error.message": "LinkController has not been initialized. Call initLinkController or createLinkController first.",
       "completed.paymentMethod.id": "pm_bridge_contracts",
       "completed.paymentMethod.paymentMethodType": "Card",
       "completed.paymentMethod.livemode": false,

@@ -27,7 +27,7 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal const val LINK_CONTROLLER_NOT_INITIALIZED_ERROR =
-    "LinkController has not been initialized. Call initLinkController first."
+    "LinkController has not been initialized. Call initLinkController or createLinkController first."
 
 internal const val LINK_CONTROLLER_DESTROYED_ERROR = "LinkController was destroyed."
 

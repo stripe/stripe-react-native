@@ -170,6 +170,42 @@ Old: `createPlatformPayPaymentMethod(params)` from `@stripe/stripe-react-native`
 
 New: `createPlatformPayPaymentMethod(client, params)` and `useCreatePlatformPayPaymentMethod({ client? })` from `@stripe/react-native-payments`. Pass the installed client. The native Platform Pay methods do not take a per-call client yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first. Success returns `{ paymentMethod, shippingContact? }`. A cancel throws `CanceledError`. Other failures throw `StripeError`. The hook `status` is `idle`, `loading`, or `error`, returns to `idle` after success, and returns to `idle` after a cancel. Calls that use `supportsCouponCode` or `couponCode` stay on the root package for now.
 
+### Link Controller
+
+Old: `initLinkController`, `presentLinkController`, and `confirmLinkControllerSetupIntent` from `@stripe/stripe-react-native`. A failed init, present, or confirm resolves `{ error }`. `useLinkController()` returns `{ loading, initLinkController, presentLinkController, confirmLinkControllerSetupIntent }`.
+
+New: `createLinkController(client, config)` and `useLinkController({ getConfiguration, client? })` from `@stripe/react-native-payments`. Create and present run on the client passed in and do not install that client. `confirmSetupIntent` needs that client to be the installed one, because the native SDKs confirm with the installed client. Mount a root `StripeClientProvider` or call `installStripeClient` with that client first. A different client fails with `stripeErrorCode: 'client_mismatch'`. `createLinkController` throws `StripeError` if configuration fails. `present` resolves `{ status: 'completed', paymentMethod, paymentMethodPreview? }`, `{ status: 'canceled' }`, or `{ status: 'failed', error }`. `confirmSetupIntent` resolves `{ status: 'completed' }`, `{ status: 'canceled' }`, or `{ status: 'failed', error }`. A cancel is `canceled`, not an error. `confirmSetupIntent` confirms with the payment method from the last completed `present()`.
+
+```tsx
+import {
+  createStripeClient,
+  installStripeClient,
+} from '@stripe/react-native-core';
+import { createLinkController } from '@stripe/react-native-payments';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+await installStripeClient(client);
+
+const link = await createLinkController(client, {
+  merchantDisplayName: 'Example Ltd.',
+  email: 'jenny@example.com',
+});
+
+const presented = await link.present();
+const confirmed = await link.confirmSetupIntent('seti_..._secret_...');
+await link.destroy();
+```
+
+A missing `merchantDisplayName` throws `FailedError` with `merchantDisplayName is required.` One controller is live, across clients. Creating another destroys the previous controller. `present` and `confirmSetupIntent` on a destroyed controller, and on a controller replaced by another `createLinkController` call, resolve `{ status: 'failed', error }`. `destroy()` releases the native controller and answers an open present or confirm. Destroying an old controller does not release a newer one. Use this API or the root Link Controller functions, not both: they share one native controller.
+
+`useLinkController` reports `status` of `loading`, `ready`, or `error`. The status type also includes `idle`, which this hook does not report. The hook creates the controller when it mounts and destroys that controller when it unmounts. Pass `{ client }`, or mount `StripeClientProvider`. While the hook is not ready, `present` and `confirmSetupIntent` resolve `{ status: 'failed', error }`.
+
+`initLinkController`, `presentLinkController`, `confirmLinkControllerSetupIntent`, and the `loading` flag are not part of the 1.0 payments API.
+
+`createLinkController`, `useLinkController`, and `LinkAppearance` are in preview and may be removed. They have no effect unless the Stripe account is enrolled in the preview.
+
+`@stripe/stripe-react-native` still exposes `initLinkController`, `presentLinkController`, `confirmLinkControllerSetupIntent`, and `useLinkController` until an app switches imports.
+
 ### Preview native APIs this release uses
 
 This release uses native preview / SPI surfaces that the pinned SDKs already expose:
@@ -177,6 +213,7 @@ This release uses native preview / SPI surfaces that the pinned SDKs already exp
 - Checkout session / controller paths: Android `@CheckoutSessionPreview`.
 - iOS `@_spi(ReactNativeSDK)` for core and payments bridge APIs that Stripe has opened for React Native.
 - iOS `@_spi(PaymentMethodMessagingElementPreview)` for the Payment Method Messaging element.
+- iOS `@_spi(LinkControllerPreview)` and Android `@LinkControllerPreview` for Link Controller.
 - iOS `@_spi(CryptoOnrampAlpha)` for Crypto Onramp.
 
 These can change in a native SDK update. This list matches stripe-ios 27.2.0 and stripe-android 24.3.0.

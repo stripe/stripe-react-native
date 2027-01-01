@@ -111,3 +111,25 @@ export type {
   UseCustomerSheetOptions,
   UseCustomerSheetResult,
 } from './useCustomerSheet';
+export { createLinkController } from './linkController';
+export { useLinkController } from './useLinkController';
+export type {
+  LinkAppearance,
+  LinkColors,
+  LinkPrimaryButton,
+  LinkStyle,
+} from './types/linkAppearance';
+export type {
+  LinkBillingDetailsCollectionConfiguration,
+  LinkConfirmResult,
+  LinkController,
+  LinkControllerConfiguration,
+  LinkPaymentMethodPreview,
+  LinkPaymentMethodType,
+  LinkPresentResult,
+} from './linkController';
+export type {
+  LinkControllerHookStatus,
+  UseLinkControllerOptions,
+  UseLinkControllerResult,
+} from './useLinkController';

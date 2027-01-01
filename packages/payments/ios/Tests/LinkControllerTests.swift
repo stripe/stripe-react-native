@@ -7,10 +7,110 @@ import XCTest
 
 @MainActor
 final class LinkControllerTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        _ = StripeClientHolder.installProcess(
+            .init(publishableKey: "pk_test_link", stripeAccountId: nil),
+            urlScheme: nil,
+            merchantIdentifier: nil
+        )
+    }
+
+    override func tearDown() {
+        StripeClientHolder.clear()
+        super.tearDown()
+    }
+
+    func test_passedClientCreatesTheControllerWithThatApiClient() {
+        let sdk = StripeSdkImpl()
+        var usedClient: STPAPIClient?
+        sdk.createLinkController = { apiClient, _, _, completion in
+            usedClient = apiClient
+            completion(.success(RecordingLinkController()))
+        }
+        var result: NSDictionary?
+        sdk.initLinkController(
+            ["merchantDisplayName": "Example"],
+            client: ["publishableKey": "pk_call_link", "stripeAccountId": "acct_call"],
+            resolver: { result = $0 as? NSDictionary },
+            rejecter: { _, _, _ in }
+        )
+        waitUntil { result != nil }
+        XCTAssertNil(result?["error"])
+        XCTAssertEqual(usedClient?.publishableKey, "pk_call_link")
+        XCTAssertEqual(usedClient?.stripeAccount, "acct_call")
+    }
+
+    func test_confirmWithADifferentClientResolvesClientMismatch() {
+        let sdk = StripeSdkImpl()
+        sdk.linkController = HangingLinkController()
+        var result: NSDictionary?
+        sdk.confirmLinkControllerSetupIntent(
+            ["clientSecret": "seti_123_secret_456"],
+            client: ["publishableKey": "pk_other_link"],
+            resolver: { result = $0 as? NSDictionary },
+            rejecter: { _, _, _ in }
+        )
+        waitUntil { result != nil }
+        XCTAssertEqual((result?["error"] as? NSDictionary)?["stripeErrorCode"] as? String, "client_mismatch")
+        XCTAssertNil(sdk.linkControllerConfirmResolver)
+    }
+
+    func test_destroyLeavesAPendingInitAlone() {
+        let sdk = StripeSdkImpl()
+        sdk.linkController = RecordingLinkController()
+        var completion: ((Result<LinkControllerBridging, Error>) -> Void)?
+        sdk.createLinkController = { _, _, _, done in
+            completion = done
+        }
+        var initResult: NSDictionary?
+        sdk.initLinkController(
+            ["merchantDisplayName": "Next"],
+            client: ["publishableKey": "pk_test_link"],
+            resolver: { initResult = $0 as? NSDictionary },
+            rejecter: { _, _, _ in }
+        )
+        waitUntil { completion != nil }
+
+        var destroyed = false
+        sdk.destroyLinkController({ _ in destroyed = true }, rejecter: { _, _, _ in })
+        XCTAssertTrue(destroyed)
+        XCTAssertNil(sdk.linkController)
+
+        let next = RecordingLinkController()
+        completion?(.success(next))
+        waitUntil { initResult != nil }
+        XCTAssertNil(initResult?["error"])
+        XCTAssertTrue(sdk.linkController === next)
+    }
+
+    func test_destroySettlesAnOpenPresentAndClearsTheController() {
+        let sdk = StripeSdkImpl()
+        let controller = HangingLinkController()
+        sdk.linkController = controller
+        var presentResult: NSDictionary?
+        sdk.presentLinkController {
+            presentResult = $0 as? NSDictionary
+        } rejecter: { _, _, _ in }
+        let started = expectation(description: "present started")
+        DispatchQueue.main.async {
+            if controller.presentCompletion != nil {
+                started.fulfill()
+            }
+        }
+        wait(for: [started], timeout: 1)
+
+        var destroyed = false
+        sdk.destroyLinkController({ _ in destroyed = true }, rejecter: { _, _, _ in })
+        XCTAssertTrue(destroyed)
+        XCTAssertEqual((presentResult?["error"] as? NSDictionary)?["message"] as? String, "LinkController was destroyed.")
+        XCTAssertNil(sdk.linkController)
+    }
+
     func test_olderInitDoesNotReplaceANewerController() {
         let sdk = StripeSdkImpl()
         var completions: [(Result<LinkControllerBridging, Error>) -> Void] = []
-        sdk.createLinkController = { _, _, completion in
+        sdk.createLinkController = { _, _, _, completion in
             completions.append(completion)
         }
 
@@ -18,11 +118,13 @@ final class LinkControllerTests: XCTestCase {
         var secondResult: NSDictionary?
         sdk.initLinkController(
             ["merchantDisplayName": "First"],
+            client: ["publishableKey": "pk_test_link"],
             resolver: { firstResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
         sdk.initLinkController(
             ["merchantDisplayName": "Second"],
+            client: ["publishableKey": "pk_test_link"],
             resolver: { secondResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -46,13 +148,14 @@ final class LinkControllerTests: XCTestCase {
     func test_invalidateDropsALateInitResult() {
         let sdk = StripeSdkImpl()
         var completion: ((Result<LinkControllerBridging, Error>) -> Void)?
-        sdk.createLinkController = { _, _, done in
+        sdk.createLinkController = { _, _, _, done in
             completion = done
         }
 
         var result: NSDictionary?
         sdk.initLinkController(
             ["merchantDisplayName": "Example"],
+            client: ["publishableKey": "pk_test_link"],
             resolver: { result = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -80,6 +183,7 @@ final class LinkControllerTests: XCTestCase {
         }
         sdk.confirmLinkControllerSetupIntent(
             ["clientSecret": "seti_123_secret_456"],
+            client: nil,
             resolver: { confirmResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -135,12 +239,14 @@ final class LinkControllerTests: XCTestCase {
 
         sdk.confirmLinkControllerSetupIntent(
             ["clientSecret": "seti_123_secret_456"],
+            client: nil,
             resolver: { _ in },
             rejecter: { _, _, _ in }
         )
         var second: NSDictionary?
         sdk.confirmLinkControllerSetupIntent(
             ["clientSecret": "seti_123_secret_456"],
+            client: nil,
             resolver: { second = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -164,6 +270,7 @@ final class LinkControllerTests: XCTestCase {
         } rejecter: { _, _, _ in }
         sdk.confirmLinkControllerSetupIntent(
             ["clientSecret": "seti_123_secret_456"],
+            client: nil,
             resolver: { confirmResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -177,12 +284,13 @@ final class LinkControllerTests: XCTestCase {
         wait(for: [started], timeout: 1)
 
         var completions: [(Result<LinkControllerBridging, Error>) -> Void] = []
-        sdk.createLinkController = { _, _, completion in
+        sdk.createLinkController = { _, _, _, completion in
             completions.append(completion)
         }
         var initResult: NSDictionary?
         sdk.initLinkController(
             ["merchantDisplayName": "Next"],
+            client: ["publishableKey": "pk_test_link"],
             resolver: { initResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -274,6 +382,7 @@ final class LinkControllerTests: XCTestCase {
         var firstResult: NSDictionary?
         sdk.confirmLinkControllerSetupIntent(
             ["clientSecret": "seti_123_secret_456"],
+            client: nil,
             resolver: {
                 firstCount += 1
                 firstResult = $0 as? NSDictionary
@@ -301,6 +410,7 @@ final class LinkControllerTests: XCTestCase {
         var secondResult: NSDictionary?
         sdk.confirmLinkControllerSetupIntent(
             ["clientSecret": "seti_789_secret_012"],
+            client: nil,
             resolver: { secondResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )

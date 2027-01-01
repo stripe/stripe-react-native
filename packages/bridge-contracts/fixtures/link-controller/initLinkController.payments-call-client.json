@@ -1,0 +1,21 @@
+{
+  "method": "StripePayments.initLinkController",
+  "description": "initLinkController with a call client that differs from the installed client. Both platforms configure Link with that client's publishable key and account.",
+  "input": {
+    "params": {
+      "merchantDisplayName": "Bridge Contracts, Inc."
+    },
+    "client": {
+      "publishableKey": "pk_test_link_call",
+      "stripeAccountId": "acct_link_call"
+    }
+  },
+  "expect": {
+    "shared": {
+      "publishableKey": "pk_test_link_call",
+      "stripeAccountId": "acct_link_call",
+      "result": "$present",
+      "result.error": null
+    }
+  }
+}

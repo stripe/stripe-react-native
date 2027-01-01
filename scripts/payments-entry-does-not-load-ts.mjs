@@ -163,6 +163,8 @@ for (const name of [
   'createPaymentMethod',
   'createTokenForCVCUpdate',
   'createPlatformPayPaymentMethod',
+  'createLinkController',
+  'useLinkController',
   'useConfirmPayment',
   'useConfirmSetupIntent',
   'useHandleNextAction',

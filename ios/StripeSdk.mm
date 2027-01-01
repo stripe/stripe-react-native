@@ -561,7 +561,7 @@ RCT_EXPORT_METHOD(initLinkController:(nonnull NSDictionary *)params
                             resolve:(nonnull RCTPromiseResolveBlock)resolve
                              reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripePaymentsSdkImpl.shared initLinkController:params resolver:resolve rejecter:reject];
+  [StripePaymentsSdkImpl.shared initLinkController:params client:nil resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(presentLinkController:(nonnull RCTPromiseResolveBlock)resolve
@@ -574,7 +574,7 @@ RCT_EXPORT_METHOD(confirmLinkControllerSetupIntent:(nonnull NSDictionary *)param
                                            resolve:(nonnull RCTPromiseResolveBlock)resolve
                                             reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripePaymentsSdkImpl.shared confirmLinkControllerSetupIntent:params resolver:resolve rejecter:reject];
+  [StripePaymentsSdkImpl.shared confirmLinkControllerSetupIntent:params client:nil resolver:resolve rejecter:reject];
 }
 
 /* clang-format on */

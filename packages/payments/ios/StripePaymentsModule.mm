@@ -341,10 +341,17 @@ RCT_EXPORT_METHOD(clientSecretProviderCustomerSessionClientSecretCallback:(nonnu
 // LinkController - Private Preview
 
 RCT_EXPORT_METHOD(initLinkController:(nonnull NSDictionary *)params
+                             client:(nullable NSDictionary *)client
                             resolve:(nonnull RCTPromiseResolveBlock)resolve
                              reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripePaymentsSdkImpl.shared initLinkController:params resolver:resolve rejecter:reject];
+  [StripePaymentsSdkImpl.shared initLinkController:params client:client resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(destroyLinkController:(nonnull RCTPromiseResolveBlock)resolve
+                                reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared destroyLinkController:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(presentLinkController:(nonnull RCTPromiseResolveBlock)resolve
@@ -354,10 +361,11 @@ RCT_EXPORT_METHOD(presentLinkController:(nonnull RCTPromiseResolveBlock)resolve
 }
 
 RCT_EXPORT_METHOD(confirmLinkControllerSetupIntent:(nonnull NSDictionary *)params
+                                           client:(nullable NSDictionary *)client
                                            resolve:(nonnull RCTPromiseResolveBlock)resolve
                                             reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripePaymentsSdkImpl.shared confirmLinkControllerSetupIntent:params resolver:resolve rejecter:reject];
+  [StripePaymentsSdkImpl.shared confirmLinkControllerSetupIntent:params client:client resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(createEmbeddedPaymentElement:(nonnull NSDictionary *)intentConfig

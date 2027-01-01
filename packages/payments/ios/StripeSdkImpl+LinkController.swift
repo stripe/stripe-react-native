@@ -28,22 +28,27 @@ import UIKit
 extension LinkController: LinkControllerBridging {}
 
 extension StripeSdkImpl {
-    @objc(initLinkController:resolver:rejecter:)
+    @objc(initLinkController:client:resolver:rejecter:)
     public func initLinkController(
         _ params: NSDictionary,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
         runOnMain { [weak self] in
-            self?.startInitLinkController(params, resolver: resolve, rejecter: reject)
+            self?.startInitLinkController(params, client: client, resolver: resolve, rejecter: reject)
         }
     }
 
     private func startInitLinkController(
         _ params: NSDictionary,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
+        guard let apiClient = apiClientForCall(client, resolve: resolve) else {
+            return
+        }
         let email = params["email"] as? String
         let phoneNumber = params["phoneNumber"] as? String
         let (configuration, appearance) = Self.buildLinkConfiguration(params)
@@ -53,7 +58,7 @@ extension StripeSdkImpl {
         cancelLinkControllerInit?()
         var cancelled = false
         cancelLinkControllerInit = { cancelled = true }
-        createLinkController(appearance, configuration) { [weak self] result in
+        createLinkController(apiClient, appearance, configuration) { [weak self] result in
             self?.runOnMain {
                 // A newer init owns the controller. Publishing this result would
                 // replace it, including email and phone captured for that newer init.
@@ -84,6 +89,27 @@ extension StripeSdkImpl {
         } else {
             DispatchQueue.main.async(execute: work)
         }
+    }
+
+    @objc public func destroyLinkController(
+        _ resolve: @escaping RCTPromiseResolveBlock,
+        rejecter _: @escaping RCTPromiseRejectBlock
+    ) {
+        let destroy = { [weak self] in
+            guard let self else { return }
+            // Release only the published controller. A newer load may still be
+            // in flight, and invalidate is what clears that load.
+            self.settleOpenLinkCalls()
+            self.linkController = nil
+            self.linkControllerEmail = nil
+            self.linkControllerPhone = nil
+        }
+        if Thread.isMainThread {
+            destroy()
+        } else {
+            DispatchQueue.main.async(execute: destroy)
+        }
+        resolve(nil)
     }
 
     @objc public func invalidateLinkController() {
@@ -163,7 +189,7 @@ extension StripeSdkImpl {
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
         guard let controller = linkController else {
-            resolve(Errors.createError(ErrorType.Failed, "LinkController has not been initialized. Call initLinkController first."))
+            resolve(Errors.createError(ErrorType.Failed, "LinkController has not been initialized. Call initLinkController or createLinkController first."))
             return
         }
         if linkControllerPresentResolver != nil {
@@ -208,29 +234,34 @@ extension StripeSdkImpl {
         }
     }
 
-    @objc(confirmLinkControllerSetupIntent:resolver:rejecter:)
+    @objc(confirmLinkControllerSetupIntent:client:resolver:rejecter:)
     public func confirmLinkControllerSetupIntent(
         _ params: NSDictionary,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
         runOnMain { [weak self] in
-            self?.startConfirmLinkControllerSetupIntent(params, resolver: resolve, rejecter: reject)
+            self?.startConfirmLinkControllerSetupIntent(params, client: client, resolver: resolve, rejecter: reject)
         }
     }
 
     private func startConfirmLinkControllerSetupIntent(
         _ params: NSDictionary,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
+        if client != nil, rejectIfConfirmClientCannotRun(client, surface: "confirmLinkControllerSetupIntent", resolve: resolve) {
+            return
+        }
         guard let clientSecret = params["clientSecret"] as? String else {
             resolve(Errors.createError(ErrorType.Failed, "clientSecret is required."))
             return
         }
 
         guard let controller = linkController else {
-            resolve(Errors.createError(ErrorType.Failed, "LinkController has not been initialized. Call initLinkController first."))
+            resolve(Errors.createError(ErrorType.Failed, "LinkController has not been initialized. Call initLinkController or createLinkController first."))
             return
         }
         if linkControllerConfirmResolver != nil {
