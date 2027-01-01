@@ -690,6 +690,18 @@ export default function HomeScreen() {
             </View>
           </>
         </Collapse>
+        <Collapse title="Payments messaging">
+          <>
+            <View style={styles.buttonContainer}>
+              <Button
+                title="Payments hook"
+                onPress={() => {
+                  navigation.navigate('PaymentsMessagingElementScreen');
+                }}
+              />
+            </View>
+          </>
+        </Collapse>
       </StripeClientProvider>
       <View style={styles.infoContainer}>
         <Text style={styles.infoText}>
