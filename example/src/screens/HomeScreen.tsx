@@ -702,6 +702,18 @@ export default function HomeScreen() {
             </View>
           </>
         </Collapse>
+        <Collapse title="Payments Platform Pay">
+          <>
+            <View style={styles.buttonContainer}>
+              <Button
+                title="Save wallet"
+                onPress={() => {
+                  navigation.navigate('PaymentsPlatformPayScreen');
+                }}
+              />
+            </View>
+          </>
+        </Collapse>
       </StripeClientProvider>
       <View style={styles.infoContainer}>
         <Text style={styles.infoText}>

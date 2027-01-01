@@ -3,6 +3,7 @@ import * as CardFieldInput from './types/cardFieldInput';
 import * as CardFormView from './types/cardFormView';
 import * as AuBECSDebitFormComponent from './types/auBecsDebitForm';
 import * as PaymentMethod from './types/paymentMethod';
+import * as PlatformPay from './types/platformPay';
 import * as SetupIntent from './types/setupIntent';
 import {
   default as NativeCardField,
@@ -20,7 +21,7 @@ import {
   type NativeProps as NativeEmbeddedPaymentElementProps,
 } from './specs/NativeEmbeddedPaymentElement';
 
-export { PaymentIntent, PaymentMethod, SetupIntent };
+export { PaymentIntent, PaymentMethod, PlatformPay, SetupIntent };
 export {
   confirmPayment,
   confirmSetupIntent,
@@ -31,6 +32,8 @@ export {
   createPaymentMethod,
   createTokenForCVCUpdate,
 } from './headless';
+export { createPlatformPayPaymentMethod } from './platformPay';
+export type { PlatformPayPaymentMethod } from './platformPay';
 export {
   useConfirmPayment,
   useConfirmSetupIntent,
@@ -38,6 +41,7 @@ export {
   useHandleNextActionForSetup,
   useCreatePaymentMethod,
   useCreateTokenForCVCUpdate,
+  useCreatePlatformPayPaymentMethod,
 } from './hooks';
 export type { HeadlessOptions, HeadlessStatus } from './hooks';
 export { default as NativeAuBECSDebitForm } from './specs/NativeAuBECSDebitForm';

@@ -74,8 +74,8 @@ public class ApplePayUtils {
         }
 
         paymentRequest.shippingType = ApplePayUtils.getShippingTypeFrom(string: params["shippingType"] as? String)
-        if let supportedCountries = params["supportedCountries"] as? Set<String> {
-            paymentRequest.supportedCountries = supportedCountries
+        if let supportedCountries = params["supportedCountries"] as? [String] {
+            paymentRequest.supportedCountries = Set(supportedCountries)
         }
         if #available(iOS 15.0, *) {
             if params["supportsCouponCode"] as? Bool == true {

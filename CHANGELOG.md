@@ -23,9 +23,14 @@
 * [Added] `confirmPayment` and `confirmSetupIntent` accept `returnURL` on both platforms; iOS sends `iosUrlScheme://safepay` when `returnURL` is empty or missing and `iosUrlScheme` is set, and sends no return URL when `iosUrlScheme` is unset.
 * [Added] `@stripe/react-native-payments` exports `createPaymentMethodMessaging` and `PaymentMethodMessagingElement`, which apps mount with the controller after installing a client with a root `StripeClientProvider` or `installStripeClient`.
 * [Added] `@stripe/react-native-payments` exports `usePaymentMethodMessaging`, which loads Payment Method Messaging for `PaymentMethodMessagingElement` and reloads it with `reload()`.
+* [Added] `@stripe/react-native-payments` exports `createPlatformPayPaymentMethod` and `useCreatePlatformPayPaymentMethod`, which present Apple Pay or Google Pay and return a PaymentMethod without confirming an intent. Pass the installed client: native Platform Pay does not take a per-call client yet.
 
 **Fixes**
 
+* [Fixed] iOS: a second `createPlatformPayPaymentMethod` or `createPlatformPayToken` while Apple Pay is open, and `createPlatformPayPaymentMethod` while `confirmPlatformPay` is open or the other way round, now fails with `Apple Pay is already in progress` instead of replacing the first call.
+* [Fixed] iOS: `dismissPlatformPay` now settles an open `createPlatformPayPaymentMethod` promise as canceled.
+* [Fixed] iOS: `createPlatformPayPaymentMethod` and `createPlatformPayToken` called while another screen is closing now open Apple Pay after that screen has closed. Before, the sheet did not open and the promise never settled.
+* [Fixed] iOS: Apple Pay now applies `supportedCountries` from JavaScript for `createPlatformPayPaymentMethod`, `confirmPlatformPay`, and onramp Apple Pay.
 * [Fixed] Android: Address Sheet uses the publishable key of the Stripe client installed when the sheet opens.
 * [Fixed] Android: Address Sheet reports a missing activity instead of failing silently, and applies props from the same commit before presenting.
 * [Fixed] iOS: Address Sheet reports that Stripe has not been initialized when the process client is missing, even if a previous publishable key is still set.

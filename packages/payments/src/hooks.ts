@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  CanceledError,
   FailedError,
   useStripeClient,
   type StripeClient,
@@ -13,8 +14,13 @@ import {
   handleNextActionForSetup,
 } from './headless';
 import { asError } from './internal/useNativeController';
+import {
+  createPlatformPayPaymentMethod,
+  type PlatformPayPaymentMethod,
+} from './platformPay';
 import type * as PaymentIntent from './types/paymentIntent';
 import type * as PaymentMethod from './types/paymentMethod';
+import type { PaymentMethodParams } from './types/platformPay';
 import type * as SetupIntent from './types/setupIntent';
 
 /**
@@ -27,7 +33,8 @@ import type * as SetupIntent from './types/setupIntent';
  * hook fails at once. A call from another hook can report `error` while the
  * first is open, because native allows one open confirmation across
  * `confirmPayment`, `confirmSetupIntent`, `handleNextAction` and
- * `handleNextActionForSetup`.
+ * `handleNextActionForSetup`. `useCreatePlatformPayPaymentMethod` returns to
+ * `idle` after a cancel.
  */
 export type HeadlessStatus = 'idle' | 'loading' | 'error';
 
@@ -36,16 +43,22 @@ export type HeadlessStatus = 'idle' | 'loading' | 'error';
  */
 export type HeadlessOptions = {
   /**
-   * Confirm and next-action hooks run on the client passed in on Android. On iOS they use the installed client, so mount a root `StripeClientProvider` or call `installStripeClient` first. A different client, or a drifted `STPAPIClient.shared`, fails with `stripeErrorCode: 'client_mismatch'`. Create hooks run on the client passed in.
+   * Confirm and next-action hooks run on the client passed in on Android. On iOS they use the installed client, so mount a root `StripeClientProvider` or call `installStripeClient` first. A different client, or a drifted `STPAPIClient.shared`, fails with `stripeErrorCode: 'client_mismatch'`. `useCreatePaymentMethod` and `useCreateTokenForCVCUpdate` run on the client passed in. `useCreatePlatformPayPaymentMethod` runs on the installed client.
    * When omitted, the hook uses the client from `StripeClientProvider`.
    */
   client?: StripeClient;
 };
 
+type BoundCallBehavior = {
+  skipStateWhenUnmounted?: boolean;
+  cancelIsIdle?: boolean;
+};
+
 function useBoundCall<Args extends unknown[], Result>(
   options: HeadlessOptions | undefined,
   method: string,
-  fn: (client: StripeClient, ...args: Args) => Promise<Result>
+  fn: (client: StripeClient, ...args: Args) => Promise<Result>,
+  behavior?: BoundCallBehavior
 ): {
   call: (...args: Args) => Promise<Result>;
   status: HeadlessStatus;
@@ -56,26 +69,42 @@ function useBoundCall<Args extends unknown[], Result>(
   const [status, setStatus] = useState<HeadlessStatus>('idle');
   const [error, setError] = useState<Error | null>(null);
   const inFlight = useRef(0);
+  const mounted = useRef(true);
+  const skipStateWhenUnmounted = behavior?.skipStateWhenUnmounted === true;
+  const cancelIsIdle = behavior?.cancelIsIdle === true;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const call = useCallback(
     async (...args: Args) => {
+      const canUpdateState = !skipStateWhenUnmounted || mounted.current;
       if (client == null) {
         const failure = new FailedError(
           `${method} requires a StripeClient. Pass { client } or mount StripeClientProvider.`
         );
-        if (inFlight.current === 0) {
+        if (canUpdateState && inFlight.current === 0) {
           setStatus('error');
           setError(failure);
         }
         throw failure;
       }
       inFlight.current += 1;
-      setStatus('loading');
-      setError(null);
+      if (canUpdateState) {
+        setStatus('loading');
+        setError(null);
+      }
       try {
         const result = await fn(client, ...args);
         inFlight.current -= 1;
-        if (inFlight.current === 0) {
+        if (
+          (!skipStateWhenUnmounted || mounted.current) &&
+          inFlight.current === 0
+        ) {
           setStatus('idle');
           setError(null);
         }
@@ -83,14 +112,22 @@ function useBoundCall<Args extends unknown[], Result>(
       } catch (caught) {
         const failure = asError(caught);
         inFlight.current -= 1;
-        if (inFlight.current === 0) {
-          setStatus('error');
-          setError(failure);
+        if (
+          (!skipStateWhenUnmounted || mounted.current) &&
+          inFlight.current === 0
+        ) {
+          if (cancelIsIdle && failure instanceof CanceledError) {
+            setStatus('idle');
+            setError(null);
+          } else {
+            setStatus('error');
+            setError(failure);
+          }
         }
         throw caught;
       }
     },
-    [client, fn, method]
+    [cancelIsIdle, client, fn, method, skipStateWhenUnmounted]
   );
 
   return { call, status, error };
@@ -409,6 +446,75 @@ export function useCreateTokenForCVCUpdate(options?: HeadlessOptions): {
   );
   return {
     createTokenForCVCUpdate: bound.call,
+    status: bound.status,
+    error: bound.error,
+  };
+}
+
+/**
+ * Presents Apple Pay or Google Pay, creates a PaymentMethod, and reports
+ * loading and error state. Does not confirm an intent.
+ *
+ * Pass the installed client. The native Platform Pay methods do not take a
+ * per-call client yet, so this call runs on the installed client: mount a root
+ * `StripeClientProvider` or call `installStripeClient` first. When `client` is
+ * omitted, the hook uses `StripeClientProvider`. A cancel returns `status` to
+ * `idle`.
+ *
+ * @param options Optional client. When omitted, the hook uses `StripeClientProvider`. The returned function rejects if neither is available.
+ * @returns Bound `createPlatformPayPaymentMethod`, plus `status` and `error`.
+ * @example
+ * ```ts
+ * function SaveWalletButton() {
+ *   const { createPlatformPayPaymentMethod, status, error } =
+ *     useCreatePlatformPayPaymentMethod();
+ *   return (
+ *     <>
+ *       {status === 'error' && error ? <Text>{error.message}</Text> : null}
+ *       <Button
+ *         title="Add from wallet"
+ *         disabled={status === 'loading'}
+ *         onPress={async () => {
+ *           try {
+ *             const { paymentMethod } = await createPlatformPayPaymentMethod({
+ *               applePay: {
+ *                 cartItems: [
+ *                   {
+ *                     label: 'Example, Inc.',
+ *                     amount: '0.00',
+ *                     paymentType: PlatformPay.PaymentType.Immediate,
+ *                   },
+ *                 ],
+ *                 merchantCountryCode: 'US',
+ *                 currencyCode: 'USD',
+ *               },
+ *             });
+ *             // send paymentMethod.id to your server to attach
+ *           } catch {
+ *             // shown through error, unless the customer canceled
+ *           }
+ *         }}
+ *       />
+ *     </>
+ *   );
+ * }
+ * ```
+ */
+export function useCreatePlatformPayPaymentMethod(options?: HeadlessOptions): {
+  createPlatformPayPaymentMethod: (
+    params: PaymentMethodParams
+  ) => Promise<PlatformPayPaymentMethod>;
+  status: HeadlessStatus;
+  error: Error | null;
+} {
+  const bound = useBoundCall(
+    options,
+    'createPlatformPayPaymentMethod',
+    createPlatformPayPaymentMethod,
+    { skipStateWhenUnmounted: true, cancelIsIdle: true }
+  );
+  return {
+    createPlatformPayPaymentMethod: bound.call,
     status: bound.status,
     error: bound.error,
   };
