@@ -1,5 +1,6 @@
 import React, { useCallback, useState, useSyncExternalStore } from 'react';
 import { type NativeSyntheticEvent, type ViewProps } from 'react-native';
+// Same component as ../specs. Either import loads one copy, because Metro reads /checkout and the main entry from src.
 import { NativeCheckoutCurrencySelectorElement } from '@stripe/react-native-payments';
 import { checkoutElementBinding } from './binding';
 import type { CheckoutCurrencySelectorElement } from './types';

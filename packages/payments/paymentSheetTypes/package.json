@@ -1,0 +1,6 @@
+{
+  "main": "../lib/commonjs/types/paymentSheetTypes.js",
+  "module": "../lib/module/types/paymentSheetTypes.js",
+  "types": "../paymentSheetTypes.d.ts",
+  "react-native": "../src/types/paymentSheetTypes.ts"
+}
