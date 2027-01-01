@@ -27,6 +27,7 @@
 * [Added] `@stripe/react-native-payments/checkout` exports `createCheckout(client, options)`, which creates a Checkout Session controller. Pass the installed client: native Checkout does not take a per-call client yet.
 * [Added] `@stripe/react-native-payments/checkout` exports `useCheckout`, `CheckoutPaymentElementView`, and `CheckoutCurrencySelectorElementView`. The hook loads a Checkout Session, and the views render the Payment Element and the currency selector inline.
 * [Added] `@stripe/react-native-payments/checkout` exports `CheckoutExpressCheckoutElementView`. `createCheckout` and `useCheckout` accept `expressCheckoutElement`, and the element is `null` when no express payment method is available.
+* [Added] `@stripe/react-native-payments` exports `createCustomerSheet` and `useCustomerSheet`. Pass the installed client: native Customer Sheet does not take a per-call client yet. `retrievePaymentOptionSelection()` with nothing saved returns `{ status: 'canceled' }`. `allowsRemovalOfLastSavedPaymentMethod` is preview.
 
 **Fixes**
 

@@ -335,6 +335,15 @@ describe('core entry guard', () => {
           root,
           'packages/payments/__tests__/CheckoutElementViews.test.tsx'
         ),
+        path.join(root, 'packages/payments/__tests__/customerSheet.test.ts'),
+        path.join(
+          root,
+          'packages/payments/__tests__/customerSheetEvents.test.ts'
+        ),
+        path.join(
+          root,
+          'packages/payments/__tests__/customerSheetTypes.test.ts'
+        ),
         path.join(root, 'packages/payments/__tests__/headless.test.ts'),
         path.join(root, 'packages/payments/__tests__/hooks.test.tsx'),
         path.join(root, 'packages/payments/__tests__/nextAction.test.ts'),
@@ -360,6 +369,10 @@ describe('core entry guard', () => {
         path.join(
           root,
           'packages/payments/__tests__/useCreatePlatformPayPaymentMethod.test.tsx'
+        ),
+        path.join(
+          root,
+          'packages/payments/__tests__/useCustomerSheet.test.tsx'
         ),
         path.join(root, 'packages/payments/__tests__/withPayments.test.ts'),
       ].sort()
