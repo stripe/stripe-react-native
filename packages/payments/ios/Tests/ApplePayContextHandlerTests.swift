@@ -5,6 +5,7 @@ import StripeApplePay
 @testable @_spi(InternalOnlyAPI) @_spi(ReactNativeSDK) import StripeCore
 import StripeReactNativeCore
 @testable import StripeReactNativePayments
+import UIKit
 import XCTest
 
 @MainActor
@@ -323,6 +324,61 @@ class ApplePayContextHandlerTests: XCTestCase {
 
         waitUntil("the other screen is open") { !screen.isBeingPresented }
         waitUntil("Apple Pay present is called") { presentCalls == 1 }
+        dismissScreen(screen)
+        sdk.confirmApplePayResolver = nil
+        sdk.platformPaySheet = nil
+    }
+
+    func test_animateAlongsideTransitionReturningFalse_presentsOnce() throws {
+        try assertCreatePresentsOnceWhenTransitionCannotQueue(invokeLateCompletion: false)
+    }
+
+    func test_animateAlongsideTransitionReturningFalse_lateCompletionStillPresentsOnce() throws {
+        try assertCreatePresentsOnceWhenTransitionCannotQueue(invokeLateCompletion: true)
+    }
+
+    func test_confirmPlatformPayWhenTransitionCannotQueue_lateCompletionStillPresentsOnce() throws {
+        let present = try XCTUnwrap(
+            class_getInstanceMethod(
+                PKPaymentAuthorizationController.self,
+                #selector(PKPaymentAuthorizationController.present(completion:))
+            )
+        )
+        var presentCalls = 0
+        let countPresent: @convention(block) (PKPaymentAuthorizationController, Any?) -> Void = { _, _ in
+            presentCalls += 1
+        }
+        let original = method_setImplementation(present, imp_implementationWithBlock(countPresent))
+        defer { method_setImplementation(present, original) }
+
+        installMerchantIdentifier()
+        let screen = presentScreen()
+        XCTAssertTrue(screen.isBeingPresented)
+        var lateCompletion: (() -> Void)?
+        let restoreTransition = try swizzleAnimateAlongsideTransition(
+            of: screen,
+            returning: false,
+            captureCompletion: { completion in
+                lateCompletion = completion
+            }
+        )
+        defer { restoreTransition() }
+
+        let sdk = StripeSdkImpl()
+        sdk.confirmPlatformPay(
+            clientSecret: "pi_test_secret",
+            params: applePayParams(amount: "10.00"),
+            isPaymentIntent: true,
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        waitUntil("Apple Pay present is called") { presentCalls == 1 }
+        try XCTUnwrap(lateCompletion)()
+        waitForMainQueue()
+        waitForMainQueue()
+        XCTAssertEqual(presentCalls, 1)
+
+        restoreTransition()
         dismissScreen(screen)
         sdk.confirmApplePayResolver = nil
         sdk.platformPaySheet = nil
@@ -842,6 +898,112 @@ class ApplePayContextHandlerTests: XCTestCase {
             screen = current.presentedViewController
         }
         return false
+    }
+
+    private func assertCreatePresentsOnceWhenTransitionCannotQueue(invokeLateCompletion: Bool) throws {
+        installMerchantIdentifier()
+        let screen = presentScreen()
+        XCTAssertTrue(screen.isBeingPresented)
+        var lateCompletion: (() -> Void)?
+        let restoreTransition = try swizzleAnimateAlongsideTransition(
+            of: screen,
+            returning: false,
+            captureCompletion: { completion in
+                lateCompletion = completion
+            }
+        )
+        defer { restoreTransition() }
+
+        var presentCalls = 0
+        let presentMethod = try XCTUnwrap(
+            class_getInstanceMethod(
+                UIViewController.self,
+                #selector(UIViewController.present(_:animated:completion:))
+            )
+        )
+        let originalPresent = method_getImplementation(presentMethod)
+        let countPresent: @convention(block) (UIViewController, UIViewController, Bool, (() -> Void)?) -> Void = {
+            presenter, presented, animated, completion in
+            if presented is PKPaymentAuthorizationViewController {
+                presentCalls += 1
+            }
+            typealias PresentFn = @convention(c) (
+                UIViewController, Selector, UIViewController, Bool, (() -> Void)?
+            ) -> Void
+            unsafeBitCast(originalPresent, to: PresentFn.self)(
+                presenter,
+                #selector(UIViewController.present(_:animated:completion:)),
+                presented,
+                animated,
+                completion
+            )
+        }
+        method_setImplementation(presentMethod, imp_implementationWithBlock(countPresent))
+        defer { method_setImplementation(presentMethod, originalPresent) }
+
+        let sdk = StripeSdkImpl()
+        var createResult: NSDictionary?
+        sdk.createPlatformPayPaymentMethod(
+            params: applePayCreateParams(),
+            usesDeprecatedTokenFlow: false,
+            client: nil,
+            resolver: { createResult = $0 as? NSDictionary },
+            rejecter: { _, _, _ in }
+        )
+        let controller = try XCTUnwrap(sdk.applePaymentAuthorizationController)
+        _ = takeDelegate(of: controller)
+
+        waitUntil("Apple Pay present is attempted") {
+            presentCalls >= 1 || createResult != nil
+        }
+        waitForMainQueue()
+        if invokeLateCompletion {
+            try XCTUnwrap(lateCompletion)()
+            waitForMainQueue()
+            waitForMainQueue()
+        } else {
+            waitForMainQueue()
+        }
+        XCTAssertEqual(presentCalls, 1)
+
+        method_setImplementation(presentMethod, originalPresent)
+        restoreTransition()
+
+        if controller.presentingViewController != nil {
+            waitUntil("the sheet is open") { !controller.isBeingPresented }
+            controller.dismiss(animated: false)
+            waitUntil("the sheet is closed") { controller.presentingViewController == nil }
+            sdk.dismissPlatformPay(resolver: { _ in }, rejecter: { _, _, _ in })
+        } else {
+            let error = try XCTUnwrap(createResult?["error"] as? NSDictionary)
+            XCTAssertEqual(error["code"] as? String, "Failed")
+        }
+        dismissScreen(screen)
+    }
+
+    private func swizzleAnimateAlongsideTransition(
+        of screen: UIViewController,
+        returning queued: Bool,
+        captureCompletion: @escaping (@escaping () -> Void) -> Void
+    ) throws -> () -> Void {
+        let coordinator = try XCTUnwrap(screen.transitionCoordinator)
+        let cls: AnyClass = try XCTUnwrap(object_getClass(coordinator))
+        let selector = NSSelectorFromString("animateAlongsideTransition:completion:")
+        let method = try XCTUnwrap(class_getInstanceMethod(cls, selector))
+        let original = method_getImplementation(method)
+        typealias TransitionCompletion = @convention(block) (UIViewControllerTransitionCoordinatorContext) -> Void
+        let block: @convention(block) (AnyObject, Any?, TransitionCompletion?) -> Bool = { _, _, completion in
+            if let completion {
+                captureCompletion {
+                    completion(coordinator)
+                }
+            }
+            return queued
+        }
+        method_setImplementation(method, imp_implementationWithBlock(block))
+        return {
+            method_setImplementation(method, original)
+        }
     }
 
     /// Starts to open a screen over the app. With animation, it is still opening when this returns.
