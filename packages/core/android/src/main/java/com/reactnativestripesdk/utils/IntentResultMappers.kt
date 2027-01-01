@@ -342,7 +342,7 @@ fun mapFromPaymentMethod(paymentMethod: PaymentMethod): WritableMap {
       it.putString("bankCode", paymentMethod.sepaDebit?.bankCode)
       it.putString("country", paymentMethod.sepaDebit?.country)
       it.putString("fingerprint", paymentMethod.sepaDebit?.fingerprint)
-      it.putString("last4", paymentMethod.sepaDebit?.branchCode)
+      it.putString("last4", paymentMethod.sepaDebit?.last4)
     },
   )
   pm.putMap(
@@ -356,9 +356,9 @@ fun mapFromPaymentMethod(paymentMethod: PaymentMethod): WritableMap {
   pm.putMap(
     "AuBecsDebit",
     Arguments.createMap().also {
-      it.putString("bsbNumber", paymentMethod.bacsDebit?.sortCode)
-      it.putString("fingerprint", paymentMethod.bacsDebit?.fingerprint)
-      it.putString("last4", paymentMethod.bacsDebit?.last4)
+      it.putString("bsbNumber", paymentMethod.auBecsDebit?.bsbNumber)
+      it.putString("fingerprint", paymentMethod.auBecsDebit?.fingerprint)
+      it.putString("last4", paymentMethod.auBecsDebit?.last4)
     },
   )
   pm.putMap(
@@ -445,7 +445,9 @@ fun mapFromPaymentIntentResult(paymentIntent: PaymentIntent): WritableMap {
   paymentIntent.shipping?.let { map.putMap("shipping", mapIntentShipping(it)) }
 
   paymentIntent.amount?.let { map.putDouble("amount", it.toDouble()) }
-  map.putString("canceledAt", convertToUnixTimestamp(paymentIntent.canceledAt))
+  if (paymentIntent.canceledAt != 0L) {
+    map.putString("canceledAt", convertToUnixTimestamp(paymentIntent.canceledAt))
+  }
   return map
 }
 
