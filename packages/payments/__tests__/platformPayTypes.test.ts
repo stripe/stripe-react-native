@@ -1,8 +1,11 @@
 import type { StripeClient } from '@stripe/react-native-core';
 import {
+  createPlatformPay,
   createPlatformPayPaymentMethod,
   PlatformPay,
   useCreatePlatformPayPaymentMethod,
+  usePlatformPay,
+  type CreatePlatformPayOptions,
   type PlatformPayPaymentMethod,
 } from '../src';
 
@@ -43,11 +46,22 @@ const checks: [
     ReturnType<typeof useCreatePlatformPayPaymentMethod>['status'],
     'idle' | 'loading' | 'error'
   >,
-] = [true, true];
+  MutuallyAssignable<
+    typeof createPlatformPay,
+    (
+      client: StripeClient,
+      options: CreatePlatformPayOptions
+    ) => Promise<import('../src').PlatformPayController>
+  >,
+  MutuallyAssignable<
+    ReturnType<typeof usePlatformPay>['status'],
+    'idle' | 'loading' | 'ready' | 'presenting' | 'error'
+  >,
+] = [true, true, true, true];
 
 describe('Platform Pay types', () => {
   it('exports PaymentMethodParams for createPlatformPayPaymentMethod', () => {
     expect(params.applePay?.currencyCode).toBe('USD');
-    expect(checks).toEqual([true, true]);
+    expect(checks).toEqual([true, true, true, true]);
   });
 });

@@ -79,6 +79,22 @@
     "platforms": ["ios"]
   },
   "StripePayments.confirmPlatformPay": { "family": "platform-pay" },
+  "StripePayments.presentPlatformPay": {
+    "family": "platform-pay",
+    "platforms": ["ios"]
+  },
+  "StripePayments.presentPlatformPay#result": {
+    "family": "platform-pay",
+    "platforms": ["ios"]
+  },
+  "StripePayments.platformPayIntentCreationCallback": {
+    "family": "platform-pay",
+    "platforms": ["ios"]
+  },
+  "StripePayments.platformPaySheetUpdateCallback": {
+    "family": "platform-pay",
+    "platforms": ["ios"]
+  },
   "component:ApplePayButton": {
     "family": "platform-pay",
     "platforms": ["ios"]

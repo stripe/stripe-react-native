@@ -71,7 +71,17 @@ describe('createPlatformPayPaymentMethod', () => {
       })
     ).resolves.toEqual({ paymentMethod, shippingContact });
     expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
-      { applePay: apple, googlePay: google },
+      {
+        fromPaymentsApi: true,
+        applePay: {
+          ...apple,
+          hasShippingContactCallback: false,
+          hasShippingMethodCallback: false,
+          hasCouponCodeCallback: false,
+          hasOrderTrackingCallback: false,
+        },
+        googlePay: google,
+      },
       false,
       resolveClientArgs(stripe)
     );
@@ -197,7 +207,7 @@ describe('createPlatformPayPaymentMethod', () => {
     });
     await createPlatformPayPaymentMethod(stripe, { googlePay: google });
     expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
-      { googlePay: google },
+      { fromPaymentsApi: true, googlePay: google },
       false,
       {
         publishableKey: 'pk_payment_method_account',
@@ -233,7 +243,7 @@ describe('createPlatformPayPaymentMethod', () => {
     expect((secondError as FailedError).message).toBe(
       'Apple Pay is already in progress'
     );
-    expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledTimes(2);
+    expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledTimes(1);
     resolveFirst({ paymentMethod });
     await expect(first).resolves.toEqual({ paymentMethod });
   });

@@ -32,8 +32,26 @@ export {
   createPaymentMethod,
   createTokenForCVCUpdate,
 } from './headless';
-export { createPlatformPayPaymentMethod } from './platformPay';
+export {
+  createPlatformPay,
+  createPlatformPayPaymentMethod,
+} from './platformPay';
 export type { PlatformPayPaymentMethod } from './platformPay';
+export { usePlatformPay } from './usePlatformPay';
+export { PlatformPayButton } from './PlatformPayButton';
+export type { PlatformPayButtonProps } from './PlatformPayButton';
+export type {
+  CreatePlatformPayOptions,
+  PlatformPayButtonAppearance,
+  PlatformPayButtonType,
+  PlatformPayController,
+  PlatformPayHookStatus,
+  PlatformPayIntent,
+  PlatformPayResult,
+  PresentPlatformPayOptions,
+  UsePlatformPayOptions,
+  UsePlatformPayResult,
+} from './types/platformPayApi';
 export {
   useConfirmPayment,
   useConfirmSetupIntent,

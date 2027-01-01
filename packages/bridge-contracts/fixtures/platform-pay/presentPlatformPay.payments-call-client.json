@@ -1,0 +1,33 @@
+{
+  "method": "StripePayments.presentPlatformPay",
+  "platforms": ["ios"],
+  "description": "presentPlatformPay with a call client builds the Apple Pay request from that client's merchant identifier. Presenting the sheet needs a device.",
+  "input": {
+    "params": {
+      "fromPaymentsApi": true,
+      "isPaymentIntent": true,
+      "applePay": {
+        "merchantCountryCode": "US",
+        "currencyCode": "USD",
+        "cartItems": [
+          {
+            "paymentType": "Immediate",
+            "label": "Bridge Contracts, Inc.",
+            "amount": "12.50"
+          }
+        ]
+      }
+    },
+    "client": {
+      "publishableKey": "pk_test_bridge_call",
+      "merchantIdentifier": "merchant.com.stripe.bridge.call"
+    }
+  },
+  "expect": {
+    "ios": {
+      "applePayRequest.merchantIdentifier": "merchant.com.stripe.bridge.call",
+      "applePayRequest.countryCode": "US",
+      "applePayRequest.currencyCode": "USD"
+    }
+  }
+}

@@ -36,6 +36,9 @@ extension BridgeRunners {
         "StripePayments.confirmPlatformPay": applePayRequest,
         "StripeSdk.updatePlatformPaySheet": updatePlatformPaySheet,
         "StripePayments.updatePlatformPaySheet": updatePlatformPaySheet,
+        "StripePayments.presentPlatformPay": presentPlatformPayCall,
+        "StripePayments.platformPayIntentCreationCallback": platformPayIntentCreationCallback,
+        "StripePayments.platformPaySheetUpdateCallback": platformPaySheetUpdateCallback,
     ]
 
     static func withPublishableKey<T>(_ run: () throws -> T) rethrows -> T {
@@ -318,6 +321,51 @@ extension BridgeRunners {
             params: applePay
         )
         return BridgeObservation(roots: ["applePayRequest": request, "result": error])
+    }
+
+    private static func presentPlatformPayCall(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        if fixture.dictionary("params")?["applePay"] == nil {
+            let params = try require(fixture.dictionary("params"), "params")
+            return paymentsModuleResult { sdk, resolution in
+                sdk.presentPlatformPay(
+                    params: params,
+                    client: fixture.dictionary("client"),
+                    resolver: resolution.resolve,
+                    rejecter: resolution.reject
+                )
+            }
+        }
+        let applePay = try require(fixture.dictionary("params")?["applePay"] as? NSDictionary, "params.applePay")
+        let merchantIdentifier = StripeReactNativePayments.StripeSdkImpl().merchantIdentifierForPlatformPayCreate(
+            fixture.dictionary("client")
+        )
+        let (error, request) = ApplePayUtils.createPaymentRequest(
+            merchantIdentifier: merchantIdentifier,
+            params: applePay
+        )
+        return BridgeObservation(roots: ["applePayRequest": request, "result": error])
+    }
+
+    private static func platformPayIntentCreationCallback(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let result = try require(fixture.dictionary("result"), "result")
+        return paymentsModuleResult { sdk, resolution in
+            sdk.platformPayIntentCreationCallback(
+                result: result,
+                resolver: resolution.resolve,
+                rejecter: resolution.reject
+            )
+        }
+    }
+
+    private static func platformPaySheetUpdateCallback(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        let result = try require(fixture.dictionary("result"), "result")
+        return paymentsModuleResult { sdk, resolution in
+            sdk.platformPaySheetUpdateCallback(
+                result: result,
+                resolver: resolution.resolve,
+                rejecter: resolution.reject
+            )
+        }
     }
 
     private static func updatePlatformPaySheet(_ fixture: BridgeFixture) throws -> BridgeObservation {

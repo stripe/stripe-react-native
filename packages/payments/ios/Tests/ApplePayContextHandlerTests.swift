@@ -259,6 +259,75 @@ class ApplePayContextHandlerTests: XCTestCase {
         dismissScreen(screen)
     }
 
+    func test_confirmPlatformPayWhileAnotherScreenIsOpening_waitsThenPresents() throws {
+        let present = try XCTUnwrap(
+            class_getInstanceMethod(
+                PKPaymentAuthorizationController.self,
+                #selector(PKPaymentAuthorizationController.present(completion:))
+            )
+        )
+        var presentCalls = 0
+        let countPresent: @convention(block) (PKPaymentAuthorizationController, Any?) -> Void = { _, _ in
+            presentCalls += 1
+        }
+        let original = method_setImplementation(present, imp_implementationWithBlock(countPresent))
+        defer { method_setImplementation(present, original) }
+
+        installMerchantIdentifier()
+        let screen = presentScreen()
+        let sdk = StripeSdkImpl()
+        sdk.confirmPlatformPay(
+            clientSecret: "pi_test_secret",
+            params: applePayParams(amount: "10.00"),
+            isPaymentIntent: true,
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertTrue(screen.isBeingPresented)
+        waitForMainQueue()
+        XCTAssertEqual(presentCalls, 0)
+
+        waitUntil("the other screen is open") { !screen.isBeingPresented }
+        waitUntil("Apple Pay present is called") { presentCalls == 1 }
+        dismissScreen(screen)
+        sdk.confirmApplePayResolver = nil
+        sdk.platformPaySheet = nil
+    }
+
+    func test_presentPlatformPayWhileAnotherScreenIsOpening_waitsThenPresents() throws {
+        let present = try XCTUnwrap(
+            class_getInstanceMethod(
+                PKPaymentAuthorizationController.self,
+                #selector(PKPaymentAuthorizationController.present(completion:))
+            )
+        )
+        var presentCalls = 0
+        let countPresent: @convention(block) (PKPaymentAuthorizationController, Any?) -> Void = { _, _ in
+            presentCalls += 1
+        }
+        let original = method_setImplementation(present, imp_implementationWithBlock(countPresent))
+        defer { method_setImplementation(present, original) }
+
+        installMerchantIdentifier()
+        let screen = presentScreen()
+        let sdk = StripeSdkImpl()
+        sdk.presentPlatformPay(
+            params: applePayParams(amount: "10.00"),
+            client: nil,
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertTrue(screen.isBeingPresented)
+        waitForMainQueue()
+        XCTAssertEqual(presentCalls, 0)
+
+        waitUntil("the other screen is open") { !screen.isBeingPresented }
+        waitUntil("Apple Pay present is called") { presentCalls == 1 }
+        dismissScreen(screen)
+        sdk.confirmApplePayResolver = nil
+        sdk.platformPaySheet = nil
+    }
+
     func test_createWhileConfirmPlatformPayIsOpen_failsAlreadyInProgress() throws {
         // PassKit opens this sheet outside the app's own screens, and the SDK has no call that closes it.
         let present = try XCTUnwrap(
@@ -650,6 +719,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         let sdk = StripeSdkImpl()
         let handler = ApplePayContextHandler(sdk: sdk)
         let context = try makeApplePayContext(delegate: handler)
+        attachConfirmSheet(sdk: sdk, context: context)
         var resolved: NSDictionary?
         sdk.confirmApplePayResolver = { resolved = $0 as? NSDictionary }
         sdk.confirmApplePayPaymentClientSecret = "pi_test_secret"
@@ -680,6 +750,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         let sdk = StripeSdkImpl()
         let handler = ApplePayContextHandler(sdk: sdk)
         let context = try makeApplePayContext(delegate: handler)
+        attachConfirmSheet(sdk: sdk, context: context)
         var resolved: NSDictionary?
         sdk.confirmApplePayResolver = { resolved = $0 as? NSDictionary }
         sdk.confirmApplePayPaymentClientSecret = "pi_test_secret"
@@ -694,6 +765,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         let sdk = StripeSdkImpl()
         let handler = ApplePayContextHandler(sdk: sdk)
         let context = try makeApplePayContext(delegate: handler)
+        attachConfirmSheet(sdk: sdk, context: context)
         sdk.confirmApplePayPaymentClientSecret = "pi_test_secret"
         let paymentMethod = try StripeJSONDecoder().decode(
             StripeAPI.PaymentMethod.self,
@@ -712,6 +784,19 @@ class ApplePayContextHandlerTests: XCTestCase {
         )
 
         XCTAssertEqual(clientSecret, "pi_test_secret")
+    }
+
+    private func attachConfirmSheet(sdk: StripeSdkImpl, context: STPApplePayContext) {
+        sdk.platformPaySheet = PlatformPaySheet(
+            context: context,
+            isPaymentIntent: true,
+            deferredIntent: false,
+            typedHandlers: false,
+            hasShippingContactCallback: false,
+            hasShippingMethodCallback: false,
+            hasCouponCodeCallback: false,
+            hasOrderTrackingCallback: false
+        )
     }
 
     private func installMerchantIdentifier() {

@@ -394,7 +394,7 @@ RCT_EXPORT_METHOD(isPlatformPaySupported:(nonnull NSDictionary *)params
 RCT_EXPORT_METHOD(openApplePaySetup:(nonnull RCTPromiseResolveBlock)resolve
                              reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripeSdkImpl.shared openApplePaySetup:resolve rejecter:reject];
+  [StripePaymentsSdkImpl.shared openApplePaySetup:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(presentCustomerSheet:(nonnull NSDictionary *)params

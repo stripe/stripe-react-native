@@ -78,4 +78,32 @@ class StripePaymentsModulePlatformPayTest {
       .isEqualTo("You must provide the `googlePay` parameter.")
     module.invalidate()
   }
+
+  @Test
+  fun presentPlatformPayResolvesIosOnly() {
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val module = StripePaymentsModule(context)
+    val promise = FakePromise()
+
+    module.presentPlatformPay(JavaOnlyMap(), null, promise)
+
+    val resolved = promise.resolveCalls.asChannel().tryReceive().getOrNull()
+    val result = resolved?.value as ReadableMap
+    assertThat(result.getMap("error")?.getString("message"))
+      .isEqualTo("presentPlatformPay is only available on iOS.")
+    module.invalidate()
+  }
+
+  @Test
+  fun openApplePaySetupResolvesOnAndroid() {
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val module = StripePaymentsModule(context)
+    val promise = FakePromise()
+
+    module.openApplePaySetup(promise)
+
+    val resolved = promise.resolveCalls.asChannel().tryReceive().getOrNull()
+    assertThat(resolved).isNotNull()
+    module.invalidate()
+  }
 }

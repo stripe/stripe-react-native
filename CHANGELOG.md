@@ -24,7 +24,7 @@
 * [Added] `confirmPayment` and `confirmSetupIntent` accept `returnURL` on both platforms; iOS sends `iosUrlScheme://safepay` when `returnURL` is empty or missing and `iosUrlScheme` is set, and sends no return URL when `iosUrlScheme` is unset.
 * [Added] `@stripe/react-native-payments` exports `createPaymentMethodMessaging` and `PaymentMethodMessagingElement`. On iOS the element runs on the client passed in. On Android install that client first; a client that differs from the installed one fails with `stripeErrorCode: 'client_mismatch'`.
 * [Added] `@stripe/react-native-payments` exports `usePaymentMethodMessaging`, which loads Payment Method Messaging for `PaymentMethodMessagingElement` and reloads it with `reload()`.
-* [Added] `@stripe/react-native-payments` exports `createPlatformPayPaymentMethod` and `useCreatePlatformPayPaymentMethod`, which present Apple Pay or Google Pay and return a PaymentMethod without confirming an intent. Each call runs on the client passed in.
+* [Added] `@stripe/react-native-payments` exports `createPlatformPayPaymentMethod` and `useCreatePlatformPayPaymentMethod`, which present Apple Pay or Google Pay and return a PaymentMethod without confirming an intent. Each call runs on the client passed in. Shipping and coupon callbacks live on `applePay` and return the sheet update.
 * [Added] `@stripe/react-native-payments/checkout` exports `createCheckout(client, options)`, which creates a Checkout Session controller. On iOS Checkout runs on the client passed in. On Android install that client first; a client that differs from the installed one fails with `stripeErrorCode: 'client_mismatch'`. Checkout events come from the payments module, so an app that installs only core and payments can use Checkout on iOS.
 * [Added] `@stripe/react-native-payments/checkout` exports `useCheckout`, `CheckoutPaymentElementView`, and `CheckoutCurrencySelectorElementView`. The hook loads a Checkout Session, and the views render the Payment Element and the currency selector inline.
 * [Added] `@stripe/react-native-payments/checkout` exports `CheckoutExpressCheckoutElementView`. `createCheckout` and `useCheckout` accept `expressCheckoutElement`, and the element is `null` when no express payment method is available.
@@ -33,6 +33,7 @@
 * [Added] `@stripe/react-native-payments` exports `createPaymentSheet` and `resetPaymentSheetCustomer`; `createPaymentSheet` takes a `StripeClient` and returns a controller with `present`, `update`, and `destroy`, and `applePay.setOrderTracking` returns named order-tracking fields.
 * [Added] `@stripe/react-native-payments` exports `createEmbeddedPaymentElement`, `useEmbeddedPaymentElement`, and `EmbeddedPaymentElementView`; the element runs on the client you pass, and on Android it loads when the view mounts.
 * [Added] `@stripe/react-native-payments` exports `createFlowController`, `usePaymentSheet`, and `useFlowController`; Flow Controller `present` shows the payment options and `confirm` charges the selected option.
+* [Added] `@stripe/react-native-payments` exports `createPlatformPay`, `usePlatformPay`, and `PlatformPayButton`; `createPlatformPay` takes a `StripeClient` and an `intent` with `onConfirm`, and `present` keeps the Apple Pay sheet open until the payment is confirmed. Shipping callbacks live on `applePay`. Coupon callbacks live on `createPlatformPayPaymentMethod`.
 
 **Fixes**
 
@@ -40,6 +41,8 @@
 * [Fixed] iOS: a second `createPlatformPayPaymentMethod` or `createPlatformPayToken` while Apple Pay is open, and `createPlatformPayPaymentMethod` while `confirmPlatformPay` is open or the other way round, now fails with `Apple Pay is already in progress` instead of replacing the first call.
 * [Fixed] iOS: `dismissPlatformPay` now settles an open `createPlatformPayPaymentMethod` promise as canceled.
 * [Fixed] iOS: `createPlatformPayPaymentMethod` and `createPlatformPayToken` called while another screen is closing now open Apple Pay after that screen has closed. Before, the sheet did not open and the promise never settled.
+* [Fixed] iOS: Apple Pay waits for another screen's opening or closing transition before `confirmPlatformPay` or `createPlatformPay` presents the sheet.
+* [Fixed] iOS: `setOrderTracking` now lets the Apple Pay sheet finish on iOS 15 after a successful payment.
 * [Fixed] iOS: Apple Pay now applies `supportedCountries` from JavaScript for `createPlatformPayPaymentMethod`, `confirmPlatformPay`, and onramp Apple Pay.
 * [Fixed] Customer Sheet now matches each adapter or SetupIntent answer to the request that asked for it, reports an error from the app instead of hanging, and fails open requests when the sheet is replaced or the module is invalidated.
 * [Fixed] Customer Sheet `initialize` and `present` now answer once, a failed `initialize` keeps the previous sheet, a present timeout no longer closes a later sheet, Android `present` with a `timeout` returns `Timeout` when the sheet closes, and `CustomerSheetError` includes `Timeout`.

@@ -18,6 +18,10 @@ extension StripeSdkImpl {
         didAuthorizePayment payment: PKPayment,
         handler completion: @escaping (PKPaymentAuthorizationResult) -> Void
     ) {
+        if let current = applePaymentAuthorizationController, current !== controller {
+            completion(PKPaymentAuthorizationResult(status: .failure, errors: nil))
+            return
+        }
         applePaymentMethodFlowCanBeCanceled = false
 
         let apiClient = createPlatformPayPaymentMethodApiClient ?? .shared
@@ -66,9 +70,27 @@ extension StripeSdkImpl {
 
     func maybeDismissApplePay() -> Bool {
         cancelOutstandingCreatePlatformPayPaymentMethod()
+        if let context = platformPaySheet?.context {
+            // Stripe can't cancel a confirm that already has a client secret.
+            // Leave that sheet alone so didCompleteWith still settles present.
+            if confirmApplePayPaymentClientSecret != nil
+                || confirmApplePaySetupClientSecret != nil {
+                return false
+            }
+            platformPaySheet = nil
+            failOutstandingPlatformPayRequests()
+            context.dismiss(completion: nil)
+            if let resolve = confirmApplePayResolver {
+                confirmApplePayResolver = nil
+                resolve(Errors.createError(ErrorType.Canceled, "The payment has been canceled"))
+                resetPresentPlatformPayState()
+            }
+            return true
+        }
         guard let applePaymentAuthorizationController = applePaymentAuthorizationController else {
             return false
         }
+        failOutstandingPlatformPayRequests()
         self.applePaymentAuthorizationController = nil
         DispatchQueue.main.async {
             applePaymentAuthorizationController.dismiss(animated: true)
@@ -81,6 +103,7 @@ extension StripeSdkImpl {
         createPlatformPayPaymentMethodResolver = nil
         createPlatformPayPaymentMethodApiClient = nil
         applePaymentMethodFlowCanBeCanceled = false
+        platformPaySheet = nil
         resolver?(result)
     }
 
@@ -109,6 +132,39 @@ extension StripeSdkImpl {
         didChangeCouponCode couponCode: String,
         handler completion: @escaping (PKPaymentRequestCouponCodeUpdate) -> Void
     ) {
+        if let current = applePaymentAuthorizationController, current !== controller {
+            completion(
+                PKPaymentRequestCouponCodeUpdate.init(
+                    errors: self.applePayCouponCodeErrors,
+                    paymentSummaryItems: self.applePaySummaryItems,
+                    shippingMethods: self.applePayShippingMethods
+                )
+            )
+            return
+        }
+        if platformPaySheet?.typedHandlers == true {
+            if platformPaySheet?.hasCouponCodeCallback == true {
+                askPlatformPaySheetUpdate(
+                    event: "coupon",
+                    payload: ["couponCode": couponCode]
+                ) { [weak self] update in
+                    completion(self?.couponUpdate(from: update) ?? PKPaymentRequestCouponCodeUpdate(
+                        errors: self?.applePayCouponCodeErrors,
+                        paymentSummaryItems: self?.applePaySummaryItems ?? [],
+                        shippingMethods: self?.applePayShippingMethods ?? []
+                    ))
+                }
+            } else {
+                completion(
+                    PKPaymentRequestCouponCodeUpdate.init(
+                        errors: self.applePayCouponCodeErrors,
+                        paymentSummaryItems: self.applePaySummaryItems,
+                        shippingMethods: self.applePayShippingMethods
+                    )
+                )
+            }
+            return
+        }
         if let callback = self.couponCodeEnteredJSCallback {
             self.couponCodeUpdateCompletion = completion
             callback(["couponCode": couponCode])
@@ -128,6 +184,29 @@ extension StripeSdkImpl {
         didSelect shippingMethod: PKShippingMethod,
         handler completion: @escaping (PKPaymentRequestShippingMethodUpdate) -> Void
     ) {
+        if let current = applePaymentAuthorizationController, current !== controller {
+            completion(
+                PKPaymentRequestShippingMethodUpdate.init(paymentSummaryItems: applePaySummaryItems)
+            )
+            return
+        }
+        if platformPaySheet?.typedHandlers == true {
+            if platformPaySheet?.hasShippingMethodCallback == true {
+                askPlatformPaySheetUpdate(
+                    event: "shippingMethod",
+                    payload: ["shippingMethod": Mappers.mapFromShippingMethod(shippingMethod: shippingMethod)]
+                ) { [weak self] update in
+                    completion(self?.shippingMethodUpdate(from: update) ?? PKPaymentRequestShippingMethodUpdate(
+                        paymentSummaryItems: self?.applePaySummaryItems ?? []
+                    ))
+                }
+            } else {
+                completion(
+                    PKPaymentRequestShippingMethodUpdate.init(paymentSummaryItems: applePaySummaryItems)
+                )
+            }
+            return
+        }
         if let callback = self.shippingMethodUpdateJSCallback {
             self.shippingMethodUpdateCompletion = completion
             callback(["shippingMethod": Mappers.mapFromShippingMethod(shippingMethod: shippingMethod)])
@@ -143,6 +222,39 @@ extension StripeSdkImpl {
         didSelectShippingContact contact: PKContact,
         handler completion: @escaping (PKPaymentRequestShippingContactUpdate) -> Void
     ) {
+        if let current = applePaymentAuthorizationController, current !== controller {
+            completion(
+                PKPaymentRequestShippingContactUpdate.init(
+                    errors: applePayShippingAddressErrors,
+                    paymentSummaryItems: applePaySummaryItems,
+                    shippingMethods: applePayShippingMethods
+                )
+            )
+            return
+        }
+        if platformPaySheet?.typedHandlers == true {
+            if platformPaySheet?.hasShippingContactCallback == true {
+                askPlatformPaySheetUpdate(
+                    event: "shippingContact",
+                    payload: ["shippingContact": Mappers.mapFromShippingContact(shippingContact: contact)]
+                ) { [weak self] update in
+                    completion(self?.shippingContactUpdate(from: update) ?? PKPaymentRequestShippingContactUpdate(
+                        errors: self?.applePayShippingAddressErrors,
+                        paymentSummaryItems: self?.applePaySummaryItems ?? [],
+                        shippingMethods: self?.applePayShippingMethods ?? []
+                    ))
+                }
+            } else {
+                completion(
+                    PKPaymentRequestShippingContactUpdate.init(
+                        errors: applePayShippingAddressErrors,
+                        paymentSummaryItems: applePaySummaryItems,
+                        shippingMethods: applePayShippingMethods
+                    )
+                )
+            }
+            return
+        }
         if let callback = self.shippingContactUpdateJSCallback {
             self.shippingContactUpdateCompletion = completion
             callback(["shippingContact": Mappers.mapFromShippingContact(shippingContact: contact)])
@@ -157,11 +269,132 @@ extension StripeSdkImpl {
         }
     }
 
+    func askPlatformPaySheetUpdate(
+        event: String,
+        payload: [String: Any],
+        completion: @escaping (NSDictionary) -> Void
+    ) {
+        let requestId = UUID().uuidString
+        let waiter = platformPaySheetUpdateResults.begin(requestId)
+        var body = payload
+        body["requestId"] = requestId
+        switch event {
+        case "shippingContact":
+            paymentsTypedEmitter?.emitOnPlatformPayShippingContactSelected(body)
+        case "shippingMethod":
+            paymentsTypedEmitter?.emitOnPlatformPayShippingMethodSelected(body)
+        default:
+            paymentsTypedEmitter?.emitOnPlatformPayCouponCodeEntered(body)
+        }
+        Task {
+            do {
+                let update = try await waiter.value()
+                await MainActor.run { completion(update) }
+            } catch {
+                await MainActor.run {
+                    completion(["failed": true, "errors": [["errorType": "UnserviceableShippingAddress", "message": error.localizedDescription]]])
+                }
+            }
+        }
+    }
+
+    func failOutstandingPlatformPayRequests() {
+        platformPayIntentCreationResults.failAll("The payment has been canceled")
+        platformPaySheetUpdateResults.failAll("The payment has been canceled")
+    }
+
+    @discardableResult
+    func applySheetUpdate(_ update: NSDictionary) -> Bool {
+        let errors = update["errors"] as? [NSDictionary] ?? []
+        if let built = try? ApplePayUtils.buildApplePayErrors(errorItems: errors) {
+            applePayShippingAddressErrors = built.shippingAddressErrors
+            applePayCouponCodeErrors = built.couponCodeErrors
+        }
+        if update["failed"] as? Bool == true {
+            return false
+        }
+        if let items = update["cartItems"] as? NSArray {
+            do {
+                applePaySummaryItems = try ApplePayUtils.buildPaymentSummaryItems(items: items as? [[String: Any]])
+            } catch {
+                return false
+            }
+        }
+        if let methods = update["shippingMethods"] as? NSArray {
+            applePayShippingMethods = ApplePayUtils.buildShippingMethods(items: methods as? [[String: Any]])
+        }
+        return true
+    }
+
+    func shippingContactUpdate(from update: NSDictionary) -> PKPaymentRequestShippingContactUpdate {
+        let applied = applySheetUpdate(update)
+        let result = PKPaymentRequestShippingContactUpdate(
+            errors: applePayShippingAddressErrors,
+            paymentSummaryItems: applePaySummaryItems,
+            shippingMethods: applePayShippingMethods
+        )
+        if !applied {
+            result.status = .failure
+        }
+        return result
+    }
+
+    func shippingMethodUpdate(from update: NSDictionary) -> PKPaymentRequestShippingMethodUpdate {
+        let applied = applySheetUpdate(update)
+        let result = PKPaymentRequestShippingMethodUpdate(paymentSummaryItems: applePaySummaryItems)
+        if update["shippingMethods"] != nil {
+            result.shippingMethods = applePayShippingMethods
+        }
+        if !applied {
+            result.status = .failure
+        }
+        return result
+    }
+
+    @available(iOS 15.0, *)
+    func couponUpdate(from update: NSDictionary) -> PKPaymentRequestCouponCodeUpdate {
+        if !applySheetUpdate(update), applePayCouponCodeErrors?.isEmpty != false {
+            applePayCouponCodeErrors = [
+                PKPaymentRequest.paymentCouponCodeInvalidError(
+                    localizedDescription: "The coupon code is invalid."
+                ),
+            ]
+        }
+        return PKPaymentRequestCouponCodeUpdate(
+            errors: applePayCouponCodeErrors,
+            paymentSummaryItems: applePaySummaryItems,
+            shippingMethods: applePayShippingMethods
+        )
+    }
+
     func applePayContext(
         _ context: STPApplePayContext,
         didSelect shippingMethod: PKShippingMethod,
         handler: @escaping (PKPaymentRequestShippingMethodUpdate) -> Void
     ) {
+        guard platformPaySheet?.context === context else {
+            handler(
+                PKPaymentRequestShippingMethodUpdate.init(paymentSummaryItems: applePaySummaryItems)
+            )
+            return
+        }
+        if platformPaySheet?.typedHandlers == true {
+            if platformPaySheet?.hasShippingMethodCallback == true {
+                askPlatformPaySheetUpdate(
+                    event: "shippingMethod",
+                    payload: ["shippingMethod": Mappers.mapFromShippingMethod(shippingMethod: shippingMethod)]
+                ) { [weak self] update in
+                    handler(self?.shippingMethodUpdate(from: update) ?? PKPaymentRequestShippingMethodUpdate(
+                        paymentSummaryItems: self?.applePaySummaryItems ?? []
+                    ))
+                }
+            } else {
+                handler(
+                    PKPaymentRequestShippingMethodUpdate.init(paymentSummaryItems: applePaySummaryItems)
+                )
+            }
+            return
+        }
         if let callback = self.shippingMethodUpdateJSCallback {
             self.shippingMethodUpdateCompletion = handler
             callback(["shippingMethod": Mappers.mapFromShippingMethod(shippingMethod: shippingMethod)])
@@ -177,6 +410,39 @@ extension StripeSdkImpl {
         didSelectShippingContact contact: PKContact,
         handler: @escaping (PKPaymentRequestShippingContactUpdate) -> Void
     ) {
+        guard platformPaySheet?.context === context else {
+            handler(
+                PKPaymentRequestShippingContactUpdate.init(
+                    errors: applePayShippingAddressErrors,
+                    paymentSummaryItems: applePaySummaryItems,
+                    shippingMethods: applePayShippingMethods
+                )
+            )
+            return
+        }
+        if platformPaySheet?.typedHandlers == true {
+            if platformPaySheet?.hasShippingContactCallback == true {
+                askPlatformPaySheetUpdate(
+                    event: "shippingContact",
+                    payload: ["shippingContact": Mappers.mapFromShippingContact(shippingContact: contact)]
+                ) { [weak self] update in
+                    handler(self?.shippingContactUpdate(from: update) ?? PKPaymentRequestShippingContactUpdate(
+                        errors: self?.applePayShippingAddressErrors,
+                        paymentSummaryItems: self?.applePaySummaryItems ?? [],
+                        shippingMethods: self?.applePayShippingMethods ?? []
+                    ))
+                }
+            } else {
+                handler(
+                    PKPaymentRequestShippingContactUpdate.init(
+                        errors: applePayShippingAddressErrors,
+                        paymentSummaryItems: applePaySummaryItems,
+                        shippingMethods: applePayShippingMethods
+                    )
+                )
+            }
+            return
+        }
         if let callback = self.shippingContactUpdateJSCallback {
             self.shippingContactUpdateCompletion = handler
             callback(["shippingContact": Mappers.mapFromShippingContact(shippingContact: contact)])
@@ -197,7 +463,49 @@ extension StripeSdkImpl {
         paymentInformation: PKPayment,
         completion: @escaping STPIntentClientSecretCompletionBlock
     ) {
+        guard platformPaySheet?.context === context else {
+            completion(nil, NSError(
+                domain: "stripe-react-native",
+                code: 0,
+                userInfo: [NSLocalizedDescriptionKey: "The payment has been canceled"]
+            ))
+            return
+        }
         self.confirmApplePayPaymentMethod = paymentMethod
+        if platformPaySheet?.deferredIntent == true {
+            let requestId = UUID().uuidString
+            let waiter = platformPayIntentCreationResults.begin(requestId)
+            paymentsTypedEmitter?.emitOnPlatformPayConfirmHandlerCallback([
+                "requestId": requestId,
+                "paymentMethod": Mappers.mapFromPaymentMethod(paymentMethod) ?? [:],
+            ])
+            Task {
+                do {
+                    let clientSecret = try await waiter.value()
+                    await MainActor.run {
+                        guard self.platformPaySheet?.context === context else {
+                            completion(nil, NSError(
+                                domain: "stripe-react-native",
+                                code: 0,
+                                userInfo: [NSLocalizedDescriptionKey: "The payment has been canceled"]
+                            ))
+                            return
+                        }
+                        if self.platformPaySheet?.isPaymentIntent != false {
+                            self.confirmApplePayPaymentClientSecret = clientSecret
+                        } else {
+                            self.confirmApplePaySetupClientSecret = clientSecret
+                        }
+                        completion(clientSecret, nil)
+                    }
+                } catch {
+                    await MainActor.run {
+                        completion(nil, error)
+                    }
+                }
+            }
+            return
+        }
         if let clientSecret = self.confirmApplePayPaymentClientSecret {
             completion(clientSecret, nil)
         } else if let clientSecret = self.confirmApplePaySetupClientSecret {
@@ -213,6 +521,19 @@ extension StripeSdkImpl {
         willCompleteWithResult authorizationResult: PKPaymentAuthorizationResult,
         handler: @escaping (PKPaymentAuthorizationResult) -> Void
     ) {
+        guard platformPaySheet?.context === context else {
+            handler(authorizationResult)
+            return
+        }
+        if platformPaySheet?.typedHandlers == true {
+            if platformPaySheet?.hasOrderTrackingCallback == true {
+                self.orderTrackingHandler = (authorizationResult, handler)
+                paymentsTypedEmitter?.emitOnPlatformPayOrderTracking([:])
+            } else {
+                handler(authorizationResult)
+            }
+            return
+        }
         if let callback = self.platformPayOrderTrackingJSCallback {
             self.orderTrackingHandler = (authorizationResult, handler)
             callback(nil)
@@ -226,9 +547,16 @@ extension StripeSdkImpl {
         didCompleteWith status: STPPaymentStatus,
         error: Error?
     ) {
+        guard platformPaySheet?.context === context else {
+            return
+        }
         switch status {
         case .success:
-            if let resolve = self.confirmApplePayResolver {
+            if platformPaySheet?.deferredIntent == true {
+                if let resolve = self.confirmApplePayResolver {
+                    resolve([:])
+                }
+            } else if let resolve = self.confirmApplePayResolver {
                 if let clientSecret = self.confirmApplePayPaymentClientSecret {
                     STPAPIClient.shared.retrievePaymentIntent(withClientSecret: clientSecret) { (paymentIntent, error) in
                         guard error == nil else {
@@ -289,9 +617,11 @@ extension StripeSdkImpl {
                 resolve(Errors.createError(ErrorType.Unknown, error as NSError?))
             }
         }
+        failOutstandingPlatformPayRequests()
         confirmApplePayResolver = nil
         confirmApplePayPaymentClientSecret = nil
         confirmApplePaySetupClientSecret = nil
+        platformPaySheet = nil
     }
 
 }

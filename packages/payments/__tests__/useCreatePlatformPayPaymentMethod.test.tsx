@@ -73,7 +73,7 @@ describe('useCreatePlatformPayPaymentMethod', () => {
     expect(result.current.status).toBe('idle');
     expect(result.current.error).toBeNull();
     expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
-      params,
+      { fromPaymentsApi: true, googlePay: google },
       false,
       resolveClientArgs(stripe)
     );
@@ -203,7 +203,7 @@ describe('useCreatePlatformPayPaymentMethod', () => {
     });
     expect(result.current.status).toBe('loading');
     expect(result.current.error).toBeNull();
-    expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledTimes(2);
+    expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledTimes(1);
     await act(async () => {
       resolveFirst({ paymentMethod });
       await expect(first).resolves.toEqual({ paymentMethod });

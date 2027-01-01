@@ -48,6 +48,7 @@ RCT_EXTERN void RCTRegisterModule(Class);
   [StripePaymentsSdkImpl.shared invalidateLinkController];
   [StripePaymentsSdkImpl.shared invalidatePaymentSheetIntentCreationResults];
   [StripePaymentsSdkImpl.shared invalidateCreatePlatformPayPaymentMethod];
+  [StripePaymentsSdkImpl.shared invalidatePlatformPayResults];
 }
 
 RCT_EXPORT_METHOD(createPaymentMethod:(nonnull NSDictionary *)params
@@ -479,6 +480,37 @@ RCT_EXPORT_METHOD(confirmPlatformPay:(nonnull NSString *)clientSecret
                            isPaymentIntent:isPaymentIntent
                                   resolver:resolve
                                   rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(presentPlatformPay:(nonnull NSDictionary *)params
+                              client:(nullable NSDictionary *)client
+                             resolve:(nonnull RCTPromiseResolveBlock)resolve
+                              reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared presentPlatformPay:params
+                                           client:client
+                                         resolver:resolve
+                                         rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(platformPayIntentCreationCallback:(nonnull NSDictionary *)result
+                                           resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                            reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared platformPayIntentCreationCallback:result resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(platformPaySheetUpdateCallback:(nonnull NSDictionary *)result
+                                         resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                          reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared platformPaySheetUpdateCallback:result resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(openApplePaySetup:(nonnull RCTPromiseResolveBlock)resolve
+                             reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared openApplePaySetup:resolve rejecter:reject];
 }
 
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:

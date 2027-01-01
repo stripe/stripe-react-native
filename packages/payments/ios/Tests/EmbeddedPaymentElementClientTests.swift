@@ -236,6 +236,11 @@ private final class TypedFailureEmitter: NSObject, StripePaymentsTypedEmitter {
     }
     func emitOnEmbeddedPaymentElementConfirmComplete(_ value: [String: Any]) {}
     func emitOnEmbeddedPaymentElementRowSelectionImmediateAction(_ value: [String: Any]) {}
+    func emitOnPlatformPayConfirmHandlerCallback(_ value: [String: Any]) {}
+    func emitOnPlatformPayShippingContactSelected(_ value: [String: Any]) {}
+    func emitOnPlatformPayShippingMethodSelected(_ value: [String: Any]) {}
+    func emitOnPlatformPayCouponCodeEntered(_ value: [String: Any]) {}
+    func emitOnPlatformPayOrderTracking(_ value: [String: Any]) {}
 }
 
 private final class RecordingOldEmitter: NSObject, StripeSdkEmitter {
@@ -329,4 +334,9 @@ private final class RecordingTypedEmitter: NSObject, StripePaymentsTypedEmitter 
     func emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback(_ value: [String: Any]) {}
     func emitOnCustomerSessionProviderSetupIntentClientSecret(_ value: [String: Any]) {}
     func emitOnCustomerSessionProviderCustomerSessionClientSecret(_ value: [String: Any]) {}
+    func emitOnPlatformPayConfirmHandlerCallback(_ value: [String: Any]) {}
+    func emitOnPlatformPayShippingContactSelected(_ value: [String: Any]) {}
+    func emitOnPlatformPayShippingMethodSelected(_ value: [String: Any]) {}
+    func emitOnPlatformPayCouponCodeEntered(_ value: [String: Any]) {}
+    func emitOnPlatformPayOrderTracking(_ value: [String: Any]) {}
 }
