@@ -5,6 +5,7 @@ import StripeFinancialConnections
 @_spi(STP) import StripePayments
 @_spi(LinkControllerPreview) @_spi(CryptoOnrampAlpha) import StripePaymentSheet
 import StripeReactNativeCore
+@testable import StripeReactNativeOnramp
 @testable import StripeReactNativePayments
 import UIKit
 
@@ -502,7 +503,7 @@ extension BridgeRunners {
                 StripeAPI.defaultPublishableKey = saved.1
                 client.publishableKey = saved.0
             }
-            let observation = moduleResult { sdk, resolution in
+            let observation = onrampModuleResult { sdk, resolution in
                 sdk.configureOnramp(config: config, resolver: resolution.resolve, rejecter: resolution.reject)
             }
             return BridgeObservation(roots: observation.roots.merging([
@@ -518,7 +519,7 @@ extension BridgeRunners {
             // shows the user details the module hands it.
             let coordinator = RecordingOnrampCoordinator()
             withPublishableKey {
-                let sdk = stripe_react_native.StripeSdkImpl()
+                let sdk = StripeReactNativeOnramp.OnrampSdkImpl()
                 sdk.cryptoOnrampCoordinator = coordinator
                 let registered = Resolution()
                 sdk.registerLinkUser(info: info, resolver: registered.resolve, rejecter: registered.reject)
@@ -575,7 +576,7 @@ extension BridgeRunners {
             // Installing the client stores the merchant identifier the Apple Pay request is built with.
             let coordinator = RecordingOnrampCoordinator()
             withPublishableKey {
-                let sdk = stripe_react_native.StripeSdkImpl()
+                let sdk = StripeReactNativeOnramp.OnrampSdkImpl()
                 let process = StripeClientHolder.process
                     ?? .init(publishableKey: "pk_test_bridge_contracts", stripeAccountId: nil)
                 _ = StripeClientHolder.installProcess(
@@ -608,15 +609,21 @@ extension BridgeRunners {
         },
         "OnrampSdk.getCryptoTokenDisplayData": { fixture in
             let token = try require(fixture.dictionary("token"), "token")
-            return moduleResult { sdk, resolution in
+            return onrampModuleResult { sdk, resolution in
                 sdk.getCryptoTokenDisplayData(token: token, resolver: resolution.resolve, rejecter: resolution.reject)
             }
         },
     ]
 
+    static func onrampModuleResult(_ call: (StripeReactNativeOnramp.OnrampSdkImpl, Resolution) -> Void) -> BridgeObservation {
+        let resolution = Resolution()
+        call(StripeReactNativeOnramp.OnrampSdkImpl(), resolution)
+        return BridgeObservation(roots: ["result": resolution.result])
+    }
+
     /// A publishable key is set, so the call reaches its coordinator check.
-    private static func configuredResult(_ call: (stripe_react_native.StripeSdkImpl, Resolution) -> Void) -> BridgeObservation {
-        withPublishableKey { moduleResult(call) }
+    private static func configuredResult(_ call: (StripeReactNativeOnramp.OnrampSdkImpl, Resolution) -> Void) -> BridgeObservation {
+        withPublishableKey { onrampModuleResult(call) }
     }
 }
 

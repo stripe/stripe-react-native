@@ -16,10 +16,9 @@ import com.reactnativestripesdk.utils.mapToPaymentSheetAddress
 import com.reactnativestripesdk.utils.mapToPreferredNetworks
 import com.stripe.android.core.model.CountryCode
 import com.stripe.android.crypto.onramp.ExperimentalCryptoOnramp
-import com.stripe.android.link.LinkControllerPreview
+import com.stripe.android.crypto.onramp.exception.SDKVersion
 import com.stripe.android.crypto.onramp.model.CryptoConsumerWallet
 import com.stripe.android.crypto.onramp.model.CryptoNetwork
-import com.stripe.android.crypto.onramp.exception.SDKVersion
 import com.stripe.android.crypto.onramp.model.IdType
 import com.stripe.android.crypto.onramp.model.KycInfo
 import com.stripe.android.crypto.onramp.model.LinkUserInfo
@@ -41,11 +40,12 @@ import com.stripe.android.link.LinkAppearance
 import com.stripe.android.link.LinkAppearance.Colors
 import com.stripe.android.link.LinkAppearance.PrimaryButton
 import com.stripe.android.link.LinkAppearance.Style
+import com.stripe.android.link.LinkControllerPreview
 import com.stripe.android.model.DateOfBirth
 import com.stripe.android.paymentsheet.PaymentSheet
 
 @SuppressLint("RestrictedApi")
-internal fun mapConfig(
+fun mapConfig(
   configMap: ReadableMap,
   publishableKey: String,
   additionalSdkVersions: List<SDKVersion> = emptyList(),
@@ -283,7 +283,7 @@ internal fun mapToLinkUserInfo(info: ReadableMap): LinkUserInfo =
     fullName = info.optionalString("fullName"),
   )
 
-internal fun mapToKycInfo(kycInfo: ReadableMap): KycInfo {
+fun mapToKycInfo(kycInfo: ReadableMap): KycInfo {
   val dateOfBirthMap = kycInfo.optionalMap("dateOfBirth")
   val dob =
     dateOfBirthMap?.let {
@@ -392,7 +392,7 @@ internal fun mapFromCryptoConsumerWallet(
     putBoolean("verifiedOwnership", verifiedOwnership)
   }
 
-internal fun mapToComplianceIdentifiers(identifiers: ReadableArray): List<ComplianceIdentifier> {
+fun mapToComplianceIdentifiers(identifiers: ReadableArray): List<ComplianceIdentifier> {
   val complianceIdentifiers = mutableListOf<ComplianceIdentifier>()
 
   for (index in 0 until identifiers.size()) {

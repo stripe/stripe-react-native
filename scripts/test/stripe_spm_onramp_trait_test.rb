@@ -69,50 +69,7 @@ class StripeSpmOnrampTraitTest < Minitest::Test
     end
   end
 
-  def setup
-    @package = FakePackage.new
-    @native_target = FakeNativeTarget.new('stripe-react-native')
-    @installer = FakeInstaller.new(FakePodsProject.new([@native_target]))
-  end
-
-  def link_onramp(pod_target)
-    StripeSPM.send(:link_onramp_product, @installer, pod_target, @package)
-  end
-
-  def test_link_onramp_product_skips_without_onramp_subspec
-    pod_target = PodTarget.new([Spec.new('stripe-react-native/Core')], 'stripe-react-native')
-
-    link_onramp(pod_target)
-
-    assert_nil(@package.traits)
-    assert_empty(@native_target.package_product_dependencies)
-  end
-
-  def test_link_onramp_product_enables_identity_trait_from_nil_traits
-    pod_target = PodTarget.new(
-      [Spec.new('stripe-react-native/Core'), Spec.new(StripeSPM::ONRAMP_SUBSPEC)],
-      'stripe-react-native'
-    )
-
-    link_onramp(pod_target)
-
-    assert_equal([StripeSPM::ONRAMP_TRAIT], @package.traits)
-    assert_equal(1, @native_target.package_product_dependencies.length)
-    assert_equal(StripeSPM::ONRAMP_PRODUCT, @native_target.package_product_dependencies.first.product_name)
-  end
-
-  def test_link_onramp_product_is_idempotent_for_traits_and_product
-    pod_target = PodTarget.new([Spec.new(StripeSPM::ONRAMP_SUBSPEC)], 'stripe-react-native')
-
-    link_onramp(pod_target)
-    link_onramp(pod_target)
-
-    assert_equal([StripeSPM::ONRAMP_TRAIT], @package.traits)
-    assert_equal(1, @native_target.package_product_dependencies.length)
-    assert_equal(1, @installer.pods_project.created_products.length)
-  end
-
-  def test_apply_pods_project_links_onramp_with_the_core_package
+  def test_apply_pods_project_enables_the_onramp_trait_once_on_the_core_package
     StripeSPM.activate!('27.0.0')
     lookups = 0
     package = FakePackage.new
@@ -121,7 +78,7 @@ class StripeSpmOnrampTraitTest < Minitest::Test
       StripeSPM.package_url
     end
 
-    native_target = FakeNativeTarget.new(StripeSPM::POD_NAME)
+    native_target = FakeNativeTarget.new(StripeSPM::ONRAMP_POD_NAME)
     pods_project = FakePodsProject.new([native_target])
     root = Object.new
     root.define_singleton_method(:package_references) { [package] }
@@ -131,20 +88,22 @@ class StripeSpmOnrampTraitTest < Minitest::Test
     core_target.define_singleton_method(:pod_name) { StripeSPM::CORE_POD_NAME }
     core_target.define_singleton_method(:build_as_dynamic_framework?) { true }
 
-    umbrella = PodTarget.new([Spec.new(StripeSPM::ONRAMP_SUBSPEC)], StripeSPM::POD_NAME)
-    umbrella.define_singleton_method(:pod_name) { StripeSPM::POD_NAME }
+    onramp = PodTarget.new([Spec.new(StripeSPM::ONRAMP_POD_NAME)], StripeSPM::ONRAMP_POD_NAME)
+    onramp.define_singleton_method(:pod_name) { StripeSPM::ONRAMP_POD_NAME }
 
     installer = FakeInstaller.new(pods_project)
-    installer.define_singleton_method(:pod_targets) { [core_target, umbrella] }
+    installer.define_singleton_method(:pod_targets) { [core_target, onramp] }
 
     StripeSPM.apply_pods_project(installer)
 
     assert_equal(1, lookups)
     assert_equal([StripeSPM::ONRAMP_TRAIT], package.traits)
-    linked = native_target.package_product_dependencies
-    assert_equal(1, linked.length)
-    assert_equal(StripeSPM::ONRAMP_PRODUCT, linked.first.product_name)
-    assert_same(package, linked.first.package)
+
+    StripeSPM.apply_pods_project(installer)
+
+    assert_equal([StripeSPM::ONRAMP_TRAIT], package.traits)
+    # The podspec links StripeCryptoOnramp through spm_dependency.
+    assert_empty(pods_project.created_products)
   ensure
     StripeSPM.instance_variable_set(:@version, nil)
   end
@@ -152,10 +111,10 @@ class StripeSpmOnrampTraitTest < Minitest::Test
   def test_apply_pods_project_does_not_look_up_a_package_without_core
     StripeSPM.activate!('27.0.0')
     pods_project = FakePodsProject.new([])
-    umbrella = PodTarget.new([Spec.new(StripeSPM::ONRAMP_SUBSPEC)], StripeSPM::POD_NAME)
-    umbrella.define_singleton_method(:pod_name) { StripeSPM::POD_NAME }
+    onramp = PodTarget.new([Spec.new(StripeSPM::ONRAMP_POD_NAME)], StripeSPM::ONRAMP_POD_NAME)
+    onramp.define_singleton_method(:pod_name) { StripeSPM::ONRAMP_POD_NAME }
     installer = FakeInstaller.new(pods_project)
-    installer.define_singleton_method(:pod_targets) { [umbrella] }
+    installer.define_singleton_method(:pod_targets) { [onramp] }
 
     StripeSPM.apply_pods_project(installer)
 

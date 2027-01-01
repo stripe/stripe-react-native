@@ -8,6 +8,7 @@
     <ID>CyclomaticComplexMethod:IntentResultMappers.kt:@SuppressLint("RestrictedApi") internal fun mapNextAction: WritableMap?</ID>
     <ID>CyclomaticComplexMethod:IntentResultMappers.kt:fun mapPaymentMethodType: String</ID>
     <ID>CyclomaticComplexMethod:IntentResultMappers.kt:fun mapToPaymentMethodType: PaymentMethod.Type?</ID>
+    <ID>CyclomaticComplexMethod:OnrampSdkModule.kt:OnrampSdkModule$@ReactMethod override fun getCryptoTokenDisplayData</ID>
     <ID>CyclomaticComplexMethod:PaymentMethodCreateParamsFactory.kt:PaymentMethodCreateParamsFactory$@Throws(PaymentMethodCreateParamsException::class) fun createPaymentMethodParams: PaymentMethodCreateParams</ID>
     <ID>CyclomaticComplexMethod:PaymentSheetAppearance.kt:@SuppressLint("RestrictedApi") @Throws(PaymentSheetAppearanceException::class) private fun buildEmbeddedAppearance: PaymentSheet.Appearance.Embedded</ID>
     <ID>CyclomaticComplexMethod:ThreeDSecureMapper.kt:fun mapToUICustomization: PaymentAuthConfig.Stripe3ds2UiCustomization</ID>
@@ -17,6 +18,7 @@
     <ID>ForbiddenComment:StripeSdkModule.kt:StripeSdkModule$// TODO:</ID>
     <ID>ForbiddenComment:StripeSdkModule.kt:StripeSdkModule$// TODO: Uncomment when WeChat is re-enabled in stripe-ios</ID>
     <ID>LargeClass:EmbeddedPaymentElementView.kt:EmbeddedPaymentElementView : StripeAbstractComposeView</ID>
+    <ID>LargeClass:OnrampSdkModule.kt:OnrampSdkModule : NativeOnrampSdkModuleSpecLifecycleEventListener</ID>
     <ID>LargeClass:PaymentElementConfigTest.kt:PaymentElementConfigTest</ID>
     <ID>LargeClass:PaymentSheetAppearanceTest.kt:PaymentSheetAppearanceTest</ID>
     <ID>LargeClass:StripePaymentsModule.kt:StripePaymentsModule : NativeStripePaymentsModuleSpec</ID>
@@ -29,6 +31,7 @@
     <ID>LongMethod:EmbeddedPaymentElementView.kt:EmbeddedPaymentElementView$@SuppressLint("RestrictedApi") @Composable override fun Content</ID>
     <ID>LongMethod:IntentResultMappers.kt:@SuppressLint("RestrictedApi") internal fun mapNextAction: WritableMap?</ID>
     <ID>LongMethod:IntentResultMappers.kt:fun mapFromPaymentMethod: WritableMap</ID>
+    <ID>LongMethod:OnrampSdkModule.kt:OnrampSdkModule$@ReactMethod override fun getCryptoTokenDisplayData</ID>
     <ID>LongMethod:PaymentOptionDisplayDataMapper.kt:fun AnnotatedString.toHtmlString: String</ID>
     <ID>LongMethod:PaymentSheetAppearance.kt:@SuppressLint("RestrictedApi") @Throws(PaymentSheetAppearanceException::class) private fun buildEmbeddedAppearance: PaymentSheet.Appearance.Embedded</ID>
     <ID>LongMethod:PaymentSheetAppearanceTest.kt:PaymentSheetAppearanceTest$@Test fun testFullAppearanceConfiguration</ID>
@@ -36,13 +39,22 @@
     <ID>LongMethod:PaymentSheetAppearanceTest.kt:PaymentSheetAppearanceTest$@Test fun testPartialAppearanceConfiguration</ID>
     <ID>LongMethod:StripePaymentsModule.kt:StripePaymentsModule$@ReactMethod override fun confirmPlatformPay</ID>
     <ID>LongMethod:ThreeDSecureMapper.kt:fun mapToUICustomization: PaymentAuthConfig.Stripe3ds2UiCustomization</ID>
+    <ID>MagicNumber:OnrampSdkModule.kt:OnrampSdkModule$15_000L</ID>
+    <ID>MagicNumber:OnrampSdkModule.kt:OnrampSdkModule$5_000L</ID>
+    <ID>MatchingDeclarationName:BridgeErrors.kt:ErrorType</ID>
+    <ID>MaxLineLength:OnrampMappers.kt:private</ID>
+    <ID>MaxLineLength:OnrampSdkModule.kt:OnrampSdkModule$"Onramp on Android can only use the installed Stripe client. The installed client has stripeAccountId $installedAccount, and Onramp configure would replace it with a client that has none. Use a root StripeClientProvider client without a stripeAccountId."</ID>
+    <ID>MaxLineLength:OnrampSdkModule.kt:OnrampSdkModule$reactApplicationContext.currentActivity?.application ?: (reactApplicationContext.applicationContext as? Application)</ID>
     <ID>RethrowCaughtException:PaymentMethodCreateParamsFactory.kt:PaymentMethodCreateParamsFactory$throw error</ID>
     <ID>SwallowedException:StripeSdkModule.kt:StripeSdkModule$e: Exception</ID>
+    <ID>ThrowsCount:OnrampMappers.kt:private fun mapOptionalKycNationalities: List&lt;CountryCode>?</ID>
     <ID>ThrowsCount:PaymentSheetAppearance.kt:@Throws(PaymentSheetAppearanceException::class) fun getFontResId: Int?</ID>
     <ID>TooGenericExceptionCaught:CardFieldView.kt:CardFieldView$e: Exception</ID>
     <ID>TooGenericExceptionCaught:CustomerSheetManager.kt:CustomerSheetManager$e: Exception</ID>
     <ID>TooGenericExceptionCaught:EmbeddedPaymentElementView.kt:EmbeddedPaymentElementView$e: Exception</ID>
     <ID>TooGenericExceptionCaught:EmbeddedPaymentElementViewManager.kt:EmbeddedPaymentElementViewManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:OnrampSdkModule.kt:OnrampSdkModule$error: Throwable</ID>
+    <ID>TooGenericExceptionCaught:OnrampSdkModule.kt:OnrampSdkModule$resolveError: Throwable</ID>
     <ID>TooGenericExceptionCaught:PaymentSheetManager.kt:PaymentSheetManager$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PaymentSheetManager.kt:e: Exception</ID>
     <ID>TooGenericExceptionCaught:PushProvisioningProxy.kt:PushProvisioningProxy$e: Exception</ID>
@@ -60,9 +72,10 @@
     <ID>TooManyFunctions:CardFormViewManager.kt:CardFormViewManager : SimpleViewManagerCardFormManagerInterface</ID>
     <ID>TooManyFunctions:EventEmitterCompat.kt:EventEmitterCompat</ID>
     <ID>TooManyFunctions:Extensions.kt:com.reactnativestripesdk.utils.Extensions.kt</ID>
-    <ID>MatchingDeclarationName:BridgeErrors.kt:ErrorType</ID>
     <ID>TooManyFunctions:IntentResultMappers.kt:com.reactnativestripesdk.utils.IntentResultMappers.kt</ID>
     <ID>TooManyFunctions:Mappers.kt:com.reactnativestripesdk.utils.Mappers.kt</ID>
+    <ID>TooManyFunctions:OnrampMappers.kt:com.reactnativestripesdk.OnrampMappers.kt</ID>
+    <ID>TooManyFunctions:OnrampSdkModule.kt:OnrampSdkModule : NativeOnrampSdkModuleSpecLifecycleEventListener</ID>
     <ID>TooManyFunctions:PaymentElementConfig.kt:com.reactnativestripesdk.PaymentElementConfig.kt</ID>
     <ID>TooManyFunctions:StripeSdkModule.kt:StripeSdkModule : NativeStripeSdkModuleSpec</ID>
     <ID>UtilityClassWithPublicConstructor:GooglePayRequestHelper.kt:GooglePayRequestHelper</ID>

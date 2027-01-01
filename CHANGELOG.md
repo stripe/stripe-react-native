@@ -5,6 +5,8 @@
 **Breaking changes**
 
 * [Changed] Apps that install `@stripe/stripe-react-native` also install `@stripe/react-native-connect`, because Connect's native views now live in that package.
+* [Changed] Apps that use Crypto Onramp install `@stripe/react-native-onramp`, because Onramp's native module now lives in that package.
+* [Removed] The Expo `includeOnramp` option, the `StripeSdk_includeOnramp` Gradle property, and the `stripe-react-native/Onramp` Podfile subspec are removed; install `@stripe/react-native-onramp` instead.
 * [Removed] `initStripe` and `StripeProvider` are removed; create a client with `createStripeClient` and mount `StripeClientProvider` from `@stripe/react-native-core`, and set `threeDSecure` and `advancedFraudSignalsEnabled` on the root provider or with `configureStripe`.
 * [Removed] `InitStripeParams` and `InitialiseParams` are no longer exported from `@stripe/stripe-react-native`.
 * [Removed] `setReturnUrlSchemeOnAndroid` is removed, so Android confirm no longer sends `urlScheme://safepay` and, unless the app passes `returnURL`, sends no return URL and opens the payment page in the browser instead of inside the app.

@@ -1,6 +1,6 @@
 import Stripe
-@testable import stripe_react_native
 @_spi(ReactNativeSDK) import StripeCore
+@testable import StripeReactNativeOnramp
 import UIKit
 import XCTest
 
@@ -23,7 +23,7 @@ class OnrampSdkImplTests: XCTestCase {
     }
 
     func test_attachKycInfo_resolvesFailureWhenCoordinatorThrows() {
-        let sdk = StripeSdkImpl()
+        let sdk = OnrampSdkImpl()
         let coordinator = FakeOnrampCoordinator()
         coordinator.attachError = NSError(
             domain: "OnrampSdkImplTests",
@@ -51,7 +51,7 @@ class OnrampSdkImplTests: XCTestCase {
     }
 
     func test_attachKycInfo_resolvesUnknownWhenKycInfoIsMalformed() {
-        let sdk = StripeSdkImpl()
+        let sdk = OnrampSdkImpl()
         let coordinator = FakeOnrampCoordinator()
         sdk.cryptoOnrampCoordinator = coordinator
 
@@ -74,7 +74,7 @@ class OnrampSdkImplTests: XCTestCase {
     }
 
     func test_registerLinkUser_usesEmptyDefaultsWhenFieldsAreNull() {
-        let sdk = StripeSdkImpl()
+        let sdk = OnrampSdkImpl()
         let coordinator = FakeOnrampCoordinator()
         sdk.cryptoOnrampCoordinator = coordinator
 
@@ -103,7 +103,7 @@ class OnrampSdkImplTests: XCTestCase {
     }
 
     func test_registerLinkUser_usesEmptyDefaultsWhenFieldsAreMalformed() {
-        let sdk = StripeSdkImpl()
+        let sdk = OnrampSdkImpl()
         let coordinator = FakeOnrampCoordinator()
         sdk.cryptoOnrampCoordinator = coordinator
 
@@ -132,7 +132,7 @@ class OnrampSdkImplTests: XCTestCase {
     }
 
     func test_registerLinkUser_resolvesFailureWhenCoordinatorThrows() {
-        let sdk = StripeSdkImpl()
+        let sdk = OnrampSdkImpl()
         let coordinator = FakeOnrampCoordinator()
         coordinator.registerError = NSError(
             domain: "OnrampSdkImplTests",

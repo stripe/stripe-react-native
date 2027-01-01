@@ -34,7 +34,7 @@ If you're selling digital products or services within your app, (e.g. subscripti
 
 ## Installation
 
-Add these packages. `@stripe/stripe-react-native` depends on `@stripe/react-native-core`, `@stripe/react-native-payments`, and `@stripe/react-native-connect`. It does not re-export `createStripeClient` or `StripeClientProvider`. Import those from `@stripe/react-native-core`, and add that package to the app's dependencies. React Native iOS codegen and autolinking read the app's direct dependencies, and `@stripe/react-native-payments` lists the payment view component providers, so add that package to the app's dependencies as well. `@stripe/react-native-connect` lists the Connect view component providers, so add that package too.
+Add these packages. `@stripe/stripe-react-native` depends on `@stripe/react-native-core`, `@stripe/react-native-payments`, and `@stripe/react-native-connect`. It does not re-export `createStripeClient` or `StripeClientProvider`. Import those from `@stripe/react-native-core`, and add that package to the app's dependencies. React Native iOS codegen and autolinking read the app's direct dependencies, and `@stripe/react-native-payments` lists the payment view component providers, so add that package to the app's dependencies as well. `@stripe/react-native-connect` lists the Connect view component providers, so add that package too. Apps that use Crypto Onramp also install `@stripe/react-native-onramp`.
 
 ```sh
 yarn add @stripe/stripe-react-native @stripe/react-native-core @stripe/react-native-payments @stripe/react-native-connect

@@ -114,7 +114,7 @@ class StripeSdkModule(
    * compose dummy view, which root [initialise] also does. A repeated bind for
    * the same generation returns before registering again.
    */
-  internal fun bindInstalledClient() {
+  fun bindInstalledClient() {
     // A repeated bind for the same client still means initialization finished, so a
     // host recreation observed before this call must not dismiss the next Stripe UI.
     clearHostRecreationFlag()

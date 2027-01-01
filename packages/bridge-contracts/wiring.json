@@ -3,8 +3,7 @@
     {
       "specs": "src/specs",
       "modules": {
-        "NativeStripeSdkModule.ts": "StripeSdk",
-        "NativeOnrampSdkModule.ts": "OnrampSdk"
+        "NativeStripeSdkModule.ts": "StripeSdk"
       }
     },
     {
@@ -17,6 +16,12 @@
       "specs": "packages/payments/src/specs",
       "modules": {
         "NativeStripePaymentsModule.ts": "StripePayments"
+      }
+    },
+    {
+      "specs": "packages/onramp/src/specs",
+      "modules": {
+        "NativeOnrampSdkModule.ts": "OnrampSdk"
       }
     }
   ]

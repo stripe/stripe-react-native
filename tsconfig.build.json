@@ -10,6 +10,9 @@
       "@stripe/react-native-connect": [
         "./packages/connect/lib/typescript/src/index.d.ts"
       ],
+      "@stripe/react-native-onramp": [
+        "./packages/onramp/lib/typescript/src/index.d.ts"
+      ],
       "@stripe/react-native-payments": [
         "./packages/payments/lib/typescript/src/index.d.ts"
       ],

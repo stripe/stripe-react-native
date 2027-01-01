@@ -1,9 +1,9 @@
-import { type TurboModule, TurboModuleRegistry } from 'react-native';
+import { TurboModuleRegistry } from 'react-native';
 import type { Address, Onramp } from '../types';
 import type { InitialiseParams } from './InitialiseParams';
 import type { UnsafeObject } from './utils';
 
-export interface Spec extends TurboModule {
+export interface Spec {
   initialise(params: UnsafeObject<InitialiseParams>): Promise<void>;
   configureOnramp(
     config: UnsafeObject<Onramp.Configuration>
@@ -61,4 +61,4 @@ export interface Spec extends TurboModule {
   removeListeners: (count: number) => void;
 }
 
-export default TurboModuleRegistry.get<Spec>('OnrampSdk');
+export default TurboModuleRegistry.get('OnrampSdk') as Spec | null;

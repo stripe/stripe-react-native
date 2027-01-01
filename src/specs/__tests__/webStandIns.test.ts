@@ -17,6 +17,10 @@ const connectSpecsDir = path.join(
   __dirname,
   '../../../packages/connect/src/specs'
 );
+const onrampSpecsDir = path.join(
+  __dirname,
+  '../../../packages/onramp/src/specs'
+);
 
 const expectWebUnsupported = (error: unknown) => {
   expect(error).toMatchObject({
@@ -54,6 +58,15 @@ const connectNativeSpecFiles = fs
       !name.endsWith('.web.ts')
   );
 
+const onrampNativeSpecFiles = fs
+  .readdirSync(onrampSpecsDir)
+  .filter(
+    (name) =>
+      name.startsWith('Native') &&
+      name.endsWith('.ts') &&
+      !name.endsWith('.web.ts')
+  );
+
 describe('Native spec web siblings', () => {
   it('requires a .web.ts stub for every Native*.ts spec', () => {
     const missing = nativeSpecFiles.filter(
@@ -78,6 +91,16 @@ describe('Native spec web siblings', () => {
       (name) =>
         !fs.existsSync(
           path.join(connectSpecsDir, name.replace(/\.ts$/, '.web.ts'))
+        )
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it('requires a .web.ts stub for every onramp Native*.ts spec', () => {
+    const missing = onrampNativeSpecFiles.filter(
+      (name) =>
+        !fs.existsSync(
+          path.join(onrampSpecsDir, name.replace(/\.ts$/, '.web.ts'))
         )
     );
     expect(missing).toEqual([]);
@@ -227,6 +250,23 @@ describe('Native*.web.ts entries', () => {
         expect(typeof mod.default).toBe('function');
       });
     }
+  });
+
+  onrampNativeSpecFiles.forEach((specFile) => {
+    const webFile = specFile.replace(/\.ts$/, '.web.ts');
+    const baseName = specFile.replace(/\.ts$/, '');
+
+    it(`loads onramp ${webFile}`, () => {
+      const mod = require(`../../../packages/onramp/src/specs/${baseName}.web`);
+      expect(mod).toBeDefined();
+    });
+
+    it(`onramp ${webFile} exports null`, () => {
+      const mod = require(
+        `../../../packages/onramp/src/specs/${baseName}.web`
+      ).default;
+      expect(mod).toBeNull();
+    });
   });
 });
 

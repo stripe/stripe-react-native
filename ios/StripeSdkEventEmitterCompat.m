@@ -24,7 +24,6 @@
     @"embeddedPaymentElementRowSelectionImmediateAction",
     @"embeddedPaymentElementLoadingFailed",
     @"onCustomPaymentMethodConfirmHandlerCallback",
-    @"onCheckoutClientSecretRequested",
     @"paymentMethodMessagingElementDidUpdateHeight",
     @"paymentMethodMessagingElementConfigureResult",
     @"checkoutControllerDidUpdate",
@@ -127,11 +126,6 @@
 - (void)emitOnCustomPaymentMethodConfirmHandlerCallback:(NSDictionary *)value
 {
   [self sendEventWithName:@"onCustomPaymentMethodConfirmHandlerCallback" body:value];
-}
-
-- (void)emitOnCheckoutClientSecretRequested:(NSDictionary *)value
-{
-  [self sendEventWithName:@"onCheckoutClientSecretRequested" body:value];
 }
 
 - (void)emitPaymentMethodMessagingElementDidUpdateHeight:(NSDictionary *)value

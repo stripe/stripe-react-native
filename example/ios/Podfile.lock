@@ -1864,6 +1864,98 @@ PODS:
     - stripe-react-native/Core (= 0.88.1)
     - stripe-react-native/NewArch (= 0.88.1)
     - Yoga
+  - stripe-react-native-connect (0.0.0):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - stripe-react-native-core
+    - Yoga
+  - stripe-react-native-core (0.0.0):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
+  - stripe-react-native-onramp (0.0.0):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - stripe-react-native-core
+    - stripe-react-native-payments
+    - Yoga
+  - stripe-react-native-payments (0.0.0):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - stripe-react-native-core
+    - Yoga
   - stripe-react-native/Core (0.88.1):
     - hermes-engine
     - RCTRequired
@@ -1885,6 +1977,9 @@ PODS:
     - ReactCodegen
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
+    - stripe-react-native-connect
+    - stripe-react-native-core
+    - stripe-react-native-payments
     - Yoga
   - stripe-react-native/NewArch (0.88.1):
     - hermes-engine
@@ -1907,29 +2002,6 @@ PODS:
     - ReactCodegen
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
-    - Yoga
-  - stripe-react-native/Onramp (0.88.1):
-    - hermes-engine
-    - RCTRequired
-    - RCTTypeSafety
-    - React-bridging
-    - React-Core
-    - React-Core-prebuilt
-    - React-debug
-    - React-Fabric
-    - React-featureflags
-    - React-graphics
-    - React-ImageManager
-    - React-jsi
-    - React-NativeModulesApple
-    - React-RCTFabric
-    - React-renderercss
-    - React-rendererdebug
-    - React-utils
-    - ReactCodegen
-    - ReactCommon/turbomodule/core
-    - ReactNativeDependencies
-    - stripe-react-native/Core
     - Yoga
   - Yoga (0.0.0):
     - React-Core-prebuilt
@@ -2030,7 +2102,10 @@ DEPENDENCIES:
   - RNScreens (from `../node_modules/react-native-screens`)
   - SocketRocket (from `build/rndeps-facades/SocketRocket`)
   - "stripe-react-native (from `../node_modules/@stripe/stripe-react-native`)"
-  - "stripe-react-native/Onramp (from `../node_modules/@stripe/stripe-react-native`)"
+  - stripe-react-native-connect (from `../../packages/connect`)
+  - stripe-react-native-core (from `../../packages/core`)
+  - stripe-react-native-onramp (from `../../packages/onramp`)
+  - stripe-react-native-payments (from `../../packages/payments`)
   - Yoga (from `build/rncore-facades/Yoga`)
 
 EXTERNAL SOURCES:
@@ -2223,6 +2298,14 @@ EXTERNAL SOURCES:
     :path: build/rndeps-facades/SocketRocket
   stripe-react-native:
     :path: "../node_modules/@stripe/stripe-react-native"
+  stripe-react-native-connect:
+    :path: "../../packages/connect"
+  stripe-react-native-core:
+    :path: "../../packages/core"
+  stripe-react-native-onramp:
+    :path: "../../packages/onramp"
+  stripe-react-native-payments:
+    :path: "../../packages/payments"
   Yoga:
     :path: build/rncore-facades/Yoga
 
@@ -2320,9 +2403,13 @@ SPEC CHECKSUMS:
   RNKeychain: 28d050b1dc810c313d788bd6d645c6ff21a47152
   RNScreens: 4bac14b997bcf160be0a967bfdae27956847f289
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
-  stripe-react-native: 03fd9141af45d8cec6980bfb5477fade374c84f4
+  stripe-react-native: 581a5190e0852a6facdd3be1b969a659e9e97c25
+  stripe-react-native-connect: 1a6af1a4a00d5b9c4f83c9a53ff7c69db608b451
+  stripe-react-native-core: 0c5473856330f891b1c3555767c23646ed2906d5
+  stripe-react-native-onramp: 2012761c9c556beacf095aeba4fa62ecbe994b51
+  stripe-react-native-payments: 3c047712ba9aeb302def28259c5eceb47d3df3ef
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 
-PODFILE CHECKSUM: 902b42ad7601f2072111721336750008637510fc
+PODFILE CHECKSUM: e19238fe0510f95dd1f0844189aec16054a544ad
 
 COCOAPODS: 1.17.0

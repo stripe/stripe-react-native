@@ -40,7 +40,7 @@
     "test:e2e:ios": "bash ./scripts/run-maestro-tests ios",
     "test:e2e:android": "bash ./scripts/run-maestro-tests android",
     "test:unit:ios": "xcodebuild test -workspace example/ios/example.xcworkspace -destination 'platform=iOS Simulator,name=iPhone 16 Pro Max' -scheme ReactTestApp -only-testing:ReactTestAppTests",
-    "test:unit:android": "cd example/android && ./gradlew :stripe_stripe-react-native:testDebugUnitTest :stripe_react-native-payments:testDebugUnitTest :stripe_react-native-core:testDebugUnitTest :stripe_react-native-connect:testDebugUnitTest",
+    "test:unit:android": "cd example/android && ./gradlew :stripe_stripe-react-native:testDebugUnitTest :stripe_react-native-payments:testDebugUnitTest :stripe_react-native-core:testDebugUnitTest :stripe_react-native-connect:testDebugUnitTest :stripe_react-native-onramp:testDebugUnitTest",
     "test:ios:fixtures": "bash scripts/test/run-ios-fixtures.sh",
     "test:android:fixtures": "bash scripts/test/run-gradle-fixtures.sh",
     "test-ios": "maestro test -e APP_ID=com.stripe.react.native",
@@ -155,7 +155,7 @@
     ],
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "<rootDir>/packages/(?!(?:core|payments|connect)/__tests__/)",
+      "<rootDir>/packages/(?!(?:core|payments|connect|onramp)/__tests__/)",
       "<rootDir>/tooling/",
       "<rootDir>/examples/"
     ],
@@ -346,7 +346,8 @@
         "dependsOn": [
           "@stripe/react-native-core:build",
           "@stripe/react-native-payments:build",
-          "@stripe/react-native-connect:build"
+          "@stripe/react-native-connect:build",
+          "@stripe/react-native-onramp:build"
         ]
       },
       "lint": {
@@ -360,7 +361,10 @@
         "options": {
           "script": "nx:test"
         },
-        "inputs": ["default", "^default"]
+        "inputs": [
+          "default",
+          "^default"
+        ]
       }
     }
   },

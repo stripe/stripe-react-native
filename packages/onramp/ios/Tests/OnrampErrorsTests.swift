@@ -6,8 +6,8 @@
 //
 
 #if canImport(StripeCryptoOnramp)
-@testable import stripe_react_native
 @_spi(CryptoOnrampAlpha) import StripeCryptoOnramp
+@testable import StripeReactNativeOnramp
 import XCTest
 
 class OnrampErrorsTests: XCTestCase {
