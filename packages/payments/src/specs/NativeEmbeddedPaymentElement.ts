@@ -4,10 +4,8 @@ import {
   type HostComponent,
   type ViewProps,
 } from 'react-native';
-import type {
-  EmbeddedPaymentElementConfiguration,
-  IntentConfiguration,
-} from '@stripe/stripe-react-native';
+import type { EmbeddedPaymentElementConfiguration } from '../types/embeddedPaymentElementConfiguration';
+import type { IntentConfiguration } from '../types/paymentSheetTypes';
 import type { UnsafeMixed } from './utils';
 
 export interface NativeProps extends ViewProps {

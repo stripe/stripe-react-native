@@ -61,7 +61,7 @@ export type LastPaymentError = StripeError<string> & {
   paymentMethod: PaymentMethodResult;
 };
 
-export type FutureUsage = 'OffSession' | 'OnSession' | 'None';
+export type { FutureUsage } from '@stripe/react-native-payments/rootTypes';
 
 export interface ShippingDetails {
   address: Required<Address>;

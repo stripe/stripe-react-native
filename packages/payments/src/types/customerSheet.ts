@@ -1,4 +1,4 @@
-import type { PaymentSheet } from '@stripe/stripe-react-native';
+import type * as PaymentSheet from './paymentSheetTypes';
 import type { StripeError } from '@stripe/react-native-core';
 import type { BillingDetails } from './common';
 import type { CardBrand } from './cardBrand';

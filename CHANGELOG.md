@@ -34,6 +34,7 @@
 * [Added] `@stripe/react-native-payments` exports `createEmbeddedPaymentElement`, `useEmbeddedPaymentElement`, and `EmbeddedPaymentElementView`; the element runs on the client you pass, and on Android it loads when the view mounts.
 * [Added] `@stripe/react-native-payments` exports `createFlowController`, `usePaymentSheet`, and `useFlowController`; Flow Controller `present` shows the payment options and `confirm` charges the selected option.
 * [Added] `@stripe/react-native-payments` exports `createPlatformPay`, `usePlatformPay`, and `PlatformPayButton`; `createPlatformPay` takes a `StripeClient` and an `intent` with `onConfirm`, and `present` keeps the Apple Pay sheet open until the payment is confirmed. Shipping callbacks live on `applePay`. Coupon callbacks live on `createPlatformPayPaymentMethod`.
+* [Added] `@stripe/react-native-payments` exports the `PaymentSheet` namespace with its enum values, `AddressDetails`, `PaymentMethodMessagingElementAppearance`, `PaymentMethodMessagingElementStyle`, and `PaymentMethodLayout`.
 
 **Fixes**
 

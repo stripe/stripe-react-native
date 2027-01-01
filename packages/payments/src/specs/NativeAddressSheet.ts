@@ -4,12 +4,9 @@ import {
   type HostComponent,
   type ViewProps,
 } from 'react-native';
-import type {
-  AddressDetails,
-  AddressSheetError,
-  PaymentSheet,
-  StripeError,
-} from '@stripe/stripe-react-native';
+import type { AddressDetails } from '../types/common';
+import type * as PaymentSheet from '../types/paymentSheetTypes';
+import type { AddressSheetError, StripeError } from '../types/stripeError';
 import type { UnsafeMixed } from './utils';
 
 type CollectAddressResult = Required<AddressDetails>;

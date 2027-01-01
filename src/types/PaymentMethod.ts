@@ -1,9 +1,5 @@
 import type { FormDetails } from './components/AuBECSDebitFormComponent';
-import type {
-  CardBrand,
-  BankAcccountHolderType,
-  BankAcccountType,
-} from './Token';
+import type { BankAcccountHolderType, BankAcccountType } from './Token';
 import type { FutureUsage } from './PaymentIntent';
 import type { BillingDetails, UserInterfaceStyle } from './Common';
 import type {
@@ -11,20 +7,7 @@ import type {
   PreCollectedConsent,
 } from './FinancialConnections';
 
-export interface Result {
-  id: string;
-  liveMode: boolean;
-  customerId: string;
-  billingDetails: BillingDetails;
-  paymentMethodType: Type;
-  AuBecsDebit: AuBecsDebitResult;
-  BacsDebit: BacsDebitResult;
-  Card: CardResult;
-  Fpx: FpxResult;
-  Ideal: IdealResult;
-  SepaDebit: SepaDebitResult;
-  USBankAccount: USBankAccountResult;
-}
+export type { PaymentMethodResult as Result } from '@stripe/react-native-payments/rootTypes';
 
 export type CreateParams =
   | CardParams
@@ -225,83 +208,17 @@ export type CashAppParams = {
   };
 };
 
-export interface AuBecsDebitResult {
-  fingerprint?: string;
-  last4?: string;
-  bsbNumber?: string;
-}
-
-export interface BacsDebitResult {
-  sortCode?: string;
-  last4?: string;
-  fingerprint?: string;
-}
-
-export interface CardResult {
-  brand?: CardBrand;
-  country?: string;
-  expYear?: number;
-  expMonth?: number;
-  fingerprint?: string;
-  funding?: string;
-  last4?: string;
-  preferredNetwork?: string;
-  availableNetworks?: Array<string>;
-  threeDSecureUsage?: ThreeDSecureUsage;
-}
-
-export interface ThreeDSecureUsage {
-  isSupported?: boolean;
-}
-
-export interface FpxResult {
-  bank?: string;
-}
-
-export interface IdealResult {
-  bankIdentifierCode?: string;
-  bank?: string;
-}
-
-export interface SepaDebitResult {
-  bankCode?: string;
-  country?: string;
-  fingerprint?: string;
-  last4?: string;
-}
-
-export type USBankAccountResult = {
-  routingNumber?: string;
-  accountHolderType?: BankAcccountHolderType;
-  accountType?: BankAcccountType;
-  last4?: string;
-  bankName?: string;
-  linkedAccount?: string;
-  fingerprint?: string;
-  preferredNetwork?: string;
-  supportedNetworks?: string[];
-};
-
-export type Type =
-  | 'AfterpayClearpay'
-  | 'Card'
-  | 'Alipay'
-  | 'GrabPay'
-  | 'Ideal'
-  | 'Fpx'
-  | 'CardPresent'
-  | 'SepaDebit'
-  | 'AuBecsDebit'
-  | 'BacsDebit'
-  | 'P24'
-  | 'Eps'
-  | 'Bancontact'
-  | 'Multibanco'
-  | 'Oxxo'
-  | 'USBankAccount'
-  | 'PayPal'
-  | 'PayByBank'
-  | 'Unknown';
+export type {
+  AuBecsDebitResult,
+  BacsDebitResult,
+  CardResult,
+  ThreeDSecureUsage,
+  FpxResult,
+  IdealResult,
+  SepaDebitResult,
+  USBankAccountResult,
+  PaymentMethodType as Type,
+} from '@stripe/react-native-payments/rootTypes';
 
 export type CollectBankAccountParams = {
   paymentMethodType: 'USBankAccount';

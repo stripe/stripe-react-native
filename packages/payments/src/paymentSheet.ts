@@ -6,7 +6,7 @@ import {
   stripeErrorFromNative,
   type StripeClient,
 } from '@stripe/react-native-core';
-import type { PaymentSheet } from '@stripe/stripe-react-native';
+import type * as PaymentSheet from './types/paymentSheetTypes';
 import type { Spec as NativeStripePaymentsSpec } from './specs/NativeStripePaymentsModule';
 import { nativeIntentConfiguration } from './internal/nativeIntentConfiguration';
 import type {

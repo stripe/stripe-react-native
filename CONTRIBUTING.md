@@ -110,7 +110,7 @@ yarn nx reset                                     # clear the local cache
 
 Each package defines whichever of these scripts apply to it in its own `package.json`; Nx skips packages that lack a target. Packages run shared tools from the root with `yarn run -T <tool>`.
 
-A package's `build` script is the only one that writes its `lib/`. To make a package build after another one, list the other package in its `dependencies`. Do not build it from a script. Payments and the root package are the exception: they set `dependsOn` because the root package already depends on payments. At the root, `yarn build` and `yarn test` ask Nx to build the packages first, so Nx itself runs the root's `nx:build` and `nx:test` scripts instead.
+A package's `build` script is the only one that writes its `lib/`. To make a package build after another one, list the other package in its `dependencies`. Do not build it from a script. The root package is the exception: it sets `dependsOn` on `@stripe/react-native-payments` because the root build reads payments declarations from `packages/payments/lib/typescript`. At the root, `yarn build` asks Nx to build `@stripe/stripe-react-native`, and `yarn test` builds the packages and then the root package, so Nx itself runs the root's `nx:build` and `nx:test` scripts instead.
 
 Shared dependency versions live in the `catalog` section of `.yarnrc.yml`. Reference them from a `package.json` with `"<name>": "catalog:"` instead of repeating a version range.
 
@@ -237,7 +237,7 @@ React Native versions before 0.80 still require the event-emitter compatibility 
 | Script | Description |
 |--------|-------------|
 | `yarn bootstrap` | Install all dependencies and pods (after the first `yarn install`) |
-| `yarn build` | Build the legacy package and the packages it depends on into their `lib/` |
+| `yarn build` | Build the root package and the packages it depends on into their `lib/` |
 | `yarn nx run-many -t build typecheck lint test` | Build, type-check, lint, and test every workspace package |
 | `yarn test` | Run TypeScript unit tests (Jest) |
 | `yarn test:unit:ios` | Run iOS native unit tests (xcodebuild) |

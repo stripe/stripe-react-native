@@ -2,7 +2,7 @@ import React from 'react';
 import { Text } from 'react-native';
 import { render, waitFor } from '@testing-library/react-native';
 import { createStripeClient, useStripeClient } from '@stripe/react-native-core';
-import type { PaymentSheet } from '@stripe/stripe-react-native';
+import type { PaymentSheet } from '../src';
 import { useEmbeddedPaymentElement } from '../src';
 import * as embedded from '../src/embeddedPaymentElement';
 

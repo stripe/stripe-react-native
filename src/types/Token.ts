@@ -1,14 +1,11 @@
 import type { Address } from './Common';
+import type { PaymentMethodCardBrand as CardBrand } from '@stripe/react-native-payments/rootTypes';
+import type {
+  BankAcccountHolderType,
+  BankAcccountType,
+} from '@stripe/react-native-payments/rootTypes';
 
-export type CardBrand =
-  | 'AmericanExpress'
-  | 'DinersClub'
-  | 'Discover'
-  | 'JCB'
-  | 'MasterCard'
-  | 'UnionPay'
-  | 'Visa'
-  | 'Unknown';
+export type { CardBrand };
 
 export type Type =
   | 'Account'
@@ -81,9 +78,7 @@ export type CreateCardTokenParams = {
   currency?: string;
 };
 
-export type BankAcccountHolderType = 'Company' | 'Individual';
-
-export type BankAcccountType = 'Checking' | 'Savings';
+export type { BankAcccountHolderType, BankAcccountType };
 
 /** Creates a single-use token that represents a bank account’s details. This token can be used with any API method in place of a bank account object. See https://stripe.com/docs/api/tokens/create_bank_account */
 export type CreateBankAccountTokenParams = {

@@ -5,7 +5,12 @@ on:
     branches: [master]
     paths:
       - 'src/**'
+      - 'packages/payments/src/**'
+      - 'packages/payments/package.json'
+      - 'packages/payments/paymentSheetTypes.d.ts'
+      - 'packages/payments/rootTypes.d.ts'
       - 'tsconfig.json'
+      - 'tsconfig.build.json'
       - 'tsconfig.api-extractor.json'
       - 'api-extractor.json'
       - 'etc/**'
@@ -45,7 +50,7 @@ jobs:
         run: yarn install --immutable
 
       - name: Build declarations
-        run: yarn bob build
+        run: yarn nx run @stripe/react-native-payments:build && yarn bob build
 
       - name: Check API report is up to date
         run: yarn api-extractor run --verbose

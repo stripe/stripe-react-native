@@ -1,8 +1,6 @@
 import type { StripeClient, StripeError } from '@stripe/react-native-core';
-import type {
-  BillingDetails,
-  PaymentSheet as OldPaymentSheet,
-} from '@stripe/stripe-react-native';
+import type { BillingDetails } from './common';
+import type * as OldPaymentSheet from './paymentSheetTypes';
 import type { IntentConfiguration, UpdateResult } from './paymentSheet';
 
 export type { IntentConfiguration, UpdateResult };

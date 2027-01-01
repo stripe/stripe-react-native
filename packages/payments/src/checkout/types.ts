@@ -1,9 +1,6 @@
 import type { StripeError } from '@stripe/react-native-core';
-import type {
-  FontConfig,
-  PaymentSheet,
-  ThemedColor,
-} from '@stripe/stripe-react-native';
+import type { FontConfig, ThemedColor } from '../types/paymentSheetTypes';
+import type * as PaymentSheet from '../types/paymentSheetTypes';
 import type { CardBrand } from '../types/paymentMethod';
 
 /**

@@ -6,7 +6,7 @@ import {
   createStripeClient,
   type StripeClient,
 } from '@stripe/react-native-core';
-import type { PaymentSheet } from '@stripe/stripe-react-native';
+import type { PaymentSheet } from '../src';
 import {
   createFlowController,
   createPaymentSheet,

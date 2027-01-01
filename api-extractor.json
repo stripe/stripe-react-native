@@ -4,7 +4,7 @@
   // Must match "types" in package.json — this is what consumers resolve via TS.
   "mainEntryPointFilePath": "lib/typescript/src/index.d.ts",
   "compiler": {
-    "tsconfigFilePath": "<projectFolder>/tsconfig.json"
+    "tsconfigFilePath": "<projectFolder>/tsconfig.build.json"
   },
   "apiReport": {
     "enabled": true,

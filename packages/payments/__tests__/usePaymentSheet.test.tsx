@@ -8,7 +8,7 @@ import {
 } from '@stripe/react-native-core';
 import { usePaymentSheet } from '../src';
 import type { CreatePaymentSheetOptions } from '../src';
-import type { PaymentSheet } from '@stripe/stripe-react-native';
+import type { PaymentSheet } from '../src';
 
 jest.mock('@stripe/react-native-core', () => {
   const actual = jest.requireActual('@stripe/react-native-core');
