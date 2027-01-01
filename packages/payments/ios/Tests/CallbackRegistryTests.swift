@@ -45,6 +45,25 @@ final class CallbackRegistryTests: XCTestCase {
         XCTAssertFalse(registry.resolve("a", "again"))
     }
 
+    func test_failFailsOnlyTheMatchingWaiter() async throws {
+        let registry = CallbackRegistry<String>()
+        let first = registry.begin("first")
+        let second = registry.begin("second")
+
+        XCTAssertTrue(registry.fail("first", "gone"))
+        do {
+            _ = try await first.value()
+            XCTFail("fail must fail the matching waiter")
+        } catch let error as CallbackRegistryFailure {
+            XCTAssertEqual(error.reason, "gone")
+        }
+        XCTAssertTrue(registry.resolve("second", "ok"))
+        let secondValue = try await second.value()
+        XCTAssertEqual(secondValue, "ok")
+        XCTAssertFalse(registry.fail("first", "again"))
+        XCTAssertFalse(registry.fail("unknown", "gone"))
+    }
+
     func test_failAllFailsEveryWaiter() async throws {
         let registry = CallbackRegistry<String>()
         let first = registry.begin("first")

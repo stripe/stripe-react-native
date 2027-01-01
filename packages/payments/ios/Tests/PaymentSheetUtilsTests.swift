@@ -905,7 +905,7 @@ class PaymentSheetUtilsTests: XCTestCase {
     }
 
     func test_buildIntentConfiguration_params_missingMode() {
-        let result = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: [:])
+        let result = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: [:], source: "paymentSheet")
         guard case .failure(let error) = result else {
             return XCTFail("Expected missing mode to fail")
         }
@@ -919,7 +919,7 @@ class PaymentSheetUtilsTests: XCTestCase {
         let params: NSDictionary = [
             "mode": ["type": "payment", "amount": 1099, "currencyCode": "usd"],
         ]
-        let result = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params, source: "paymentSheet")
         guard case .failure(let error) = result else {
             return XCTFail("Expected a missing handler to fail")
         }
@@ -935,7 +935,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             "confirmHandler": true,
             "confirmationTokenConfirmHandler": true,
         ]
-        let result = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params, source: "paymentSheet")
         guard case .failure(let error) = result else {
             return XCTFail("Expected both handlers to fail")
         }
@@ -950,7 +950,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             "mode": ["type": "unknown"],
             "confirmHandler": true,
         ]
-        let result = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params, source: "paymentSheet")
         guard case .failure(let error) = result else {
             return XCTFail("Expected an invalid mode to fail")
         }
@@ -966,7 +966,7 @@ class PaymentSheetUtilsTests: XCTestCase {
             "confirmHandler": true,
             "paymentMethodTypes": ["card"],
         ]
-        let result = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params)
+        let result = StripeReactNativePayments.StripeSdkImpl.shared.buildIntentConfiguration(intentConfigurationParams: params, source: "paymentSheet")
         guard case .success(let config) = result else {
             return XCTFail("Expected a valid intent configuration")
         }

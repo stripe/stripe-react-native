@@ -282,7 +282,7 @@ extension BridgeRunners {
 
     private static func intentConfiguration(_ sdk: StripeReactNativePayments.StripeSdkImpl, _ params: NSDictionary?) -> Any? {
         guard let params else { return nil }
-        switch sdk.buildIntentConfiguration(intentConfigurationParams: params) {
+        switch sdk.buildIntentConfiguration(intentConfigurationParams: params, source: "paymentSheet") {
         case .success(let intentConfiguration): return intentConfiguration
         case .failure(let error): return ["error": error.message] as NSDictionary
         }

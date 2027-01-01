@@ -44,6 +44,7 @@
 * [Changed] Android: `initPaymentSheet` without a payment intent secret, setup intent secret, or intent configuration now returns Failed.
 * [Fixed] Android: after Flow Controller payment options time out with a payment method already selected, the next confirm no longer reports Timeout when the payment completed.
 * [Fixed] Android: Payment Sheet and Embedded Payment Element each ignore the other's deferred confirm events, so an app that loaded both no longer creates two intents.
+* [Fixed] iOS: Payment Sheet keeps the newest load, waits for each deferred confirm answer by request id, tags each deferred confirm event with its source, settles present and confirm once, and returns Failed when a second confirm starts while one is open. Payment Sheet and Embedded Payment Element each ignore the other's deferred confirm events.
 
 ## 0.88.1 - 2026-12-22
 

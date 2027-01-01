@@ -36,6 +36,7 @@ RCT_EXTERN void RCTRegisterModule(Class);
   [StripePaymentsSdkImpl.shared invalidateCheckoutControllers];
   [StripePaymentsSdkImpl.shared invalidateCustomPaymentMethodResults];
   [StripePaymentsSdkImpl.shared invalidateLinkController];
+  [StripePaymentsSdkImpl.shared invalidatePaymentSheetIntentCreationResults];
   [super invalidate];
 }
 
