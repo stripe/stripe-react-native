@@ -107,4 +107,55 @@ class PaymentMethodMappersTest {
 
     assertNull(result.getMap("USBankAccount")?.getArray("supportedNetworks"))
   }
+
+  @Test
+  fun mapFromPaymentMethod_SepaDebit_MapsLast4() {
+    val paymentMethod =
+      PaymentMethod
+        .Builder()
+        .setId("pm_sepa")
+        .setType(PaymentMethod.Type.SepaDebit)
+        .setSepaDebit(
+          PaymentMethod.SepaDebit(
+            bankCode = "37040044",
+            branchCode = "123",
+            country = "DE",
+            fingerprint = "fp_sepa",
+            last4 = "3000",
+          ),
+        ).build()
+
+    val result = mapFromPaymentMethod(paymentMethod)
+
+    assertEquals("3000", result.getMap("SepaDebit")?.getString("last4"))
+  }
+
+  @Test
+  fun mapFromPaymentMethod_AuBecsDebit_MapsAuBecsFields() {
+    val paymentMethod =
+      PaymentMethod
+        .Builder()
+        .setId("pm_aubecs")
+        .setType(PaymentMethod.Type.AuBecsDebit)
+        .setAuBecsDebit(
+          PaymentMethod.AuBecsDebit(
+            bsbNumber = "000000",
+            fingerprint = "fp_aubecs",
+            last4 = "3456",
+          ),
+        ).setBacsDebit(
+          PaymentMethod.BacsDebit(
+            fingerprint = "fp_bacs",
+            last4 = "4321",
+            sortCode = "108800",
+          ),
+        ).build()
+
+    val result = mapFromPaymentMethod(paymentMethod)
+    val auBecsDebit = result.getMap("AuBecsDebit")
+
+    assertEquals("000000", auBecsDebit?.getString("bsbNumber"))
+    assertEquals("fp_aubecs", auBecsDebit?.getString("fingerprint"))
+    assertEquals("3456", auBecsDebit?.getString("last4"))
+  }
 }
