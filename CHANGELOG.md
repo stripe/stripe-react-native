@@ -35,6 +35,7 @@
 * [Added] `@stripe/react-native-payments` exports `createFlowController`, `usePaymentSheet`, and `useFlowController`; Flow Controller `present` shows the payment options and `confirm` charges the selected option.
 * [Added] `@stripe/react-native-payments` exports `createPlatformPay`, `usePlatformPay`, and `PlatformPayButton`; `createPlatformPay` takes a `StripeClient` and an `intent` with `onConfirm`, and `present` keeps the Apple Pay sheet open until the payment is confirmed. Shipping callbacks live on `applePay`. Coupon callbacks live on `createPlatformPayPaymentMethod`.
 * [Added] `@stripe/react-native-payments` exports the `PaymentSheet` namespace with its enum values, `AddressDetails`, `PaymentMethodMessagingElementAppearance`, `PaymentMethodMessagingElementStyle`, and `PaymentMethodLayout`.
+* [Added] `@stripe/react-native-payments` has a README, and the 1.0 migration guide covers headless calls, card entry, Address Sheet, and Payment Method Messaging.
 
 **Fixes**
 
