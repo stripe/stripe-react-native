@@ -25,6 +25,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     lazy var embeddedInstanceDelegate = StripeSdkEmbeddedPaymentElementDelegate(sdkImpl: self)
 
     @objc public weak var emitter: StripeSdkEmitter?
+    @objc public weak var paymentsTypedEmitter: StripePaymentsTypedEmitter?
 
     @MainActor var checkoutControllers: [String: NativeCheckoutControllerInstance] = [:]
     @MainActor var pendingCheckoutCreations: [String: Task<Void, Never>] = [:]
@@ -232,10 +233,21 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     public func initPaymentSheet(params: NSDictionary,
                                  resolver resolve: @escaping RCTPromiseResolveBlock,
                                  rejecter reject: @escaping RCTPromiseRejectBlock) {
-        let (error, configuration) = buildPaymentSheetConfiguration(params: params)
-        guard let configuration = configuration else {
+        if params["update"] as? Bool == true,
+           !loadedPaymentSheet.matchesSheetId(params["sheetId"] as? String) {
+            resolve(Errors.createError(ErrorType.Failed, StripeSdkImpl.canceledPaymentSheetLoadMessage))
+            return
+        }
+        let (error, built) = buildPaymentSheetConfiguration(params: params)
+        guard var configuration = built else {
             resolve(error)
             return
+        }
+        if let client = params["client"] as? NSDictionary {
+            guard let apiClient = apiClientForCall(client, resolve: resolve) else {
+                return
+            }
+            configuration.apiClient = apiClient
         }
 
         preparePaymentSheetInstance(params: params, configuration: configuration, resolve: resolve)
@@ -374,6 +386,71 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolve(nil)
     }
 
+    @objc(configureOrderTracking:orderIdentifier:webServiceUrl:authenticationToken:resolver:rejecter:)
+    public func configureOrderTracking(
+        orderTypeIdentifier: String,
+        orderIdentifier: String,
+        webServiceUrl: String,
+        authenticationToken: String,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        #if compiler(>=5.7)
+        if #available(iOS 16.0, *) {
+            if let orderTrackingHandler = self.orderTrackingHandler {
+                if let url = URL(string: webServiceUrl) {
+                    orderTrackingHandler.result.orderDetails = PKPaymentOrderDetails(
+                        orderTypeIdentifier: orderTypeIdentifier,
+                        orderIdentifier: orderIdentifier,
+                        webServiceURL: url,
+                        authenticationToken: authenticationToken)
+                }
+                orderTrackingHandler.handler(orderTrackingHandler.result)
+                self.orderTrackingHandler = nil
+            }
+        }
+        #endif
+        resolve(nil)
+    }
+
+    func emitPaymentSheetConfirm(_ payload: [String: Any], sheetId: String? = nil) {
+        if let sheetId {
+            var next = payload
+            next["sheetId"] = sheetId
+            paymentsTypedEmitter?.emitOnConfirmHandlerCallback(next)
+        } else {
+            emitter?.emitOnConfirmHandlerCallback(payload)
+        }
+    }
+
+    func emitPaymentSheetConfirmationToken(_ payload: [String: Any], sheetId: String? = nil) {
+        if let sheetId {
+            var next = payload
+            next["sheetId"] = sheetId
+            paymentsTypedEmitter?.emitOnConfirmationTokenHandlerCallback(next)
+        } else {
+            emitter?.emitOnConfirmationTokenHandlerCallback(payload)
+        }
+    }
+
+    func emitPaymentSheetCustomPaymentMethod(_ payload: [String: Any], sheetId: String? = nil) {
+        if let sheetId {
+            var next = payload
+            next["sheetId"] = sheetId
+            paymentsTypedEmitter?.emitOnCustomPaymentMethodConfirmHandlerCallback(next)
+        } else {
+            emitter?.emitOnCustomPaymentMethodConfirmHandlerCallback(payload)
+        }
+    }
+
+    func emitPaymentSheetOrderTracking(sheetId: String? = nil) {
+        if let sheetId {
+            paymentsTypedEmitter?.emitOnOrderTrackingCallback(["sheetId": sheetId])
+        } else {
+            emitter?.emitOnOrderTrackingCallback()
+        }
+    }
+
     @objc(presentPaymentSheet:resolver:rejecter:)
     public func presentPaymentSheet(options: NSDictionary,
                                     resolver resolve: @escaping RCTPromiseResolveBlock,
@@ -382,6 +459,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         var paymentSheetViewController: UIViewController?
 
         DispatchQueue.main.async {
+            if !self.loadedPaymentSheet.matchesSheetId(options["sheetId"] as? String) {
+                settler.settle(Errors.createError(ErrorType.Failed, StripeSdkImpl.canceledPaymentSheetLoadMessage))
+                return
+            }
             let owner: AnyObject
             if let flowController = self.paymentSheetFlowController {
                 owner = flowController

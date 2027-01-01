@@ -27,3 +27,10 @@ import Foundation
     func emitCheckoutControllerDidSelectPaymentOption(_ value: [String: Any])
     func emitCheckoutExpressCheckoutDidComplete(_ value: [String: Any])
 }
+
+@objc public protocol StripePaymentsTypedEmitter {
+    func emitOnConfirmHandlerCallback(_ value: [String: Any])
+    func emitOnConfirmationTokenHandlerCallback(_ value: [String: Any])
+    func emitOnCustomPaymentMethodConfirmHandlerCallback(_ value: [String: Any])
+    func emitOnOrderTrackingCallback(_ value: [String: Any])
+}

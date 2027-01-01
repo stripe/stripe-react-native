@@ -268,6 +268,14 @@ export default function HomeScreen() {
           </View>
           <View style={styles.buttonContainer}>
             <Button
+              title="Payments Payment Sheet"
+              onPress={() => {
+                navigation.navigate('PaymentsPaymentSheetScreen');
+              }}
+            />
+          </View>
+          <View style={styles.buttonContainer}>
+            <Button
               title="Card element only"
               onPress={() => {
                 navigation.navigate('WebhookPaymentScreen');

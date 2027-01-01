@@ -157,6 +157,8 @@ Native Stripe has one process client. `@stripe/stripe-react-native` APIs run on 
 | `@stripe/react-native-payments` `AddressSheet` | android | Uses the passed client's publishable key and ignores `stripeAccountId`. Nothing goes to the wrong account. |
 | `@stripe/react-native-payments` `createCustomerSheet` and `useCustomerSheet` | ios | Runs on the client passed in. The configuration and the customer adapter use that client's `STPAPIClient`. Card number lookup still uses the installed client. US bank account linking needs that client to be the installed one. |
 | `@stripe/react-native-payments` `createCustomerSheet` and `useCustomerSheet` | android | Install that client first and keep it installed while you use the sheet. A client that differs from the installed one fails with `stripeErrorCode: 'client_mismatch'`. |
+| `@stripe/react-native-payments` `createPaymentSheet` | ios | Runs on the client you pass. The passed client is not installed. |
+| `@stripe/react-native-payments` `createPaymentSheet` | android | Runs on the client you pass. The passed client is not installed. |
 
 `CardField`, `CardForm` and `AuBECSDebitForm` take no `client` prop. `CardField` and `CardForm` use the process client to look up the card number and to check whether to offer a choice of card network, so pay with that same client. Install a client before you mount them: on Android the app crashes if no client was ever installed. `AuBECSDebitForm` makes no network request.
 
@@ -275,6 +277,38 @@ Payment and sheet methods on `@stripe/stripe-react-native` still resolve `{ erro
 `nativeErrorCode` is `<NSError domain>:<code>` on iOS and the exception class name on Android. `cause` is the value native returned.
 
 `API_VERSIONS`, `SYSTEM_INFO`, and `handleURLCallback` are exported from `@stripe/react-native-core`. `handleURLCallback` is iOS only. `@stripe/stripe-react-native` still exports `handleURLCallback` as well.
+
+### Payment Sheet
+
+Old: `initPaymentSheet`, `presentPaymentSheet`, and `resetPaymentSheetCustomer` from `@stripe/stripe-react-native`. A failed init or present resolves `{ error }`. Deferred confirmation uses `intentConfiguration.confirmHandler` or `confirmationTokenConfirmHandler`.
+
+New: `createPaymentSheet(client, options)` and `resetPaymentSheetCustomer()` from `@stripe/react-native-payments`. The sheet runs on the client you pass. Creating a sheet does not install the client. `createPaymentSheet` throws `StripeError` when loading fails. The controller has `status`, `present`, `update`, and `destroy`. `present` resolves `{ status: 'completed' }`, `{ status: 'canceled' }`, or `{ status: 'failed', error }`. A timeout, an empty native answer, a destroyed sheet, a wrong sheet id, and a second `present` while one is running all resolve `failed`. `update` is only for a sheet created with `intent`. It resolves `'succeeded'`, `'failed'`, or `'canceled'` when a newer update replaced it. Only one Payment Sheet is loaded at a time. A later successful `createPaymentSheet` destroys the older controller: its `status` is `'destroyed'`, `present` resolves `failed`, and `update` throws, both with `A newer Payment Sheet replaced this one. Create it again.` Create the sheet again to use it. A present or update for a sheet that is no longer the loaded one fails and says to load the sheet again. After a completed payment the controller has ended: `status` is `'destroyed'` and the next `present` resolves `failed` with `This Payment Sheet already completed a payment. Create it again.`
+
+Pass exactly one of `paymentIntentClientSecret`, `setupIntentClientSecret`, and `intent`. `intent` requires `onConfirm`. Set `confirmWith` to `'paymentMethod'` or `'confirmationToken'`; the default is `'paymentMethod'`. `intent` also takes `allowedPaymentMethodTypes` and `excludedPaymentMethodTypes`. There is no `customFlow` on this API.
+
+`applePay.setOrderTracking` takes no argument and returns an object, or a promise of one, with `orderTypeIdentifier`, `orderIdentifier`, `webServiceUrl`, and `authenticationToken`. If the handler throws, the Apple Pay sheet still closes. The old type listed `orderIdentifier` first and used a completion callback.
+
+Until `@stripe/stripe-react-native` is retired, take enum values such as `PaymentSheet.CollectionMode` from that package. `@stripe/react-native-payments` imports those types, and a type-only import does not provide the values.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import { createPaymentSheet } from '@stripe/react-native-payments';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+const sheet = await createPaymentSheet(client, {
+  paymentIntentClientSecret,
+  merchantDisplayName: 'Example Ltd.',
+  returnURL: 'myapp://stripe-redirect',
+});
+
+const result = await sheet.present();
+await sheet.destroy();
+```
+
+`resetPaymentSheetCustomer()` still takes no client.
+
+`@stripe/stripe-react-native` still exposes `initPaymentSheet`, `presentPaymentSheet`, and `resetPaymentSheetCustomer`, which resolve `{ error }`, until an app switches imports.
 
 ### `setReturnUrlSchemeOnAndroid`
 

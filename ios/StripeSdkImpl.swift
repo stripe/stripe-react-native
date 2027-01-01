@@ -480,21 +480,14 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        #if compiler(>=5.7)
-        if #available(iOS 16.0, *) {
-            if let orderTrackingHandler = StripeReactNativePayments.StripeSdkImpl.shared.orderTrackingHandler {
-                if let url = URL(string: webServiceUrl) {
-                    orderTrackingHandler.result.orderDetails = PKPaymentOrderDetails(
-                        orderTypeIdentifier: orderTypeIdentifier,
-                        orderIdentifier: orderIdentifier,
-                        webServiceURL: url,
-                        authenticationToken: authenticationToken)
-                }
-                orderTrackingHandler.handler(orderTrackingHandler.result)
-                StripeReactNativePayments.StripeSdkImpl.shared.orderTrackingHandler = nil
-            }
-        }
-        #endif
+        StripeReactNativePayments.StripeSdkImpl.shared.configureOrderTracking(
+            orderTypeIdentifier: orderTypeIdentifier,
+            orderIdentifier: orderIdentifier,
+            webServiceUrl: webServiceUrl,
+            authenticationToken: authenticationToken,
+            resolver: resolve,
+            rejecter: reject
+        )
     }
 
     @objc(createRadarSession:rejecter:)

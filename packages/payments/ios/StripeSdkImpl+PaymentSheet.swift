@@ -29,11 +29,14 @@ extension StripeSdkImpl {
         if let applePayParams = params["applePay"] as? NSDictionary {
             do {
                 configuration.applePay = try ApplePayUtils.buildPaymentSheetApplePayConfig(
-                    merchantIdentifier: self.merchantIdentifier,
+                    merchantIdentifier: merchantIdentifierForPlatformPayCreate(params["client"] as? NSDictionary),
                     merchantCountryCode: applePayParams["merchantCountryCode"] as? String,
                     paymentSummaryItems: applePayParams["cartItems"] as? [[String: Any]],
                     buttonType: applePayParams["buttonType"] as? NSNumber,
-                    customHandlers: buildCustomerHandlersForPaymentSheet(applePayParams: applePayParams)
+                    customHandlers: buildCustomerHandlersForPaymentSheet(
+                        applePayParams: applePayParams,
+                        sheetId: params["sheetId"] as? String
+                    )
                 )
             } catch {
                 return(error: Errors.createError(ErrorType.Failed, error.localizedDescription), configuration: nil)
@@ -150,7 +153,8 @@ extension StripeSdkImpl {
         if let customPaymentMethodConfig = params["customPaymentMethodConfiguration"] as? [String: Any] {
             configuration.customPaymentMethodConfiguration = StripeSdkImpl.buildCustomPaymentMethodConfiguration(
             from: customPaymentMethodConfig,
-            sdkImpl: self
+            sdkImpl: self,
+            sheetId: params["sheetId"] as? String
           )
         }
 
@@ -166,8 +170,9 @@ extension StripeSdkImpl {
         configuration: PaymentSheet.Configuration,
         resolve: @escaping RCTPromiseResolveBlock
     ) {
+        let sheetId = params["sheetId"] as? String
         func installPaymentSheet(_ sheet: PaymentSheet, load: LoadedPaymentSheet.Load) {
-            loadedPaymentSheet.installSheet(sheet, load: load).forEach { $0([]) }
+            loadedPaymentSheet.installSheet(sheet, load: load, sheetId: sheetId).forEach { $0([]) }
         }
 
         if let paymentIntentClientSecret = params["paymentIntentClientSecret"] as? String {
@@ -178,7 +183,7 @@ extension StripeSdkImpl {
 
             let load = loadedPaymentSheet.beginLoad(resolve)
             if params["customFlow"] as? Bool == true {
-                loadFlowController(.paymentIntent(paymentIntentClientSecret, configuration), load: load)
+                loadFlowController(.paymentIntent(paymentIntentClientSecret, configuration), load: load, sheetId: sheetId)
             } else {
                 installPaymentSheet(
                     PaymentSheet(paymentIntentClientSecret: paymentIntentClientSecret, configuration: configuration),
@@ -193,7 +198,7 @@ extension StripeSdkImpl {
 
             let load = loadedPaymentSheet.beginLoad(resolve)
             if params["customFlow"] as? Bool == true {
-                loadFlowController(.setupIntent(setupIntentClientSecret, configuration), load: load)
+                loadFlowController(.setupIntent(setupIntentClientSecret, configuration), load: load, sheetId: sheetId)
             } else {
                 installPaymentSheet(
                     PaymentSheet(setupIntentClientSecret: setupIntentClientSecret, configuration: configuration),
@@ -206,7 +211,11 @@ extension StripeSdkImpl {
                 return
             }
             let intentConfig: PaymentSheet.IntentConfiguration
-            switch buildIntentConfiguration(intentConfigurationParams: intentConfiguration, source: "paymentSheet") {
+            switch buildIntentConfiguration(
+                intentConfigurationParams: intentConfiguration,
+                source: "paymentSheet",
+                sheetId: sheetId
+            ) {
             case .success(let builtIntentConfig):
                 intentConfig = builtIntentConfig
             case .failure(let error):
@@ -216,7 +225,7 @@ extension StripeSdkImpl {
 
             let load = loadedPaymentSheet.beginLoad(resolve)
             if params["customFlow"] as? Bool == true {
-                loadFlowController(.intentConfiguration(intentConfig, configuration), load: load)
+                loadFlowController(.intentConfiguration(intentConfig, configuration), load: load, sheetId: sheetId)
             } else {
                 installPaymentSheet(
                     PaymentSheet(
@@ -229,7 +238,7 @@ extension StripeSdkImpl {
         }
     }
 
-    private func loadFlowController(_ input: PaymentSheetFlowControllerCreateInput, load: LoadedPaymentSheet.Load) {
+    private func loadFlowController(_ input: PaymentSheetFlowControllerCreateInput, load: LoadedPaymentSheet.Load, sheetId: String?) {
         createPaymentSheetFlowController(input) { [weak self, loadedPaymentSheet] result in
             guard self != nil else {
                 let error = Errors.createError(ErrorType.Failed, StripeSdkImpl.canceledPaymentSheetLoadMessage)
@@ -242,7 +251,7 @@ extension StripeSdkImpl {
                 loadedPaymentSheet.failLoad(load).forEach { $0(error) }
             case .success(let flowController):
                 let option = Mappers.createResult("paymentOption", flowController.paymentOptionResult())
-                loadedPaymentSheet.installFlowController(flowController, load: load).forEach { $0(option) }
+                loadedPaymentSheet.installFlowController(flowController, load: load, sheetId: sheetId).forEach { $0(option) }
             }
         }
     }
@@ -346,7 +355,8 @@ extension StripeSdkImpl {
 
     public func buildIntentConfiguration(
         intentConfigurationParams: NSDictionary,
-        source: String
+        source: String,
+        sheetId: String? = nil
     ) -> Result<PaymentSheet.IntentConfiguration, IntentConfigurationParamsError> {
         guard let modeParams = intentConfigurationParams["mode"] as? NSDictionary else {
             return .failure(IntentConfigurationParamsError(message: "One of `paymentIntentClientSecret`, `setupIntentClientSecret`, or `intentConfiguration.mode` is required"))
@@ -373,7 +383,8 @@ extension StripeSdkImpl {
             onBehalfOf: intentConfigurationParams["onBehalfOf"] as? String,
             captureMethod: StripeSdkImpl.mapCaptureMethod(captureMethodString),
             useConfirmationTokenCallback: hasConfirmationTokenHandler,
-            source: source
+            source: source,
+            sheetId: sheetId
         ))
     }
 
@@ -385,7 +396,8 @@ extension StripeSdkImpl {
         onBehalfOf: String?,
         captureMethod: PaymentSheet.IntentConfiguration.CaptureMethod,
         useConfirmationTokenCallback: Bool,
-        source: String = "paymentSheet"
+        source: String = "paymentSheet",
+        sheetId: String? = nil
     ) -> PaymentSheet.IntentConfiguration {
         var mode: PaymentSheet.IntentConfiguration.Mode
         if modeParams["type"] as? String == "payment" {
@@ -412,11 +424,11 @@ extension StripeSdkImpl {
                 confirmationTokenConfirmHandler: { confirmationToken in
                     let requestId = UUID().uuidString
                     let pending = self.confirmationTokenCreationResults.begin(requestId)
-                    self.emitter?.emitOnConfirmationTokenHandlerCallback([
+                    self.emitPaymentSheetConfirmationToken([
                         "confirmationToken": Mappers.mapFromConfirmationToken(confirmationToken) ?? NSNull(),
                         "requestId": requestId,
                         "source": source,
-                    ])
+                    ], sheetId: sheetId)
                     do {
                         return try await pending.value()
                     } catch {
@@ -431,12 +443,12 @@ extension StripeSdkImpl {
                 confirmHandler: { paymentMethod, shouldSavePaymentMethod in
                     let requestId = UUID().uuidString
                     let pending = self.intentCreationResults.begin(requestId)
-                    self.emitter?.emitOnConfirmHandlerCallback([
+                    self.emitPaymentSheetConfirm([
                         "paymentMethod": Mappers.mapFromPaymentMethod(paymentMethod) ?? NSNull(),
                         "shouldSavePaymentMethod": shouldSavePaymentMethod,
                         "requestId": requestId,
                         "source": source,
-                    ])
+                    ], sheetId: sheetId)
                     do {
                         return try await pending.value()
                     } catch {
@@ -488,7 +500,10 @@ extension StripeSdkImpl {
         }
     }
 
-    public func buildCustomerHandlersForPaymentSheet(applePayParams: NSDictionary) -> PaymentSheet.ApplePayConfiguration.Handlers? {
+    public func buildCustomerHandlersForPaymentSheet(
+        applePayParams: NSDictionary,
+        sheetId: String? = nil
+    ) -> PaymentSheet.ApplePayConfiguration.Handlers? {
         if applePayParams["request"] == nil {
             return nil
         }
@@ -502,7 +517,7 @@ extension StripeSdkImpl {
                     self.orderTrackingHandler = (result, { result in
                         continuation.resume(returning: result)
                     })
-                    self.emitter?.emitOnOrderTrackingCallback()
+                    self.emitPaymentSheetOrderTracking(sheetId: sheetId)
                 }
             }
         }()
@@ -633,7 +648,8 @@ extension StripeSdkImpl {
 
     private static func buildCustomPaymentMethodConfiguration(
       from config: [String: Any],
-      sdkImpl: StripeSdkImpl
+      sdkImpl: StripeSdkImpl,
+      sheetId: String?
     ) -> PaymentSheet.CustomPaymentMethodConfiguration? {
       let parsedMethods = parseCustomPaymentMethods(from: config)
       guard !parsedMethods.isEmpty else { return nil }
@@ -649,14 +665,18 @@ extension StripeSdkImpl {
 
       return .init(
         customPaymentMethods: customMethods,
-        customPaymentMethodConfirmHandler: createCustomPaymentMethodConfirmHandler(sdkImpl: sdkImpl)
+        customPaymentMethodConfirmHandler: createCustomPaymentMethodConfirmHandler(
+          sdkImpl: sdkImpl,
+          sheetId: sheetId
+        )
       )
     }
 
     // MARK: - Common Custom Payment Method Handler
 
     public static func createCustomPaymentMethodConfirmHandler(
-      sdkImpl: StripeSdkImpl?
+      sdkImpl: StripeSdkImpl?,
+      sheetId: String? = nil
     ) -> PaymentSheet.CustomPaymentMethodConfiguration.CustomPaymentMethodConfirmHandler {
       return { customPaymentMethod, billingDetails in
         // Send event to JS with the custom payment method data
@@ -678,7 +698,7 @@ extension StripeSdkImpl {
         var requestPayload = payload
         requestPayload["requestId"] = requestId
         let pending = sdkImpl.customPaymentMethodResults.begin(requestId)
-        sdkImpl.emitter?.emitOnCustomPaymentMethodConfirmHandlerCallback(requestPayload)
+        sdkImpl.emitPaymentSheetCustomPaymentMethod(requestPayload, sheetId: sheetId)
 
         do {
           return try await pending.value()

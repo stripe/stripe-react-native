@@ -1,5 +1,8 @@
 import Foundation
+@_spi(ReactNativeSDK) import StripeCore
+@_spi(ReactNativeSDK) import StripePayments
 @_spi(ReactNativeSDK) import StripePaymentSheet
+import StripeReactNativeCore
 @testable import StripeReactNativePayments
 import UIKit
 import XCTest
@@ -94,6 +97,301 @@ final class PaymentSheetLoadTests: XCTestCase {
         XCTAssertNil(sdk.paymentSheetFlowController)
     }
 
+    func test_presentWithAWrongSheetIdFailsBeforeTakingTheLiveSheet() {
+        let sdk = StripeSdkImpl()
+        sdk.initPaymentSheet(
+            params: paymentSheetParams(secret: "pi_sheet_secret_1234567890", sheetId: "sheet-a"),
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        var resolved: Any?
+        let presented = expectation(description: "wrong id present settles")
+        sdk.presentPaymentSheet(
+            options: ["sheetId": "sheet-b"],
+            resolver: { value in
+                resolved = value
+                presented.fulfill()
+            },
+            rejecter: { _, _, _ in }
+        )
+        wait(for: [presented], timeout: 1)
+        XCTAssertEqual(errorMessage(resolved), "The Payment Sheet load was canceled. Load the sheet again.")
+    }
+
+    func test_oldApiPresentFailsAfterANewApiLoadAndTheReverse() {
+        let sdk = StripeSdkImpl()
+        sdk.initPaymentSheet(
+            params: paymentSheetParams(secret: "pi_sheet_secret_1234567890", sheetId: "sheet-a"),
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        var oldPresent: Any?
+        let oldSettled = expectation(description: "old present after new load")
+        sdk.presentPaymentSheet(
+            options: [:],
+            resolver: { value in
+                oldPresent = value
+                oldSettled.fulfill()
+            },
+            rejecter: { _, _, _ in }
+        )
+        wait(for: [oldSettled], timeout: 1)
+        XCTAssertEqual(errorMessage(oldPresent), "The Payment Sheet load was canceled. Load the sheet again.")
+
+        sdk.initPaymentSheet(
+            params: paymentSheetParams(secret: "pi_sheet_secret_1234567890"),
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        var newPresent: Any?
+        let newSettled = expectation(description: "new present after old load")
+        sdk.presentPaymentSheet(
+            options: ["sheetId": "sheet-a"],
+            resolver: { value in
+                newPresent = value
+                newSettled.fulfill()
+            },
+            rejecter: { _, _, _ in }
+        )
+        wait(for: [newSettled], timeout: 1)
+        XCTAssertEqual(errorMessage(newPresent), "The Payment Sheet load was canceled. Load the sheet again.")
+    }
+
+    func test_oldApiCustomFlowLoadClearsTheNewApiSheetId() {
+        let sdk = StripeSdkImpl()
+        sdk.initPaymentSheet(
+            params: paymentSheetParams(secret: "pi_sheet_secret_1234567890", sheetId: "sheet-a"),
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertEqual(sdk.loadedPaymentSheet.sheetId, "sheet-a")
+
+        sdk.createPaymentSheetFlowController = { _, completion in
+            completion(.success(FakeFlowController()))
+        }
+        sdk.initPaymentSheet(
+            params: flowControllerParams(secret: "pi_flow_secret_1234567890"),
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertNil(sdk.loadedPaymentSheet.sheetId)
+
+        var oldPresent: Any?
+        let oldSettled = expectation(description: "old present after customFlow load")
+        sdk.presentPaymentSheetView = { _, _, completion in
+            completion(.canceled)
+        }
+        sdk.presentPaymentSheet(
+            options: [:],
+            resolver: { value in
+                oldPresent = value
+                oldSettled.fulfill()
+            },
+            rejecter: { _, _, _ in }
+        )
+        wait(for: [oldSettled], timeout: 1)
+        XCTAssertNotEqual(errorMessage(oldPresent), "The Payment Sheet load was canceled. Load the sheet again.")
+    }
+
+    func test_passedClientKeyIsTheOneConfigured() {
+        let sdk = StripeSdkImpl()
+        var resolved: Any?
+        sdk.initPaymentSheet(
+            params: [
+                "merchantDisplayName": "Example, Inc.",
+                "paymentIntentClientSecret": "pi_sheet_secret_1234567890",
+                "applePay": ["merchantCountryCode": "US"],
+                "client": [
+                    "publishableKey": "pk_test_passed_sheet",
+                    "stripeAccountId": "acct_passed_sheet",
+                    "merchantIdentifier": "merchant.com.passed.sheet",
+                ],
+            ],
+            resolver: { resolved = $0 },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertNil(errorMessage(resolved))
+        XCTAssertEqual(sdk.paymentSheet?.configuration.apiClient.publishableKey, "pk_test_passed_sheet")
+        XCTAssertEqual(sdk.paymentSheet?.configuration.apiClient.stripeAccount, "acct_passed_sheet")
+        XCTAssertEqual(sdk.paymentSheet?.configuration.applePay?.merchantId, "merchant.com.passed.sheet")
+        XCTAssertFalse(sdk.paymentSheet?.configuration.apiClient === STPAPIClient.shared)
+    }
+
+    @MainActor
+    func test_embeddedConfirmUsesTheOldEmitterAfterANewApiLoad() async throws {
+        let sdk = StripeSdkImpl()
+        let oldEmitter = IntentCreationEmitter()
+        let typedEmitter = TypedPaymentSheetEmitter()
+        sdk.emitter = oldEmitter
+        sdk.paymentsTypedEmitter = typedEmitter
+        sdk.initPaymentSheet(
+            params: paymentSheetParams(secret: "pi_sheet_secret_1234567890", sheetId: "sheet-a"),
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+
+        let built = sdk.buildIntentConfiguration(
+            intentConfigurationParams: [
+                "mode": ["type": "payment", "amount": 1099, "currencyCode": "usd"],
+                "confirmHandler": true,
+            ],
+            source: "embedded"
+        )
+        let config = try XCTUnwrap(try built.get())
+        let confirmHandler = try XCTUnwrap(config.confirmHandler)
+        let paymentMethod = try XCTUnwrap(
+            STPPaymentMethod.decodedObject(fromAPIResponse: [
+                "id": "pm_test123",
+                "type": "card",
+                "created": 1234567890,
+                "livemode": false,
+            ])
+        )
+
+        let confirmation = Task {
+            try await confirmHandler(paymentMethod, false)
+        }
+
+        let deadline = Date().addingTimeInterval(2)
+        while oldEmitter.confirmPayload == nil && Date() < deadline {
+            await Task.yield()
+        }
+        XCTAssertEqual(oldEmitter.confirmPayload?["source"] as? String, "embedded")
+        XCTAssertNil(typedEmitter.confirmPayload)
+        let requestId = try XCTUnwrap(oldEmitter.confirmPayload?["requestId"] as? String)
+        sdk.intentCreationCallback(
+            result: ["clientSecret": "pi_embedded", "requestId": requestId],
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        let secret = try await confirmation.value
+        XCTAssertEqual(secret, "pi_embedded")
+    }
+
+    @MainActor
+    func test_paymentSheetConfirmKeepsTheIdCapturedAtLoad() async throws {
+        let sdk = StripeSdkImpl()
+        let oldEmitter = IntentCreationEmitter()
+        let typedEmitter = TypedPaymentSheetEmitter()
+        sdk.emitter = oldEmitter
+        sdk.paymentsTypedEmitter = typedEmitter
+
+        let built = sdk.buildIntentConfiguration(
+            intentConfigurationParams: [
+                "mode": ["type": "payment", "amount": 1099, "currencyCode": "usd"],
+                "confirmHandler": true,
+            ],
+            source: "paymentSheet",
+            sheetId: "sheet-a"
+        )
+        let config = try XCTUnwrap(try built.get())
+        let confirmHandler = try XCTUnwrap(config.confirmHandler)
+        sdk.initPaymentSheet(
+            params: paymentSheetParams(secret: "pi_sheet_secret_updated123456", sheetId: "sheet-b"),
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertEqual(sdk.loadedPaymentSheet.sheetId, "sheet-b")
+
+        let paymentMethod = try XCTUnwrap(
+            STPPaymentMethod.decodedObject(fromAPIResponse: [
+                "id": "pm_test123",
+                "type": "card",
+                "created": 1234567890,
+                "livemode": false,
+            ])
+        )
+        let confirmation = Task {
+            try await confirmHandler(paymentMethod, false)
+        }
+        let deadline = Date().addingTimeInterval(2)
+        while typedEmitter.confirmPayload == nil && Date() < deadline {
+            await Task.yield()
+        }
+        XCTAssertEqual(typedEmitter.confirmPayload?["sheetId"] as? String, "sheet-a")
+        XCTAssertNil(oldEmitter.confirmPayload)
+        let requestId = try XCTUnwrap(typedEmitter.confirmPayload?["requestId"] as? String)
+        sdk.intentCreationCallback(
+            result: ["clientSecret": "pi_sheet_a", "requestId": requestId],
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        let secret = try await confirmation.value
+        XCTAssertEqual(secret, "pi_sheet_a")
+    }
+
+    func test_updateReloadKeepsTheLoadedSheetId() {
+        let sdk = StripeSdkImpl()
+        sdk.initPaymentSheet(
+            params: paymentSheetParams(secret: "pi_sheet_secret_1234567890", sheetId: "sheet-a"),
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        var resolved: Any?
+        sdk.initPaymentSheet(
+            params: paymentSheetParams(secret: "pi_sheet_secret_updated123456", sheetId: "sheet-a", update: true),
+            resolver: { resolved = $0 },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertNil(errorMessage(resolved))
+        XCTAssertEqual(sdk.loadedPaymentSheet.sheetId, "sheet-a")
+    }
+
+    func test_updateWithADifferentSheetIdFailsAndKeepsTheLoadedId() {
+        let sdk = StripeSdkImpl()
+        sdk.initPaymentSheet(
+            params: paymentSheetParams(secret: "pi_sheet_secret_1234567890", sheetId: "sheet-a"),
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        sdk.initPaymentSheet(
+            params: paymentSheetParams(secret: "pi_sheet_secret_updated123456", sheetId: "sheet-b"),
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertEqual(sdk.loadedPaymentSheet.sheetId, "sheet-b")
+        var resolved: Any?
+        sdk.initPaymentSheet(
+            params: paymentSheetParams(secret: "pi_sheet_secret_stale12345678", sheetId: "sheet-a", update: true),
+            resolver: { resolved = $0 },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertEqual(errorMessage(resolved), "The Payment Sheet load was canceled. Load the sheet again.")
+        XCTAssertEqual(sdk.loadedPaymentSheet.sheetId, "sheet-b")
+    }
+
+    func test_aSheetWithAnIdUsesOnlyTypedEvents() {
+        let sdk = StripeSdkImpl()
+        let oldEmitter = IntentCreationEmitter()
+        let typedEmitter = TypedPaymentSheetEmitter()
+        sdk.emitter = oldEmitter
+        sdk.paymentsTypedEmitter = typedEmitter
+        sdk.initPaymentSheet(
+            params: paymentSheetParams(secret: "pi_sheet_secret_1234567890", sheetId: "sheet-a"),
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        sdk.emitPaymentSheetConfirm(["requestId": "req"], sheetId: "sheet-a")
+        XCTAssertEqual(typedEmitter.confirmPayload?["sheetId"] as? String, "sheet-a")
+        XCTAssertNil(oldEmitter.confirmPayload)
+    }
+
+    func test_aSheetWithoutAnIdUsesOnlyTheOldEmitter() {
+        let sdk = StripeSdkImpl()
+        let oldEmitter = IntentCreationEmitter()
+        let typedEmitter = TypedPaymentSheetEmitter()
+        sdk.emitter = oldEmitter
+        sdk.paymentsTypedEmitter = typedEmitter
+        sdk.initPaymentSheet(
+            params: paymentSheetParams(secret: "pi_sheet_secret_1234567890"),
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        sdk.emitPaymentSheetConfirm(["requestId": "req"])
+        XCTAssertEqual(oldEmitter.confirmPayload?["requestId"] as? String, "req")
+        XCTAssertNil(typedEmitter.confirmPayload)
+    }
+
     func test_invalidLoadLeavesAWaitingFlowControllerLoadAlone() {
         let sdk = StripeSdkImpl()
         let loads = FlowControllerLoads(sdk)
@@ -166,6 +464,27 @@ final class PaymentSheetLoadTests: XCTestCase {
         XCTAssertEqual(errorMessage(failed), "load failed")
         XCTAssertNotNil(sdk.paymentSheet)
         XCTAssertNil(sdk.paymentSheetFlowController)
+    }
+
+    func test_failedSecondCreateLeavesTheFirstSheetUsable() {
+        let sdk = StripeSdkImpl()
+        sdk.initPaymentSheet(
+            params: paymentSheetParams(secret: "pi_sheet_secret_1234567890", sheetId: "sheet-a"),
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertEqual(sdk.loadedPaymentSheet.sheetId, "sheet-a")
+
+        var failed: Any?
+        sdk.initPaymentSheet(
+            params: paymentSheetParams(secret: "not-a-secret", sheetId: "sheet-b"),
+            resolver: { failed = $0 },
+            rejecter: { _, _, _ in }
+        )
+
+        XCTAssertNotNil(errorMessage(failed))
+        XCTAssertEqual(sdk.loadedPaymentSheet.sheetId, "sheet-a")
+        XCTAssertNotNil(sdk.paymentSheet)
     }
 
     func test_failedLoadLeavesThePreviousFlowController() {
@@ -634,11 +953,18 @@ final class PaymentSheetLoadTests: XCTestCase {
         XCTAssertTrue(sdk.paymentSheetFlowController === second)
     }
 
-    private func paymentSheetParams(secret: String) -> NSDictionary {
-        [
+    private func paymentSheetParams(secret: String, sheetId: String? = nil, update: Bool = false) -> NSDictionary {
+        var params: [String: Any] = [
             "merchantDisplayName": "Example, Inc.",
             "paymentIntentClientSecret": secret,
         ]
+        if let sheetId {
+            params["sheetId"] = sheetId
+        }
+        if update {
+            params["update"] = true
+        }
+        return params as NSDictionary
     }
 
     private func flowControllerParams(secret: String) -> NSDictionary {
@@ -701,4 +1027,41 @@ private final class FakeFlowController: PaymentSheetFlowControlling {
     func confirm(from viewController: UIViewController, completion: @escaping (PaymentSheetResult) -> Void) {
         confirmCompletion = completion
     }
+}
+
+private final class IntentCreationEmitter: NSObject, StripeSdkEmitter {
+    private(set) var confirmPayload: [String: Any]?
+    func emitOnConfirmHandlerCallback(_ value: [String: Any]) { confirmPayload = value }
+    func emitCheckoutServerUpdateRequested(_ value: [String: Any]) {}
+    func emitOnConfirmationTokenHandlerCallback(_ value: [String: Any]) {}
+    func emitOnFinancialConnectionsEvent(_ value: [String: Any]) {}
+    func emitOnOrderTrackingCallback() {}
+    func emitOnCustomerAdapterFetchPaymentMethodsCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterAttachPaymentMethodCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterDetachPaymentMethodCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterSetSelectedPaymentOptionCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterFetchSelectedPaymentOptionCallback(_ value: [String: Any]) {}
+    func emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback(_ value: [String: Any]) {}
+    func emitOnCustomerSessionProviderSetupIntentClientSecret(_ value: [String: Any]) {}
+    func emitOnCustomerSessionProviderCustomerSessionClientSecret(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementDidUpdateHeight(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementWillPresent(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementDidUpdatePaymentOption(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementFormSheetConfirmComplete(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementRowSelectionImmediateAction(_ value: [String: Any]) {}
+    func emitEmbeddedPaymentElementLoadingFailed(_ value: [String: Any]) {}
+    func emitOnCustomPaymentMethodConfirmHandlerCallback(_ value: [String: Any]) {}
+    func emitPaymentMethodMessagingElementDidUpdateHeight(_ value: [String: Any]) {}
+    func emitPaymentMethodMessagingElementConfigureResult(_ value: [String: Any]) {}
+    func emitCheckoutControllerDidUpdate(_ value: [String: Any]) {}
+    func emitCheckoutControllerDidSelectPaymentOption(_ value: [String: Any]) {}
+    func emitCheckoutExpressCheckoutDidComplete(_ value: [String: Any]) {}
+}
+
+private final class TypedPaymentSheetEmitter: NSObject, StripePaymentsTypedEmitter {
+    private(set) var confirmPayload: [String: Any]?
+    func emitOnConfirmHandlerCallback(_ value: [String: Any]) { confirmPayload = value }
+    func emitOnConfirmationTokenHandlerCallback(_ value: [String: Any]) {}
+    func emitOnCustomPaymentMethodConfirmHandlerCallback(_ value: [String: Any]) {}
+    func emitOnOrderTrackingCallback(_ value: [String: Any]) {}
 }

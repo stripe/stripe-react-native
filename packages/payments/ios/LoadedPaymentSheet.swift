@@ -49,6 +49,7 @@ final class LoadedPaymentSheet {
     private var _sheet: PaymentSheet?
     private var _flowController: PaymentSheetFlowControlling?
     private var _waiting: [RCTPromiseResolveBlock] = []
+    private var _sheetId: String?
 
     var sheet: PaymentSheet? {
         lock.lock()
@@ -60,6 +61,16 @@ final class LoadedPaymentSheet {
         lock.lock()
         defer { lock.unlock() }
         return _flowController
+    }
+
+    var sheetId: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return _sheetId
+    }
+
+    func matchesSheetId(_ sheetId: String?) -> Bool {
+        self.sheetId == sheetId
     }
 
     /// Starts a load. Its promise waits, with any older ones, for the newest load's answer.
@@ -87,21 +98,23 @@ final class LoadedPaymentSheet {
         return takeWaiting()
     }
 
-    func installSheet(_ sheet: PaymentSheet, load: Load) -> [RCTPromiseResolveBlock] {
+    func installSheet(_ sheet: PaymentSheet, load: Load, sheetId: String? = nil) -> [RCTPromiseResolveBlock] {
         lock.lock()
         defer { lock.unlock() }
         guard currentLoad === load else { return [] }
         _sheet = sheet
         _flowController = nil
+        _sheetId = sheetId
         return takeWaiting()
     }
 
-    func installFlowController(_ flowController: PaymentSheetFlowControlling, load: Load) -> [RCTPromiseResolveBlock] {
+    func installFlowController(_ flowController: PaymentSheetFlowControlling, load: Load, sheetId: String? = nil) -> [RCTPromiseResolveBlock] {
         lock.lock()
         defer { lock.unlock() }
         guard currentLoad === load else { return [] }
         _flowController = flowController
         _sheet = nil
+        _sheetId = sheetId
         return takeWaiting()
     }
 
@@ -117,6 +130,7 @@ final class LoadedPaymentSheet {
         defer { lock.unlock() }
         if _sheet === sheet {
             _sheet = nil
+            _sheetId = nil
         }
     }
 
@@ -125,6 +139,7 @@ final class LoadedPaymentSheet {
         defer { lock.unlock() }
         if _flowController === flowController {
             _flowController = nil
+            _sheetId = nil
         }
     }
 }

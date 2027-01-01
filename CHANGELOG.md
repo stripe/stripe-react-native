@@ -30,6 +30,7 @@
 * [Added] `@stripe/react-native-payments/checkout` exports `CheckoutExpressCheckoutElementView`. `createCheckout` and `useCheckout` accept `expressCheckoutElement`, and the element is `null` when no express payment method is available.
 * [Added] `@stripe/react-native-payments` exports `createCustomerSheet` and `useCustomerSheet`. On iOS Customer Sheet runs on the client passed in; card number lookup still uses the installed client, and US bank account linking needs that client to be the installed one. On Android install that client first and keep it installed while you use the sheet; a client that differs from the installed one fails with `stripeErrorCode: 'client_mismatch'`. `retrievePaymentOptionSelection()` with nothing saved returns `{ status: 'canceled' }`. `allowsRemovalOfLastSavedPaymentMethod` is preview.
 * [Added] `@stripe/react-native-payments` exports preview `createLinkController` and `useLinkController` for Link Controller. `createLinkController` and `present` run on the client passed in. `confirmSetupIntent` needs that client to be the installed one. `present` and `confirmSetupIntent` resolve `completed`, `canceled`, or `failed`. `destroy` releases the native controller.
+* [Added] `@stripe/react-native-payments` exports `createPaymentSheet` and `resetPaymentSheetCustomer`; `createPaymentSheet` takes a `StripeClient` and returns a controller with `present`, `update`, and `destroy`, and `applePay.setOrderTracking` returns named order-tracking fields.
 
 **Fixes**
 

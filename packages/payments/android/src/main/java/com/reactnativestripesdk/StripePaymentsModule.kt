@@ -96,7 +96,7 @@ class StripePaymentsModule(
   private val clientLock = Any()
   private val stripeUIManagers = CopyOnWriteArrayList<StripeUIManager>()
   private var paymentLauncherManager: PaymentLauncherManager? = null
-  private var paymentSheetManager: PaymentSheetManager? = null
+  internal var paymentSheetManager: PaymentSheetManager? = null
   private var customerSheetManager: CustomerSheetManager? = null
   private var linkControllerManager: LinkControllerManager? = null
   private var pendingLinkControllerManager: LinkControllerManager? = null
@@ -396,6 +396,8 @@ class StripePaymentsModule(
           current.configure(params, promise)
         }
       }
+    } else if (params.getBooleanOr("update", false)) {
+      promise.resolve(PaymentSheetManager.createLoadAgainError())
     } else {
       paymentSheetManager =
         PaymentSheetManager(reactApplicationContext, params, promise).also {
@@ -415,14 +417,16 @@ class StripePaymentsModule(
       return
     }
 
+    val sheetId = if (options.hasKey("sheetId")) options.getString("sheetId") else null
     val timeout = options.getLongOrNull("timeout")
     if (timeout != null) {
       paymentSheetManager?.presentWithTimeout(
         timeout,
         promise,
+        sheetId,
       )
     } else {
-      paymentSheetManager?.present(promise)
+      paymentSheetManager?.present(promise, null, sheetId)
     }
   }
 
@@ -441,6 +445,47 @@ class StripePaymentsModule(
   override fun resetPaymentSheetCustomer(promise: Promise) {
     PaymentSheet.resetCustomer(context = reactApplicationContext)
     promise.resolve(null)
+  }
+
+  @ReactMethod
+  override fun configureOrderTracking(
+    orderTypeIdentifier: String,
+    orderIdentifier: String,
+    webServiceUrl: String,
+    authenticationToken: String,
+    promise: Promise,
+  ) {
+    promise.resolve(null)
+  }
+
+  fun emitPaymentSheetConfirm(params: WritableMap) {
+    val sheetId = paymentSheetManager?.loadedSheetId
+    if (sheetId != null) {
+      params.putString("sheetId", sheetId)
+      emitOnConfirmHandlerCallback(params)
+    } else {
+      eventEmitter.emitOnConfirmHandlerCallback(params)
+    }
+  }
+
+  fun emitPaymentSheetConfirmationToken(params: WritableMap) {
+    val sheetId = paymentSheetManager?.loadedSheetId
+    if (sheetId != null) {
+      params.putString("sheetId", sheetId)
+      emitOnConfirmationTokenHandlerCallback(params)
+    } else {
+      eventEmitter.emitOnConfirmationTokenHandlerCallback(params)
+    }
+  }
+
+  fun emitPaymentSheetCustomPaymentMethod(params: WritableMap) {
+    val sheetId = paymentSheetManager?.loadedSheetId
+    if (sheetId != null) {
+      params.putString("sheetId", sheetId)
+      emitOnCustomPaymentMethodConfirmHandlerCallback(params)
+    } else {
+      eventEmitter.emitOnCustomPaymentMethodConfirmHandlerCallback(params)
+    }
   }
 
   @ReactMethod
