@@ -702,6 +702,18 @@ export default function HomeScreen() {
             </View>
           </>
         </Collapse>
+        <Collapse title="Payments Checkout">
+          <>
+            <View style={styles.buttonContainer}>
+              <Button
+                title="Create and confirm"
+                onPress={() => {
+                  navigation.navigate('PaymentsCheckoutScreen');
+                }}
+              />
+            </View>
+          </>
+        </Collapse>
         <Collapse title="Payments Platform Pay">
           <>
             <View style={styles.buttonContainer}>

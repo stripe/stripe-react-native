@@ -24,6 +24,7 @@
 * [Added] `@stripe/react-native-payments` exports `createPaymentMethodMessaging` and `PaymentMethodMessagingElement`, which apps mount with the controller after installing a client with a root `StripeClientProvider` or `installStripeClient`.
 * [Added] `@stripe/react-native-payments` exports `usePaymentMethodMessaging`, which loads Payment Method Messaging for `PaymentMethodMessagingElement` and reloads it with `reload()`.
 * [Added] `@stripe/react-native-payments` exports `createPlatformPayPaymentMethod` and `useCreatePlatformPayPaymentMethod`, which present Apple Pay or Google Pay and return a PaymentMethod without confirming an intent. Pass the installed client: native Platform Pay does not take a per-call client yet.
+* [Added] `@stripe/react-native-payments/checkout` exports `createCheckout(client, options)`, which creates a Checkout Session controller. Pass the installed client: native Checkout does not take a per-call client yet.
 
 **Fixes**
 

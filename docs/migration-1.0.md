@@ -152,6 +152,12 @@ Native Stripe has one process client. `@stripe/stripe-react-native` APIs run on 
 
 `CardField`, `CardForm` and `AuBECSDebitForm` take no `client` prop. `CardField` and `CardForm` use the process client to look up the card number and to check whether to offer a choice of card network, so pay with that same client. Install a client before you mount them: on Android the app crashes if no client was ever installed. `AuBECSDebitForm` makes no network request.
 
+### Checkout
+
+Old: `createCheckoutElements(options)` from `@stripe/stripe-react-native` returns a controller whose `confirm()` resolves `completed`, `canceled`, or `failed`.
+
+New: `createCheckout(client, options)` from `@stripe/react-native-payments/checkout`. Pass the installed client. The native Checkout methods do not take a per-call client yet, so the call runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first. `confirm()` resolves `succeeded` (with `paymentStatus`), `canceled`, or `failed`. Native `completed` is reported as `succeeded`. A finished payment never throws: if native reports completed without a known payment status, `confirm()` returns `failed` and says to check the Checkout Session status before retrying. `confirm()` at the wrong time returns `failed`. Other failures throw `StripeError`. Native `Canceled` stays `CanceledError` and native `Timeout` stays `TimeoutError`. `paymentElement.present()` resolves at once, not when the sheet closes. `updateShippingAddress` takes `name` and an `address` that may be `null`. Wallet settings go under `paymentElement`. Several controllers may live at once. On iOS, session updates currently arrive through the old package's `StripeSdk` module. This API is Preview.
+
 ### Platform Pay payment method
 
 Old: `createPlatformPayPaymentMethod(params)` from `@stripe/stripe-react-native` resolves `{ paymentMethod, shippingContact }` or `{ error }`.

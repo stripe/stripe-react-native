@@ -164,6 +164,7 @@
     "moduleNameMapper": {
       "^@stripe/react-native-core$": "<rootDir>/packages/core/src/index.ts",
       "^@stripe/react-native-payments$": "<rootDir>/packages/payments/src/index.ts",
+      "^@stripe/react-native-payments/checkout$": "<rootDir>/packages/payments/src/checkout/index.ts",
       "^.+/package\\.json$": "<rootDir>/package.json"
     },
     "collectCoverageFrom": [

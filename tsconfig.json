@@ -16,7 +16,8 @@
         "./node_modules/react-native/Libraries/Types/CodegenTypesNamespace.d.ts"
       ],
       "@stripe/stripe-react-native": ["./src/index.tsx"],
-      "@stripe/react-native-payments": ["./packages/payments/src/index.ts"]
+      "@stripe/react-native-payments": ["./packages/payments/src/index.ts"],
+      "@stripe/react-native-payments/checkout": ["./packages/payments/src/checkout/index.ts"]
     },
     "noImplicitReturns": true,
     "noImplicitUseStrict": false,

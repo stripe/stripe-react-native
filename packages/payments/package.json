@@ -13,6 +13,8 @@
   "files": [
     "src",
     "src/specs",
+    "checkout.js",
+    "checkout.d.ts",
     "lib",
     "android",
     "ios",

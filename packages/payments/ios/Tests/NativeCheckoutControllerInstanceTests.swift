@@ -386,6 +386,109 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
         XCTAssertEqual(destructions, 1)
         observation.cancel()
     }
+
+    func test_createCheckoutSucceedsWhileConfirmIsRunningAndAfterDestroyDuringConfirm() async throws {
+        let sdk = StripeReactNativePayments.StripeSdkImpl.shared
+        sdk.invalidateCheckoutControllers()
+        let restoreAPIClient = installCheckoutFixtureAPIClient()
+        defer { restoreAPIClient() }
+
+        let firstCheckout = try await makeCheckout()
+        var firstConfirmCount = 0
+        var firstStatus = ""
+        let first = NativeCheckoutControllerInstance(checkout: firstCheckout) { event in
+            firstStatus = event["status"] as? String ?? ""
+        }
+        first.start(controllerId: "live-confirm")
+        sdk.checkoutControllers["live-confirm"] = first
+        let firstFinished = expectation(description: "First confirm finished")
+        try first.confirm(from: UIViewController()) { _ in
+            firstConfirmCount += 1
+            firstFinished.fulfill()
+        }
+        XCTAssertEqual(firstStatus, "confirming")
+        XCTAssertEqual(firstConfirmCount, 0)
+
+        try await createCheckoutOnce(sdk: sdk, controllerId: "during-live-confirm")
+        await fulfillment(of: [firstFinished], timeout: 10)
+        XCTAssertEqual(firstConfirmCount, 1)
+        sdk.checkoutControllers.removeValue(forKey: "live-confirm")?.destroy()
+        sdk.checkoutControllers.removeValue(forKey: "during-live-confirm")?.destroy()
+
+        let secondCheckout = try await makeCheckout()
+        var secondConfirmCount = 0
+        var secondStatus = ""
+        let second = NativeCheckoutControllerInstance(checkout: secondCheckout) { event in
+            secondStatus = event["status"] as? String ?? ""
+        }
+        second.start(controllerId: "destroyed-confirm")
+        sdk.checkoutControllers["destroyed-confirm"] = second
+        let secondFinished = expectation(description: "Destroyed confirm finished")
+        try second.confirm(from: UIViewController()) { _ in
+            secondConfirmCount += 1
+            secondFinished.fulfill()
+        }
+        XCTAssertEqual(secondStatus, "confirming")
+        XCTAssertEqual(secondConfirmCount, 0)
+
+        let destroyed = expectation(description: "destroyCheckout resolved")
+        sdk.destroyCheckout(
+            controllerId: "destroyed-confirm",
+            resolver: { _ in destroyed.fulfill() },
+            rejecter: { _, message, _ in
+                XCTFail("destroyCheckout rejected: \(message ?? "")")
+                destroyed.fulfill()
+            }
+        )
+        await fulfillment(of: [destroyed], timeout: 2)
+
+        try await createCheckoutOnce(sdk: sdk, controllerId: "after-destroyed-confirm")
+        await fulfillment(of: [secondFinished], timeout: 10)
+        XCTAssertEqual(secondConfirmCount, 1)
+        sdk.checkoutControllers.removeValue(forKey: "after-destroyed-confirm")?.destroy()
+    }
+
+    private func createCheckoutOnce(sdk: StripeReactNativePayments.StripeSdkImpl, controllerId: String) async throws {
+        var outcomes = 0
+        let created = expectation(description: "createCheckout \(controllerId) returned")
+        sdk.createCheckout(
+            params: [
+                "clientSecret": "cs_test_secret_123",
+                "returnURL": "https://example.com/checkout",
+                "paymentElement": [:],
+            ],
+            controllerId: controllerId,
+            resolver: { _ in
+                outcomes += 1
+                created.fulfill()
+            },
+            rejecter: { _, message, _ in
+                outcomes += 1
+                XCTFail("createCheckout rejected: \(message ?? "")")
+                created.fulfill()
+            }
+        )
+        await fulfillment(of: [created], timeout: 10)
+        XCTAssertEqual(outcomes, 1)
+        XCTAssertNotNil(sdk.checkoutControllers[controllerId])
+    }
+
+    private func installCheckoutFixtureAPIClient() -> () -> Void {
+        let apiClient = STPAPIClient.shared
+        let previousKey = apiClient.publishableKey
+        let previousURL = apiClient.apiURL
+        let previousSession = apiClient.urlSession
+        let sessionConfiguration = URLSessionConfiguration.ephemeral
+        sessionConfiguration.protocolClasses = [CheckoutFixtureURLProtocol.self]
+        apiClient.publishableKey = "pk_test_123"
+        apiClient.apiURL = URL(string: "https://checkout.test")!
+        apiClient.urlSession = URLSession(configuration: sessionConfiguration)
+        return {
+            apiClient.publishableKey = previousKey
+            apiClient.apiURL = previousURL
+            apiClient.urlSession = previousSession
+        }
+    }
 }
 
 private final class PaymentElementHeightDelegate: PaymentElementViewDelegate {
@@ -401,7 +504,23 @@ private final class CheckoutFixtureURLProtocol: URLProtocol {
 
     override func startLoading() {
         do {
-            let data = try JSONSerialization.data(withJSONObject: CheckoutTestFixtures.response())
+            let path = request.url?.path ?? ""
+            let payload: [String: Any]
+            if path.hasSuffix("/poll") {
+                payload = [
+                    "id": "cs_test",
+                    "confirmation_status": "succeeded",
+                    "status": "complete",
+                    "payment_status": "paid",
+                ]
+            } else if path.hasSuffix("/confirm") {
+                var confirmed = CheckoutTestFixtures.response(status: "complete", paymentStatus: "paid")
+                confirmed["confirmation_status"] = "succeeded"
+                payload = confirmed
+            } else {
+                payload = CheckoutTestFixtures.response()
+            }
+            let data = try JSONSerialization.data(withJSONObject: payload)
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: data)
