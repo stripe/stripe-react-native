@@ -40,6 +40,16 @@ if (settings.findProject(paymentsProjectPath) == null) {
     project(paymentsProjectPath).projectDir = new File(settingsDir, '../../packages/payments/android')
 }
 
+// The example depends on @stripe/react-native-connect so codegen emits the
+// connect header. Autolinking includes that package and registers
+// StripeConnectPackage. If the connect project is missing, point it at
+// the workspace package.
+def connectProjectPath = ':stripe_react-native-connect'
+if (settings.findProject(connectProjectPath) == null) {
+    include connectProjectPath
+    project(connectProjectPath).projectDir = new File(settingsDir, '../../packages/connect/android')
+}
+
 // Kotlin 2.2 incremental compilation cannot see a module's own internal
 // declarations when the project path goes through a symlink
 // (https://youtrack.jetbrains.com/issue/KT-80039). KGP records the previous

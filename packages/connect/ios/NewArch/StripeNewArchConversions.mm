@@ -1,0 +1,31 @@
+#import "StripeNewArchConversions.h"
+
+#import <Foundation/Foundation.h>
+
+namespace stripe::react {
+
+NSDictionary *_Nullable convertFollyDynamicToNSDictionaryOrNil(const folly::dynamic &dyn)
+{
+  switch (dyn.type()) {
+    case folly::dynamic::OBJECT: {
+      NSMutableDictionary *dict = [[NSMutableDictionary alloc] initWithCapacity:dyn.size()];
+      for (const auto &elem : dyn.items()) {
+        id key = facebook::react::convertFollyDynamicToId(elem.first);
+        id value = facebook::react::convertFollyDynamicToId(elem.second);
+        if (key && value) {
+          dict[key] = value;
+        }
+      }
+      return dict;
+    }
+    default:
+      return nil;
+  }
+}
+
+NSDictionary *convertFollyDynamicToNSDictionary(const folly::dynamic &dyn)
+{
+  return convertFollyDynamicToNSDictionaryOrNil(dyn) ?: [NSDictionary new];
+}
+
+} // namespace stripe::react

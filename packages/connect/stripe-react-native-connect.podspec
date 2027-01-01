@@ -1,19 +1,4 @@
 require 'json'
-require 'open3'
-
-# stripe_spm.rb ships in @stripe/react-native-core. This package depends on
-# that pod and does not link extra Stripe products of its own.
-core_package_json, core_resolve_stderr, core_resolve_status = Open3.capture3(
-  'node',
-  '-e',
-  "process.stdout.write(require.resolve('@stripe/react-native-core/package.json', { paths: [process.argv[1]] }))",
-  __dir__
-)
-unless core_resolve_status.success?
-  detail = core_resolve_stderr.strip
-  detail = " (#{detail})" unless detail.empty?
-  raise "stripe-react-native-connect could not resolve @stripe/react-native-core. Install @stripe/react-native-core next to this package.#{detail}"
-end
 
 package = JSON.parse(File.read(File.join(__dir__, 'package.json')))
 

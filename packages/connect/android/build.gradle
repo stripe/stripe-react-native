@@ -83,12 +83,6 @@ android {
     java.srcDirs = ["src/main/java"]
   }
 
-  sourceSets.test {
-    java.srcDir "${projectDir}/../../../android/src/test/java/com/facebook/testutils"
-    java.srcDir "${projectDir}/../../../android/src/sharedTest/java"
-    resources.srcDir "${projectDir}/../../../android/src/test/resources"
-    res.srcDir "${projectDir}/../../../android/src/test/res"
-  }
 }
 
 repositories {
@@ -107,7 +101,4 @@ dependencies {
   implementation "androidx.core:core-ktx:1.13.1"
   implementation "com.google.android.material:material:1.3.0"
   testImplementation "junit:junit:4.13.2"
-  testImplementation "com.google.truth:truth:1.4.5"
-  testImplementation "org.robolectric:robolectric:4.10"
-  testImplementation "androidx.test:core:1.4.0"
 }

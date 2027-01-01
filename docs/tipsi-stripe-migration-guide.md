@@ -7,12 +7,12 @@ In addition to those already available in `tipsi-stripe` we also offer features 
 
 ## Installation
 
-Add these packages: `@stripe/stripe-react-native`, `@stripe/react-native-core`, and `@stripe/react-native-payments`.
+Add these packages: `@stripe/stripe-react-native`, `@stripe/react-native-core`, `@stripe/react-native-payments`, and `@stripe/react-native-connect`.
 
 ```sh
-yarn add @stripe/stripe-react-native @stripe/react-native-core @stripe/react-native-payments
+yarn add @stripe/stripe-react-native @stripe/react-native-core @stripe/react-native-payments @stripe/react-native-connect
 or
-npm install @stripe/stripe-react-native @stripe/react-native-core @stripe/react-native-payments
+npm install @stripe/stripe-react-native @stripe/react-native-core @stripe/react-native-payments @stripe/react-native-connect
 ```
 
 **IMPORTANT:**

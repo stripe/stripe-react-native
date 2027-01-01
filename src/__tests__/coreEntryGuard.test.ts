@@ -440,6 +440,12 @@ describe('core entry guard', () => {
     expect(
       isIgnored(path.join(root, 'packages/payments/src/example.test.ts'))
     ).toBe(true);
+    expect(
+      isIgnored(path.join(root, 'packages/connect/__tests__/example.test.ts'))
+    ).toBe(false);
+    expect(
+      isIgnored(path.join(root, 'packages/connect/src/example.test.ts'))
+    ).toBe(true);
   }, 20000);
 
   it('fails the compiled-entry guard when core main is not lib/commonjs/index', () => {

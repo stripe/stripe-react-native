@@ -39,8 +39,12 @@ describe('root and core packages install side by side', () => {
       expect(script).toContain(
         'npm pack --pack-destination "$REPO_ROOT" ./packages/payments'
       );
+      expect(script).toContain(
+        'npm pack --pack-destination "$REPO_ROOT" ./packages/connect'
+      );
       expect(script).toContain('CORE_TARBALL_PATH');
       expect(script).toContain('PAYMENTS_TARBALL_PATH');
+      expect(script).toContain('CONNECT_TARBALL_PATH');
       expect(script).not.toContain('pack-core-dependency');
       expect(script).not.toContain('core-pack');
     }
@@ -52,6 +56,7 @@ describe('root and core packages install side by side', () => {
     fs.mkdirSync(app);
     const coreTarball = pack(['./packages/core'], packDir);
     const paymentsTarball = pack(['./packages/payments'], packDir);
+    const connectTarball = pack(['./packages/connect'], packDir);
     const rootTarball = pack([], packDir);
     const coreFiles = spawnSync('tar', ['-tzf', coreTarball], {
       encoding: 'utf8',
@@ -77,6 +82,7 @@ describe('root and core packages install side by side', () => {
         '--omit=peer',
         coreTarball,
         paymentsTarball,
+        connectTarball,
         rootTarball,
       ],
       { cwd: app, encoding: 'utf8' }
@@ -103,6 +109,17 @@ describe('root and core packages install side by side', () => {
           'node_modules',
           '@stripe',
           'react-native-payments',
+          'package.json'
+        )
+      )
+    ).toBe(true);
+    expect(
+      fs.existsSync(
+        path.join(
+          app,
+          'node_modules',
+          '@stripe',
+          'react-native-connect',
           'package.json'
         )
       )

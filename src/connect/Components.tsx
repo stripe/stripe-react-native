@@ -15,7 +15,7 @@ import type {
 } from './connectTypes';
 import { CommonComponentProps, EmbeddedComponent } from './EmbeddedComponent';
 import { NavigationBar } from './NavigationBar';
-import NativeConnectAccountOnboardingView from '../specs/NativeConnectAccountOnboardingView';
+import { NativeConnectAccountOnboardingView } from '@stripe/react-native-connect';
 import { useConnectComponents } from './ConnectComponentsProvider';
 
 // Export NavigationBar for external use

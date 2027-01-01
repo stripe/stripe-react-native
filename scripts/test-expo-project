@@ -142,6 +142,11 @@ PAYMENTS_PACK_OUTPUT="$(npm pack --pack-destination "$REPO_ROOT" ./packages/paym
 PAYMENTS_TARBALL_FILENAME="$(echo "$PAYMENTS_PACK_OUTPUT" | tail -n 1 | tr -d '\r\n')"
 PAYMENTS_TARBALL_PATH="$REPO_ROOT/$PAYMENTS_TARBALL_FILENAME"
 
+echo "Packing @stripe/react-native-connect"
+CONNECT_PACK_OUTPUT="$(npm pack --pack-destination "$REPO_ROOT" ./packages/connect)"
+CONNECT_TARBALL_FILENAME="$(echo "$CONNECT_PACK_OUTPUT" | tail -n 1 | tr -d '\r\n')"
+CONNECT_TARBALL_PATH="$REPO_ROOT/$CONNECT_TARBALL_FILENAME"
+
 echo "Packing local stripe-react-native package"
 PACK_OUTPUT="$(npm pack)"
 TARBALL_FILENAME="$(echo "$PACK_OUTPUT" | tail -n 1 | tr -d '\r\n')"
@@ -156,6 +161,9 @@ cleanup() {
   fi
   if [[ -f "$PAYMENTS_TARBALL_PATH" ]]; then
     rm -f "$PAYMENTS_TARBALL_PATH"
+  fi
+  if [[ -f "$CONNECT_TARBALL_PATH" ]]; then
+    rm -f "$CONNECT_TARBALL_PATH"
   fi
   if [[ -f "$TARBALL_PATH" ]]; then
     rm -f "$TARBALL_PATH"
@@ -178,8 +186,8 @@ npx create-expo-app@latest "$PROJECT_NAME" --template "default@$EXPO_SDK_VERSION
 
 cd "$PROJECT_DIR"
 
-echo "Installing local core, payments, and stripe-react-native tarballs"
-npm install "$CORE_TARBALL_PATH" "$PAYMENTS_TARBALL_PATH" "$TARBALL_PATH"
+echo "Installing local core, payments, connect, and stripe-react-native tarballs"
+npm install "$CORE_TARBALL_PATH" "$PAYMENTS_TARBALL_PATH" "$CONNECT_TARBALL_PATH" "$TARBALL_PATH"
 
 APP_JSON_PATH="$PROJECT_DIR/app.json"
 

@@ -80,6 +80,7 @@ Pod::Spec.new do |s|
     core.dependency 'React-Core'
     core.dependency 'stripe-react-native-core'
     core.dependency 'stripe-react-native-payments'
+    core.dependency 'stripe-react-native-connect'
     unless stripe_spm_enabled?
       # Legacy CocoaPods fallback, retained for possible ad hoc releases.
       # Keep in sync with StripeSPM::CORE_PRODUCTS in stripe_spm.rb — these are

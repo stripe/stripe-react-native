@@ -15,6 +15,7 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/datetimepicker": "9.2.1",
     "@react-native-menu/menu": "^2.1.2",
+    "@stripe/react-native-connect": "link:../packages/connect",
     "@stripe/react-native-core": "link:../packages/core",
     "@stripe/react-native-payments": "link:../packages/payments",
     "@stripe/stripe-react-native": "link:../",

@@ -9,6 +9,8 @@ on:
       - 'packages/payments/package.json'
       - 'packages/payments/paymentSheetTypes.d.ts'
       - 'packages/payments/rootTypes.d.ts'
+      - 'packages/connect/src/**'
+      - 'packages/connect/package.json'
       - 'tsconfig.json'
       - 'tsconfig.build.json'
       - 'tsconfig.api-extractor.json'
@@ -50,7 +52,7 @@ jobs:
         run: yarn install --immutable
 
       - name: Build declarations
-        run: yarn nx run @stripe/react-native-payments:build && yarn bob build
+        run: yarn nx run @stripe/react-native-payments:build && yarn nx run @stripe/react-native-connect:build && yarn bob build
 
       - name: Check API report is up to date
         run: yarn api-extractor run --verbose

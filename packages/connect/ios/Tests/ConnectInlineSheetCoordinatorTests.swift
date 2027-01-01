@@ -1,4 +1,4 @@
-@testable import stripe_react_native
+@testable import StripeReactNativeConnect
 import WebKit
 import XCTest
 

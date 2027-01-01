@@ -19,17 +19,20 @@ jest.mock('../../specs/NativeStripeSdkModule', () =>
   })
 );
 
-jest.mock('../../specs/NativeConnectAccountOnboardingView', () => {
+jest.mock('@stripe/react-native-connect', () => {
   const React = require('react');
   const { View } = require('react-native');
+  const actual = jest.requireActual('@stripe/react-native-connect');
   return {
-    __esModule: true,
-    default: React.forwardRef((props: any, _ref: any) => {
-      return React.createElement(View, {
-        testID: 'native-account-onboarding-view',
-        ...props,
-      });
-    }),
+    ...actual,
+    NativeConnectAccountOnboardingView: React.forwardRef(
+      (props: any, _ref: any) => {
+        return React.createElement(View, {
+          testID: 'native-account-onboarding-view',
+          ...props,
+        });
+      }
+    ),
   };
 });
 

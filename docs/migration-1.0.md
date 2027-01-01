@@ -2,7 +2,7 @@
 
 ## @stripe/stripe-react-native
 
-The native SDK still ships in `@stripe/stripe-react-native`. `@stripe/react-native-core` holds the platform floor that package builds with.
+The native SDK still ships in `@stripe/stripe-react-native`. `@stripe/react-native-core` holds the platform floor that package builds with. Connect's native views ship in `@stripe/react-native-connect`, so add that package to the app's dependencies as well.
 
 ### Android SDK versions
 

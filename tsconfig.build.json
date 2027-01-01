@@ -7,6 +7,9 @@
         "./node_modules/react-native/Libraries/Types/CodegenTypesNamespace.d.ts"
       ],
       "@stripe/stripe-react-native": ["./src/index.tsx"],
+      "@stripe/react-native-connect": [
+        "./packages/connect/lib/typescript/src/index.d.ts"
+      ],
       "@stripe/react-native-payments": [
         "./packages/payments/lib/typescript/src/index.d.ts"
       ],

@@ -16,6 +16,7 @@
         "./node_modules/react-native/Libraries/Types/CodegenTypesNamespace.d.ts"
       ],
       "@stripe/stripe-react-native": ["./src/index.tsx"],
+      "@stripe/react-native-connect": ["./packages/connect/src/index.ts"],
       "@stripe/react-native-payments": ["./packages/payments/src/index.ts"],
       "@stripe/react-native-payments/checkout": [
         "./packages/payments/src/checkout/index.ts"
@@ -43,6 +44,7 @@
     "packages/core/src",
     "packages/core/__tests__",
     "packages/payments/src",
-    "packages/payments/__tests__"
+    "packages/payments/__tests__",
+    "packages/connect/src"
   ]
 }
