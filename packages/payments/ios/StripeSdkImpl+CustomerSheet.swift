@@ -15,13 +15,9 @@ extension StripeSdkImpl {
                                   customerAdapterOverrides: NSDictionary,
                                   resolver resolve: @escaping RCTPromiseResolveBlock,
                                   rejecter reject: @escaping RCTPromiseRejectBlock) {
-        customerSheetRequests.failAll("CustomerSheet was replaced.")
-        customerSheetRequests = CustomerSheetJsRequests()
-        customerSessionRequests?.invalidate()
-        customerSessionRequests = nil
-
+        let configuration: CustomerSheet.Configuration
         do {
-            customerSheetConfiguration = CustomerSheetUtils.buildCustomerSheetConfiguration(
+            configuration = CustomerSheetUtils.buildCustomerSheetConfiguration(
                 appearance: try PaymentSheetAppearance.buildAppearanceFromParams(userParams: params["appearance"] as? NSDictionary),
                 style: Mappers.mapToUserInterfaceStyle(params["style"] as? String),
                 removeSavedPaymentMethodMessage: params["removeSavedPaymentMethodMessage"] as? String,
@@ -49,11 +45,18 @@ extension StripeSdkImpl {
         if intentConfigurationBase != nil && customerEphemeralKeySecret != nil {
             resolve(Errors.createError(ErrorType.Failed, "You must provide either `intentConfiguration` or `customerEphemeralKeySecret`, but not both"))
             return
-        } else if let intentConfigurationBase = intentConfigurationBase {
+        }
+
+        let requests = CustomerSheetJsRequests()
+        let newSheet: CustomerSheet
+        var newAdapter: StripeCustomerAdapter?
+        var newSessionRequests: CustomerSessionRequestRegistry?
+
+        if let intentConfigurationBase = intentConfigurationBase {
             let intentConfiguration: CustomerSheet.IntentConfiguration = CustomerSheet.IntentConfiguration(
                 paymentMethodTypes: intentConfigurationBase["paymentMethodTypes"] as? [String],
                 onBehalfOf: intentConfigurationBase["onBehalfOf"] as? String,
-                setupIntentClientSecretProvider: { [requests = self.customerSheetRequests] in
+                setupIntentClientSecretProvider: { [requests] in
                     let response = try await self.askCustomerSheetJs(requests) { requestId in
                         self.emitter?.emitOnCustomerSessionProviderSetupIntentClientSecret(["requestId": requestId])
                     }
@@ -68,10 +71,10 @@ extension StripeSdkImpl {
                 }
             )
 
-            let requests = CustomerSessionRequestRegistry()
-            customerSessionRequests = requests
+            let sessionRequests = CustomerSessionRequestRegistry()
+            newSessionRequests = sessionRequests
             let customerSessionClientSecretProvider: () async throws -> CustomerSessionClientSecret = {
-                return try await requests.request { requestId in
+                return try await sessionRequests.request { requestId in
                     guard let emitter = self.emitter else {
                         throw CancellationError()
                     }
@@ -79,25 +82,34 @@ extension StripeSdkImpl {
                 }
             }
 
-            customerSheet = CustomerSheet(configuration: customerSheetConfiguration, intentConfiguration: intentConfiguration, customerSessionClientSecretProvider: customerSessionClientSecretProvider)
+            newSheet = CustomerSheet(configuration: configuration, intentConfiguration: intentConfiguration, customerSessionClientSecretProvider: customerSessionClientSecretProvider)
         } else if customerEphemeralKeySecret != nil {
             guard let customerId = params["customerId"] as? String else {
                 resolve(Errors.createError(ErrorType.Failed, "You must provide `customerId`"))
                 return
             }
 
-            customerAdapter = CustomerSheetUtils.buildStripeCustomerAdapter(
+            newAdapter = CustomerSheetUtils.buildStripeCustomerAdapter(
                 customerId: customerId,
                 ephemeralKeySecret: customerEphemeralKeySecret!,
                 setupIntentClientSecret: params["setupIntentClientSecret"] as? String,
                 customerAdapter: customerAdapterOverrides,
-                stripeSdk: self
+                stripeSdk: self,
+                requests: requests
             )
-            customerSheet = CustomerSheet(configuration: customerSheetConfiguration, customer: customerAdapter!)
+            newSheet = CustomerSheet(configuration: configuration, customer: newAdapter!)
         } else {
             resolve(Errors.createError(ErrorType.Failed, "You must provide either `intentConfiguration` or `customerEphemeralKeySecret`"))
             return
         }
+
+        customerSheetRequests.failAll("CustomerSheet was replaced.")
+        customerSessionRequests?.invalidate()
+        customerSheetRequests = requests
+        customerSessionRequests = newSessionRequests
+        customerSheetConfiguration = configuration
+        customerAdapter = newAdapter ?? customerAdapter
+        customerSheet = newSheet
 
         resolve([])
     }
@@ -128,22 +140,20 @@ extension StripeSdkImpl {
                     resolve(Errors.createError(ErrorType.Failed, LiveSheet.message))
                     return
                 }
+                let settler = PromiseSettler(resolve)
                 if let timeout = params["timeout"] as? Double {
                     self.scheduleOnMain(timeout / 1000) {
-                        if let customerSheetViewController = self.customerSheetViewController {
+                        if settler.settle(Errors.createError(ErrorType.Timeout, "The payment has timed out.")) {
                             customerSheetViewController.dismiss(animated: true)
                             LiveSheet.shared.releaseIfOwner(owner)
-                            resolve(Errors.createError(ErrorType.Timeout, "The payment has timed out."))
                         }
                     }
                 }
-                customerSheet.present(
-                    from: customerSheetViewController, completion: { [weak owner] result in
-                            if let owner {
-                                LiveSheet.shared.releaseIfOwner(owner)
-                            }
-                            resolve(CustomerSheetUtils.interpretResult(result: result))
-                    })
+                self.presentCustomerSheetView(customerSheet, customerSheetViewController) { [weak owner] result in
+                    if settler.settle(CustomerSheetUtils.interpretResult(result: result)), let owner {
+                        LiveSheet.shared.releaseIfOwner(owner)
+                    }
+                }
             }
         }
     }

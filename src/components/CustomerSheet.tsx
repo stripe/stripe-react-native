@@ -56,16 +56,19 @@ const initialize = async (
 ): Promise<{
   error?: StripeError<CustomerSheetError>;
 }> => {
-  let customerAdapterOverrides = {};
-  if (params.customerAdapter) {
-    customerAdapterOverrides = configureCustomerAdapterEventListeners(
-      params.customerAdapter
-    );
-  }
-
-  if (params.clientSecretProvider) {
-    configureClientSecretProviderEventListeners(params.clientSecretProvider);
-  }
+  const customerAdapterOverrides = params.customerAdapter
+    ? {
+        fetchPaymentMethods: !!params.customerAdapter.fetchPaymentMethods,
+        attachPaymentMethod: !!params.customerAdapter.attachPaymentMethod,
+        detachPaymentMethod: !!params.customerAdapter.detachPaymentMethod,
+        setSelectedPaymentOption:
+          !!params.customerAdapter.setSelectedPaymentOption,
+        fetchSelectedPaymentOption:
+          !!params.customerAdapter.fetchSelectedPaymentOption,
+        setupIntentClientSecretForCustomerAttach:
+          !!params.customerAdapter.setupIntentClientSecretForCustomerAttach,
+      }
+    : {};
 
   try {
     const { error } = await NativeStripeSdk.initCustomerSheet(
@@ -74,6 +77,12 @@ const initialize = async (
     );
     if (error) {
       return { error };
+    }
+    if (params.customerAdapter) {
+      configureCustomerAdapterEventListeners(params.customerAdapter);
+    }
+    if (params.clientSecretProvider) {
+      configureClientSecretProviderEventListeners(params.clientSecretProvider);
     }
     return {};
   } catch (error: any) {
@@ -85,7 +94,7 @@ const initialize = async (
 
 const configureCustomerAdapterEventListeners = (
   customerAdapter: CustomerAdapter
-): { [Property in keyof CustomerAdapter]: boolean } => {
+): void => {
   if (customerAdapter.fetchPaymentMethods) {
     fetchPaymentMethodsCallback?.remove();
     fetchPaymentMethodsCallback = addListener(
@@ -201,16 +210,6 @@ const configureCustomerAdapterEventListeners = (
       }
     );
   }
-
-  return {
-    fetchPaymentMethods: !!customerAdapter.fetchPaymentMethods,
-    attachPaymentMethod: !!customerAdapter.attachPaymentMethod,
-    detachPaymentMethod: !!customerAdapter.detachPaymentMethod,
-    setSelectedPaymentOption: !!customerAdapter.setSelectedPaymentOption,
-    fetchSelectedPaymentOption: !!customerAdapter.fetchSelectedPaymentOption,
-    setupIntentClientSecretForCustomerAttach:
-      !!customerAdapter.setupIntentClientSecretForCustomerAttach,
-  };
 };
 
 function configureClientSecretProviderEventListeners(

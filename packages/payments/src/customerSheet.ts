@@ -345,7 +345,7 @@ function markDestroyed(controller: LiveController): void {
  * destroyed. It removes its adapter listeners after any open presentation
  * finishes. The native Customer Sheet
  * methods have no destroy call, so the native sheet stays until the next
- * create that reaches native setup, until the module is invalidated, or, on
+ * create that succeeds, until the module is invalidated, or, on
  * Android, until the host activity is destroyed.
  *
  * `retrievePaymentOptionSelection()` with nothing saved returns
@@ -363,10 +363,6 @@ export async function createCustomerSheet(
   if ((client as StripeClient | null) == null) {
     throw new FailedError(MISSING_CLIENT);
   }
-  if (live) {
-    markDestroyed(live);
-  }
-  const subscriptions = attachListeners(options);
   let result: unknown;
   try {
     result = await nativeSdk().initCustomerSheet(
@@ -374,16 +370,15 @@ export async function createCustomerSheet(
       adapterOverrides(options.customerAdapter)
     );
   } catch (error) {
-    subscriptions.forEach((subscription) => subscription.remove());
     throw stripeErrorFromNative(error);
   }
   if (isRecord(result) && result.error != null) {
-    subscriptions.forEach((subscription) => subscription.remove());
     throw stripeErrorFromNative(result);
   }
   if (live) {
     markDestroyed(live);
   }
+  const subscriptions = attachListeners(options);
   const controller: LiveController = {
     destroyed: false,
     status: 'ready',

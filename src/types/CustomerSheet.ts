@@ -106,7 +106,7 @@ export type CustomerSheetPresentParams = {
     | 'overFullScreen';
   /** Controls how the modal animates. iOS only. */
   animationStyle?: 'flip' | 'curl' | 'slide' | 'dissolve';
-  /** Time (in milliseconds) before the Customer Sheet will automatically dismiss. */
+  /** Time (in milliseconds) before the Customer Sheet will automatically dismiss, at which point `present` resolves with `error.code` of `CustomerSheetError.Timeout`. */
   timeout?: number;
 };
 

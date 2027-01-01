@@ -77,6 +77,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.CopyOnWriteArrayList
 
 @ReactModule(name = StripePaymentsModule.NAME)
 @OptIn(ReactNativeSdkInternal::class, CheckoutSessionPreview::class, LinkControllerPreview::class)
@@ -93,7 +94,7 @@ class StripePaymentsModule(
   private var clientReady = false
   private var clientCopiedFromHolder = false
   private val clientLock = Any()
-  private val stripeUIManagers = mutableListOf<StripeUIManager>()
+  private val stripeUIManagers = CopyOnWriteArrayList<StripeUIManager>()
   private var paymentLauncherManager: PaymentLauncherManager? = null
   private var paymentSheetManager: PaymentSheetManager? = null
   private var customerSheetManager: CustomerSheetManager? = null
@@ -497,11 +498,28 @@ class StripePaymentsModule(
       return
     }
 
-    unregisterStripeUIManager(customerSheetManager)
-    customerSheetManager =
-      CustomerSheetManager(reactApplicationContext, params, customerAdapterOverrides, promise).also {
-        registerStripeUIManager(it)
-      }
+    lateinit var pending: CustomerSheetManager
+    pending =
+      CustomerSheetManager(
+        reactApplicationContext,
+        params,
+        customerAdapterOverrides,
+        object : Promise by promise {
+          override fun resolve(value: Any?) {
+            val failed = (value as? ReadableMap)?.hasKey("error") == true
+            if (failed) {
+              unregisterStripeUIManager(pending)
+            } else {
+              val previous = customerSheetManager
+              customerSheetManager = pending
+              unregisterStripeUIManager(previous)
+            }
+            promise.resolve(value)
+          }
+        },
+      )
+    stripeUIManagers.add(pending)
+    pending.create()
   }
 
   @ReactMethod
@@ -511,8 +529,10 @@ class StripePaymentsModule(
   ) {
     bindInstalledClient()
     val timeout = params.getLongOrNull("timeout")
-    customerSheetManager?.present(promise, timeout) ?: run {
-      promise.resolve(CustomerSheetManager.createMissingInitError())
+    UiThreadUtil.runOnUiThread {
+      customerSheetManager?.present(promise, timeout) ?: run {
+        promise.resolve(CustomerSheetManager.createMissingInitError())
+      }
     }
   }
 

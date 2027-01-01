@@ -72,7 +72,8 @@ class CustomerSheetUtils {
         ephemeralKeySecret: String,
         setupIntentClientSecret: String?,
         customerAdapter: NSDictionary,
-        stripeSdk: StripeSdkImpl
+        stripeSdk: StripeSdkImpl,
+        requests: CustomerSheetJsRequests
     ) -> StripeCustomerAdapter {
         if customerAdapter.count > 0 {
             return buildCustomerAdapterOverride(
@@ -80,7 +81,8 @@ class CustomerSheetUtils {
                 customerId: customerId,
                 ephemeralKeySecret: ephemeralKeySecret,
                 setupIntentClientSecret: setupIntentClientSecret,
-                stripeSdk: stripeSdk
+                stripeSdk: stripeSdk,
+                requests: requests
             )
         }
 
@@ -107,7 +109,8 @@ class CustomerSheetUtils {
         customerId: String,
         ephemeralKeySecret: String,
         setupIntentClientSecret: String?,
-        stripeSdk: StripeSdkImpl
+        stripeSdk: StripeSdkImpl,
+        requests: CustomerSheetJsRequests
     ) -> StripeCustomerAdapter {
         return ReactNativeCustomerAdapter(
             fetchPaymentMethods: customerAdapter["fetchPaymentMethods"] as? Bool ?? false,
@@ -120,7 +123,7 @@ class CustomerSheetUtils {
             ephemeralKeySecret: ephemeralKeySecret,
             setupIntentClientSecret: setupIntentClientSecret,
             stripeSdk: stripeSdk,
-            requests: stripeSdk.customerSheetRequests
+            requests: requests
         )
     }
 

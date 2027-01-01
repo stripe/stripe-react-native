@@ -1899,7 +1899,9 @@ export enum CustomerSheetError {
     // (undocumented)
     Canceled = "Canceled",
     // (undocumented)
-    Failed = "Failed"
+    Failed = "Failed",
+    // (undocumented)
+    Timeout = "Timeout"
 }
 
 // Warning: (ae-forgotten-export) The symbol "CustomerAdapterInitParams" needs to be exported by the entry point index.d.ts
@@ -4800,7 +4802,7 @@ interface WeChatPayParams_2 {
 
 // Warnings were encountered during analysis:
 //
-// src/components/CustomerSheet.tsx:408:27 - (ae-forgotten-export) The symbol "Component" needs to be exported by the entry point index.d.ts
+// src/components/CustomerSheet.tsx:407:27 - (ae-forgotten-export) The symbol "Component" needs to be exported by the entry point index.d.ts
 // src/connect/Components.tsx:88:3 - (ae-forgotten-export) The symbol "StepChange" needs to be exported by the entry point index.d.ts
 // src/connect/Components.tsx:92:3 - (ae-forgotten-export) The symbol "CollectionOptions" needs to be exported by the entry point index.d.ts
 // src/connect/Components.tsx:243:3 - (ae-forgotten-export) The symbol "PaymentsListDefaultFilters" needs to be exported by the entry point index.d.ts
