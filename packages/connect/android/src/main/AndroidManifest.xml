@@ -1,1 +1,30 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Handles stripe-connect:// links addressed to this app's application ID -->
+        <activity
+            android:name="com.reactnativestripesdk.StripeConnectDeepLinkInterceptorActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="stripe-connect" android:host="${applicationId}" />
+            </intent-filter>
+        </activity>
+
+        <provider
+            android:name="com.reactnativestripesdk.StripeFileProvider"
+            android:authorities="${applicationId}.stripeconnect.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>

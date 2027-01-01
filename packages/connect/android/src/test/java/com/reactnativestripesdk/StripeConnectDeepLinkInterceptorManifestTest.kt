@@ -27,6 +27,16 @@ class StripeConnectDeepLinkInterceptorManifestTest {
   }
 
   @Test
+  fun resolvesTheConnectFileProviderAuthority() {
+    val provider =
+      context.packageManager.resolveContentProvider(
+        "${context.packageName}.stripeconnect.fileprovider",
+        0,
+      )
+    assertThat(provider?.name).isEqualTo(StripeFileProvider::class.java.name)
+  }
+
+  @Test
   fun doesNotResolveLinksAddressedToOtherApps() {
     assertThat(resolvesToInterceptor("stripe-connect://other.app/x")).isFalse()
     assertThat(resolvesToInterceptor("stripe-connect://")).isFalse()

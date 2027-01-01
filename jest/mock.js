@@ -394,7 +394,18 @@ jest.mock('../src/specs/NativeStripeSdkModule', () => ({
         reactNativeVersion: '0.81.5',
       },
     })),
+  },
+}));
+
+jest.mock('../src/nativeStripeConnect', () => ({
+  __esModule: true,
+  default: {
+    getConstants: jest.fn(() => ({
+      applicationId: 'com.example.app',
+    })),
     openAuthenticatedWebView: jest.fn(),
+    downloadAndShareFile: jest.fn(),
+    pollAndClearPendingStripeConnectUrls: jest.fn(async () => []),
   },
 }));
 

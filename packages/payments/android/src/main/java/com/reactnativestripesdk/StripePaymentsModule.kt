@@ -163,11 +163,9 @@ class StripePaymentsModule(
     promise.resolve(false)
   }
 
-  // Root StripeSdkModule and Onramp read and write these so Address Sheet,
-  // Onramp, and the remaining root payment calls share one recreation flag
-  // and web-view guard.
+  // Root StripeSdkModule and Onramp read and write this so Address Sheet,
+  // Onramp, and the remaining root payment calls share one recreation flag.
   var isRecreatingReactActivity = false
-  var isAuthWebViewActive = false
 
   fun resetActivityRecreationGuard() {
     isRecreatingReactActivity = false
@@ -187,7 +185,7 @@ class StripePaymentsModule(
         }
 
         val isStripeActivity = activity.javaClass.name.startsWith("com.stripe.android")
-        val shouldFinish = isRecreatingReactActivity && isStripeActivity && !isAuthWebViewActive
+        val shouldFinish = isRecreatingReactActivity && isStripeActivity
 
         if (shouldFinish) {
           activity.finish()

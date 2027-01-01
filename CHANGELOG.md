@@ -5,6 +5,8 @@
 **Breaking changes**
 
 * [Changed] Apps that install `@stripe/stripe-react-native` also install `@stripe/react-native-connect`, because Connect's native views now live in that package.
+* [Changed] Connect sign-in, CSV export, and Android deep links now run in `@stripe/react-native-connect`.
+* [Changed] Android apps that stored Connect deep links with `StripeSdkModule.storeStripeConnectDeepLink` should remove that call, because the interceptor activity stores the links, or call `StripeConnectModule.storeStripeConnectDeepLink` instead.
 * [Changed] Apps that use Crypto Onramp install `@stripe/react-native-onramp`, because Onramp's native module now lives in that package.
 * [Removed] The Expo `includeOnramp` option, the `StripeSdk_includeOnramp` Gradle property, and the `stripe-react-native/Onramp` Podfile subspec are removed; install `@stripe/react-native-onramp` instead.
 * [Removed] `initStripe` and `StripeProvider` are removed; create a client with `createStripeClient` and mount `StripeClientProvider` from `@stripe/react-native-core`, and set `threeDSecure` and `advancedFraudSignalsEnabled` on the root provider or with `configureStripe`.

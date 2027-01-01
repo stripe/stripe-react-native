@@ -114,48 +114,6 @@ RCT_EXPORT_METHOD(setFinancialConnectionsForceNativeFlow:(BOOL)enabled
   [StripeSdkImpl.shared setFinancialConnectionsForceNativeFlow:enabled resolver:resolve rejecter:reject];
 }
 
-RCT_EXPORT_METHOD(openAuthenticatedWebView:(nonnull NSString *)id
-                                       url:(nonnull NSString *)url
-                                   resolve:(nonnull RCTPromiseResolveBlock)resolve
-                                    reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  [StripeSdkImpl.shared openAuthenticatedWebView:id url:url resolver:resolve rejecter:reject];
-}
-
-RCT_EXPORT_METHOD(downloadAndShareFile:(nonnull NSString *)url
-                              filename:(nullable NSString *)filename
-                               resolve:(nonnull RCTPromiseResolveBlock)resolve
-                                reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  [StripeSdkImpl.shared downloadAndShareFile:url
-                                    filename:filename
-                                    resolver:resolve
-                                    rejecter:reject];
-}
-
-RCT_EXPORT_METHOD(authWebViewDeepLinkHandled:(nonnull NSString *)id
-                                     resolve:(nonnull RCTPromiseResolveBlock)resolve
-                                      reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  // No-op for iOS since it doesn't have this issue
-  resolve(@[]);
-}
-
-RCT_EXPORT_METHOD(storeStripeConnectDeepLink:(nonnull NSString *)url
-                                     resolve:(nonnull RCTPromiseResolveBlock)resolve
-                                      reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  // No-op for iOS - iOS doesn't need this mechanism
-  resolve([NSNull null]);
-}
-
-RCT_EXPORT_METHOD(pollAndClearPendingStripeConnectUrls:(nonnull RCTPromiseResolveBlock)resolve
-                                                reject:(nonnull RCTPromiseRejectBlock)reject)
-{
-  // No-op for iOS - iOS doesn't need this mechanism
-  resolve(@[]);
-}
-
 RCT_EXPORT_METHOD(verifyMicrodeposits:(BOOL)isPaymentIntent
                          clientSecret:(nonnull NSString *)clientSecret
                                params:(nonnull NSDictionary *)params

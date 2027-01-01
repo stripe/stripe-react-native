@@ -25,6 +25,7 @@ import type {
 import type { EventSubscription } from 'react-native';
 import pjson from '../../package.json';
 import NativeStripeSdk from '../specs/NativeStripeSdkModule';
+import NativeStripeConnectModule from '../nativeStripeConnect';
 import { addListener } from '../events';
 import { useConnectComponents } from './ConnectComponentsProvider';
 import { ConnectLoadingIndicator } from './ConnectLoadingIndicator';
@@ -316,7 +317,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
 
       try {
         const pendingUrls =
-          await NativeStripeSdk.pollAndClearPendingStripeConnectUrls();
+          await NativeStripeConnectModule.pollAndClearPendingStripeConnectUrls();
 
         if (pendingUrls && pendingUrls.length > 0) {
           pendingUrls.forEach((url: string) => {
@@ -349,11 +350,6 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
                 // Remove from Map and invoke callback
                 pendingAuthWebViewPromises.current.delete(id);
                 promiseData.callback(id, url, promiseData.documentId);
-
-                // Reset the Android flag
-                NativeStripeSdk.authWebViewDeepLinkHandled(id).catch(() => {
-                  // Intentionally silent - flag reset is not critical
-                });
               }
             }
           });
@@ -561,7 +557,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       const protocol = schemeMatch ? `${schemeMatch[1]!.toLowerCase()}:` : '';
 
       if (isCsvExportUrl(url)) {
-        NativeStripeSdk.downloadAndShareFile(url, null)
+        NativeStripeConnectModule.downloadAndShareFile(url, null)
           .then((result) => {
             if (!result.success) {
               console.warn('CSV export share failed:', result.error);
@@ -983,7 +979,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
 
         // On Android, we need to wait for the deep link callback
         // On iOS, the promise resolves with the redirect URL
-        NativeStripeSdk.openAuthenticatedWebView(id, url)
+        NativeStripeConnectModule.openAuthenticatedWebView(id, url)
           .then((result) => {
             if (Platform.OS === 'ios') {
               // iOS returns the redirect URL directly
@@ -1162,7 +1158,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
   const nativeApplicationId = useMemo(
     () =>
       Platform.OS === 'android'
-        ? NativeStripeSdk.getConstants().SYSTEM_INFO?.applicationId
+        ? NativeStripeConnectModule.getConstants().applicationId
         : undefined,
     []
   );

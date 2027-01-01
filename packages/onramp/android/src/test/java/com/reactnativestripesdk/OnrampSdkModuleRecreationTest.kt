@@ -87,22 +87,6 @@ class OnrampSdkModuleRecreationTest {
     )
   }
 
-  @Test
-  fun authWebViewGuardKeepsAStripeActivityAfterOnrampPresented() {
-    onramp.verifyIdentity(FakePromise())
-    shadowOf(Looper.getMainLooper()).idle()
-    payments.isAuthWebViewActive = true
-
-    val stripeActivity = OnrampRecreationStripeActivity()
-    dispatchActivityCreated(reactActivity(), Bundle())
-    dispatchActivityCreated(stripeActivity)
-
-    assertFalse(
-      "Onramp finished a Stripe activity while the auth web view guard was set",
-      stripeActivity.finished,
-    )
-  }
-
   private fun reactActivity(): ReactActivity = Robolectric.buildActivity(FakeReactActivity::class.java).get()
 
   private fun dispatchActivityCreated(

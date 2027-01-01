@@ -54,10 +54,6 @@ jest.mock('../../specs/NativeStripeSdkModule', () =>
   mockCreateNativeStripeSdkMock({
     collectBankAccountToken: jest.fn(),
     collectFinancialConnectionsAccounts: jest.fn(),
-    openAuthenticatedWebView: jest.fn(),
-    pollAndClearPendingStripeConnectUrls: jest.fn(),
-    authWebViewDeepLinkHandled: jest.fn(() => Promise.resolve()),
-    downloadAndShareFile: jest.fn(),
   })
 );
 
@@ -67,6 +63,7 @@ import { AppState, Linking, Platform, StyleSheet } from 'react-native';
 import 'react-native-webview';
 import vm from 'vm';
 import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
+import NativeStripeConnectModule from '../../nativeStripeConnect';
 import { ConnectLoadingIndicator } from '../ConnectLoadingIndicator';
 import {
   EmbeddedComponent,
@@ -839,7 +836,7 @@ describe('EmbeddedComponent', () => {
       const previousPlatform = Platform.OS;
       Platform.OS = 'android' as any;
       const downloadAndShare =
-        NativeStripeSdk.downloadAndShareFile as jest.Mock;
+        NativeStripeConnectModule.downloadAndShareFile as jest.Mock;
       downloadAndShare.mockResolvedValue({ success: true });
       const openUrl = jest.spyOn(Linking, 'openURL');
 
@@ -868,7 +865,7 @@ describe('EmbeddedComponent', () => {
         const previousPlatform = Platform.OS;
         Platform.OS = platform as any;
         const downloadAndShare =
-          NativeStripeSdk.downloadAndShareFile as jest.Mock;
+          NativeStripeConnectModule.downloadAndShareFile as jest.Mock;
         downloadAndShare.mockResolvedValue({ success: true });
         const openUrl = jest
           .spyOn(Linking, 'openURL')
@@ -897,7 +894,7 @@ describe('EmbeddedComponent', () => {
       const previousPlatform = Platform.OS;
       Platform.OS = 'android' as any;
       const downloadAndShare =
-        NativeStripeSdk.downloadAndShareFile as jest.Mock;
+        NativeStripeConnectModule.downloadAndShareFile as jest.Mock;
       const openUrl = jest
         .spyOn(Linking, 'openURL')
         .mockResolvedValue('' as any);
@@ -927,7 +924,7 @@ describe('EmbeddedComponent', () => {
         const previousPlatform = Platform.OS;
         Platform.OS = 'android' as any;
         const downloadAndShare =
-          NativeStripeSdk.downloadAndShareFile as jest.Mock;
+          NativeStripeConnectModule.downloadAndShareFile as jest.Mock;
         const openUrl = jest
           .spyOn(Linking, 'openURL')
           .mockResolvedValue('' as any);
@@ -952,7 +949,7 @@ describe('EmbeddedComponent', () => {
       const previousPlatform = Platform.OS;
       Platform.OS = 'android' as any;
       const downloadAndShare =
-        NativeStripeSdk.downloadAndShareFile as jest.Mock;
+        NativeStripeConnectModule.downloadAndShareFile as jest.Mock;
       const openUrl = jest
         .spyOn(Linking, 'openURL')
         .mockResolvedValue('' as any);
@@ -1074,7 +1071,7 @@ describe('EmbeddedComponent', () => {
 
       it('sends a CSV export popup targetUrl to the native share sheet', async () => {
         const downloadAndShare =
-          NativeStripeSdk.downloadAndShareFile as jest.Mock;
+          NativeStripeConnectModule.downloadAndShareFile as jest.Mock;
         downloadAndShare.mockResolvedValue({ success: true });
         const openUrl = jest.spyOn(Linking, 'openURL');
 
@@ -1131,7 +1128,7 @@ describe('EmbeddedComponent', () => {
       'https://evil.example?@stripe-data-exports.com/x.csv',
     ])('does not treat %s as a CSV export', async (url) => {
       const downloadAndShare =
-        NativeStripeSdk.downloadAndShareFile as jest.Mock;
+        NativeStripeConnectModule.downloadAndShareFile as jest.Mock;
       const openUrl = jest
         .spyOn(Linking, 'openURL')
         .mockResolvedValue('' as any);
@@ -1150,7 +1147,7 @@ describe('EmbeddedComponent', () => {
 
     it('still treats a real S3 export host as a CSV export', async () => {
       const downloadAndShare =
-        NativeStripeSdk.downloadAndShareFile as jest.Mock;
+        NativeStripeConnectModule.downloadAndShareFile as jest.Mock;
       downloadAndShare.mockResolvedValue({ success: true });
       const url = 'https://stripe-data-exports.s3.amazonaws.com/x.csv';
       const { onShouldStartLoad } = await getHandlers();
@@ -1290,16 +1287,15 @@ describe('EmbeddedComponent', () => {
 
     // Makes the native module report the given application ID (or none).
     const setNativeApplicationId = (applicationId: string | undefined) => {
-      (NativeStripeSdk.getConstants as jest.Mock).mockReturnValue({
-        ...mockNativeConstants,
-        SYSTEM_INFO: { ...mockNativeConstants.SYSTEM_INFO, applicationId },
+      (NativeStripeConnectModule.getConstants as jest.Mock).mockReturnValue({
+        applicationId,
       });
     };
 
     afterEach(() => {
-      (NativeStripeSdk.getConstants as jest.Mock).mockReturnValue(
-        mockNativeConstants
-      );
+      (NativeStripeConnectModule.getConstants as jest.Mock).mockReturnValue({
+        applicationId: mockNativeConstants.SYSTEM_INFO.applicationId,
+      });
     });
 
     const initWithOverrideApplicationId = (applicationId: string) => {
@@ -1366,8 +1362,8 @@ describe('EmbeddedComponent', () => {
       expect(injectedAppInfo()).toEqual({});
     });
 
-    it('omits the application ID on android when getConstants has no SYSTEM_INFO', async () => {
-      (NativeStripeSdk.getConstants as jest.Mock).mockReturnValue({});
+    it('omits the application ID on android when getConstants has no applicationId', async () => {
+      (NativeStripeConnectModule.getConstants as jest.Mock).mockReturnValue({});
       await renderWithWebView('android', '13.13.0');
 
       expect(injectedAppInfo()).toEqual({});
@@ -1613,7 +1609,9 @@ describe('EmbeddedComponent', () => {
         sendBridgeMessage({ type, data });
       });
 
-      expect(NativeStripeSdk.openAuthenticatedWebView).not.toHaveBeenCalled();
+      expect(
+        NativeStripeConnectModule.openAuthenticatedWebView
+      ).not.toHaveBeenCalled();
       expect(onExit).not.toHaveBeenCalled();
       expect(logUnrecognizedSetter).not.toHaveBeenCalled();
       expect(consoleError).not.toHaveBeenCalled();
@@ -1742,7 +1740,7 @@ describe('EmbeddedComponent', () => {
         try {
           let resolveAuth: (value: { url: string }) => void = () => {};
           (
-            NativeStripeSdk.openAuthenticatedWebView as jest.Mock
+            NativeStripeConnectModule.openAuthenticatedWebView as jest.Mock
           ).mockImplementationOnce(
             () =>
               new Promise((resolve) => {
@@ -2242,9 +2240,9 @@ describe('EmbeddedComponent', () => {
 
     it('calls window.returnedFromAuthenticatedWebView on the wrapper origin and path, not a foreign origin', async () => {
       Platform.OS = 'ios' as any;
-      (NativeStripeSdk.openAuthenticatedWebView as jest.Mock).mockResolvedValue(
-        { url: 'https://connect.stripe.com/return' }
-      );
+      (
+        NativeStripeConnectModule.openAuthenticatedWebView as jest.Mock
+      ).mockResolvedValue({ url: 'https://connect.stripe.com/return' });
       mockLoadWebView = true;
       renderComponent();
       await waitFor(() => expect(webViewOnMessage).toBeDefined());
@@ -2320,11 +2318,11 @@ describe('EmbeddedComponent', () => {
     });
 
     it('completes the pending auth with a polled URL, without using Linking', async () => {
-      (NativeStripeSdk.openAuthenticatedWebView as jest.Mock).mockResolvedValue(
-        undefined
-      );
       (
-        NativeStripeSdk.pollAndClearPendingStripeConnectUrls as jest.Mock
+        NativeStripeConnectModule.openAuthenticatedWebView as jest.Mock
+      ).mockResolvedValue(undefined);
+      (
+        NativeStripeConnectModule.pollAndClearPendingStripeConnectUrls as jest.Mock
       ).mockResolvedValue([returnUrl]);
       const openUrl = jest.spyOn(Linking, 'openURL');
       const addLinkingListener = jest.spyOn(Linking, 'addEventListener');
@@ -2350,19 +2348,16 @@ describe('EmbeddedComponent', () => {
       expect(script).toContain(
         JSON.stringify({ id: 'auth_1', url: returnUrl })
       );
-      expect(NativeStripeSdk.authWebViewDeepLinkHandled).toHaveBeenCalledWith(
-        'auth_1'
-      );
       expect(openUrl).not.toHaveBeenCalled();
       expect(addLinkingListener).not.toHaveBeenCalled();
     });
 
     it('ignores a polled URL that is not a stripe-connect link and keeps the auth pending', async () => {
-      (NativeStripeSdk.openAuthenticatedWebView as jest.Mock).mockResolvedValue(
-        undefined
-      );
+      (
+        NativeStripeConnectModule.openAuthenticatedWebView as jest.Mock
+      ).mockResolvedValue(undefined);
       const poll =
-        NativeStripeSdk.pollAndClearPendingStripeConnectUrls as jest.Mock;
+        NativeStripeConnectModule.pollAndClearPendingStripeConnectUrls as jest.Mock;
       poll.mockResolvedValueOnce(['https://example.com/return']);
       poll.mockResolvedValue([]);
       mockLoadWebView = true;
@@ -2381,8 +2376,6 @@ describe('EmbeddedComponent', () => {
       });
       expect(poll).toHaveBeenCalledTimes(1);
       expect(mockInjectJavaScript).not.toHaveBeenCalled();
-      expect(NativeStripeSdk.authWebViewDeepLinkHandled).not.toHaveBeenCalled();
-
       poll.mockResolvedValueOnce([returnUrl]);
       await act(async () => {
         jest.advanceTimersByTime(500);
@@ -2400,7 +2393,7 @@ describe('EmbeddedComponent', () => {
       });
 
       expect(
-        NativeStripeSdk.pollAndClearPendingStripeConnectUrls
+        NativeStripeConnectModule.pollAndClearPendingStripeConnectUrls
       ).not.toHaveBeenCalled();
     });
   });
