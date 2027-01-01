@@ -4,6 +4,7 @@ import {
 } from '@stripe/react-native-core';
 import {
   CheckoutCurrencySelectorElementView,
+  CheckoutExpressCheckoutElementView,
   CheckoutPaymentElementView,
   useCheckout,
 } from '@stripe/react-native-payments/checkout';
@@ -58,7 +59,10 @@ function PaymentsCheckoutForm() {
     enabled: client != null,
     getConfiguration: async () => {
       const clientSecret = await createCheckoutSession(
-        buildSessionParameters(defaultPlaygroundSettings)
+        buildSessionParameters({
+          ...defaultPlaygroundSettings,
+          automaticPaymentMethods: true,
+        })
       );
       return {
         clientSecret,
@@ -66,6 +70,17 @@ function PaymentsCheckoutForm() {
         merchantDisplayName: 'Stripe Shop',
         paymentElement: {},
         currencySelectorElement: {},
+        expressCheckoutElement: {
+          onResult: (expressResult) => {
+            if (expressResult.status === 'succeeded') {
+              setResult(`succeeded:${expressResult.paymentStatus}`);
+            } else if (expressResult.status === 'canceled') {
+              setResult('canceled');
+            } else {
+              setResult(`failed:${expressResult.error.message}`);
+            }
+          },
+        },
       };
     },
   });
@@ -107,6 +122,16 @@ function PaymentsCheckoutForm() {
         <CheckoutCurrencySelectorElementView
           element={checkout.currencySelectorElement}
         />
+      ) : null}
+      {checkout.expressCheckoutElement ? (
+        <CheckoutExpressCheckoutElementView
+          element={checkout.expressCheckoutElement}
+          testID="express-checkout"
+        />
+      ) : checkout.status === 'ready' ||
+        checkout.status === 'updating' ||
+        checkout.status === 'confirming' ? (
+        <Text testID="express-checkout-none">Express Checkout: none</Text>
       ) : null}
       {checkout.paymentElement ? (
         <CheckoutPaymentElementView element={checkout.paymentElement} />

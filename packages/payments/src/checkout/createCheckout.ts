@@ -10,6 +10,7 @@ import {
 import type { Spec as NativeStripePaymentsSpec } from '../specs/NativeStripePaymentsModule';
 import {
   addCheckoutControllerListener,
+  addCheckoutExpressResultListener,
   addCheckoutServerUpdateListener,
   createCheckoutBridgeId,
 } from './events';
@@ -18,6 +19,7 @@ import type {
   CheckoutController,
   CheckoutControllerStatus,
   CheckoutCurrencySelectorElement,
+  CheckoutExpressCheckoutElement,
   CheckoutPaymentElement,
   CheckoutPaymentStatus,
   CheckoutResult,
@@ -89,7 +91,22 @@ function nativeOptions(
   if (options.currencySelectorElement != null) {
     params.currencySelectorElement = { ...options.currencySelectorElement };
   }
+  if (options.expressCheckoutElement != null) {
+    const configuration: Record<string, unknown> = {
+      ...options.expressCheckoutElement,
+    };
+    delete configuration.onResult;
+    params.expressCheckoutElement = configuration;
+  }
   return params;
+}
+
+function hasAvailableExpressWallet(
+  session: CheckoutSession | undefined
+): boolean {
+  return Object.values(
+    session?.availableExpressCheckoutPaymentMethods ?? {}
+  ).some((method) => method.available);
 }
 
 function isPaymentStatus(value: unknown): value is CheckoutPaymentStatus {
@@ -295,8 +312,15 @@ export async function createCheckout(
       }
     }
   );
+  const expressResultSubscription =
+    options.expressCheckoutElement != null
+      ? addCheckoutExpressResultListener(controllerId, (result) => {
+          options.expressCheckoutElement?.onResult(toCheckoutResult(result));
+        })
+      : undefined;
   const removeListeners = () => {
     updateSubscription.remove();
+    expressResultSubscription?.remove();
   };
 
   const assertActive = () => {
@@ -344,6 +368,8 @@ export async function createCheckout(
       created?.isCurrencySelectorAvailable === true
         ? {}
         : null;
+    const expressCheckoutHandle: CheckoutExpressCheckoutElement | null =
+      options.expressCheckoutElement != null ? {} : null;
 
     const controller: CheckoutController = {
       get status() {
@@ -354,6 +380,12 @@ export async function createCheckout(
       },
       paymentElement,
       currencySelectorElement,
+      get expressCheckoutElement() {
+        return expressCheckoutHandle != null &&
+          hasAvailableExpressWallet(session)
+          ? expressCheckoutHandle
+          : null;
+      },
       updateEmail: (email) =>
         perform(() => sdk.updateCheckoutEmail(controllerId, email)),
       updateShippingAddress: (params) =>
@@ -403,6 +435,7 @@ export async function createCheckout(
       controllerId,
       paymentElement,
       currencySelectorElement,
+      expressCheckoutElement: expressCheckoutHandle,
     });
     return controller;
   } catch (error) {
