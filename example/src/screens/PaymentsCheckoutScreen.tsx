@@ -2,8 +2,11 @@ import {
   createStripeClient,
   installStripeClient,
 } from '@stripe/react-native-core';
-import { createCheckout } from '@stripe/react-native-payments/checkout';
-import type { CheckoutController } from '@stripe/react-native-payments/checkout';
+import {
+  CheckoutCurrencySelectorElementView,
+  CheckoutPaymentElementView,
+  useCheckout,
+} from '@stripe/react-native-payments/checkout';
 import React, { useEffect, useState } from 'react';
 import { Alert, Text } from 'react-native';
 import Button from '../components/Button';
@@ -18,110 +21,109 @@ import {
 } from './Checkout/playgroundConfig';
 
 function PaymentsCheckoutForm() {
-  const [checkout, setCheckout] = useState<CheckoutController | null>(null);
-  const [status, setStatus] = useState('idle');
-  const [paymentOption, setPaymentOption] = useState('none');
+  const [client, setClient] = useState<ReturnType<
+    typeof createStripeClient
+  > | null>(null);
   const [result, setResult] = useState<string | null>(null);
-  const mounted = React.useRef(true);
 
   useEffect(() => {
-    mounted.current = true;
+    let cancelled = false;
+    (async () => {
+      try {
+        const publishableKey = await fetchCheckoutPublishableKey();
+        const next = createStripeClient({
+          publishableKey,
+          iosMerchantIdentifier: 'merchant.com.stripe.react.native',
+          iosUrlScheme: 'com.stripe.react.native',
+        });
+        await installStripeClient(next);
+        if (!cancelled) {
+          setClient(next);
+        }
+      } catch (error) {
+        Alert.alert(
+          'Failed',
+          error instanceof Error ? error.message : 'The operation failed'
+        );
+      }
+    })();
     return () => {
-      mounted.current = false;
-      checkout?.destroy();
+      cancelled = true;
     };
-  }, [checkout]);
+  }, []);
+
+  const shippingApplied = React.useRef(false);
+  const checkout = useCheckout({
+    client: client ?? undefined,
+    enabled: client != null,
+    getConfiguration: async () => {
+      const clientSecret = await createCheckoutSession(
+        buildSessionParameters(defaultPlaygroundSettings)
+      );
+      return {
+        clientSecret,
+        returnURL: 'com.stripe.react.native://safepay',
+        merchantDisplayName: 'Stripe Shop',
+        paymentElement: {},
+        currencySelectorElement: {},
+      };
+    },
+  });
 
   useEffect(() => {
-    if (checkout == null) {
+    if (checkout.status !== 'ready' || shippingApplied.current) {
       return;
     }
-    const timer = setInterval(() => {
-      setStatus(checkout.status);
-      setPaymentOption(checkout.session.paymentOption?.label ?? 'none');
-    }, 250);
-    return () => clearInterval(timer);
+    shippingApplied.current = true;
+    checkout
+      .updateShippingAddress({
+        name: 'Jenny Rosen',
+        address: {
+          country: 'US',
+          line1: '510 Townsend St',
+          city: 'San Francisco',
+          state: 'CA',
+          postalCode: '94103',
+        },
+      })
+      .catch((error: unknown) => {
+        shippingApplied.current = false;
+        Alert.alert(
+          'Failed',
+          error instanceof Error ? error.message : 'The operation failed'
+        );
+      });
   }, [checkout]);
 
   return (
     <>
-      <Text>Status: {status}</Text>
-      <Text>Payment option: {paymentOption}</Text>
+      <Text>Status: {checkout.status}</Text>
+      <Text>
+        Payment option: {checkout.session?.paymentOption?.label ?? 'none'}
+      </Text>
+      {checkout.error ? <Text>{checkout.error.message}</Text> : null}
       {result ? <Text>{result}</Text> : null}
+      {checkout.currencySelectorElement ? (
+        <CheckoutCurrencySelectorElementView
+          element={checkout.currencySelectorElement}
+        />
+      ) : null}
+      {checkout.paymentElement ? (
+        <CheckoutPaymentElementView element={checkout.paymentElement} />
+      ) : null}
       <Button
         variant="primary"
         title="Create Checkout Session"
-        onPress={async () => {
+        onPress={() => {
           setResult(null);
-          setStatus('creating');
-          try {
-            const publishableKey = await fetchCheckoutPublishableKey();
-            const client = createStripeClient({
-              publishableKey,
-              iosMerchantIdentifier: 'merchant.com.stripe.react.native',
-              iosUrlScheme: 'com.stripe.react.native',
-            });
-            await installStripeClient(client);
-            const clientSecret = await createCheckoutSession(
-              buildSessionParameters(defaultPlaygroundSettings)
-            );
-            const next = await createCheckout(client, {
-              clientSecret,
-              returnURL: 'com.stripe.react.native://safepay',
-              merchantDisplayName: 'Stripe Shop',
-              paymentElement: {},
-            });
-            try {
-              await next.updateShippingAddress({
-                name: 'Jenny Rosen',
-                address: {
-                  country: 'US',
-                  line1: '510 Townsend St',
-                  city: 'San Francisco',
-                  state: 'CA',
-                  postalCode: '94103',
-                },
-              });
-            } catch (error) {
-              await next.destroy();
-              throw error;
-            }
-            if (!mounted.current) {
-              await next.destroy();
-              return;
-            }
-            setCheckout(next);
-            setStatus(next.status);
-          } catch (error) {
-            setStatus('error');
-            Alert.alert(
-              'Failed',
-              error instanceof Error ? error.message : 'The operation failed'
-            );
-          }
-        }}
-      />
-      <Button
-        title="Present Payment Element"
-        disabled={checkout == null}
-        onPress={async () => {
-          try {
-            await checkout?.paymentElement?.present();
-          } catch (error) {
-            Alert.alert(
-              'Failed',
-              error instanceof Error ? error.message : 'The operation failed'
-            );
-          }
+          shippingApplied.current = false;
+          checkout.reload().catch(() => undefined);
         }}
       />
       <Button
         title="Confirm"
-        disabled={checkout == null}
+        disabled={checkout.status !== 'ready'}
         onPress={async () => {
-          if (checkout == null) {
-            return;
-          }
           const confirmation = await checkout.confirm();
           if (confirmation.status === 'succeeded') {
             setResult(`succeeded:${confirmation.paymentStatus}`);
@@ -130,7 +132,6 @@ function PaymentsCheckoutForm() {
           } else {
             setResult(`failed:${confirmation.error.message}`);
           }
-          setStatus(checkout.status);
         }}
       />
     </>

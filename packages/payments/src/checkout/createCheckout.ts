@@ -13,9 +13,11 @@ import {
   addCheckoutServerUpdateListener,
   createCheckoutBridgeId,
 } from './events';
+import { attachCheckoutBinding, notifyCheckoutBinding } from './binding';
 import type {
   CheckoutController,
   CheckoutControllerStatus,
+  CheckoutCurrencySelectorElement,
   CheckoutPaymentElement,
   CheckoutPaymentStatus,
   CheckoutResult,
@@ -83,6 +85,9 @@ function nativeOptions(
   }
   if (options.paymentElement != null) {
     params.paymentElement = { ...options.paymentElement };
+  }
+  if (options.currencySelectorElement != null) {
+    params.currencySelectorElement = { ...options.currencySelectorElement };
   }
   return params;
 }
@@ -270,6 +275,7 @@ export async function createCheckout(
   let status: CheckoutControllerStatus = 'ready';
   let session: CheckoutSession | undefined;
   let destroyPromise: Promise<void> | undefined;
+  const live: { current: CheckoutController | null } = { current: null };
   const updateSubscription = addCheckoutControllerListener(
     controllerId,
     (update) => {
@@ -283,6 +289,9 @@ export async function createCheckout(
       const nextSession = asRecord(update.session);
       if (nextSession != null) {
         session = nextSession as CheckoutSession;
+      }
+      if (live.current != null) {
+        notifyCheckoutBinding(live.current);
       }
     }
   );
@@ -330,8 +339,13 @@ export async function createCheckout(
               perform(() => sdk.presentCheckoutPaymentElement(controllerId)),
           }
         : null;
+    const currencySelectorElement: CheckoutCurrencySelectorElement | null =
+      options.currencySelectorElement != null &&
+      created?.isCurrencySelectorAvailable === true
+        ? {}
+        : null;
 
-    return {
+    const controller: CheckoutController = {
       get status() {
         return status;
       },
@@ -339,6 +353,7 @@ export async function createCheckout(
         return session as CheckoutSession;
       },
       paymentElement,
+      currencySelectorElement,
       updateEmail: (email) =>
         perform(() => sdk.updateCheckoutEmail(controllerId, email)),
       updateShippingAddress: (params) =>
@@ -374,12 +389,22 @@ export async function createCheckout(
         }
         status = 'destroyed';
         removeListeners();
+        if (live.current != null) {
+          notifyCheckoutBinding(live.current);
+        }
         destroyPromise = sdk.destroyCheckout(controllerId).catch((error) => {
           throw asStripeError(error);
         });
         return destroyPromise;
       },
     };
+    live.current = controller;
+    attachCheckoutBinding(controller, {
+      controllerId,
+      paymentElement,
+      currencySelectorElement,
+    });
+    return controller;
   } catch (error) {
     removeListeners();
     throw asStripeError(error);
