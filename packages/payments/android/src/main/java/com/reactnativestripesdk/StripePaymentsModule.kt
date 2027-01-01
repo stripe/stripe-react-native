@@ -44,6 +44,7 @@ import com.reactnativestripesdk.utils.createResult
 import com.reactnativestripesdk.utils.getBooleanOr
 import com.reactnativestripesdk.utils.getLongOrNull
 import com.reactnativestripesdk.utils.getValOr
+import com.reactnativestripesdk.utils.mapError
 import com.reactnativestripesdk.utils.mapFromPaymentIntentResult
 import com.reactnativestripesdk.utils.mapFromPaymentMethod
 import com.reactnativestripesdk.utils.mapFromSetupIntentResult
@@ -1620,11 +1621,10 @@ class StripePaymentsModule(
   @ReactMethod
   override fun initLinkController(
     params: ReadableMap,
+    client: ReadableMap?,
     promise: Promise,
   ) {
-    if (!bindClientOrResolveMissing(promise)) {
-      return
-    }
+    val call = confirmCall(client, promise) ?: return
     UiThreadUtil.runOnUiThread {
       if (params.getString("merchantDisplayName") == null) {
         promise.resolve(createError(ErrorType.Failed.toString(), "merchantDisplayName is required."))
@@ -1634,8 +1634,8 @@ class StripePaymentsModule(
       // this init succeeds, and a newer init destroys this one before it can publish.
       val pending = LinkControllerManager(
         context = reactApplicationContext,
-        publishableKey = publishableKey,
-        stripeAccountId = stripeAccountId,
+        publishableKey = call.publishableKey,
+        stripeAccountId = call.stripeAccountId,
       )
       val previousPending = pendingLinkControllerManager
       pendingLinkControllerManager = pending
@@ -1690,8 +1690,12 @@ class StripePaymentsModule(
   @ReactMethod
   override fun confirmLinkControllerSetupIntent(
     params: ReadableMap,
+    client: ReadableMap?,
     promise: Promise,
   ) {
+    if (client != null && rejectIfLinkConfirmClientCannotRun(client, promise)) {
+      return
+    }
     bindInstalledClient()
     val manager = linkControllerManager
     if (manager == null) {
@@ -1706,6 +1710,61 @@ class StripePaymentsModule(
     UiThreadUtil.runOnUiThread {
       manager.confirmSetupIntent(clientSecret, promise)
     }
+  }
+
+  @ReactMethod
+  override fun destroyLinkController(promise: Promise) {
+    UiThreadUtil.runOnUiThread {
+      // Release only the published controller. A newer load may still be
+      // pending, and invalidate is what clears that load.
+      linkControllerManager?.destroy()
+      linkControllerManager = null
+      promise.resolve(null)
+    }
+  }
+
+  /**
+   * Link SetupIntent confirmation uses the installed client. Nothing installed
+   * reports missing-init. A passed client that differs from the installed one
+   * reports client_mismatch. No client uses the installed client.
+   */
+  private fun rejectIfLinkConfirmClientCannotRun(
+    client: ReadableMap,
+    promise: Promise,
+  ): Boolean {
+    bindInstalledClient()
+    if (!hasClient()) {
+      promise.resolve(createMissingInitError())
+      return true
+    }
+    val passedKey = client.getString("publishableKey")
+    if (passedKey.isNullOrEmpty()) {
+      promise.resolve(createError(ErrorType.Failed.toString(), "You must provide publishableKey"))
+      return true
+    }
+    val passedAccount =
+      if (client.hasKey("stripeAccountId")) {
+        client.getString("stripeAccountId")?.ifEmpty { null }
+      } else {
+        null
+      }
+    if (passedKey != publishableKey || passedAccount != stripeAccountId) {
+      promise.resolve(
+        mapError(
+          ErrorType.Failed.toString(),
+          "confirmLinkControllerSetupIntent on Android can only use the installed Stripe client. " +
+            "This call's client is $passedKey (stripeAccountId: $passedAccount). " +
+            "The installed client is $publishableKey (stripeAccountId: $stripeAccountId). " +
+            "Use the root StripeClientProvider client for this call.",
+          null,
+          null,
+          null,
+          "client_mismatch",
+        ),
+      )
+      return true
+    }
+    return false
   }
 
   companion object {

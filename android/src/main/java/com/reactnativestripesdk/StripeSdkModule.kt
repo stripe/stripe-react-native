@@ -1359,7 +1359,7 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
-    paymentsOrResolveMissing(promise)?.initLinkController(params, promise)
+    paymentsOrResolveMissing(promise)?.initLinkController(params, null, promise)
   }
 
   @ReactMethod
@@ -1372,7 +1372,7 @@ class StripeSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
-    paymentsOrResolveMissing(promise)?.confirmLinkControllerSetupIntent(params, promise)
+    paymentsOrResolveMissing(promise)?.confirmLinkControllerSetupIntent(params, null, promise)
   }
 
   /**

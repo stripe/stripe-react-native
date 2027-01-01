@@ -8,7 +8,6 @@ import androidx.fragment.app.FragmentActivity
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.ReadableMap
-import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripesdk.EventEmitterCompat
 import com.reactnativestripesdk.FakePromise
 import com.reactnativestripesdk.LinkControllerManager
@@ -21,7 +20,6 @@ import com.reactnativestripesdk.checkout.checkoutSession
 import com.reactnativestripesdk.mapConfig
 import com.reactnativestripesdk.mapToComplianceIdentifiers
 import com.reactnativestripesdk.mapToKycInfo
-import com.reactnativestripesdk.setHolderFields
 import com.reactnativestripesdk.utils.mapToPaymentSheetAddress
 import com.reactnativestripesdk.utils.mapToPreCollectedConsent
 import com.reactnativestripesdk.withInstalledClient
@@ -169,19 +167,25 @@ internal object CheckoutAndVerticalRunners {
       },
       "StripeSdk.confirmLinkControllerSetupIntent" to { fixture ->
         val params = requireNotNull(fixture.map("params"))
-        val linked = linkedModuleResult { module, promise -> module.confirmLinkControllerSetupIntent(params, promise) }
+        val linked =
+          linkedModuleResult { module, promise ->
+            module.confirmLinkControllerSetupIntent(params, promise)
+          }
         BridgeRunners
           .moduleResult { module, promise -> module.confirmLinkControllerSetupIntent(params, promise) }
           .with("controller" to mapOf("clientSecret" to linked.confirmedClientSecret), "completed" to linked.result)
       },
       "StripePayments.confirmLinkControllerSetupIntent" to { fixture ->
         val params = requireNotNull(fixture.map("params"))
+        val client = fixture.map("client")
         val linked =
           linkedConfiguredModules { _, paymentsModule, promise ->
-            paymentsModule.confirmLinkControllerSetupIntent(params, promise)
+            paymentsModule.confirmLinkControllerSetupIntent(params, client, promise)
           }
         BridgeRunners
-          .paymentsModuleResult { module, promise -> module.confirmLinkControllerSetupIntent(params, promise) }
+          .paymentsModuleResult { module, promise ->
+            module.confirmLinkControllerSetupIntent(params, client, promise)
+          }
           .with("controller" to mapOf("clientSecret" to linked.confirmedClientSecret), "completed" to linked.result)
       },
     )
@@ -582,7 +586,7 @@ internal object CheckoutAndVerticalRunners {
    */
   private fun initLinkController(fixture: BridgeFixture): BridgeObservation {
     val params = requireNotNull(fixture.map("params"))
-    if (fixture.name.contains("call-client")) return initLinkControllerWithClient(params, fixture.map("client"))
+    if (fixture.map("client") != null) return initLinkControllerWithClient(params, fixture.map("client"))
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
     context.onHostResume(Robolectric.buildActivity(ComponentActivity::class.java).setup().get())
     val controller =
@@ -606,17 +610,49 @@ internal object CheckoutAndVerticalRunners {
     )
   }
 
-  /** Calls the module with the fixture's client and the runners' process key installed. */
+  /** Calls the payments module with the fixture's client. */
   private fun initLinkControllerWithClient(
     params: ReadableMap,
-    ignored: ReadableMap?,
+    client: ReadableMap?,
   ): BridgeObservation {
-    val savedKey = StripeClientHolder.installed().publishableKey
-    setHolderFields(publishableKey = BridgeRunners.PUBLISHABLE_KEY)
-    try {
-      return BridgeRunners.moduleResult { module, promise -> module.initLinkController(params, promise) }
-    } finally {
-      setHolderFields(publishableKey = savedKey)
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    context.onHostResume(Robolectric.buildActivity(ComponentActivity::class.java).setup().get())
+    val payments = StripePaymentsModule(context)
+    var configuration: LinkController.Configuration? = null
+    mockConstruction(LinkController.Builder::class.java) { mock, _ ->
+      val controller =
+        mock(LinkController::class.java) { invocation ->
+          if (invocation.method.name.startsWith("configure")) {
+            configuration = invocation.arguments.first() as LinkController.Configuration
+            Result.success(Unit)
+          } else {
+            RETURNS_DEFAULTS.answer(invocation)
+          }
+        }
+      org.mockito.Mockito.`when`(mock.build()).thenReturn(controller)
+    }.use {
+      val promise = FakePromise()
+      payments.initLinkController(params, client, promise)
+      shadowOf(Looper.getMainLooper()).idle()
+      val manager =
+        org.robolectric.util.ReflectionHelpers.getField<LinkControllerManager?>(payments, "linkControllerManager")
+          ?: org.robolectric.util.ReflectionHelpers.getField(payments, "pendingLinkControllerManager")
+      return BridgeObservation(
+        roots =
+          mapOf(
+            "configuration" to configuration,
+            "publishableKey" to
+              manager?.let {
+                org.robolectric.util.ReflectionHelpers.getField<String>(it, "publishableKey")
+              },
+            "stripeAccountId" to
+              manager?.let {
+                org.robolectric.util.ReflectionHelpers.getField<String?>(it, "stripeAccountId")
+              },
+            "result" to BridgeRunners.settledValue(promise),
+          ),
+        aliases = mapOf("appearance" to "configuration.appearance"),
+      )
     }
   }
 }

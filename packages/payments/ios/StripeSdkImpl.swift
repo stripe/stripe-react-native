@@ -129,12 +129,13 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     var linkControllerPresentResolver: RCTPromiseResolveBlock?
     var linkControllerConfirmResolver: RCTPromiseResolveBlock?
     var createLinkController: (
+        STPAPIClient,
         LinkAppearance?,
         LinkConfiguration,
         @escaping (Result<LinkControllerBridging, Error>) -> Void
-    ) -> Void = { appearance, configuration, completion in
+    ) -> Void = { apiClient, appearance, configuration, completion in
         LinkController.create(
-            apiClient: STPAPIClient.shared,
+            apiClient: apiClient,
             appearance: appearance,
             configuration: configuration
         ) { result in

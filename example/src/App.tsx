@@ -69,6 +69,7 @@ import PaymentMethodMessagingElementScreen from './screens/PaymentMethodMessagin
 import PaymentsMessagingElementScreen from './screens/PaymentsMessagingElementScreen';
 import PaymentsPlatformPayScreen from './screens/PaymentsPlatformPayScreen';
 import PaymentsCheckoutScreen from './screens/PaymentsCheckoutScreen';
+import PaymentsLinkControllerScreen from './screens/PaymentsLinkControllerScreen';
 import LinkControllerScreen from './screens/LinkControllerScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -138,6 +139,7 @@ export type RootStackParamList = {
   PaymentsMessagingElementScreen: undefined;
   PaymentsPlatformPayScreen: undefined;
   PaymentsCheckoutScreen: undefined;
+  PaymentsLinkControllerScreen: undefined;
   LinkControllerScreen: undefined;
 };
 
@@ -383,6 +385,10 @@ export default function App() {
             name="PaymentsCheckoutScreen"
             component={PaymentsCheckoutScreen}
             options={{ title: 'Payments Checkout' }}
+          />
+          <Stack.Screen
+            name="PaymentsLinkControllerScreen"
+            component={PaymentsLinkControllerScreen}
           />
           <Stack.Screen
             name="LinkControllerScreen"

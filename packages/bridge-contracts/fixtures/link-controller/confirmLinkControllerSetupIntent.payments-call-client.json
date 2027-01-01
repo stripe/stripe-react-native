@@ -1,0 +1,16 @@
+{
+  "method": "StripePayments.confirmLinkControllerSetupIntent",
+  "description": "confirmLinkControllerSetupIntent with a call client fails with the missing-init error when nothing is installed, before Link is opened.",
+  "input": {
+    "params": { "clientSecret": "seti_bridge_secret_contracts" },
+    "client": {
+      "publishableKey": "pk_test_link_call"
+    }
+  },
+  "expect": {
+    "shared": {
+      "result.error.code": "Failed",
+      "result.error.message": "Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call."
+    }
+  }
+}

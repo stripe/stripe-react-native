@@ -124,16 +124,44 @@ extension BridgeRunners {
         // controller instead; the roots are what the module passes to create.
         let sdk = StripeReactNativePayments.StripeSdkImpl()
         let controller = RecordingLinkController()
-        var created: (appearance: LinkAppearance?, configuration: LinkConfiguration)?
-        sdk.createLinkController = { appearance, configuration, completion in
-            created = (appearance, configuration)
+        var created: (apiClient: STPAPIClient, appearance: LinkAppearance?, configuration: LinkConfiguration)?
+        sdk.createLinkController = { apiClient, appearance, configuration, completion in
+            created = (apiClient, appearance, configuration)
             completion(.success(controller))
         }
+        let savedProcess = StripeClientHolder.process
+        let savedScheme = StripeClientHolder.urlScheme
+        let savedMerchant = StripeClientHolder.merchantIdentifier
+        if fixture.dictionary("client") == nil {
+            _ = StripeClientHolder.installProcess(
+                .init(publishableKey: "pk_test_bridge_contracts", stripeAccountId: nil),
+                urlScheme: savedScheme,
+                merchantIdentifier: savedMerchant
+            )
+        }
+        defer {
+            if let savedProcess {
+                _ = StripeClientHolder.installProcess(
+                    savedProcess,
+                    urlScheme: savedScheme,
+                    merchantIdentifier: savedMerchant
+                )
+            } else {
+                StripeClientHolder.clear()
+            }
+        }
         let resolution = Resolution()
-        sdk.initLinkController(params, resolver: resolution.resolve, rejecter: resolution.reject)
+        sdk.initLinkController(
+            params,
+            client: fixture.dictionary("client"),
+            resolver: resolution.resolve,
+            rejecter: resolution.reject
+        )
         return BridgeObservation(roots: [
             "configuration": created?.configuration as Any,
             "appearance": created?.appearance as Any,
+            "publishableKey": created?.apiClient.publishableKey as Any,
+            "stripeAccountId": created?.apiClient.stripeAccount as Any,
             "result": resolution.wait().result,
         ])
     }
@@ -154,15 +182,50 @@ extension BridgeRunners {
     private static func confirmLinkControllerSetupIntent(_ fixture: BridgeFixture) throws -> BridgeObservation {
         let params = try require(fixture.dictionary("params"), "params")
         let observation = paymentsModuleResult { sdk, resolution in
-            sdk.confirmLinkControllerSetupIntent(params, resolver: resolution.resolve, rejecter: resolution.reject)
+            let client = fixture.dictionary("client")
+            let savedProcess = StripeClientHolder.process
+            if client != nil {
+                StripeClientHolder.clear()
+            }
+            defer {
+                if client != nil {
+                    if let savedProcess {
+                        _ = StripeClientHolder.installProcess(
+                            savedProcess,
+                            urlScheme: StripeClientHolder.urlScheme,
+                            merchantIdentifier: StripeClientHolder.merchantIdentifier
+                        )
+                    } else {
+                        StripeClientHolder.clear()
+                    }
+                }
+            }
+            sdk.confirmLinkControllerSetupIntent(params, client: client, resolver: resolution.resolve, rejecter: resolution.reject)
         }
         // A configured controller needs the network, so a module holding a recording one
         // shows the client secret the module hands it.
         let controller = RecordingLinkController()
         let sdk = StripeReactNativePayments.StripeSdkImpl()
         sdk.linkController = controller
+        let savedProcess = StripeClientHolder.process
+        _ = StripeClientHolder.installProcess(
+            savedProcess ?? .init(publishableKey: "pk_test_bridge_contracts", stripeAccountId: nil),
+            urlScheme: StripeClientHolder.urlScheme,
+            merchantIdentifier: StripeClientHolder.merchantIdentifier
+        )
+        defer {
+            if let savedProcess {
+                _ = StripeClientHolder.installProcess(
+                    savedProcess,
+                    urlScheme: StripeClientHolder.urlScheme,
+                    merchantIdentifier: StripeClientHolder.merchantIdentifier
+                )
+            } else {
+                StripeClientHolder.clear()
+            }
+        }
         let confirmed = Resolution()
-        sdk.confirmLinkControllerSetupIntent(params, resolver: confirmed.resolve, rejecter: confirmed.reject)
+        sdk.confirmLinkControllerSetupIntent(params, client: fixture.dictionary("client"), resolver: confirmed.resolve, rejecter: confirmed.reject)
         let completed = confirmed.wait().result
         return BridgeObservation(roots: observation.roots.merging([
             "controller": ["clientSecret": controller.confirmedClientSecret as Any] as NSDictionary,

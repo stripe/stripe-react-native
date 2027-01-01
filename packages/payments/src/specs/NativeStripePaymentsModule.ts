@@ -223,7 +223,8 @@ export interface Spec extends TurboModule {
 
   /** @PrivatePreview */
   initLinkController(
-    params: UnsafeObject<LinkController.Configuration>
+    params: UnsafeObject<LinkController.Configuration>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<UnsafeObject<LinkController.InitResult>>;
 
   /** @PrivatePreview */
@@ -231,8 +232,12 @@ export interface Spec extends TurboModule {
 
   /** @PrivatePreview */
   confirmLinkControllerSetupIntent(
-    params: UnsafeObject<{ clientSecret: string }>
+    params: UnsafeObject<{ clientSecret: string }>,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<UnsafeObject<LinkController.ConfirmSetupIntentResult>>;
+
+  /** @PrivatePreview */
+  destroyLinkController(): Promise<void>;
 
   createEmbeddedPaymentElement(
     intentConfig: UnsafeObject<IntentConfiguration>,

@@ -370,6 +370,11 @@ describe('core entry guard', () => {
           root,
           'packages/payments/__tests__/useCreatePlatformPayPaymentMethod.test.tsx'
         ),
+        path.join(root, 'packages/payments/__tests__/linkController.test.ts'),
+        path.join(
+          root,
+          'packages/payments/__tests__/useLinkController.test.tsx'
+        ),
         path.join(
           root,
           'packages/payments/__tests__/useCustomerSheet.test.tsx'

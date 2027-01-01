@@ -734,6 +734,18 @@ export default function HomeScreen() {
             </View>
           </>
         </Collapse>
+        <Collapse title="Payments Link Controller">
+          <>
+            <View style={styles.buttonContainer}>
+              <Button
+                title="Link Controller"
+                onPress={() => {
+                  navigation.navigate('PaymentsLinkControllerScreen');
+                }}
+              />
+            </View>
+          </>
+        </Collapse>
       </StripeClientProvider>
       <View style={styles.infoContainer}>
         <Text style={styles.infoText}>

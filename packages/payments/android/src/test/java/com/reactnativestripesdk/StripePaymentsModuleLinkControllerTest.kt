@@ -89,7 +89,7 @@ class StripePaymentsModuleLinkControllerTest {
     ReflectionHelpers.setField(current, "presentPromise", presentPromise)
 
     val promise = FakePromise()
-    module.initLinkController(JavaOnlyMap.of("merchantDisplayName", "Example Ltd."), promise)
+    module.initLinkController(JavaOnlyMap.of("merchantDisplayName", "Example Ltd."), null, promise)
     shadowOf(Looper.getMainLooper()).idle()
 
     val result = promise.resolveCalls.awaitItem().value as ReadableMap
@@ -111,7 +111,7 @@ class StripePaymentsModuleLinkControllerTest {
     ReflectionHelpers.setField(pending, "configureSettle") { value: Any? -> pendingConfigure.resolve(value) }
 
     val second = FakePromise()
-    module.initLinkController(JavaOnlyMap.of("email", "jenny@example.com"), second)
+    module.initLinkController(JavaOnlyMap.of("email", "jenny@example.com"), null, second)
     shadowOf(Looper.getMainLooper()).idle()
 
     val secondResult = second.resolveCalls.awaitItem().value as ReadableMap
@@ -140,7 +140,7 @@ class StripePaymentsModuleLinkControllerTest {
     }.use {
       try {
         val firstPromise = FakePromise()
-        module.initLinkController(JavaOnlyMap.of("merchantDisplayName", "First Ltd."), firstPromise)
+        module.initLinkController(JavaOnlyMap.of("merchantDisplayName", "First Ltd."), null, firstPromise)
         shadowOf(Looper.getMainLooper()).idle()
         val firstPending =
           checkNotNull(ReflectionHelpers.getField<LinkControllerManager?>(module, "pendingLinkControllerManager"))
@@ -152,7 +152,7 @@ class StripePaymentsModuleLinkControllerTest {
           .isSameInstanceAs(firstPending)
 
         val secondPromise = FakePromise()
-        module.initLinkController(JavaOnlyMap.of("merchantDisplayName", "Second Ltd."), secondPromise)
+        module.initLinkController(JavaOnlyMap.of("merchantDisplayName", "Second Ltd."), null, secondPromise)
         shadowOf(Looper.getMainLooper()).idle()
         assertThat(ReflectionHelpers.getField<LinkControllerManager?>(module, "linkControllerManager"))
           .isSameInstanceAs(firstPending)
@@ -192,11 +192,11 @@ class StripePaymentsModuleLinkControllerTest {
     }.use {
       try {
         val firstPromise = FakePromise()
-        module.initLinkController(JavaOnlyMap.of("merchantDisplayName", "First Ltd."), firstPromise)
+        module.initLinkController(JavaOnlyMap.of("merchantDisplayName", "First Ltd."), null, firstPromise)
         shadowOf(Looper.getMainLooper()).idle()
 
         val secondPromise = FakePromise()
-        module.initLinkController(JavaOnlyMap.of("merchantDisplayName", "Second Ltd."), secondPromise)
+        module.initLinkController(JavaOnlyMap.of("merchantDisplayName", "Second Ltd."), null, secondPromise)
         shadowOf(Looper.getMainLooper()).idle()
 
         val firstResult = firstPromise.resolveCalls.awaitItem().value as ReadableMap
@@ -209,6 +209,100 @@ class StripePaymentsModuleLinkControllerTest {
         }
       }
     }
+  }
+
+  @Test
+  fun aPassedClientSetsTheLinkConfigurationKeyAndAccount() = runTest {
+    module.bindInstalledClient()
+    shadowOf(Looper.getMainLooper()).idle()
+    val host = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+    context.onHostResume(host.get())
+    val hanging = hangingController()
+    mockConstruction(LinkController.Builder::class.java) { mock, _ ->
+      org.mockito.Mockito.`when`(mock.build()).thenReturn(hanging.controller)
+    }.use {
+      try {
+        val promise = FakePromise()
+        module.initLinkController(
+          JavaOnlyMap.of("merchantDisplayName", "Example Ltd."),
+          JavaOnlyMap.of("publishableKey", "pk_call_link", "stripeAccountId", "acct_call"),
+          promise,
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        val pending =
+          checkNotNull(ReflectionHelpers.getField<LinkControllerManager?>(module, "pendingLinkControllerManager"))
+        assertThat(ReflectionHelpers.getField<String>(pending, "publishableKey")).isEqualTo("pk_call_link")
+        assertThat(ReflectionHelpers.getField<String>(pending, "stripeAccountId")).isEqualTo("acct_call")
+        pending.destroy()
+        promise.resolveCalls.awaitItem()
+        promise.ensureAllEventsConsumed()
+      } finally {
+        if (!host.get().isDestroyed) {
+          host.pause().stop().destroy()
+        }
+      }
+    }
+  }
+
+  @Test
+  fun confirmWithADifferentClientResolvesClientMismatch() = runTest {
+    module.bindInstalledClient()
+    shadowOf(Looper.getMainLooper()).idle()
+    val current = LinkControllerManager(context, "pk_test_link_module", null)
+    ReflectionHelpers.setField(module, "linkControllerManager", current)
+
+    val promise = FakePromise()
+    module.confirmLinkControllerSetupIntent(
+      JavaOnlyMap.of("clientSecret", "seti_123_secret_456"),
+      JavaOnlyMap.of("publishableKey", "pk_other_link"),
+      promise,
+    )
+    shadowOf(Looper.getMainLooper()).idle()
+
+    val result = promise.resolveCalls.awaitItem().value as ReadableMap
+    assertThat(result.getMap("error")?.getString("stripeErrorCode")).isEqualTo("client_mismatch")
+    promise.ensureAllEventsConsumed()
+    assertThat(ReflectionHelpers.getField<LinkControllerManager?>(module, "linkControllerManager"))
+      .isSameInstanceAs(current)
+  }
+
+  @Test
+  fun destroyLinkControllerLeavesAPendingInitAlone() = runTest {
+    val current = LinkControllerManager(context, "pk_test_link_module", null)
+    val pending = LinkControllerManager(context, "pk_test_link_module", null)
+    ReflectionHelpers.setField(module, "linkControllerManager", current)
+    ReflectionHelpers.setField(module, "pendingLinkControllerManager", pending)
+
+    val promise = FakePromise()
+    module.destroyLinkController(promise)
+    shadowOf(Looper.getMainLooper()).idle()
+
+    promise.resolveCalls.awaitItem()
+    promise.ensureAllEventsConsumed()
+    assertThat(ReflectionHelpers.getField<LinkControllerManager?>(module, "linkControllerManager"))
+      .isNull()
+    assertThat(ReflectionHelpers.getField<LinkControllerManager?>(module, "pendingLinkControllerManager"))
+      .isSameInstanceAs(pending)
+  }
+
+  @Test
+  fun destroyLinkControllerSettlesAPendingPresentAndClearsTheManager() = runTest {
+    val current = LinkControllerManager(context, "pk_test_link_module", null)
+    val presentPromise = FakePromise()
+    ReflectionHelpers.setField(module, "linkControllerManager", current)
+    ReflectionHelpers.setField(current, "presentPromise", presentPromise)
+
+    val promise = FakePromise()
+    module.destroyLinkController(promise)
+    shadowOf(Looper.getMainLooper()).idle()
+
+    val present = presentPromise.resolveCalls.awaitItem().value as ReadableMap
+    assertThat(present.getMap("error")?.getString("message")).isEqualTo(LINK_CONTROLLER_DESTROYED_ERROR)
+    presentPromise.ensureAllEventsConsumed()
+    promise.resolveCalls.awaitItem()
+    promise.ensureAllEventsConsumed()
+    assertThat(ReflectionHelpers.getField<LinkControllerManager?>(module, "linkControllerManager"))
+      .isNull()
   }
 
   @OptIn(LinkControllerPreview::class)
