@@ -44,9 +44,13 @@
     },
     "@stripe/react-native-connect": {
       "dir": "packages/connect",
-      "status": "shell",
+      "status": "ready",
       "iosSources": ["packages/connect/ios"],
-      "requiredFiles": [],
+      "requiredFiles": [
+        "stripe-react-native-connect.podspec",
+        "app.plugin.js",
+        "android/build.gradle"
+      ],
       "subpaths": []
     },
     "@stripe/react-native-issuing": {
