@@ -380,10 +380,11 @@ RCT_EXPORT_METHOD(createEmbeddedPaymentElement:(nonnull NSDictionary *)intentCon
 }
 
 RCT_EXPORT_METHOD(confirmEmbeddedPaymentElement:(NSInteger)viewTag
+                                  confirmSurfaceId:(NSString * _Nullable)confirmSurfaceId
                                         resolve:(nonnull RCTPromiseResolveBlock)resolve
                                          reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripePaymentsSdkImpl.shared confirmEmbeddedPaymentElement:resolve reject:reject];
+  [StripePaymentsSdkImpl.shared confirmEmbeddedPaymentElement:confirmSurfaceId resolve:resolve reject:reject];
 }
 
 RCT_EXPORT_METHOD(updateEmbeddedPaymentElement:(NSDictionary *)intentConfig
@@ -394,10 +395,11 @@ RCT_EXPORT_METHOD(updateEmbeddedPaymentElement:(NSDictionary *)intentConfig
 }
 
 RCT_EXPORT_METHOD(clearEmbeddedPaymentOption:(NSInteger)viewTag
+                               confirmSurfaceId:(NSString * _Nullable)confirmSurfaceId
                                      resolve:(nonnull RCTPromiseResolveBlock)resolve
                                       reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripePaymentsSdkImpl.shared clearEmbeddedPaymentOption];
+  [StripePaymentsSdkImpl.shared clearEmbeddedPaymentOption:confirmSurfaceId];
   resolve(nil);
 }
 

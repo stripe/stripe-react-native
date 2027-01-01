@@ -220,12 +220,16 @@ export interface Spec extends TurboModule {
     configuration: UnsafeObject<EmbeddedPaymentElementConfiguration>
   ): Promise<void>;
   confirmEmbeddedPaymentElement(
-    viewTag: CodegenTypes.Int32
+    viewTag: CodegenTypes.Int32,
+    confirmSurfaceId: string | null
   ): Promise<EmbeddedPaymentElementResult>;
   updateEmbeddedPaymentElement(
     intentConfig: UnsafeObject<IntentConfiguration>
   ): Promise<UnsafeObject<any> | null>;
-  clearEmbeddedPaymentOption(viewTag: CodegenTypes.Int32): Promise<void>;
+  clearEmbeddedPaymentOption(
+    viewTag: CodegenTypes.Int32,
+    confirmSurfaceId: string | null
+  ): Promise<void>;
   createRadarSession(): Promise<CreateRadarSessionResult>;
 
   setFinancialConnectionsForceNativeFlow(enabled: boolean): Promise<void>;

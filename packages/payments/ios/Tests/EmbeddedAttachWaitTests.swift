@@ -37,6 +37,7 @@ final class EmbeddedAttachWaitTests: XCTestCase {
         var olderRejected = false
         sdk.attachEmbeddedIfAllowed(
             older,
+            confirmSurfaceId: "older",
             resolve: { _ in olderResolved = true },
             reject: { _, _, _ in olderRejected = true }
         )
@@ -49,6 +50,7 @@ final class EmbeddedAttachWaitTests: XCTestCase {
         var newerResolved = false
         sdk.attachEmbeddedIfAllowed(
             newer,
+            confirmSurfaceId: "newer",
             resolve: { _ in newerResolved = true },
             reject: { _, _, _ in
                 XCTFail("the newer create should attach after the first element leaves")
@@ -66,6 +68,7 @@ final class EmbeddedAttachWaitTests: XCTestCase {
         XCTAssertTrue(olderRejected)
         XCTAssertFalse(olderResolved)
         XCTAssertTrue(sdk.embeddedInstance === newer)
+        XCTAssertEqual(sdk.embeddedConfirmSurfaceId, "newer")
         XCTAssertTrue(ElementsSessionsStub.unknownURLs.isEmpty)
     }
 

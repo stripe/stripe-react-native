@@ -88,14 +88,18 @@ type Events = {
   embeddedPaymentElementDidUpdateHeight: CodegenTypes.EventEmitter<
     UnsafeObject<any>
   >;
-  embeddedPaymentElementWillPresent: CodegenTypes.EventEmitter<void>;
+  embeddedPaymentElementWillPresent: CodegenTypes.EventEmitter<
+    UnsafeObject<any>
+  >;
   embeddedPaymentElementDidUpdatePaymentOption: CodegenTypes.EventEmitter<
     UnsafeObject<any>
   >;
   embeddedPaymentElementFormSheetConfirmComplete: CodegenTypes.EventEmitter<
     UnsafeObject<any>
   >;
-  embeddedPaymentElementRowSelectionImmediateAction: CodegenTypes.EventEmitter<void>;
+  embeddedPaymentElementRowSelectionImmediateAction: CodegenTypes.EventEmitter<
+    UnsafeObject<any>
+  >;
   embeddedPaymentElementLoadingFailed: CodegenTypes.EventEmitter<
     UnsafeObject<any>
   >;

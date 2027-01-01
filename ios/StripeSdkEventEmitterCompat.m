@@ -99,9 +99,9 @@
   [self sendEventWithName:@"embeddedPaymentElementDidUpdateHeight" body:value];
 }
 
-- (void)emitEmbeddedPaymentElementWillPresent
+- (void)emitEmbeddedPaymentElementWillPresent:(NSDictionary *)value
 {
-  [self sendEventWithName:@"embeddedPaymentElementWillPresent" body:@{}];
+  [self sendEventWithName:@"embeddedPaymentElementWillPresent" body:value];
 }
 
 - (void)emitEmbeddedPaymentElementDidUpdatePaymentOption:(NSDictionary *)value
@@ -114,9 +114,9 @@
   [self sendEventWithName:@"embeddedPaymentElementFormSheetConfirmComplete" body:value];
 }
 
-- (void)emitEmbeddedPaymentElementRowSelectionImmediateAction
+- (void)emitEmbeddedPaymentElementRowSelectionImmediateAction:(NSDictionary *)value
 {
-  [self sendEventWithName:@"embeddedPaymentElementRowSelectionImmediateAction" body:@{}];
+  [self sendEventWithName:@"embeddedPaymentElementRowSelectionImmediateAction" body:value];
 }
 
 - (void)emitEmbeddedPaymentElementLoadingFailed:(NSDictionary *)value

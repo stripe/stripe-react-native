@@ -1056,6 +1056,22 @@ describe.each(
     while (received.length > expected.length && received.at(-1) === undefined) {
       received.pop();
     }
+    if (fixture.method === 'StripeSdk.createEmbeddedPaymentElement') {
+      if (Platform.OS === 'ios') {
+        expect(received[1]?.confirmSurfaceId).toEqual(expect.any(String));
+      } else {
+        expect(received[1]?.confirmSurfaceId).toBeUndefined();
+      }
+      delete received[1]?.confirmSurfaceId;
+    }
+    if (fixture.method === 'StripeSdk.updateEmbeddedPaymentElement') {
+      if (Platform.OS === 'ios') {
+        expect(received[0]?.confirmSurfaceId).toEqual(expect.any(String));
+      } else {
+        expect(received[0]?.confirmSurfaceId).toBeUndefined();
+      }
+      delete received[0]?.confirmSurfaceId;
+    }
     expect(received).toEqual(expected);
   });
 });

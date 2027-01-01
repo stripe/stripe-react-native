@@ -1394,6 +1394,7 @@ class StripePaymentsModule(
   @ReactMethod
   override fun confirmEmbeddedPaymentElement(
     viewTag: Double,
+    confirmSurfaceId: String?,
     promise: Promise,
   ) {
     bindInstalledClient()
@@ -1416,6 +1417,7 @@ class StripePaymentsModule(
   @ReactMethod
   override fun clearEmbeddedPaymentOption(
     viewTag: Double,
+    confirmSurfaceId: String?,
     promise: Promise,
   ) {
     // JS calls this on Android. It neither clears nor settles the promise.
