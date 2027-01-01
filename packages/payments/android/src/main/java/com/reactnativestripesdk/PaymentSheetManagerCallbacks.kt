@@ -19,8 +19,10 @@ internal fun PaymentSheetManager.buildPaymentSheetResultCallback(
   viewModel: PromiseViewModel,
 ): PaymentSheetResultCallback =
   PaymentSheetResultCallback { paymentResult ->
-    if (paymentSheetTimedOut) {
-      paymentSheetTimedOut = false
+    val timedOut = paymentSheetTimedOut
+    paymentSheetTimedOut = false
+    // The timeout can run out while the sheet is closing after a completed payment.
+    if (timedOut && paymentResult !is PaymentSheetResult.Completed) {
       resolvePaymentResult(
         viewModel,
         createError(PaymentSheetErrorType.Timeout.toString(), "The payment has timed out"),

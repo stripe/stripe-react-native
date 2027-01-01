@@ -443,7 +443,7 @@ class PaymentSheetManager(
     Handler(Looper.getMainLooper())
       .postDelayed(
         {
-          paymentSheetActivity?.let {
+          paymentSheetActivity?.takeUnless { it.isFinishing }?.let {
             it.finish()
             paymentSheetTimedOut = true
           }
