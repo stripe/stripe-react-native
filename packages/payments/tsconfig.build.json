@@ -4,7 +4,8 @@
     "rootDir": ".",
     "baseUrl": ".",
     "paths": {
-      "@stripe/stripe-react-native": ["../../lib/typescript/src/index.d.ts"]
+      "@stripe/stripe-react-native": ["../../lib/typescript/src/index.d.ts"],
+      "@stripe/react-native-payments": ["./src/index.ts"]
     }
   },
   "include": ["src"]

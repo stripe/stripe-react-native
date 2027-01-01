@@ -12,6 +12,7 @@ import {
   type StripeClient,
 } from '@stripe/react-native-core';
 import { createCheckout } from '../src/checkout';
+import { checkoutBinding } from '../src/checkout/binding';
 import type { CheckoutSession, CreateCheckoutOptions } from '../src/checkout';
 
 const getEnforcing = TurboModuleRegistry.getEnforcing.bind(TurboModuleRegistry);
@@ -140,7 +141,38 @@ describe('createCheckout', () => {
     expect(checkout.session).toEqual(session);
     expect(checkout.status).toBe('ready');
     expect(checkout.paymentElement).not.toBeNull();
+    expect(checkout.currencySelectorElement).toBeNull();
     await checkout.destroy();
+  });
+
+  it('exposes a currency selector only when native says it is available', async () => {
+    native.createCheckout.mockResolvedValueOnce({
+      session,
+      isCurrencySelectorAvailable: true,
+    });
+    const available = await createCheckout(client(), {
+      ...options,
+      currencySelectorElement: {},
+    });
+    expect(native.createCheckout.mock.calls[0][0]).toEqual({
+      clientSecret: 'cs_test_secret',
+      returnURL: 'example://checkout',
+      paymentElement: {},
+      currencySelectorElement: {},
+    });
+    expect(available.currencySelectorElement).not.toBeNull();
+    await available.destroy();
+
+    native.createCheckout.mockResolvedValueOnce({
+      session,
+      isCurrencySelectorAvailable: false,
+    });
+    const unavailable = await createCheckout(client(), {
+      ...options,
+      currencySelectorElement: {},
+    });
+    expect(unavailable.currencySelectorElement).toBeNull();
+    await unavailable.destroy();
   });
 
   it('throws when the client is missing', async () => {
@@ -647,5 +679,23 @@ describe('createCheckout', () => {
       Platform.OS = original;
       addListener.mockRestore();
     }
+  });
+
+  it('notifies listeners when a native session or status event arrives', async () => {
+    const checkout = await createCheckout(client(), options);
+    const binding = checkoutBinding(checkout);
+    expect(binding).not.toBeNull();
+    const listener = jest.fn();
+    const unsubscribe = binding!.subscribe(listener);
+    emit('checkoutControllerDidUpdate', {
+      controllerId: native.createCheckout.mock.calls[0][1],
+      status: 'updating',
+      session: { ...session, email: 'native@example.com' },
+    });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(checkout.status).toBe('updating');
+    unsubscribe();
+    await checkout.destroy();
+    expect(binding!.destroyed).toBe(true);
   });
 });

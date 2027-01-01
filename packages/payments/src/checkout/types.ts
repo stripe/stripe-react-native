@@ -1,5 +1,9 @@
 import type { StripeError } from '@stripe/react-native-core';
-import type { PaymentSheet } from '@stripe/stripe-react-native';
+import type {
+  FontConfig,
+  PaymentSheet,
+  ThemedColor,
+} from '@stripe/stripe-react-native';
 import type { CardBrand } from '../types/paymentMethod';
 
 /**
@@ -323,6 +327,11 @@ export type CreateCheckoutOptions = {
   style?: 'alwaysLight' | 'alwaysDark' | 'automatic';
   /** Configuration for the Checkout-owned Payment Element. */
   paymentElement?: CheckoutPaymentElementConfiguration;
+  /**
+   * Configuration for the Currency Selector Element. Provide `{}` to enable
+   * the element when Adaptive Pricing is available.
+   */
+  currencySelectorElement?: CheckoutCurrencySelectorElementConfiguration;
 };
 
 /**
@@ -348,6 +357,59 @@ export type CheckoutPaymentElement = {
 };
 
 /**
+ * Preview. Configuration for the Checkout-owned Currency Selector Element.
+ *
+ * @beta
+ */
+export type CheckoutCurrencySelectorElementConfiguration = {
+  appearance?: CheckoutCurrencySelectorElementAppearance;
+};
+
+/**
+ * Preview. Appearance of the Checkout-owned Currency Selector Element.
+ *
+ * @beta
+ */
+export type CheckoutCurrencySelectorElementAppearance = {
+  contentVerticalPadding?: number;
+  font?: Partial<FontConfig>;
+  colors?:
+    | CheckoutCurrencySelectorElementColors
+    | {
+        light: CheckoutCurrencySelectorElementColors;
+        dark: CheckoutCurrencySelectorElementColors;
+      };
+  shapes?: {
+    cornerRadius?: number;
+    borderWidth?: number;
+  };
+  labelContent?: 'automatic' | 'currencyCode' | 'amount';
+};
+
+/**
+ * Preview. Colors for the Checkout-owned Currency Selector Element.
+ *
+ * @beta
+ */
+export type CheckoutCurrencySelectorElementColors = {
+  border?: ThemedColor;
+  background?: ThemedColor;
+  selectedBackground?: ThemedColor;
+  text?: ThemedColor;
+  selectedText?: ThemedColor;
+  textSecondary?: ThemedColor;
+  danger?: ThemedColor;
+};
+
+/**
+ * Preview. The Checkout-owned Currency Selector Element. Render it with
+ * `CheckoutCurrencySelectorElementView`.
+ *
+ * @beta
+ */
+export type CheckoutCurrencySelectorElement = Record<string, never>;
+
+/**
  * Preview. Headless handle for a live Checkout Session.
  *
  * Pass the installed client to `createCheckout`. Several controllers may live
@@ -359,6 +421,7 @@ export type CheckoutController = {
   readonly status: CheckoutControllerStatus;
   readonly session: CheckoutSession;
   readonly paymentElement: CheckoutPaymentElement | null;
+  readonly currencySelectorElement: CheckoutCurrencySelectorElement | null;
   updateEmail(email: string | null): Promise<void>;
   updateShippingAddress(
     params: CheckoutUpdateShippingAddressParams

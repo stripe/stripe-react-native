@@ -331,6 +331,10 @@ describe('core entry guard', () => {
         path.join(root, 'packages/payments/__tests__/CardField.test.tsx'),
         path.join(root, 'packages/payments/__tests__/CardForm.test.tsx'),
         path.join(root, 'packages/payments/__tests__/checkout.test.ts'),
+        path.join(
+          root,
+          'packages/payments/__tests__/CheckoutElementViews.test.tsx'
+        ),
         path.join(root, 'packages/payments/__tests__/headless.test.ts'),
         path.join(root, 'packages/payments/__tests__/hooks.test.tsx'),
         path.join(root, 'packages/payments/__tests__/nextAction.test.ts'),
@@ -352,6 +356,7 @@ describe('core entry guard', () => {
           root,
           'packages/payments/__tests__/usePaymentMethodMessaging.test.tsx'
         ),
+        path.join(root, 'packages/payments/__tests__/useCheckout.test.tsx'),
         path.join(
           root,
           'packages/payments/__tests__/useCreatePlatformPayPaymentMethod.test.tsx'
