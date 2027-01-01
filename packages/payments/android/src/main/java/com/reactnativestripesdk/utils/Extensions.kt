@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.res.Configuration
 import android.view.View
 import android.view.inputmethod.InputMethodManager
-import com.facebook.react.bridge.Dynamic
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.ReadableType
@@ -27,23 +26,6 @@ fun View.hideSoftKeyboard() {
     imm?.hideSoftInputFromWindow(windowToken, 0)
   }
 }
-
-fun ReadableMap?.getBooleanOr(
-  key: String,
-  default: Boolean,
-): Boolean = if (this?.hasKey(key) == true && this.getType(key) == ReadableType.Boolean) {
-  this.getBoolean(key)
-} else {
-  default
-}
-
-fun ReadableMap?.getIntOrNull(key: String): Int? =
-  if (this?.hasKey(key) == true && this.getType(key) == ReadableType.Number) this.getInt(key) else null
-
-fun ReadableMap?.getIntOr(
-  key: String,
-  default: Int,
-): Int = getIntOrNull(key) ?: default
 
 fun ReadableMap?.getDoubleOrNull(key: String): Double? =
   if (this?.hasKey(key) == true && this.getType(key) == ReadableType.Number) this.getDouble(key) else null
@@ -122,5 +104,3 @@ fun ReadableMap.getIntegerList(key: String): List<Int>? {
   }
   return result
 }
-
-fun Dynamic.asMapOrNull(): ReadableMap? = if (this.type == ReadableType.Map) this.asMap() else null

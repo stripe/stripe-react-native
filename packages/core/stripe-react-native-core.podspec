@@ -31,6 +31,8 @@ Pod::Spec.new do |s|
     'ios/StripeClientHolder.swift',
     'ios/ProcessClientGuard.swift',
     'ios/ThreeDSecureMapper.swift',
+    'ios/IntentResultMappers.swift',
+    'ios/Errors.swift',
   ]
   s.private_header_files = 'ios/StripeCoreSdk.h'
   s.pod_target_xcconfig = {
