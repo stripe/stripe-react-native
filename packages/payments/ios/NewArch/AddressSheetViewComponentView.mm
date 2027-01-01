@@ -71,6 +71,7 @@ using namespace stripe::react;
 {
   const auto &newViewProps = *std::static_pointer_cast<const AddressSheetViewProps>(props);
 
+  _view.client = convertFollyDynamicToNSDictionaryOrNil(newViewProps.client);
   _view.visible = newViewProps.visible;
   _view.presentationStyle = RCTNSStringFromString(newViewProps.presentationStyle);
   _view.animationStyle = RCTNSStringFromString(newViewProps.animationStyle);

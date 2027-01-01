@@ -57,7 +57,10 @@ describe('PaymentMethodMessagingElement', () => {
       />
     );
 
-    expect(node(view).props.configuration).toMatchObject(ready);
+    expect(node(view).props.configuration).toMatchObject({
+      ...ready,
+      client: { publishableKey: 'pk_test_messaging' },
+    });
     expect(node(view).props.appearance).toEqual({ style: 'dark' });
     expect(node(view).props.testID).toBe('direct');
     expect(node(view).props.client).toBeUndefined();
@@ -65,6 +68,9 @@ describe('PaymentMethodMessagingElement', () => {
     emit(view, { status: 'loaded' });
     expect(controller.status).toBe('loaded');
     expect(controller.error).toBeNull();
+
+    emit(view, undefined);
+    expect(controller.status).toBe('loaded');
 
     await act(async () => {
       await controller.destroy();
@@ -91,6 +97,19 @@ describe('PaymentMethodMessagingElement', () => {
       message: 'currency is required',
       code: 'Failed',
       nativeErrorCode: 'InvalidConfiguration',
+    });
+
+    emit(view, {
+      status: 'failed',
+      message:
+        'createPaymentMethodMessaging on Android can only use the installed Stripe client.',
+      code: 'Failed',
+      stripeErrorCode: 'client_mismatch',
+    });
+    expect(controller.error).toMatchObject({
+      code: 'Failed',
+      nativeErrorCode: 'Failed',
+      stripeErrorCode: 'client_mismatch',
     });
 
     emit(view, {
@@ -133,6 +152,7 @@ describe('PaymentMethodMessagingElement', () => {
       currency: 'gbp',
       country: 'GB',
       revision: 1,
+      client: { publishableKey: 'pk_test_messaging' },
     });
     expect(controller.status).toBe('loading');
 

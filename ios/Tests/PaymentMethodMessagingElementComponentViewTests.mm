@@ -57,7 +57,8 @@ using namespace facebook::react;
   auto props = std::make_shared<PaymentMethodMessagingElementViewProps>();
   props->appearance = folly::dynamic::object("style", "dark");
   // Missing currency keeps create() on the synchronous failure path.
-  props->configuration = folly::dynamic::object("amount", 1000);
+  props->configuration = folly::dynamic::object("amount", 1000)(
+      "client", folly::dynamic::object("publishableKey", "pk_test_pmme_props"));
   auto defaultProps = std::make_shared<const PaymentMethodMessagingElementViewProps>();
 
   [componentView updateProps:props oldProps:defaultProps];
@@ -77,6 +78,7 @@ using namespace facebook::react;
 
   XCTAssertEqualObjects([fresh valueForKey:@"appearance"][@"style"], @"dark");
   XCTAssertEqualObjects([fresh valueForKey:@"configuration"][@"amount"], @1000);
+  XCTAssertEqualObjects([fresh valueForKey:@"configuration"][@"client"][@"publishableKey"], @"pk_test_pmme_props");
 }
 
 @end

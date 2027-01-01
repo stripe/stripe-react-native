@@ -28,6 +28,14 @@ class AddressSheetViewManager :
         mutableMapOf("registrationName" to "onErrorAction"),
     )
 
+  @ReactProp(name = "client")
+  override fun setClient(
+    view: AddressSheetView,
+    client: Dynamic,
+  ) {
+    view.setClient(client.asMapOrNull())
+  }
+
   @ReactProp(name = "visible")
   override fun setVisible(
     view: AddressSheetView,

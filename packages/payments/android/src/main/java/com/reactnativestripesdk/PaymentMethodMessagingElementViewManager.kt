@@ -62,6 +62,17 @@ class PaymentMethodMessagingElementViewManager :
   ) {
     val readableMap = cfg.asMapOrNull() ?: return
 
+    val client = readableMap.getMap("client")
+    if (client != null) {
+      val module =
+        (view.context as ThemedReactContext).getNativeModule(StripePaymentsModule::class.java)
+      val mismatch = module?.errorIfCallClientCannotRun(client, "createPaymentMethodMessaging")
+      if (mismatch != null) {
+        view.reportCallClientError(mismatch)
+        return
+      }
+    }
+
     runCatching { parseElementConfiguration(readableMap) }
       .onSuccess { elementConfig ->
         view.latestElementConfig = elementConfig

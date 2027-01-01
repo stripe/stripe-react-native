@@ -213,10 +213,23 @@ open class PaymentMethodMessagingElementView(
     reportHeightChange(0f)
   }
 
+  fun reportCallClientError(error: WritableMap) {
+    invalidatePendingConfigure()
+    val details = error.getMap("error")
+    reportConfigureResult(
+      status = "failed",
+      message = details?.getString("message"),
+      code = details?.getString("code"),
+      stripeErrorCode = details?.getString("stripeErrorCode"),
+    )
+    reportHeightChange(0f)
+  }
+
   private fun reportConfigureResult(
     status: String,
     message: String? = null,
     code: String? = null,
+    stripeErrorCode: String? = null,
   ) {
     val payload =
       Arguments.createMap().apply {
@@ -226,6 +239,7 @@ open class PaymentMethodMessagingElementView(
             putString("status", status)
             message?.let { putString("message", it) }
             code?.let { putString("code", it) }
+            stripeErrorCode?.let { putString("stripeErrorCode", it) }
             putInt("viewTag", id)
           },
         )

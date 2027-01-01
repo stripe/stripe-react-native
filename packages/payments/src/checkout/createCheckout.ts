@@ -4,6 +4,7 @@ import {
   FailedError,
   StripeError,
   TimeoutError,
+  resolveClientArgs,
   stripeErrorFromNative,
   type StripeClient,
 } from '@stripe/react-native-core';
@@ -252,10 +253,11 @@ async function runServerUpdate(
  * Preview. Creates a native Checkout Session handle. Config is eager: fetch
  * the session client secret yourself, then create.
  *
- * Pass the installed client. The native Checkout methods do not take a
- * per-call client yet, so this call runs on the installed client: mount a root
- * `StripeClientProvider` or call `installStripeClient` first. The call does not
- * install that client.
+ * The call runs on the client passed in and does not install that client.
+ * On iOS, Checkout uses that client's `STPAPIClient`, and Apple Pay uses that
+ * client's merchant identifier. iOS still looks up card numbers with the
+ * installed client. On Android, install that client first. A client that
+ * differs from the installed one fails with `stripeErrorCode: 'client_mismatch'`.
  *
  * Several controllers may live at once. Checkout is not limited by the
  * one-live-sheet rule.
@@ -332,7 +334,8 @@ export async function createCheckout(
   try {
     const result = await sdk.createCheckout(
       nativeOptions(options) as never,
-      controllerId
+      controllerId,
+      resolveClientArgs(client)
     );
     const created = asRecord(result);
     if (hasError(result)) {

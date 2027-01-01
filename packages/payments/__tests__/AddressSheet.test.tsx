@@ -4,9 +4,22 @@ import {
   CanceledError,
   StripeError,
   createStripeClient,
+  useStripeClient,
 } from '@stripe/react-native-core';
 import { AddressSheet } from '../src';
 import type { CollectAddressResult } from '../src';
+
+jest.mock('@stripe/react-native-core', () => {
+  const actual = jest.requireActual('@stripe/react-native-core');
+  return {
+    ...actual,
+    useStripeClient: jest.fn(() => null),
+  };
+});
+
+const contextClient = useStripeClient as jest.MockedFunction<
+  typeof useStripeClient
+>;
 
 const collected: CollectAddressResult = {
   name: 'Jane Doe',
@@ -27,6 +40,10 @@ function viewNode(view: ReturnType<typeof render>) {
 }
 
 describe('AddressSheet', () => {
+  beforeEach(() => {
+    contextClient.mockReturnValue(null);
+  });
+
   it('maps submit and error events, including cancel', () => {
     const onSubmit = jest.fn();
     const onError = jest.fn();
@@ -73,10 +90,14 @@ describe('AddressSheet', () => {
     expect(error.message).toBe('The sheet could not be opened.');
   });
 
-  it('accepts a client and does not send it to native', () => {
+  it('sends the passed client to native', () => {
+    const client = createStripeClient({
+      publishableKey: 'pk_test_address',
+      stripeAccountId: 'acct_address',
+    });
     const view = render(
       <AddressSheet
-        client={createStripeClient({ publishableKey: 'pk_test_address' })}
+        client={client}
         visible
         sheetTitle="Shipping"
         onSubmit={() => undefined}
@@ -85,6 +106,39 @@ describe('AddressSheet', () => {
     );
     const props = viewNode(view).props;
     expect(props.sheetTitle).toBe('Shipping');
-    expect(props).not.toHaveProperty('client');
+    expect(props.client).toEqual({
+      publishableKey: 'pk_test_address',
+      stripeAccountId: 'acct_address',
+    });
+  });
+
+  it('does not send a client when none is passed and none is in context', () => {
+    const view = render(
+      <AddressSheet
+        visible
+        onSubmit={() => undefined}
+        onError={() => undefined}
+      />
+    );
+    expect(viewNode(view).props.client).toBeUndefined();
+  });
+
+  it('sends the provider client when none is passed', () => {
+    const client = createStripeClient({
+      publishableKey: 'pk_test_address_provider',
+      stripeAccountId: 'acct_address_provider',
+    });
+    contextClient.mockReturnValue(client);
+    const view = render(
+      <AddressSheet
+        visible
+        onSubmit={() => undefined}
+        onError={() => undefined}
+      />
+    );
+    expect(viewNode(view).props.client).toEqual({
+      publishableKey: 'pk_test_address_provider',
+      stripeAccountId: 'acct_address_provider',
+    });
   });
 });

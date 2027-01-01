@@ -501,7 +501,7 @@ export type CheckoutExpressCheckoutElement = Record<string, never>;
 /**
  * Preview. Headless handle for a live Checkout Session.
  *
- * Pass the installed client to `createCheckout`. Several controllers may live
+ * `createCheckout` runs on the client passed in. Several controllers may live
  * at once. Checkout is not limited by the one-live-sheet rule.
  *
  * @beta

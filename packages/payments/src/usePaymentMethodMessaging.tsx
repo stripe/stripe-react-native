@@ -36,7 +36,7 @@ export type PaymentMethodMessagingHookStatus =
 export type UsePaymentMethodMessagingOptions = {
   /** Loads the amount, currency, and other messaging options. */
   getConfiguration: () => Promise<CreatePaymentMethodMessagingOptions>;
-  /** Pass the installed client. Defaults to the client from `StripeClientProvider`. */
+  /** Defaults to the client from `StripeClientProvider`. */
   client?: StripeClient;
   enabled?: boolean;
 };
@@ -71,7 +71,7 @@ function hookStatus(
 }
 
 /**
- * Preview. Creates and keeps a controller for `PaymentMethodMessagingElement`. Native loads messaging only while that element is mounted with this result, so `status` stays `loading` until then: don't wait for `loaded` to mount it, and keep it mounted. Hide it only when `status` is `no_content`. Creating the controller does not install the client. Pass the installed client. The native messaging view does not take a per-call client yet, so the element runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first. `enabled: false` leaves `status` at `idle`, and `reload` rejects. Call `reload` after the amount or currency changes.
+ * Preview. Creates and keeps a controller for `PaymentMethodMessagingElement`. Native loads messaging only while that element is mounted with this result, so `status` stays `loading` until then: don't wait for `loaded` to mount it, and keep it mounted. Hide it only when `status` is `no_content`. Creating the controller does not install the client. The element runs on the client passed in, or on the client from `StripeClientProvider`. On iOS that is the call's client. On Android a client that differs from the installed one fails with `stripeErrorCode: 'client_mismatch'`. On Android, if that happens after the provider's client changes, call `reload()`. `enabled: false` leaves `status` at `idle`, and `reload` rejects. Call `reload` after the amount or currency changes.
  *
  * @beta
  */

@@ -1,5 +1,6 @@
 import {
   FailedError,
+  resolveClientArgs,
   type StripeClient,
   type StripeError,
 } from '@stripe/react-native-core';
@@ -54,6 +55,7 @@ type Listener = () => void;
 type Session = {
   id: number;
   options: CreatePaymentMethodMessagingOptions;
+  client: ReturnType<typeof resolveClientArgs>;
   status: PaymentMethodMessagingControllerStatus;
   error: StripeError | null;
   generation: number;
@@ -65,12 +67,14 @@ type MessagingBinding = {
   readonly id: number;
   readonly generation: number;
   readonly options: CreatePaymentMethodMessagingOptions;
+  readonly client: ReturnType<typeof resolveClientArgs>;
   subscribe(listener: Listener): () => void;
   applyNativeResult(
     result: {
       status?: string;
       message?: string;
       code?: string;
+      stripeErrorCode?: string;
     },
     generation: number
   ): void;
@@ -109,15 +113,23 @@ function copyOptions(
 function errorFromNative(result: {
   message?: string;
   code?: string;
+  stripeErrorCode?: string;
 }): StripeError {
   const message =
     typeof result.message === 'string' && result.message !== ''
       ? result.message
       : CONFIGURE_FAILED;
+  const details: { nativeErrorCode?: string; stripeErrorCode?: string } = {};
   if (typeof result.code === 'string' && result.code !== '') {
-    return new FailedError(message, { nativeErrorCode: result.code });
+    details.nativeErrorCode = result.code;
   }
-  return new FailedError(message);
+  if (
+    typeof result.stripeErrorCode === 'string' &&
+    result.stripeErrorCode !== ''
+  ) {
+    details.stripeErrorCode = result.stripeErrorCode;
+  }
+  return new FailedError(message, details);
 }
 
 function applyOptions(
@@ -141,6 +153,9 @@ function createBinding(session: Session): MessagingBinding {
     },
     get options() {
       return session.options;
+    },
+    get client() {
+      return session.client;
     },
     subscribe(listener) {
       session.listeners.add(listener);
@@ -183,7 +198,7 @@ export function messagingBinding(
 }
 
 /**
- * Preview. Creates a Payment Method Messaging controller. Creating a controller does not install the client. Pass the installed client. The native messaging view does not take a per-call client yet, so the element runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first. Mount `PaymentMethodMessagingElement` with the controller to send its options to native code.
+ * Preview. Creates a Payment Method Messaging controller. Creating a controller does not install the client. The element runs on the client passed in. On iOS that is the call's client, even when nothing is installed. On Android install that client first; a client that differs from the installed one fails with `stripeErrorCode: 'client_mismatch'`. Mount `PaymentMethodMessagingElement` with the controller to send its options to native code.
  *
  * @beta
  */
@@ -198,6 +213,7 @@ export async function createPaymentMethodMessaging(
   const session: Session = {
     id: nextSessionId,
     options: copyOptions(options),
+    client: resolveClientArgs(client),
     status: 'loading',
     error: null,
     generation: 0,

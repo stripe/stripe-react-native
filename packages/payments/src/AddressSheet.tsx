@@ -2,7 +2,9 @@ import React from 'react';
 import { AccessibilityProps } from 'react-native';
 import {
   StripeError,
+  resolveClientArgs,
   stripeErrorFromNative,
+  useStripeClient,
   type StripeClient,
 } from '@stripe/react-native-core';
 import type { AddressDetails, PaymentSheet } from '@stripe/stripe-react-native';
@@ -12,7 +14,7 @@ import NativeAddressSheet from './specs/NativeAddressSheet';
  *  Props
  */
 export interface AddressSheetProps extends AccessibilityProps {
-  /** Pass the installed client. The native sheet does not take a per-call client yet, so it runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` first. */
+  /** Defaults to the client from `StripeClientProvider`. Without either, the sheet uses the installed client. */
   client?: StripeClient;
   /** Whether the sheet is visible. */
   visible: boolean;
@@ -54,7 +56,7 @@ export interface AddressSheetProps extends AccessibilityProps {
 export type CollectAddressResult = Required<AddressDetails>;
 
 /**
- * Collects a customer's address in a native sheet. The sheet runs on the installed client: mount a root `StripeClientProvider` or call `installStripeClient` before showing it. Set `visible` back to `false` in both `onSubmit` and `onError`.
+ * Collects a customer's address in a native sheet. Pass `client`, or mount `StripeClientProvider`. Without either, the sheet uses the installed client: mount a root `StripeClientProvider` or call `installStripeClient` before showing it. On iOS the sheet runs on that client, even when nothing is installed. On Android the sheet uses that client's publishable key and ignores `stripeAccountId`. Set `visible` back to `false` in both `onSubmit` and `onError`.
  *
  * @example
  * ```tsx
@@ -77,15 +79,17 @@ export type CollectAddressResult = Required<AddressDetails>;
  * @category ReactComponents
  */
 export function AddressSheet({
-  // Native does not take a client yet, so this prop is not sent to it.
-  client: _client,
+  client: clientProp,
   onSubmit,
   onError,
   ...props
 }: AddressSheetProps) {
+  const contextClient = useStripeClient();
+  const client = clientProp ?? contextClient;
   return (
     <NativeAddressSheet
       {...props}
+      client={client != null ? resolveClientArgs(client) : undefined}
       onSubmitAction={(event) => onSubmit(event.nativeEvent.result)}
       onErrorAction={(event) => {
         const error = stripeErrorFromNative(event.nativeEvent.error);

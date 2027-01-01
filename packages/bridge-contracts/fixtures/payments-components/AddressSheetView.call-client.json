@@ -1,0 +1,17 @@
+{
+  "method": "component:AddressSheetView",
+  "description": "AddressSheet with a call client whose publishable key is empty. Both platforms report Failed before presenting.",
+  "input": {
+    "client": {
+      "publishableKey": ""
+    },
+    "onSubmitAction": "$function",
+    "onErrorAction": "$function"
+  },
+  "expect": {
+    "shared": {
+      "events.onErrorAction.error.code": "Failed",
+      "events.onErrorAction.error.message": "You must provide publishableKey"
+    }
+  }
+}

@@ -1058,8 +1058,15 @@ class StripePaymentsModule(
   override fun createCheckout(
     params: ReadableMap,
     controllerId: String,
+    client: ReadableMap?,
     promise: Promise,
   ) {
+    if (client != null) {
+      errorIfCallClientCannotRun(client, "createCheckout")?.let {
+        promise.resolve(it)
+        return
+      }
+    }
     bindInstalledClient()
     UiThreadUtil.runOnUiThread {
       if (checkoutControllersInvalidated) {
@@ -1731,8 +1738,11 @@ class StripePaymentsModule(
     client: ReadableMap?,
     promise: Promise,
   ) {
-    if (client != null && rejectIfLinkConfirmClientCannotRun(client, promise)) {
-      return
+    if (client != null) {
+      errorIfCallClientCannotRun(client, "confirmLinkControllerSetupIntent")?.let {
+        promise.resolve(it)
+        return
+      }
     }
     bindInstalledClient()
     val manager = linkControllerManager
@@ -1762,23 +1772,21 @@ class StripePaymentsModule(
   }
 
   /**
-   * Link SetupIntent confirmation uses the installed client. Nothing installed
-   * reports missing-init. A passed client that differs from the installed one
-   * reports client_mismatch. No client uses the installed client.
+   * A call that can only use the installed client. Nothing installed reports
+   * missing-init. A passed client that differs from the installed one reports
+   * client_mismatch. The message names [callName].
    */
-  private fun rejectIfLinkConfirmClientCannotRun(
+  internal fun errorIfCallClientCannotRun(
     client: ReadableMap,
-    promise: Promise,
-  ): Boolean {
+    callName: String,
+  ): WritableMap? {
     bindInstalledClient()
     if (!hasClient()) {
-      promise.resolve(createMissingInitError())
-      return true
+      return createMissingInitError()
     }
     val passedKey = client.getString("publishableKey")
     if (passedKey.isNullOrEmpty()) {
-      promise.resolve(createError(ErrorType.Failed.toString(), "You must provide publishableKey"))
-      return true
+      return createError(ErrorType.Failed.toString(), "You must provide publishableKey")
     }
     val passedAccount =
       if (client.hasKey("stripeAccountId")) {
@@ -1787,22 +1795,19 @@ class StripePaymentsModule(
         null
       }
     if (passedKey != publishableKey || passedAccount != stripeAccountId) {
-      promise.resolve(
-        mapError(
-          ErrorType.Failed.toString(),
-          "confirmLinkControllerSetupIntent on Android can only use the installed Stripe client. " +
-            "This call's client is $passedKey (stripeAccountId: $passedAccount). " +
-            "The installed client is $publishableKey (stripeAccountId: $stripeAccountId). " +
-            "Use the root StripeClientProvider client for this call.",
-          null,
-          null,
-          null,
-          "client_mismatch",
-        ),
+      return mapError(
+        ErrorType.Failed.toString(),
+        "$callName on Android can only use the installed Stripe client. " +
+          "This call's client is $passedKey (stripeAccountId: $passedAccount). " +
+          "The installed client is $publishableKey (stripeAccountId: $stripeAccountId). " +
+          "Use the root StripeClientProvider client for this call.",
+        null,
+        null,
+        null,
+        "client_mismatch",
       )
-      return true
     }
-    return false
+    return null
   }
 
   companion object {

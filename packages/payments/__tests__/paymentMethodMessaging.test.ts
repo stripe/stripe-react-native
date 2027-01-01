@@ -46,6 +46,9 @@ describe('createPaymentMethodMessaging', () => {
     expect(controller.status).toBe('loading');
     expect(controller.error).toBeNull();
     expect(messagingBinding(controller)?.options).toEqual(ready);
+    expect(messagingBinding(controller)?.client).toEqual({
+      publishableKey: 'pk_test_messaging',
+    });
     const types = ready.paymentMethodTypes ?? [];
     types.push('not_a_real_type');
     expect(messagingBinding(controller)?.options.paymentMethodTypes).toEqual([

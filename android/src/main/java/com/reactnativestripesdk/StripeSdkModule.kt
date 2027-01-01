@@ -882,7 +882,7 @@ class StripeSdkModule(
     controllerId: String,
     promise: Promise,
   ) {
-    paymentsOrRejectCheckout(promise)?.createCheckout(params, controllerId, promise)
+    paymentsOrRejectCheckout(promise)?.createCheckout(params, controllerId, null, promise)
   }
 
   @ReactMethod

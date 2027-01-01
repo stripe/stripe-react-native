@@ -1,5 +1,6 @@
 import Foundation
 @_spi(ReactNativeSDK) import StripeCore
+import StripePayments
 @testable @_spi(InternalOnlyAPI) @_spi(ReactNativeSDK) import StripePaymentSheet
 @testable import StripeReactNativePayments
 import XCTest
@@ -387,6 +388,79 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
         observation.cancel()
     }
 
+    func test_createCheckoutWithEmptyCallClientKeyResolvesFailed() async {
+        let sdk = StripeReactNativePayments.StripeSdkImpl()
+        let finished = expectation(description: "createCheckout returned")
+        var resolved: NSDictionary?
+        sdk.createCheckout(
+            params: [
+                "clientSecret": "cs_test_secret_123",
+                "returnURL": "https://example.com/checkout",
+            ],
+            controllerId: "empty-client-key",
+            client: ["publishableKey": ""],
+            resolver: { result in
+                resolved = result as? NSDictionary
+                finished.fulfill()
+            },
+            rejecter: { _, _, _ in
+                finished.fulfill()
+            }
+        )
+        await fulfillment(of: [finished], timeout: 5)
+        XCTAssertEqual((resolved?["error"] as? NSDictionary)?["message"] as? String, "You must provide publishableKey")
+        XCTAssertNil(sdk.checkoutControllers["empty-client-key"])
+    }
+
+    func test_createCheckoutWithCallClientUsesThatClientsKey() async throws {
+        let sdk = StripeReactNativePayments.StripeSdkImpl()
+        let restoreShared = installCheckoutFixtureAPIClient()
+        defer { restoreShared() }
+        let callClient = CallAPIClients.client(
+            publishableKey: "pk_test_checkout_call",
+            stripeAccountId: "acct_checkout_call"
+        )
+        let previousURL = callClient.apiURL
+        let previousSession = callClient.urlSession
+        callClient.apiURL = URL(string: "https://checkout.test")!
+        callClient.urlSession = STPAPIClient.shared.urlSession
+        defer {
+            callClient.apiURL = previousURL
+            callClient.urlSession = previousSession
+        }
+
+        let created = expectation(description: "createCheckout returned")
+        sdk.createCheckout(
+            params: [
+                "clientSecret": "cs_test_secret_123",
+                "returnURL": "https://example.com/checkout",
+                "paymentElement": [:],
+            ],
+            controllerId: "call-client",
+            client: [
+                "publishableKey": "pk_test_checkout_call",
+                "stripeAccountId": "acct_checkout_call",
+                "merchantIdentifier": "merchant.com.call",
+            ],
+            resolver: { _ in created.fulfill() },
+            rejecter: { _, message, _ in
+                XCTFail("createCheckout rejected: \(message ?? "")")
+                created.fulfill()
+            }
+        )
+        await fulfillment(of: [created], timeout: 10)
+        XCTAssertNotNil(sdk.checkoutControllers["call-client"])
+        let request = CheckoutFixtureURLProtocol.lastRequest
+        let authorization = request?.value(forHTTPHeaderField: "Authorization") ?? ""
+        XCTAssertTrue(authorization.contains("pk_test_checkout_call"), authorization)
+        XCTAssertEqual(request?.value(forHTTPHeaderField: "Stripe-Account"), "acct_checkout_call")
+        XCTAssertEqual(
+            sdk.checkoutControllers["call-client"]?.checkout.configuration.applePayMerchantId,
+            "merchant.com.call"
+        )
+        sdk.checkoutControllers.removeValue(forKey: "call-client")?.destroy()
+    }
+
     func test_createCheckoutSucceedsWhileConfirmIsRunningAndAfterDestroyDuringConfirm() async throws {
         let sdk = StripeReactNativePayments.StripeSdkImpl.shared
         sdk.invalidateCheckoutControllers()
@@ -458,6 +532,7 @@ final class NativeCheckoutControllerInstanceTests: XCTestCase {
                 "paymentElement": [:],
             ],
             controllerId: controllerId,
+            client: nil,
             resolver: { _ in
                 outcomes += 1
                 created.fulfill()
@@ -496,6 +571,8 @@ private final class PaymentElementHeightDelegate: PaymentElementViewDelegate {
 }
 
 private final class CheckoutFixtureURLProtocol: URLProtocol {
+    static var lastRequest: URLRequest?
+
     override static func canInit(with request: URLRequest) -> Bool {
         request.url?.host == "checkout.test"
     }
@@ -503,6 +580,7 @@ private final class CheckoutFixtureURLProtocol: URLProtocol {
     override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        Self.lastRequest = request
         do {
             let path = request.url?.path ?? ""
             let payload: [String: Any]

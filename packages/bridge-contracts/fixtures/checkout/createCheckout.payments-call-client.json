@@ -1,0 +1,26 @@
+{
+  "method": "StripePayments.createCheckout",
+  "description": "createCheckout with a call client. Android resolves client_mismatch when that client differs from the installed one. iOS accepts the call client.",
+  "input": {
+    "params": {
+      "clientSecret": "cs_test_bridge_secret_contracts",
+      "returnURL": "https://bridge-contracts.example/checkout"
+    },
+    "controllerId": "bridge-contracts-client",
+    "client": {
+      "publishableKey": "pk_test_checkout_call"
+    }
+  },
+  "expect": {
+    "ios": {
+      "result.session.id": "cs_test"
+    },
+    "android": {
+      "result.error.stripeErrorCode": "client_mismatch"
+    }
+  },
+  "platformOnly": {
+    "result.error.stripeErrorCode": "Android Checkout cannot use another client, so createCheckout resolves client_mismatch. iOS runs on the call client.",
+    "result.session.id": "iOS createCheckout with a call client resolves the session. Android fails with client_mismatch before a session exists."
+  }
+}

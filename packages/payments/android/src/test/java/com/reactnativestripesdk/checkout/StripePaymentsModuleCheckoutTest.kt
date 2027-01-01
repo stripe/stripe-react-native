@@ -24,6 +24,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -214,7 +215,7 @@ class StripePaymentsModuleCheckoutTest {
     val module = StripePaymentsModule(contextRule.context)
     val promise = mock(Promise::class.java)
     val caller = Thread {
-      module.createCheckout(JavaOnlyMap.of("clientSecret", "cs_test_secret_123"), "controller", promise)
+      module.createCheckout(JavaOnlyMap.of("clientSecret", "cs_test_secret_123"), "controller", null, promise)
     }
     caller.start()
     caller.join(2_000)
@@ -224,5 +225,78 @@ class StripePaymentsModuleCheckoutTest {
 
     promise.verifyGenericRejection("Failed", "Stripe SDK was invalidated.")
     assertEquals(0, module.checkoutControllers.size)
+  }
+
+  @Test
+  fun `another client resolves client_mismatch before Checkout is built`() {
+    val application = contextRule.context
+    com.reactnativestripe.core.StripeClientHolder.install(
+      application,
+      com.stripe.android.Stripe(application, "pk_test_checkout_installed"),
+      "pk_test_checkout_installed",
+      null,
+    )
+    val module = StripePaymentsModule(contextRule.context)
+    module.bindInstalledClient()
+    val promise = FakePromise()
+    module.createCheckout(
+      JavaOnlyMap.of("clientSecret", "cs_test_secret_123"),
+      "controller",
+      JavaOnlyMap.of("publishableKey", "pk_test_checkout_other"),
+      promise,
+    )
+    shadowOf(Looper.getMainLooper()).idle()
+    val result = promise.resolveCalls.asChannel().tryReceive().getOrNull()?.value as ReadableMap
+    assertEquals("client_mismatch", result.getMap("error")?.getString("stripeErrorCode"))
+    assertEquals(0, module.checkoutControllers.size)
+    module.invalidate()
+    com.reactnativestripe.core.StripeClientHolder.clear()
+  }
+
+  @OptIn(CheckoutSessionPreview::class)
+  @Test
+  fun `the installed client passes createCheckout`() {
+    val application = contextRule.context
+    com.reactnativestripe.core.StripeClientHolder.install(
+      application,
+      com.stripe.android.Stripe(application, "pk_test_checkout_installed"),
+      "pk_test_checkout_installed",
+      null,
+    )
+    val module = StripePaymentsModule(contextRule.context)
+    module.bindInstalledClient()
+    val controller =
+      mock(CheckoutElementsController::class.java) { invocation ->
+        when {
+          invocation.method.name.startsWith("configure") ->
+            CheckoutElementsController.OperationResult.Succeeded::class.java
+              .getDeclaredConstructor()
+              .apply { isAccessible = true }
+              .newInstance()
+          invocation.method.name == "getSession" -> MutableStateFlow(checkoutSession())
+          invocation.method.name == "isUpdating" -> MutableStateFlow(false)
+          else -> org.mockito.Mockito.RETURNS_DEFAULTS.answer(invocation)
+        }
+      }
+    val promise = FakePromise()
+    org.mockito.Mockito.mockConstruction(
+      CheckoutElementsController.Builder::class.java,
+      org.mockito.Mockito.withSettings().defaultAnswer(org.mockito.Mockito.RETURNS_SELF),
+    ) { builder, _ ->
+      `when`(builder.build()).thenReturn(controller)
+    }.use {
+      module.createCheckout(
+        JavaOnlyMap.of("clientSecret", "cs_test_secret_123"),
+        "controller",
+        JavaOnlyMap.of("publishableKey", "pk_test_checkout_installed"),
+        promise,
+      )
+      shadowOf(Looper.getMainLooper()).idle()
+    }
+    val result = promise.resolveCalls.asChannel().tryReceive().getOrNull()?.value as ReadableMap
+    assertTrue(result.hasKey("session"))
+    module.checkoutControllers.remove("controller")?.destroy()
+    module.invalidate()
+    com.reactnativestripe.core.StripeClientHolder.clear()
   }
 }

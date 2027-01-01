@@ -674,6 +674,59 @@ class AddressSheetViewLaunchTest {
   }
 
   @Test
+  fun emptyPassedClientKeyReportsFailedWithoutLaunching() {
+    installClient("pk_test_installed")
+    val (view, dispatcher) = addressSheetView()
+    view.setClient(readableMapOf("publishableKey" to ""))
+    mockConstruction(AddressLauncher::class.java).use { construction ->
+      view.setVisible(true)
+      view.onAfterUpdateTransaction()
+      shadowOf(Looper.getMainLooper()).idle()
+      assertThat(construction.constructed()).isEmpty()
+    }
+    assertThat(errorMessages(dispatcher).single()).isEqualTo("You must provide publishableKey")
+  }
+
+  @Test
+  fun noClientUsesTheInstalledKeyWhenTheSheetLaunches() {
+    installClient("pk_test_installed")
+    val (view, _) = addressSheetView()
+
+    mockConstruction(AddressLauncher::class.java).use { construction ->
+      view.setVisible(true)
+      view.onAfterUpdateTransaction()
+      shadowOf(Looper.getMainLooper()).idle()
+      assertThat(construction.constructed()).hasSize(1)
+      org.mockito.Mockito.verify(construction.constructed().single())
+        .present(
+          org.mockito.Mockito.eq("pk_test_installed") ?: "pk_test_installed",
+          org.mockito.Mockito.any(AddressLauncher.Configuration::class.java)
+            ?: AddressLauncher.Configuration(),
+        )
+    }
+  }
+
+  @Test
+  fun passedClientKeyIsUsedWhenTheSheetLaunches() {
+    installClient("pk_test_installed")
+    val (view, _) = addressSheetView()
+    view.setClient(readableMapOf("publishableKey" to "pk_test_call", "stripeAccountId" to "acct_call"))
+
+    mockConstruction(AddressLauncher::class.java).use { construction ->
+      view.setVisible(true)
+      view.onAfterUpdateTransaction()
+      shadowOf(Looper.getMainLooper()).idle()
+      assertThat(construction.constructed()).hasSize(1)
+      org.mockito.Mockito.verify(construction.constructed().single())
+        .present(
+          org.mockito.Mockito.eq("pk_test_call") ?: "pk_test_call",
+          org.mockito.Mockito.any(AddressLauncher.Configuration::class.java)
+            ?: AddressLauncher.Configuration(),
+        )
+    }
+  }
+
+  @Test
   fun missingActivityReportsAnErrorAndALaterPresentCanRun() {
     installClient("pk_test_installed")
     val dispatcherHolder = arrayOfNulls<EventDispatcher>(1)
