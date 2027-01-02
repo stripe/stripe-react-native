@@ -45,6 +45,7 @@
 
 * [Fixed] Android: `presentPaymentSheet` and `confirmPaymentSheetPayment` no longer return a `Timeout` error instead of the real result when the `presentPaymentSheet` timeout runs out after the sheet has reported a completed payment, while the options sheet is closing with a payment method selected, or after payment options time out with a payment method already selected.
 * [Fixed] iOS: an Embedded Payment Element screen no longer shows, updates, or confirms another screen's element after that other screen has loaded. Confirm with no element now resolves Failed instead of hanging.
+* [Fixed] `useEmbeddedPaymentElement` clears `loadingError` when a later load succeeds.
 * [Fixed] iOS: a second `createPlatformPayPaymentMethod` or `createPlatformPayToken` while Apple Pay is open, and `createPlatformPayPaymentMethod` while `confirmPlatformPay` is open or the other way round, now fails with `Apple Pay is already in progress` instead of replacing the first call.
 * [Fixed] iOS: `dismissPlatformPay` now settles an open `createPlatformPayPaymentMethod` promise as canceled.
 * [Fixed] iOS: `createPlatformPayPaymentMethod` and `createPlatformPayToken` called while another screen is closing now open Apple Pay after that screen has closed. Before, the sheet did not open and the promise never settled.
