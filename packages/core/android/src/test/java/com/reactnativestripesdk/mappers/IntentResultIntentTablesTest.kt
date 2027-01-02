@@ -54,6 +54,7 @@ class IntentResultIntentTablesTest {
     assertEquals("37040044", sepa.getMap("SepaDebit")?.getString("bankCode"))
     assertEquals("DE", sepa.getMap("SepaDebit")?.getString("country"))
     assertEquals("fp_sepa", sepa.getMap("SepaDebit")?.getString("fingerprint"))
+    assertEquals("3000", sepa.getMap("SepaDebit")?.getString("last4"))
 
     val bacs =
       mapFromPaymentMethod(
@@ -68,6 +69,24 @@ class IntentResultIntentTablesTest {
     assertEquals("108800", bacs.getMap("BacsDebit")?.getString("sortCode"))
     assertEquals("4321", bacs.getMap("BacsDebit")?.getString("last4"))
     assertEquals("fp_bacs", bacs.getMap("BacsDebit")?.getString("fingerprint"))
+  }
+
+  @Test
+  fun mapFromPaymentMethod_mapsAuBecsDebit() {
+    val auBecs =
+      mapFromPaymentMethod(
+        PaymentMethod
+          .Builder()
+          .setId("pm_aubecs")
+          .setType(PaymentMethod.Type.AuBecsDebit)
+          .setAuBecsDebit(PaymentMethod.AuBecsDebit("000000", "fp_aubecs", "3456"))
+          .setBacsDebit(PaymentMethod.BacsDebit("fp_bacs", "4321", "108800"))
+          .build(),
+      )
+    assertEquals("AuBecsDebit", auBecs.getString("paymentMethodType"))
+    assertEquals("000000", auBecs.getMap("AuBecsDebit")?.getString("bsbNumber"))
+    assertEquals("fp_aubecs", auBecs.getMap("AuBecsDebit")?.getString("fingerprint"))
+    assertEquals("3456", auBecs.getMap("AuBecsDebit")?.getString("last4"))
   }
 
   @Test
@@ -349,6 +368,8 @@ class IntentResultIntentTablesTest {
     assertTrue(mappedEmpty.isNull("lastPaymentError"))
     assertTrue(mappedEmpty.isNull("shipping"))
     assertNull(mappedEmpty.getMap("paymentMethod"))
+    assertNull(mappedEmpty.getString("canceledAt"))
+    assertTrue(mappedEmpty.isNull("canceledAt"))
   }
 
   @Test
