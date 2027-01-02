@@ -132,3 +132,186 @@ export type OnrampSession = {
   readonly status: 'ready' | 'destroyed';
   destroy(): Promise<void>;
 };
+
+/**
+ * Preview. Postal address used in KYC.
+ *
+ * @beta
+ */
+export type Address = {
+  city?: string;
+  country?: string;
+  line1?: string;
+  line2?: string;
+  postalCode?: string;
+  state?: string;
+};
+
+/**
+ * Preview. Date of birth for KYC. For example, March 31st, 1975 is
+ * `{ day: 31, month: 3, year: 1975 }`.
+ *
+ * @beta
+ */
+export type DateOfBirth = {
+  /** Day of month. */
+  day: number;
+  /** Month of year (1-12). */
+  month: number;
+  /** Full year (e.g., 1975). */
+  year: number;
+};
+
+/**
+ * Preview. Government ID type for KYC.
+ *
+ * - `social_security_number`: United States Social Security Number.
+ * - `ca_sin`: Canadian Social Insurance Number.
+ * - `co_nit`: Colombian Tax Identification Number.
+ * - `ph_tin`: Philippines Taxpayer Identification Number.
+ *
+ * @beta
+ */
+export type IdType = 'social_security_number' | 'ca_sin' | 'co_nit' | 'ph_tin';
+
+/**
+ * Preview. KYC fields collected so far. All fields are optional at the
+ * transport layer. `idNumber` may be required depending on the region and its
+ * regulations (for the US, this is the SSN).
+ *
+ * @beta
+ */
+export type KycInfo = {
+  /** Customer’s first name, if collected. */
+  firstName?: string;
+  /** Customer’s last name, if collected. */
+  lastName?: string;
+  /** Government ID number (e.g., SSN for US). May be required by region. */
+  idNumber?: string;
+  /** Type of the provided ID number. Defaults to 'social_security_number'. */
+  idType?: IdType;
+  /** Customer’s date of birth, if collected. */
+  dateOfBirth?: DateOfBirth;
+  /** Customer’s address, if collected. */
+  address?: Address;
+  /** Two-letter ISO 3166-1 alpha-2 code for the country where the customer was born. */
+  birthCountry?: string;
+  /** City where the customer was born. */
+  birthCity?: string;
+  /** Two-letter ISO 3166-1 alpha-2 codes for the customer's nationalities. */
+  nationalities?: string[];
+};
+
+/**
+ * Preview. Compliance identifier type.
+ *
+ * @beta
+ */
+export type ComplianceIdentifierType = string;
+
+/**
+ * Preview. Regulation that requires a compliance identifier.
+ *
+ * @beta
+ */
+export type ComplianceRegulation = 'eu_carf' | 'eu_mica';
+
+/**
+ * Preview. A compliance identifier to submit.
+ *
+ * @beta
+ */
+export type ComplianceIdentifier = {
+  /** The type of identifier provided. */
+  type: ComplianceIdentifierType;
+  /** The identifier value. */
+  value: string;
+};
+
+/**
+ * Preview. A compliance identifier the customer still needs to provide.
+ *
+ * @beta
+ */
+export type ComplianceIdentifierRequirement = {
+  /** The type of identifier required. */
+  type: ComplianceIdentifierType;
+  /** The regulation requiring this identifier. */
+  regulation: ComplianceRegulation;
+};
+
+/**
+ * Preview. Alternative identifier types that may satisfy a requirement.
+ *
+ * @beta
+ */
+export type ComplianceIdentifierAlternativeGroup = {
+  /** The original identifier types required. */
+  originalMissingIdentifiers: ComplianceIdentifierType[];
+  /** Alternative identifier types that may satisfy the original requirement. */
+  alternativeMissingIdentifiers: ComplianceIdentifierType[];
+};
+
+/**
+ * Preview. Compliance identifiers a customer still needs to provide.
+ *
+ * @beta
+ */
+export type ComplianceIdentifierRequirements = {
+  /** Required identifier types and the regulations requiring them. */
+  identifiers: ComplianceIdentifierRequirement[];
+  /** Alternative identifier groups that may satisfy one or more requirements. */
+  alternatives: ComplianceIdentifierAlternativeGroup[];
+  /**
+   * Whether at least one CRS/CARF tax identification number still needs to be
+   * collected.
+   */
+  carfTinRequired: boolean;
+};
+
+/**
+ * Preview. Result of `submitIdentifiers`.
+ *
+ * @beta
+ */
+export type SubmitIdentifiersSuccess = ComplianceIdentifierRequirements & {
+  /**
+   * Whether all required MiCA identifiers and CRS/CARF tax identification
+   * numbers have been submitted.
+   */
+  completed: boolean;
+  /** Submitted identifier types whose values were invalid. */
+  invalidIdentifiers: ComplianceIdentifierType[];
+};
+
+/**
+ * Preview. Result of `presentKycInfoVerification`.
+ *
+ * @beta
+ */
+export type PresentKycInfoVerificationResult =
+  | { status: 'confirmed' }
+  | {
+      status: 'updateAddress';
+      updateAddress: (
+        address: Address
+      ) => Promise<PresentKycInfoVerificationResult>;
+    };
+
+/**
+ * Preview. Result of `fulfillKycRequirements`.
+ *
+ * @beta
+ */
+export type FulfillKycRequirementsSuccess = {
+  status: 'submitted' | 'pendingVerification' | 'notRequired';
+};
+
+/**
+ * Preview. Result of the terms calls.
+ *
+ * @beta
+ */
+export type PartnerTermsSuccess = {
+  status: 'accepted' | 'notRequired';
+};

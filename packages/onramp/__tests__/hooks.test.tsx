@@ -14,13 +14,22 @@ import {
 import {
   StripeOnrampProvider,
   createOnramp,
+  useAttachKycInfo,
   useAuthenticateUserWithToken,
   useAuthorizeLink,
+  useFulfillKycRequirements,
   useHasLinkAccount,
   useLogOut,
   useOnramp,
+  usePresentKycInfoVerification,
+  usePresentTermsAndConditionsIfNeeded,
+  usePresentTermsOfServiceIfNeeded,
+  usePresentUserAttestation,
   useRegisterLinkUser,
+  useRetrieveMissingIdentifiers,
+  useSubmitIdentifiers,
   useUpdatePhoneNumber,
+  useVerifyIdentity,
 } from '../src';
 
 jest.mock('@stripe/react-native-core', () => {
@@ -45,6 +54,15 @@ const native = {
   registerLinkUser: jest.fn(),
   updatePhoneNumber: jest.fn(),
   logout: jest.fn(),
+  attachKycInfo: jest.fn(),
+  presentKycInfoVerification: jest.fn(),
+  presentUserAttestation: jest.fn(),
+  verifyIdentity: jest.fn(),
+  retrieveMissingIdentifiers: jest.fn(),
+  submitIdentifiers: jest.fn(),
+  fulfillKycRequirements: jest.fn(),
+  presentTermsAndConditionsIfNeeded: jest.fn(),
+  presentTermsOfServiceIfNeeded: jest.fn(),
 };
 
 function client(): StripeClient {
@@ -70,6 +88,29 @@ beforeEach(() => {
   native.registerLinkUser.mockResolvedValue({ customerId: 'cus_reg' });
   native.updatePhoneNumber.mockResolvedValue({});
   native.logout.mockResolvedValue({});
+  native.attachKycInfo.mockResolvedValue({});
+  native.presentKycInfoVerification.mockResolvedValue({ status: 'Confirmed' });
+  native.presentUserAttestation.mockResolvedValue({ status: 'Confirmed' });
+  native.verifyIdentity.mockResolvedValue({});
+  native.retrieveMissingIdentifiers.mockResolvedValue({
+    identifiers: [],
+    alternatives: [],
+    carfTinRequired: false,
+  });
+  native.submitIdentifiers.mockResolvedValue({
+    completed: true,
+    identifiers: [],
+    alternatives: [],
+    carfTinRequired: false,
+    invalidIdentifiers: [],
+  });
+  native.fulfillKycRequirements.mockResolvedValue({ status: 'NotRequired' });
+  native.presentTermsAndConditionsIfNeeded.mockResolvedValue({
+    status: 'NotRequired',
+  });
+  native.presentTermsOfServiceIfNeeded.mockResolvedValue({
+    status: 'Accepted',
+  });
   jest.spyOn(TurboModuleRegistry, 'get').mockImplementation(((name: string) => {
     if (name === 'OnrampSdk') {
       return native;
@@ -484,6 +525,292 @@ describe('lookup and action hooks', () => {
     });
     expect(native.onrampAuthorize).not.toHaveBeenCalled();
     expect(result.current.status).toBe('error');
+  });
+});
+
+const authError = {
+  error: {
+    code: 'Failed',
+    message: 'expired',
+    stripeErrorCode: 'consumer_session_expired',
+  },
+};
+
+describe('kyc hooks', () => {
+  it('runs each KYC hook and retries once after an auth error', async () => {
+    native.attachKycInfo
+      .mockResolvedValueOnce(authError)
+      .mockResolvedValueOnce({});
+    native.presentKycInfoVerification
+      .mockResolvedValueOnce(authError)
+      .mockResolvedValueOnce({ status: 'UpdateAddress' })
+      .mockResolvedValueOnce({ status: 'Confirmed' });
+    native.presentUserAttestation
+      .mockResolvedValueOnce(authError)
+      .mockResolvedValueOnce({ status: 'Confirmed' });
+    native.verifyIdentity
+      .mockResolvedValueOnce(authError)
+      .mockResolvedValueOnce({});
+    native.retrieveMissingIdentifiers
+      .mockResolvedValueOnce(authError)
+      .mockResolvedValue({
+        identifiers: [],
+        alternatives: [],
+        carfTinRequired: false,
+      });
+    native.submitIdentifiers
+      .mockResolvedValueOnce(authError)
+      .mockResolvedValueOnce({
+        completed: true,
+        identifiers: [],
+        alternatives: [],
+        carfTinRequired: false,
+        invalidIdentifiers: [],
+      });
+    native.fulfillKycRequirements
+      .mockResolvedValueOnce(authError)
+      .mockResolvedValueOnce({ status: 'Submitted' });
+    native.presentTermsAndConditionsIfNeeded
+      .mockResolvedValueOnce(authError)
+      .mockResolvedValueOnce({ status: 'Accepted' });
+    native.presentTermsOfServiceIfNeeded
+      .mockResolvedValueOnce(authError)
+      .mockResolvedValueOnce({ status: 'NotRequired' });
+
+    const { result } = renderHook(
+      () => ({
+        kyc: useAttachKycInfo({
+          getKycInfo: async () => ({
+            firstName: 'Jane',
+            address: { city: 'New York', country: 'US', line1: '' },
+          }),
+        }),
+        verify: usePresentKycInfoVerification(),
+        attestation: usePresentUserAttestation(),
+        identity: useVerifyIdentity(),
+        missing: useRetrieveMissingIdentifiers(),
+        submit: useSubmitIdentifiers({
+          getIdentifiers: async () => [{ type: 'itin', value: '000000000' }],
+        }),
+        fulfill: useFulfillKycRequirements(),
+        terms: usePresentTermsAndConditionsIfNeeded(),
+        tos: usePresentTermsOfServiceIfNeeded(),
+      }),
+      { wrapper }
+    );
+
+    await waitFor(() => expect(result.current.kyc.canSubmit).toBe(true));
+    await waitFor(() => expect(result.current.missing.status).toBe('ready'));
+
+    await act(async () => {
+      await result.current.kyc.submit();
+    });
+    expect(result.current.kyc.status).toBe('completed');
+    expect(native.attachKycInfo).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      await result.current.verify.present();
+    });
+    expect(result.current.verify.result?.status).toBe('updateAddress');
+    const pending = result.current.verify.result;
+    if (pending?.status !== 'updateAddress') {
+      throw new Error('expected updateAddress');
+    }
+    await act(async () => {
+      await pending.updateAddress({
+        city: 'New York',
+        country: 'US',
+        postalCode: '10001',
+      });
+    });
+    expect(result.current.verify.result?.status).toBe('confirmed');
+    expect(native.presentKycInfoVerification).toHaveBeenLastCalledWith({
+      city: 'New York',
+      country: 'US',
+      postalCode: '10001',
+    });
+
+    await act(async () => {
+      await result.current.attestation.present();
+    });
+    expect(result.current.attestation.status).toBe('completed');
+    await act(async () => {
+      await result.current.identity.present();
+    });
+    expect(result.current.identity.status).toBe('completed');
+    await act(async () => {
+      await result.current.submit.submit();
+    });
+    expect(result.current.submit.result?.completed).toBe(true);
+    await act(async () => {
+      await result.current.fulfill.present();
+    });
+    expect(result.current.fulfill.result).toEqual({ status: 'submitted' });
+    await act(async () => {
+      await result.current.terms.present();
+    });
+    expect(result.current.terms.result).toEqual({ status: 'accepted' });
+    await act(async () => {
+      await result.current.tos.present();
+    });
+    expect(result.current.tos.result).toEqual({ status: 'notRequired' });
+    expect(native.presentKycInfoVerification).toHaveBeenCalledTimes(3);
+    expect(native.presentUserAttestation).toHaveBeenCalledTimes(2);
+    expect(native.verifyIdentity).toHaveBeenCalledTimes(2);
+    expect(native.retrieveMissingIdentifiers).toHaveBeenCalledTimes(2);
+    expect(native.submitIdentifiers).toHaveBeenCalledTimes(2);
+    expect(native.fulfillKycRequirements).toHaveBeenCalledTimes(2);
+    expect(native.presentTermsAndConditionsIfNeeded).toHaveBeenCalledTimes(2);
+    expect(native.presentTermsOfServiceIfNeeded).toHaveBeenCalledTimes(2);
+    expect(native.onrampAuthorize).toHaveBeenCalled();
+  });
+
+  it('loads missing identifiers on demand and stays idle when disabled', async () => {
+    const { result } = renderHook(
+      () => ({
+        onramp: useOnramp(),
+        missing: useRetrieveMissingIdentifiers({ enabled: false }),
+      }),
+      { wrapper }
+    );
+    expect(result.current.missing.status).toBe('idle');
+    await waitFor(() => expect(result.current.onramp.status).toBe('ready'));
+    expect(native.retrieveMissingIdentifiers).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.missing.canLoad).toBe(true));
+    await act(async () => {
+      await expect(result.current.missing.load()).resolves.toEqual({
+        identifiers: [],
+        alternatives: [],
+        carfTinRequired: false,
+      });
+    });
+    expect(native.retrieveMissingIdentifiers).toHaveBeenCalledTimes(1);
+    expect(result.current.missing.status).toBe('ready');
+  });
+
+  it('stops missing-identifier retry when refresh is denied', async () => {
+    native.retrieveMissingIdentifiers.mockResolvedValue(authError);
+    native.onrampAuthorize.mockResolvedValue({ status: 'Denied' });
+    const { result } = renderHook(() => useRetrieveMissingIdentifiers(), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.status).toBe('error'));
+    expect(native.retrieveMissingIdentifiers).toHaveBeenCalledTimes(1);
+    expect(native.onrampAuthorize).toHaveBeenCalled();
+  });
+
+  it('retries an attach hook only once when auth keeps failing', async () => {
+    native.attachKycInfo.mockResolvedValue(authError);
+    const { result } = renderHook(
+      () =>
+        useAttachKycInfo({
+          getKycInfo: async () => ({ firstName: 'Jane' }),
+        }),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.canSubmit).toBe(true));
+    await act(async () => {
+      await expect(result.current.submit()).rejects.toMatchObject({
+        message: 'expired',
+      });
+    });
+    expect(native.attachKycInfo).toHaveBeenCalledTimes(2);
+    expect(native.onrampAuthorize).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe('error');
+  });
+
+  it('sends the new address again when its update is retried', async () => {
+    const address = { city: 'New York', country: 'US', postalCode: '10001' };
+    native.presentKycInfoVerification
+      .mockResolvedValueOnce({ status: 'UpdateAddress' })
+      .mockResolvedValueOnce(authError)
+      .mockResolvedValueOnce({ status: 'Confirmed' });
+    const { result } = renderHook(() => usePresentKycInfoVerification(), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.canPresent).toBe(true));
+    await act(async () => {
+      await result.current.present();
+    });
+    const pending = result.current.result;
+    if (pending?.status !== 'updateAddress') {
+      throw new Error('expected updateAddress');
+    }
+    await act(async () => {
+      await pending.updateAddress(address);
+    });
+    expect(native.presentKycInfoVerification.mock.calls).toEqual([
+      [null],
+      [address],
+      [address],
+    ]);
+    expect(result.current.result?.status).toBe('confirmed');
+  });
+
+  it('retries missing identifiers only once when auth keeps failing', async () => {
+    native.retrieveMissingIdentifiers.mockResolvedValue(authError);
+    const { result } = renderHook(() => useRetrieveMissingIdentifiers(), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.status).toBe('error'));
+    expect(native.retrieveMissingIdentifiers).toHaveBeenCalledTimes(2);
+    expect(native.onrampAuthorize).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry missing identifiers when retry is false', async () => {
+    native.retrieveMissingIdentifiers.mockResolvedValue(authError);
+    const { result } = renderHook(
+      () => useRetrieveMissingIdentifiers({ retry: false }),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.status).toBe('error'));
+    expect(native.retrieveMissingIdentifiers).toHaveBeenCalledTimes(1);
+    expect(native.onrampAuthorize).not.toHaveBeenCalled();
+  });
+
+  it('throws when missing identifiers load before the session is ready', async () => {
+    const { result } = renderHook(() => useRetrieveMissingIdentifiers());
+    await act(async () => {
+      await expect(result.current.load()).rejects.toMatchObject({
+        message: 'Onramp is not ready.',
+      });
+    });
+  });
+
+  it('stays idle when a disabled lookup loads before the session is ready', async () => {
+    const { result } = renderHook(() =>
+      useRetrieveMissingIdentifiers({ enabled: false })
+    );
+    expect(result.current.status).toBe('idle');
+    await act(async () => {
+      await expect(result.current.load()).rejects.toMatchObject({
+        message: 'Onramp is not ready.',
+      });
+    });
+    expect(result.current.status).toBe('idle');
+  });
+
+  it('reloads missing identifiers', async () => {
+    const { result } = renderHook(() => useRetrieveMissingIdentifiers(), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    native.retrieveMissingIdentifiers.mockResolvedValueOnce({
+      identifiers: [{ type: 'itin', regulation: 'eu_mica' }],
+      alternatives: [],
+      carfTinRequired: true,
+    });
+    await act(async () => {
+      await result.current.reload();
+    });
+    expect(result.current.requirements?.carfTinRequired).toBe(true);
+    await act(async () => {
+      await expect(result.current.load()).resolves.toEqual({
+        identifiers: [],
+        alternatives: [],
+        carfTinRequired: false,
+      });
+    });
   });
 });
 

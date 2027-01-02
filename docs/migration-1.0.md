@@ -139,6 +139,8 @@ Calls from `@stripe/stripe-react-native` use the process client. `client.createR
 
 `createOnramp` from `@stripe/react-native-onramp` runs on the client passed in and does not install that client. Root `useOnramp` still uses the installed client. On Android, Onramp uses that client's publishable key and fails with `stripeErrorCode: 'client_mismatch'` when the client has a `stripeAccountId`. On iOS, `authenticateUserWithToken` still uses the installed client.
 
+The same package exports `attachKycInfo`, `presentKycInfoVerification`, `presentUserAttestation`, `verifyIdentity`, `retrieveMissingIdentifiers`, `submitIdentifiers`, `fulfillKycRequirements`, `presentTermsAndConditionsIfNeeded`, and `presentTermsOfServiceIfNeeded`, each with a hook. Results use camelCase status strings. Cancel and failure throw `StripeError`; root returned `{ error }`. `presentKycInfoVerification` takes only the session; when the result is `updateAddress`, call `result.updateAddress`. Root `useOnramp` still returns the previous result shapes.
+
 ### Which client each API uses
 
 Native Stripe has one process client. `@stripe/stripe-react-native` APIs run on that client. `client.createRadarSession()` is the core call that takes a client on the native bridge: JavaScript passes `resolveClientArgs(client)`, and native creates the session on that client. When no client is passed, or the passed client matches the process client, native uses the process client. The call does not install the client.

@@ -5,15 +5,24 @@ import {
   type StripeClient,
 } from '@stripe/react-native-core';
 import {
+  attachKycInfo,
   authenticateUserWithToken,
   authorize,
   createOnramp,
+  fulfillKycRequirements,
   hasLinkAccount,
   isAuthError,
   logOut,
+  presentKycInfoVerification,
+  presentTermsAndConditionsIfNeeded,
+  presentTermsOfServiceIfNeeded,
+  presentUserAttestation,
   refreshLinkAuth,
   registerLinkUser,
+  retrieveMissingIdentifiers,
+  submitIdentifiers,
   updatePhoneNumber,
+  verifyIdentity,
   withLinkAuthRetry,
 } from '../src';
 
@@ -28,6 +37,15 @@ const native = {
   registerLinkUser: jest.fn(),
   updatePhoneNumber: jest.fn(),
   logout: jest.fn(),
+  attachKycInfo: jest.fn(),
+  presentKycInfoVerification: jest.fn(),
+  presentUserAttestation: jest.fn(),
+  verifyIdentity: jest.fn(),
+  retrieveMissingIdentifiers: jest.fn(),
+  submitIdentifiers: jest.fn(),
+  fulfillKycRequirements: jest.fn(),
+  presentTermsAndConditionsIfNeeded: jest.fn(),
+  presentTermsOfServiceIfNeeded: jest.fn(),
 };
 
 function client(publishableKey = 'pk_test_onramp'): StripeClient {
@@ -52,6 +70,34 @@ beforeEach(() => {
   native.registerLinkUser.mockResolvedValue({ customerId: 'cus_new' });
   native.updatePhoneNumber.mockResolvedValue({});
   native.logout.mockResolvedValue({});
+  native.attachKycInfo.mockResolvedValue({});
+  native.presentKycInfoVerification.mockResolvedValue({ status: 'Confirmed' });
+  native.presentUserAttestation.mockResolvedValue({ status: 'Confirmed' });
+  native.verifyIdentity.mockResolvedValue({});
+  native.retrieveMissingIdentifiers.mockResolvedValue({
+    identifiers: [{ type: 'itin', regulation: 'eu_mica' }],
+    alternatives: [
+      {
+        originalMissingIdentifiers: ['itin'],
+        alternativeMissingIdentifiers: ['passport'],
+      },
+    ],
+    carfTinRequired: true,
+  });
+  native.submitIdentifiers.mockResolvedValue({
+    completed: false,
+    identifiers: [{ type: 'itin', regulation: 'eu_carf' }],
+    alternatives: [],
+    carfTinRequired: false,
+    invalidIdentifiers: ['itin'],
+  });
+  native.fulfillKycRequirements.mockResolvedValue({ status: 'Submitted' });
+  native.presentTermsAndConditionsIfNeeded.mockResolvedValue({
+    status: 'Accepted',
+  });
+  native.presentTermsOfServiceIfNeeded.mockResolvedValue({
+    status: 'NotRequired',
+  });
   jest.spyOn(TurboModuleRegistry, 'get').mockImplementation(((name: string) => {
     if (name === 'OnrampSdk') {
       return native;
@@ -267,6 +313,227 @@ describe('session calls', () => {
     const other = jest.fn().mockRejectedValue(new FailedError('nope'));
     await expect(withLinkAuthRetry(session, other)).rejects.toMatchObject({
       message: 'nope',
+    });
+  });
+});
+
+const requirements = {
+  identifiers: [{ type: 'itin', regulation: 'eu_mica' as const }],
+  alternatives: [
+    {
+      originalMissingIdentifiers: ['itin'],
+      alternativeMissingIdentifiers: ['passport'],
+    },
+  ],
+  carfTinRequired: true,
+};
+
+describe('kyc calls', () => {
+  it('maps each KYC result and keeps a partial address', async () => {
+    const session = await createOnramp(client(), options);
+    const kycInfo = {
+      firstName: 'Jane',
+      lastName: 'Doe',
+      address: {
+        city: 'New York',
+        country: 'US',
+        line1: '',
+        line2: undefined,
+        postalCode: '10001',
+      },
+    };
+    await expect(attachKycInfo(session, kycInfo)).resolves.toBeUndefined();
+    expect(native.attachKycInfo).toHaveBeenCalledWith(kycInfo);
+
+    await expect(presentKycInfoVerification(session)).resolves.toEqual({
+      status: 'confirmed',
+    });
+    expect(native.presentKycInfoVerification).toHaveBeenCalledWith(null);
+
+    native.presentKycInfoVerification
+      .mockResolvedValueOnce({ status: 'UpdateAddress' })
+      .mockResolvedValueOnce({ status: 'Confirmed' });
+    const pending = await presentKycInfoVerification(session);
+    expect(pending.status).toBe('updateAddress');
+    if (pending.status !== 'updateAddress') {
+      throw new Error('expected updateAddress');
+    }
+    await expect(
+      pending.updateAddress({
+        city: 'New York',
+        country: 'US',
+        line1: '',
+        postalCode: '10001',
+      })
+    ).resolves.toEqual({ status: 'confirmed' });
+    expect(native.presentKycInfoVerification).toHaveBeenLastCalledWith({
+      city: 'New York',
+      country: 'US',
+      line1: '',
+      postalCode: '10001',
+    });
+
+    await expect(presentUserAttestation(session)).resolves.toBeUndefined();
+    await expect(verifyIdentity(session)).resolves.toBeUndefined();
+    await expect(retrieveMissingIdentifiers(session)).resolves.toEqual(
+      requirements
+    );
+    await expect(
+      submitIdentifiers(session, [{ type: 'itin', value: '000000000' }])
+    ).resolves.toEqual({
+      completed: false,
+      identifiers: [{ type: 'itin', regulation: 'eu_carf' }],
+      alternatives: [],
+      carfTinRequired: false,
+      invalidIdentifiers: ['itin'],
+    });
+
+    await expect(fulfillKycRequirements(session)).resolves.toEqual({
+      status: 'submitted',
+    });
+    native.fulfillKycRequirements.mockResolvedValueOnce({
+      status: 'PendingVerification',
+    });
+    await expect(fulfillKycRequirements(session)).resolves.toEqual({
+      status: 'pendingVerification',
+    });
+    native.fulfillKycRequirements.mockResolvedValueOnce({
+      status: 'NotRequired',
+    });
+    await expect(fulfillKycRequirements(session)).resolves.toEqual({
+      status: 'notRequired',
+    });
+
+    await expect(presentTermsAndConditionsIfNeeded(session)).resolves.toEqual({
+      status: 'accepted',
+    });
+    native.presentTermsAndConditionsIfNeeded.mockResolvedValueOnce({
+      status: 'NotRequired',
+    });
+    await expect(presentTermsAndConditionsIfNeeded(session)).resolves.toEqual({
+      status: 'notRequired',
+    });
+    await expect(presentTermsOfServiceIfNeeded(session)).resolves.toEqual({
+      status: 'notRequired',
+    });
+    native.presentTermsOfServiceIfNeeded.mockResolvedValueOnce({
+      status: 'Accepted',
+    });
+    await expect(presentTermsOfServiceIfNeeded(session)).resolves.toEqual({
+      status: 'accepted',
+    });
+  });
+
+  it('throws native KYC errors and unexpected shapes', async () => {
+    const session = await createOnramp(client(), options);
+    native.attachKycInfo.mockResolvedValueOnce({
+      error: { code: 'Failed', message: 'kyc failed' },
+    });
+    await expect(
+      attachKycInfo(session, { firstName: 'Jane' })
+    ).rejects.toMatchObject({ message: 'kyc failed' });
+    native.attachKycInfo.mockRejectedValueOnce(new Error('attach boom'));
+    await expect(
+      attachKycInfo(session, { firstName: 'Jane' })
+    ).rejects.toMatchObject({ message: 'attach boom' });
+
+    native.presentKycInfoVerification.mockResolvedValueOnce({
+      error: { code: 'Canceled', message: 'cancelled' },
+    });
+    await expect(presentKycInfoVerification(session)).rejects.toMatchObject({
+      message: 'cancelled',
+    });
+    native.presentKycInfoVerification.mockResolvedValueOnce({ status: 'Nope' });
+    await expect(presentKycInfoVerification(session)).rejects.toMatchObject({
+      message: 'The operation failed for an unknown reason',
+    });
+
+    native.presentUserAttestation.mockResolvedValueOnce({ status: 'Nope' });
+    await expect(presentUserAttestation(session)).rejects.toMatchObject({
+      message: 'The operation failed for an unknown reason',
+    });
+    native.verifyIdentity.mockResolvedValueOnce({
+      error: { code: 'Canceled', message: 'id cancelled' },
+    });
+    await expect(verifyIdentity(session)).rejects.toMatchObject({
+      message: 'id cancelled',
+    });
+
+    native.retrieveMissingIdentifiers.mockResolvedValueOnce({});
+    await expect(retrieveMissingIdentifiers(session)).rejects.toMatchObject({
+      message: 'The operation failed for an unknown reason',
+    });
+    native.retrieveMissingIdentifiers.mockResolvedValueOnce({
+      identifiers: [{ type: 1, regulation: 'eu_mica' }],
+      alternatives: [],
+      carfTinRequired: false,
+    });
+    await expect(retrieveMissingIdentifiers(session)).rejects.toMatchObject({
+      message: 'The operation failed for an unknown reason',
+    });
+    native.retrieveMissingIdentifiers.mockResolvedValueOnce({
+      identifiers: [],
+      alternatives: [{ originalMissingIdentifiers: [1] }],
+      carfTinRequired: false,
+    });
+    await expect(retrieveMissingIdentifiers(session)).rejects.toMatchObject({
+      message: 'The operation failed for an unknown reason',
+    });
+    native.retrieveMissingIdentifiers.mockResolvedValueOnce({
+      identifiers: [],
+      alternatives: 'nope',
+      carfTinRequired: false,
+    });
+    await expect(retrieveMissingIdentifiers(session)).rejects.toMatchObject({
+      message: 'The operation failed for an unknown reason',
+    });
+
+    native.submitIdentifiers.mockResolvedValueOnce({
+      completed: true,
+      identifiers: [],
+      alternatives: [],
+      carfTinRequired: false,
+    });
+    await expect(submitIdentifiers(session, [])).rejects.toMatchObject({
+      message: 'The operation failed for an unknown reason',
+    });
+    native.submitIdentifiers.mockResolvedValueOnce({
+      identifiers: [],
+      alternatives: [],
+      carfTinRequired: false,
+      invalidIdentifiers: [],
+    });
+    await expect(submitIdentifiers(session, [])).rejects.toMatchObject({
+      message: 'The operation failed for an unknown reason',
+    });
+
+    native.fulfillKycRequirements.mockResolvedValueOnce({ status: 'Nope' });
+    await expect(fulfillKycRequirements(session)).rejects.toMatchObject({
+      message: 'The operation failed for an unknown reason',
+    });
+    native.presentTermsAndConditionsIfNeeded.mockResolvedValueOnce({
+      status: 'Nope',
+    });
+    await expect(
+      presentTermsAndConditionsIfNeeded(session)
+    ).rejects.toMatchObject({
+      message: 'The operation failed for an unknown reason',
+    });
+    native.presentTermsOfServiceIfNeeded.mockRejectedValueOnce(
+      new Error('terms boom')
+    );
+    await expect(presentTermsOfServiceIfNeeded(session)).rejects.toMatchObject({
+      message: 'terms boom',
+    });
+  });
+
+  it('throws when a KYC call runs on a destroyed session', async () => {
+    const session = await createOnramp(client(), options);
+    await session.destroy();
+    await expect(
+      attachKycInfo(session, { firstName: 'Jane' })
+    ).rejects.toMatchObject({
+      message: 'This Onramp session was destroyed.',
     });
   });
 });
