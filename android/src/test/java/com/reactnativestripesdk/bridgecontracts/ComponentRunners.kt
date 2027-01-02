@@ -288,6 +288,10 @@ internal object ComponentRunners {
     if (!appearanceMaps) {
       return BridgeObservation(roots = mapOf("events" to mapOf("onErrorAction" to addressSheetErrorWhenShown(fixture))))
     }
+    val client = fixture.map("client")
+    if (client != null && client.getString("publishableKey").isNullOrEmpty()) {
+      return BridgeObservation(roots = mapOf("events" to mapOf("onErrorAction" to addressSheetErrorWhenShown(fixture))))
+    }
     val details = AddressSheetView.buildAddressDetails(requireNotNull(fixture.map("defaultValues")))
     return BridgeObservation(
       roots =
@@ -354,6 +358,7 @@ internal object ComponentRunners {
     val view = AddressSheetView(recordingContext(dispatcher, activity))
     val manager = com.reactnativestripesdk.addresssheet.AddressSheetViewManager()
     fixture.map("appearance")?.let { manager.setAppearance(view, DynamicFromObject(it)) }
+    fixture.map("client")?.let { manager.setClient(view, DynamicFromObject(it)) }
     manager.setVisible(view, true)
     view.onAfterUpdateTransaction()
     shadowOf(Looper.getMainLooper()).idle()

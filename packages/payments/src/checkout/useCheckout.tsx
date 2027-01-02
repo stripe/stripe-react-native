@@ -45,7 +45,7 @@ export type UseCheckoutStatus =
 export type UseCheckoutOptions = {
   /** Loads the Checkout Session client secret and its configuration. */
   getConfiguration: () => Promise<CreateCheckoutOptions>;
-  /** Pass the installed client. Defaults to the client from `StripeClientProvider`. */
+  /** Defaults to the client from `StripeClientProvider`. */
   client?: StripeClient;
   enabled?: boolean;
 };
@@ -102,10 +102,12 @@ function hookStatus(
 
 /**
  * Preview. Loads a Checkout Session and exposes a ready-to-use controller.
- * Creating Checkout does not install the client. Pass the installed client.
- * The native Checkout methods do not take a per-call client yet, so Checkout
- * runs on the installed client: mount a root `StripeClientProvider` or call
- * `installStripeClient` first. `enabled: false` leaves `status` at `idle`.
+ * Creating Checkout does not install the client. Checkout runs on the client
+ * passed in, or on the client from `StripeClientProvider`. On iOS that is the
+ * call's client. On Android a client that differs from the installed one fails
+ * with `stripeErrorCode: 'client_mismatch'`. On Android, if that happens after
+ * the provider's client changes, call `reload()`. `enabled: false` leaves `status`
+ * at `idle`.
  * Call `reload` after the cart or the client secret changes. Changing
  * `getConfiguration` does not reload automatically.
  *

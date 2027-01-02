@@ -158,6 +158,93 @@ class PaymentMethodMessagingElementViewManagerTest {
   }
 
   @Test
+  fun setConfiguration_DifferentClient_ReportsClientMismatchWithoutConfiguring() {
+    val application = RuntimeEnvironment.getApplication()
+    com.reactnativestripe.core.StripeClientHolder.install(
+      application,
+      com.stripe.android.Stripe(application, "pk_test_messaging_installed"),
+      "pk_test_messaging_installed",
+      null,
+    )
+    val manager = PaymentMethodMessagingElementViewManager()
+    val fixture = messagingElementFixture(viewTag = 306, vendPaymentsModule = true)
+    val module = fixture.paymentsModule!!
+    module.bindInstalledClient()
+    try {
+      manager.setConfiguration(
+        fixture.view,
+        DynamicFromObject(
+          readableMapOf(
+            "amount" to 1000,
+            "currency" to "usd",
+            "client" to readableMapOf("publishableKey" to "pk_test_messaging_other"),
+          ),
+        ),
+      )
+      assertNull(fixture.view.latestElementConfig)
+      val result = requireNotNull(captureConfigureResult(fixture.dispatcher))
+      assertEquals("failed", result.getString("status"))
+      assertEquals("client_mismatch", result.getString("stripeErrorCode"))
+    } finally {
+      module.invalidate()
+      fixture.close()
+      com.reactnativestripe.core.StripeClientHolder.clear()
+    }
+  }
+
+  @Test
+  fun setConfiguration_InstalledClient_Configures() {
+    val application = RuntimeEnvironment.getApplication()
+    com.reactnativestripe.core.StripeClientHolder.install(
+      application,
+      com.stripe.android.Stripe(application, "pk_test_messaging_installed"),
+      "pk_test_messaging_installed",
+      null,
+    )
+    val manager = PaymentMethodMessagingElementViewManager()
+    val fixture = messagingElementFixture(viewTag = 308, vendPaymentsModule = true)
+    val module = fixture.paymentsModule!!
+    module.bindInstalledClient()
+    try {
+      manager.setConfiguration(
+        fixture.view,
+        DynamicFromObject(
+          readableMapOf(
+            "amount" to 1000,
+            "currency" to "usd",
+            "client" to readableMapOf("publishableKey" to "pk_test_messaging_installed"),
+          ),
+        ),
+      )
+      assertTrue(fixture.view.latestElementConfig != null)
+    } finally {
+      module.invalidate()
+      fixture.close()
+      com.reactnativestripe.core.StripeClientHolder.clear()
+    }
+  }
+
+  @Test
+  fun setConfiguration_NoClient_ConfiguresAsBefore() {
+    val manager = PaymentMethodMessagingElementViewManager()
+    val fixture = messagingElementFixture(viewTag = 307)
+    try {
+      manager.setConfiguration(
+        fixture.view,
+        DynamicFromObject(
+          readableMapOf(
+            "amount" to 1000,
+            "currency" to "usd",
+          ),
+        ),
+      )
+      assertTrue(fixture.view.latestElementConfig != null)
+    } finally {
+      fixture.close()
+    }
+  }
+
+  @Test
   fun getExportedCustomDirectEventTypeConstants_RegistersConfigureAndHeightEvents() {
     val manager = PaymentMethodMessagingElementViewManager()
 
@@ -202,23 +289,51 @@ class PaymentMethodMessagingElementViewManagerTest {
     val view: RecordingPaymentMethodMessagingElementView,
     val dispatcher: EventDispatcher,
     private val bridgeContext: BridgeReactContext,
+    val paymentsModule: StripePaymentsModule?,
   ) {
     fun close() {
       bridgeContext.destroy()
     }
   }
 
-  private fun messagingElementFixture(viewTag: Int): MessagingElementFixture {
+  private fun messagingElementFixture(
+    viewTag: Int,
+    vendPaymentsModule: Boolean = false,
+  ): MessagingElementFixture {
     val app = RuntimeEnvironment.getApplication()
     DisplayMetricsHolder.initDisplayMetricsIfNotInitialized(app)
-    val bridgeContext = BridgeReactContext(app)
+    lateinit var module: StripePaymentsModule
+    val bridgeContext =
+      if (vendPaymentsModule) {
+        object : BridgeReactContext(app) {
+          override fun <T : com.facebook.react.bridge.NativeModule> getNativeModule(
+            nativeModuleClass: Class<T>,
+          ): T? {
+            if (nativeModuleClass == StripePaymentsModule::class.java) {
+              @Suppress("UNCHECKED_CAST")
+              return module as T
+            }
+            return super.getNativeModule(nativeModuleClass)
+          }
+        }
+      } else {
+        BridgeReactContext(app)
+      }
+    if (vendPaymentsModule) {
+      module = StripePaymentsModule(bridgeContext)
+    }
     val themed =
       ContextThemeWrapper(app, com.google.android.material.R.style.Theme_MaterialComponents_Light)
     val themedContext = ThemedReactContext(bridgeContext, themed, null, -1)
     val dispatcher = mock(EventDispatcher::class.java)
     val view = RecordingPaymentMethodMessagingElementView(themedContext, dispatcher)
     view.id = viewTag
-    return MessagingElementFixture(view, dispatcher, bridgeContext)
+    return MessagingElementFixture(
+      view,
+      dispatcher,
+      bridgeContext,
+      if (vendPaymentsModule) module else null,
+    )
   }
 
   private fun captureConfigureResult(dispatcher: EventDispatcher): com.facebook.react.bridge.ReadableMap? {

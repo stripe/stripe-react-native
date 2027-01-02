@@ -27,7 +27,15 @@ type OnSubmitActionEvent = Readonly<{
   result: UnsafeMixed<CollectAddressResult>;
 }>;
 
+type NativeCallClient = Readonly<{
+  publishableKey: string;
+  stripeAccountId?: string;
+  merchantIdentifier?: string;
+  urlScheme?: string;
+}>;
+
 export interface NativeProps extends ViewProps {
+  client?: UnsafeMixed<NativeCallClient>;
   visible: boolean;
   presentationStyle?: CodegenTypes.WithDefault<string, 'popover'>;
   animationStyle?: CodegenTypes.WithDefault<string, 'slide'>;

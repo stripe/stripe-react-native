@@ -149,6 +149,23 @@ public class PaymentMethodMessagingElementContainerView: UIView, UIGestureRecogn
             configuration.appearance = appearance
         }
 
+        if let client = config["client"] as? NSDictionary {
+            var callError: [AnyHashable: Any]?
+            guard let apiClient = StripeSdkImpl.shared.apiClientForCall(client, resolve: { result in
+                callError = result as? [AnyHashable: Any]
+            }) else {
+                let error = callError?["error"] as? [AnyHashable: Any]
+                emitConfigureResult(
+                    status: "failed",
+                    message: error?["message"] as? String,
+                    code: error?["code"] as? String,
+                    stripeErrorCode: error?["stripeErrorCode"] as? String
+                )
+                return
+            }
+            configuration.apiClient = apiClient
+        }
+
         var height: CGFloat? = 0
 
         pendingCreateTask = Task { @MainActor in
@@ -182,13 +199,21 @@ public class PaymentMethodMessagingElementContainerView: UIView, UIGestureRecogn
         }
     }
 
-    private func emitConfigureResult(status: String, message: String? = nil, code: String? = nil) {
+    private func emitConfigureResult(
+        status: String,
+        message: String? = nil,
+        code: String? = nil,
+        stripeErrorCode: String? = nil
+    ) {
         var payload: [String: Any] = ["status": status]
         if let message = message {
             payload["message"] = message
         }
         if let code = code {
             payload["code"] = code
+        }
+        if let stripeErrorCode = stripeErrorCode {
+            payload["stripeErrorCode"] = stripeErrorCode
         }
         onConfigureResult?(["result": payloadWithViewTag(payload)])
     }

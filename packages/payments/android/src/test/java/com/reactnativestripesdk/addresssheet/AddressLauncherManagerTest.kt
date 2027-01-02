@@ -104,6 +104,7 @@ class AddressLauncherManagerTest {
           null,
           emptySet(),
           null,
+          null,
         ) { callbackError, _ ->
           error = callbackError
         }
@@ -136,6 +137,13 @@ class AddressLauncherManagerTest {
   }
 
   @Test
+  fun presentUsesTheCallPublishableKeyAndIgnoresTheInstalledKey() {
+    val context = RuntimeEnvironment.getApplication()
+    StripeClientHolder.install(context, mock(Stripe::class.java), "pk_installed", "acct_installed")
+    presentAndAssertKey("pk_call", callPublishableKey = "pk_call")
+  }
+
+  @Test
   fun presentUsesTheSecondInstalledKeyAfterAClientSwitch() {
     val context = RuntimeEnvironment.getApplication()
     StripeClientHolder.install(context, mock(Stripe::class.java), "pk_a", "acct_a")
@@ -147,7 +155,10 @@ class AddressLauncherManagerTest {
     presentAndAssertKey("pk_b")
   }
 
-  private fun presentAndAssertKey(expectedKey: String) {
+  private fun presentAndAssertKey(
+    expectedKey: String,
+    callPublishableKey: String? = null,
+  ) {
     val activityController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
     val reactContext = BridgeReactContext(RuntimeEnvironment.getApplication())
     reactContext.onHostResume(activityController.get())
@@ -163,6 +174,7 @@ class AddressLauncherManagerTest {
           null,
           emptySet(),
           null,
+          callPublishableKey,
         ) { callbackError, _ ->
           error = callbackError
         }

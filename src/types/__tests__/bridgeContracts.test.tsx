@@ -28,8 +28,11 @@ import { AuBECSDebitForm } from '../../components/AuBECSDebitForm';
 import { NativeAuBECSDebitForm } from '@stripe/react-native-payments';
 import { PaymentMethodMessagingElement } from '../../components/PaymentMethodMessagingElement';
 import { NativePaymentMethodMessagingElement } from '@stripe/react-native-payments';
-import { AddressSheet } from '../../components/AddressSheet';
-import { NativeAddressSheet } from '@stripe/react-native-payments';
+import { AddressSheet as RootAddressSheet } from '../../components/AddressSheet';
+import {
+  AddressSheet as PaymentsAddressSheet,
+  NativeAddressSheet,
+} from '@stripe/react-native-payments';
 import { PlatformPayButton } from '../../components/PlatformPayButton';
 import { NativeApplePayButton } from '@stripe/react-native-payments';
 import { AddToWalletButton } from '../../components/AddToWalletButton';
@@ -462,7 +465,7 @@ function renderedProps(
   return { mock, args: [] };
 }
 
-/** A null per-call client is omitted: these components do not forward one yet. */
+/** A null per-call client is omitted. */
 function comparedInput(input: Record<string, any>) {
   if (!('client' in input) || input.client != null) return input;
   const rest = { ...input };
@@ -498,18 +501,26 @@ function componentAdapters(): typeof adapters {
         onStateChange: jest.fn(),
       })
     ),
-    'component:AddressSheetView': component(
-      AddressSheet,
-      NativeAddressSheet,
-      ({ appearance, defaultValues, additionalFields }) => ({
+    'component:AddressSheetView': async (input) => {
+      const compared = comparedInput(input);
+      const Component =
+        input.client != null ? PaymentsAddressSheet : RootAddressSheet;
+      const publicProps = {
         visible: false,
-        appearance: toJs(appearance),
-        defaultValues: toJs(defaultValues),
-        additionalFields: toJs(additionalFields),
+        client: toJs(input.client),
+        appearance: toJs(input.appearance),
+        defaultValues: toJs(input.defaultValues),
+        additionalFields: toJs(input.additionalFields),
         onSubmit: jest.fn(),
         onError: jest.fn(),
-      })
-    ),
+      };
+      const call = renderedProps(
+        <Component {...publicProps} />,
+        NativeAddressSheet,
+        Object.keys(compared)
+      );
+      return { ...call, args: [compared] };
+    },
     'component:ApplePayButton': component(
       PlatformPayButton,
       NativeApplePayButton,
@@ -932,6 +943,7 @@ it('keeps the same argument counts on the payments spec as on the root spec for 
     'initLinkController',
     'confirmLinkControllerSetupIntent',
     'createPlatformPayPaymentMethod',
+    'createCheckout',
   ]);
   expect(
     movedHeadlessMethods.filter((name) => {

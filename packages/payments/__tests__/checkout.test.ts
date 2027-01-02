@@ -9,6 +9,7 @@ import {
   StripeError,
   StripeWebUnsupportedError,
   createStripeClient,
+  resolveClientArgs,
   type StripeClient,
 } from '@stripe/react-native-core';
 import { createCheckout } from '../src/checkout';
@@ -129,15 +130,19 @@ describe('createCheckout', () => {
     await checkout.destroy();
   });
 
-  it('creates a controller without sending the client', async () => {
-    const checkout = await createCheckout(client(), options);
+  it('creates a controller and sends the call client', async () => {
+    const stripe = client();
+    const checkout = await createCheckout(stripe, options);
     expect(native.createCheckout).toHaveBeenCalledTimes(1);
-    expect(native.createCheckout.mock.calls[0]).toHaveLength(2);
+    expect(native.createCheckout.mock.calls[0]).toHaveLength(3);
     expect(native.createCheckout.mock.calls[0][0]).toEqual({
       clientSecret: 'cs_test_secret',
       returnURL: 'example://checkout',
       paymentElement: {},
     });
+    expect(native.createCheckout.mock.calls[0][2]).toEqual(
+      resolveClientArgs(stripe)
+    );
     expect(checkout.session).toEqual(session);
     expect(checkout.status).toBe('ready');
     expect(checkout.paymentElement).not.toBeNull();
@@ -173,6 +178,21 @@ describe('createCheckout', () => {
     });
     expect(unavailable.currencySelectorElement).toBeNull();
     await unavailable.destroy();
+  });
+
+  it('throws when native resolves a client_mismatch error', async () => {
+    native.createCheckout.mockResolvedValueOnce({
+      error: {
+        code: 'Failed',
+        message:
+          'createCheckout on Android can only use the installed Stripe client.',
+        stripeErrorCode: 'client_mismatch',
+      },
+    });
+    await expect(createCheckout(client(), options)).rejects.toMatchObject({
+      code: 'Failed',
+      stripeErrorCode: 'client_mismatch',
+    });
   });
 
   it('throws when the client is missing', async () => {

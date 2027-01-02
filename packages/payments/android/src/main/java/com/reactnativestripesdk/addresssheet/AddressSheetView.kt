@@ -33,6 +33,8 @@ class AddressSheetView(
   private var autocompleteCountries: Set<String> = emptySet()
   private var additionalFields: AddressLauncher.AdditionalFieldsConfiguration? = null
   private var addressSheetManager: AddressLauncherManager? = null
+  private var callClientPassed = false
+  private var callPublishableKey: String? = null
 
   override fun onDetachedFromWindow() {
     super.onDetachedFromWindow()
@@ -73,7 +75,13 @@ class AddressSheetView(
   }
 
   private fun launchAddressSheet(): Boolean {
+    // bindInstalledClient also stops Android from closing the next Stripe screen
+    // after the activity was recreated. Keep it even when a client is passed.
     context.getNativeModule(StripePaymentsModule::class.java)?.bindInstalledClient()
+    if (callClientPassed && callPublishableKey.isNullOrEmpty()) {
+      onError(createError(ErrorType.Failed.toString(), "You must provide publishableKey"))
+      return false
+    }
     val appearance =
       try {
         buildPaymentSheetAppearance(appearanceParams, context)
@@ -92,6 +100,7 @@ class AddressSheetView(
         sheetTitle,
         autocompleteCountries,
         additionalFields,
+        callPublishableKey,
       ) { error, address ->
         addressSheetManager?.destroy()
         addressSheetManager = null
@@ -135,6 +144,11 @@ class AddressSheetView(
 
   fun setSheetTitle(title: String?) {
     sheetTitle = title
+  }
+
+  fun setClient(client: ReadableMap?) {
+    callClientPassed = client != null
+    callPublishableKey = client?.getString("publishableKey")
   }
 
   companion object {

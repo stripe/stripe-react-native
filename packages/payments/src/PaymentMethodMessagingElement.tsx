@@ -32,7 +32,7 @@ export type PaymentMethodMessagingElementProps = ViewProps & {
 };
 
 /**
- * Preview. Payment Method Messaging Element. Pass a controller from `createPaymentMethodMessaging` or the result of `usePaymentMethodMessaging`. The native messaging view does not take a per-call client yet, so the element runs on the installed client, even when the controller was created with another one: mount a root `StripeClientProvider` or call `installStripeClient` before mounting it. Native results set the controller `status` and `error`. `update` makes this mounted element load messaging again, even with the same options. `destroy` unmounts it.
+ * Preview. Payment Method Messaging Element. Pass a controller from `createPaymentMethodMessaging` or the result of `usePaymentMethodMessaging`. The element runs on the controller's client. On Android that client must be the installed one, or the element fails with `client_mismatch`. Native results set the controller `status` and `error`. `update` makes this mounted element load messaging again, even with the same options. `destroy` unmounts it.
  *
  * @beta
  */
@@ -90,7 +90,11 @@ function MeasuredElement({
   const generation = binding.generation;
   // Native skips an equal configuration and ignores `revision`, so this makes
   // every `update` reload, even with equal options.
-  const configuration = { ...binding.options, revision: generation };
+  const configuration = {
+    ...binding.options,
+    revision: generation,
+    client: binding.client,
+  };
 
   return (
     <NativePaymentMethodMessagingElement
@@ -104,6 +108,7 @@ function MeasuredElement({
             status?: string;
             message?: string;
             code?: string;
+            stripeErrorCode?: string;
           };
         }>
       ) => {

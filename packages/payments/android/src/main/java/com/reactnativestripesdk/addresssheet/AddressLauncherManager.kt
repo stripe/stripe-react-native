@@ -24,6 +24,7 @@ class AddressLauncherManager(
   title: String?,
   autocompleteCountries: Set<String>,
   additionalFields: AddressLauncher.AdditionalFieldsConfiguration?,
+  private val callPublishableKey: String?,
   private var callback: ((error: WritableMap?, address: AddressDetails?) -> Unit),
 ) : StripeUIManager(context) {
   companion object {
@@ -50,7 +51,7 @@ class AddressLauncherManager(
       callback.invoke(createMissingActivityError(), null)
       return
     }
-    val key = StripeClientHolder.installed().publishableKey ?: publishableKey
+    val key = callPublishableKey ?: StripeClientHolder.installed().publishableKey ?: publishableKey
     key?.let { publishableKey ->
       @SuppressLint("RestrictedApi")
       addressLauncher =

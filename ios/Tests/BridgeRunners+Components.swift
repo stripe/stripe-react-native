@@ -83,6 +83,10 @@ extension BridgeRunners {
         if (try? PaymentSheetAppearance.buildAppearanceFromParams(userParams: fixture.dictionary("appearance"))) == nil {
             return BridgeObservation(roots: ["events": ["onErrorAction": addressSheetErrorWhenShown(fixture) as Any] as NSDictionary])
         }
+        if let client = fixture.dictionary("client"),
+           (client["publishableKey"] as? String)?.isEmpty != false {
+            return BridgeObservation(roots: ["events": ["onErrorAction": addressSheetErrorForEmptyCallClientKey(fixture) as Any] as NSDictionary])
+        }
         let defaults = try require(fixture.dictionary("defaultValues"), "defaultValues")
         let configuration = try AddressSheetUtils.buildConfiguration(
             appearance: fixture.dictionary("appearance"),
@@ -107,6 +111,17 @@ extension BridgeRunners {
                 "submitResult": "submitResult.result",
             ]
         )
+    }
+
+    /// Showing the sheet with an empty call-client key reports Failed without presenting.
+    private static func addressSheetErrorForEmptyCallClientKey(_ fixture: BridgeFixture) -> [AnyHashable: Any]? {
+        let view = AddressSheetView(frame: .zero)
+        var error: [AnyHashable: Any]?
+        view.onErrorAction = { error = $0 }
+        view.client = fixture.dictionary("client")
+        view.visible = true
+        view.didSetProps()
+        return error
     }
 
     /// Showing the sheet before a client is installed is the error a unit test can reach without presenting UI.
@@ -150,6 +165,7 @@ extension BridgeRunners {
         var error: [AnyHashable: Any]?
         view.onErrorAction = { error = $0 }
         view.appearance = fixture.dictionary("appearance")
+        view.client = fixture.dictionary("client")
         view.visible = true
         withPublishableKey { view.didSetProps() }
         return error

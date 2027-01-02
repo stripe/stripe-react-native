@@ -14,6 +14,7 @@ type ConfigureResultPayload = Readonly<{
   status?: string;
   message?: string;
   code?: string;
+  stripeErrorCode?: string;
   viewTag?: CodegenTypes.Int32;
 }>;
 

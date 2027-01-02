@@ -1,0 +1,17 @@
+{
+  "method": "StripePayments.createCheckout",
+  "description": "createCheckout with no call client keeps today's installed-client path. Both platforms map the configuration and resolve the session a local double serves.",
+  "input": {
+    "params": {
+      "clientSecret": "cs_test_bridge_secret_contracts",
+      "returnURL": "https://bridge-contracts.example/checkout"
+    },
+    "controllerId": "bridge-contracts-no-client"
+  },
+  "expect": {
+    "shared": {
+      "clientSecret": "cs_test_bridge_secret_contracts",
+      "result.session.id": "cs_test"
+    }
+  }
+}

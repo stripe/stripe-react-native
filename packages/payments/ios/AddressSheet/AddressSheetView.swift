@@ -7,12 +7,14 @@
 
 import Foundation
 import React
+import StripePayments
 import StripePaymentSheet
 import StripeReactNativeCore
 
 @objc(AddressSheetView)
 public class AddressSheetView: UIView {
 
+    @objc public var client: NSDictionary?
     @objc public var visible = false
     @objc public var presentationStyle: String = "popover"
     @objc public var animationStyle: String = ""
@@ -27,7 +29,7 @@ public class AddressSheetView: UIView {
     @objc public var onErrorAction: RCTDirectEventBlock?
 
     private var wasVisible = false
-    private var addressViewController: AddressViewController?
+    internal var addressViewController: AddressViewController?
     internal var addressDetails: AddressViewController.AddressDetails?
 
     override public init(frame: CGRect) {
@@ -49,11 +51,26 @@ public class AddressSheetView: UIView {
     }
 
     private func presentAddressSheet() {
-        let process = StripeClientHolder.process
-        if process == nil || process?.publishableKey.isEmpty == true {
-            onErrorAction!(
-                Errors.createError(ErrorType.Failed, "No publishable key set. Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.") as? [AnyHashable: Any]
-            )
+        var callError: [AnyHashable: Any]?
+        let apiClient: STPAPIClient?
+        if client != nil {
+            apiClient = StripeSdkImpl.shared.apiClientForCall(client) { result in
+                callError = result as? [AnyHashable: Any]
+            }
+        } else {
+            let process = StripeClientHolder.process
+            if process == nil || process?.publishableKey.isEmpty == true {
+                onErrorAction!(
+                    Errors.createError(ErrorType.Failed, "No publishable key set. Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.") as? [AnyHashable: Any]
+                )
+                return
+            }
+            apiClient = .shared
+        }
+        guard let apiClient else {
+            if let callError {
+                onErrorAction!(callError)
+            }
             return
         }
         var config: AddressViewController.Configuration
@@ -73,6 +90,7 @@ public class AddressSheetView: UIView {
             )
             return
         }
+        config.apiClient = apiClient
 
         self.addressViewController = AddressViewController(
             configuration: config,

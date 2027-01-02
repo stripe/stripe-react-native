@@ -133,7 +133,8 @@ export interface Spec extends TurboModule {
   /** @CheckoutSessionPrivatePreview */
   createCheckout(
     params: UnsafeObject<CheckoutCreateOptions>,
-    controllerId: string
+    controllerId: string,
+    client?: UnsafeObject<NativeCallClient> | null
   ): Promise<CheckoutCreateResult>;
 
   /** @CheckoutSessionPrivatePreview */

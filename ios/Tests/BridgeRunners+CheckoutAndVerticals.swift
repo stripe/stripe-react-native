@@ -245,6 +245,7 @@ extension BridgeRunners {
             sdk.createCheckout(
                 params: params,
                 controllerId: controllerId,
+                client: fixture.dictionary("client"),
                 resolver: resolution.resolve,
                 rejecter: resolution.reject
             )
@@ -297,6 +298,7 @@ extension BridgeRunners {
                     "returnURL": "https://bridge-contracts.example/checkout",
                 ],
                 controllerId: controllerId,
+                client: nil,
                 resolver: created.resolve,
                 rejecter: created.reject
             )

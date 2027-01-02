@@ -13,10 +13,11 @@ extension StripeSdkImpl {
         resolve(nil)
     }
 
-    @objc(createCheckout:controllerId:resolver:rejecter:)
+    @objc(createCheckout:controllerId:client:resolver:rejecter:)
     public func createCheckout(
         params: NSDictionary,
         controllerId: String,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
@@ -34,9 +35,9 @@ extension StripeSdkImpl {
                 defer { pendingCheckoutCreations.removeValue(forKey: controllerId) }
                 do {
                     try Task.checkCancellation()
-                    let configuration = try CheckoutConfigurationMapper.map(
+                    var configuration = try CheckoutConfigurationMapper.map(
                         params: params,
-                        merchantIdentifier: merchantIdentifier,
+                        merchantIdentifier: merchantIdentifierForPlatformPayCreate(client),
                         didSelectPaymentOption: { [weak self] in
                             guard let self,
                                   checkoutControllers[controllerId] != nil else {
@@ -50,6 +51,12 @@ extension StripeSdkImpl {
                             self?.checkoutControllers[controllerId]?.handleExpressCheckoutResult(result)
                         }
                     )
+                    if client != nil {
+                        guard let apiClient = apiClientForCall(client, resolve: resolve) else {
+                            return
+                        }
+                        configuration.apiClient = apiClient
+                    }
                     let checkout = try await CheckoutElementsController(configuration: configuration)
                     try Task.checkCancellation()
                     let currencySelectorElement = configuration.currencySelectorElement == nil
