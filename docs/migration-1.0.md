@@ -141,6 +141,8 @@ Calls from `@stripe/stripe-react-native` use the process client. `client.createR
 
 The same package exports `attachKycInfo`, `presentKycInfoVerification`, `presentUserAttestation`, `verifyIdentity`, `retrieveMissingIdentifiers`, `submitIdentifiers`, `fulfillKycRequirements`, `presentTermsAndConditionsIfNeeded`, and `presentTermsOfServiceIfNeeded`, each with a hook. Results use camelCase status strings. Cancel and failure throw `StripeError`; root returned `{ error }`. `presentKycInfoVerification` takes only the session; when the result is `updateAddress`, call `result.updateAddress`. Root `useOnramp` still returns the previous result shapes.
 
+The same package exports `registerWalletAddress`, `collectPaymentMethod`, `performCheckout`, `isSamsungPaySupported`, `deleteWalletAddress`, `getWalletOwnershipChallenge`, `submitWalletOwnershipSignature`, and `getCryptoTokenDisplayData`, each with a hook. `collectPaymentMethod` returns `createCryptoPaymentToken`. `performCheckout` asks for the checkout client secret through `getCheckoutClientSecret`. Apple Pay options use the payments package types. Google Pay collect still takes a numeric `amount` in the currency's smallest unit, plus `currencyCode` and `label` from payments. Root `useOnramp` still returns the previous result shapes.
+
 ### Which client each API uses
 
 Native Stripe has one process client. `@stripe/stripe-react-native` APIs run on that client. `client.createRadarSession()` is the core call that takes a client on the native bridge: JavaScript passes `resolveClientArgs(client)`, and native creates the session on that client. When no client is passed, or the passed client matches the process client, native uses the process client. The call does not install the client.

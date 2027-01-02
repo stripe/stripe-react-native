@@ -1,5 +1,5 @@
 import React from 'react';
-import { TurboModuleRegistry } from 'react-native';
+import { DeviceEventEmitter, TurboModuleRegistry } from 'react-native';
 import {
   act,
   render,
@@ -17,8 +17,14 @@ import {
   useAttachKycInfo,
   useAuthenticateUserWithToken,
   useAuthorizeLink,
+  useCheckout,
+  useCollectPaymentMethod,
+  useDeleteWalletAddress,
   useFulfillKycRequirements,
+  useGetCryptoTokenDisplayData,
+  useGetWalletOwnershipChallenge,
   useHasLinkAccount,
+  useIsSamsungPaySupported,
   useLogOut,
   useOnramp,
   usePresentKycInfoVerification,
@@ -26,10 +32,13 @@ import {
   usePresentTermsOfServiceIfNeeded,
   usePresentUserAttestation,
   useRegisterLinkUser,
+  useRegisterWalletAddress,
   useRetrieveMissingIdentifiers,
   useSubmitIdentifiers,
+  useSubmitWalletOwnershipSignature,
   useUpdatePhoneNumber,
   useVerifyIdentity,
+  CryptoNetwork,
 } from '../src';
 
 jest.mock('@stripe/react-native-core', () => {
@@ -63,7 +72,27 @@ const native = {
   fulfillKycRequirements: jest.fn(),
   presentTermsAndConditionsIfNeeded: jest.fn(),
   presentTermsOfServiceIfNeeded: jest.fn(),
+  isSamsungPaySupported: jest.fn(),
+  registerWalletAddress: jest.fn(),
+  deleteWalletAddress: jest.fn(),
+  getWalletOwnershipChallenge: jest.fn(),
+  submitWalletOwnershipSignature: jest.fn(),
+  collectPaymentMethod: jest.fn(),
+  createCryptoPaymentToken: jest.fn(),
+  getCryptoTokenDisplayData: jest.fn(),
+  performCheckout: jest.fn(),
+  provideCheckoutClientSecret: jest.fn(),
+  addListener: jest.fn(),
+  removeListeners: jest.fn(),
 };
+
+let checkoutSecret: string | null | undefined;
+
+function emitCheckoutSecret(onrampSessionId: string): void {
+  DeviceEventEmitter.emit('onCheckoutClientSecretRequested', {
+    onrampSessionId,
+  });
+}
 
 function client(): StripeClient {
   return createStripeClient({ publishableKey: 'pk_test_onramp_hook' });
@@ -110,6 +139,63 @@ beforeEach(() => {
   });
   native.presentTermsOfServiceIfNeeded.mockResolvedValue({
     status: 'Accepted',
+  });
+  native.isSamsungPaySupported.mockResolvedValue(true);
+  native.registerWalletAddress.mockResolvedValue({});
+  native.deleteWalletAddress.mockResolvedValue({});
+  native.getWalletOwnershipChallenge.mockResolvedValue({
+    challenge: {
+      challengeId: 'ch_hook',
+      walletAddress: '0xabc',
+      network: 'ethereum',
+      message: 'sign-me',
+      expiresAt: '2027-01-01T00:00:00Z',
+    },
+  });
+  native.submitWalletOwnershipSignature.mockResolvedValue({
+    consumerWallet: {
+      id: 'cw_hook',
+      walletAddress: '0xabc',
+      network: 'ethereum',
+      verifiedOwnership: true,
+    },
+  });
+  native.collectPaymentMethod.mockResolvedValue({
+    displayData: {
+      icon: 'data:image/png;base64,abc',
+      label: 'Link',
+      type: 'Card',
+    },
+  });
+  native.createCryptoPaymentToken.mockResolvedValue({
+    cryptoPaymentToken: 'cpt_hook',
+  });
+  native.getCryptoTokenDisplayData.mockResolvedValue({
+    displayData: {
+      icon: 'data:image/png;base64,abc',
+      label: 'Visa',
+      type: 'Card',
+    },
+  });
+  checkoutSecret = undefined;
+  native.provideCheckoutClientSecret.mockImplementation(
+    (secret: string | null) => {
+      checkoutSecret = secret;
+    }
+  );
+  native.performCheckout.mockImplementation(async () => {
+    emitCheckoutSecret('cos_hook');
+    await Promise.resolve();
+    await Promise.resolve();
+    if (checkoutSecret == null) {
+      return {
+        error: {
+          code: 'Failed',
+          message: 'Failed to provide checkout client secret',
+        },
+      };
+    }
+    return {};
   });
   jest.spyOn(TurboModuleRegistry, 'get').mockImplementation(((name: string) => {
     if (name === 'OnrampSdk') {
@@ -811,6 +897,115 @@ describe('kyc hooks', () => {
         carfTinRequired: false,
       });
     });
+  });
+});
+
+describe('wallet payment and checkout hooks', () => {
+  it('registers a wallet, collects a card, and checks out', async () => {
+    const wallet = renderHook(
+      () =>
+        useRegisterWalletAddress({
+          getWallet: async () => ({
+            walletAddress: '0xabc',
+            network: CryptoNetwork.ethereum,
+          }),
+        }),
+      { wrapper }
+    );
+    await waitFor(() => expect(wallet.result.current.canSubmit).toBe(true));
+    await act(async () => {
+      await wallet.result.current.submit();
+    });
+    expect(wallet.result.current.status).toBe('completed');
+
+    const payment = renderHook(
+      () => useCollectPaymentMethod({ paymentMethod: 'Card' }),
+      { wrapper }
+    );
+    await waitFor(() => expect(payment.result.current.canCollect).toBe(true));
+    await act(async () => {
+      await payment.result.current.collect();
+    });
+    expect(payment.result.current.displayData?.label).toBe('Link');
+    await expect(
+      payment.result.current.createCryptoPaymentToken()
+    ).resolves.toBe('cpt_hook');
+
+    const checkout = renderHook(
+      () =>
+        useCheckout({
+          getSessionId: async () => 'cos_hook',
+          getCheckoutClientSecret: async () => 'cs_hook',
+        }),
+      { wrapper }
+    );
+    await waitFor(() => expect(checkout.result.current.canPresent).toBe(true));
+    await act(async () => {
+      await checkout.result.current.present();
+    });
+    expect(checkout.result.current.status).toBe('completed');
+    expect(native.provideCheckoutClientSecret).toHaveBeenCalledWith('cs_hook');
+  });
+
+  it('loads Samsung Pay support, display data, and wallet ownership', async () => {
+    const samsung = renderHook(() => useIsSamsungPaySupported(), { wrapper });
+    await waitFor(() => expect(samsung.result.current.status).toBe('ready'));
+    expect(samsung.result.current.isSamsungPaySupported).toBe(true);
+
+    const display = renderHook(
+      () =>
+        useGetCryptoTokenDisplayData({
+          token: { card: { brand: 'visa', funding: 'credit', last4: '4242' } },
+        }),
+      { wrapper }
+    );
+    await waitFor(() => expect(display.result.current.status).toBe('ready'));
+    expect(display.result.current.displayData?.label).toBe('Visa');
+
+    const challenge = renderHook(
+      () =>
+        useGetWalletOwnershipChallenge({
+          getWallet: async () => ({
+            walletAddress: '0xabc',
+            network: CryptoNetwork.ethereum,
+          }),
+        }),
+      { wrapper }
+    );
+    await waitFor(() => expect(challenge.result.current.canSubmit).toBe(true));
+    await act(async () => {
+      await challenge.result.current.submit();
+    });
+    expect(challenge.result.current.result?.challengeId).toBe('ch_hook');
+
+    const signature = renderHook(
+      () =>
+        useSubmitWalletOwnershipSignature({
+          getSignature: async () => ({
+            challengeId: 'ch_hook',
+            signature: 'sig',
+          }),
+        }),
+      { wrapper }
+    );
+    await waitFor(() => expect(signature.result.current.canSubmit).toBe(true));
+    await act(async () => {
+      await signature.result.current.submit();
+    });
+    expect(signature.result.current.result?.verifiedOwnership).toBe(true);
+
+    const remove = renderHook(
+      () =>
+        useDeleteWalletAddress({
+          getWalletId: async () => 'cw_hook',
+        }),
+      { wrapper }
+    );
+    await waitFor(() => expect(remove.result.current.canSubmit).toBe(true));
+    await act(async () => {
+      await remove.result.current.submit();
+    });
+    expect(remove.result.current.status).toBe('completed');
   });
 });
 

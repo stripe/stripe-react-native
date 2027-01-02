@@ -1,4 +1,7 @@
-import type { LinkAppearance } from '@stripe/react-native-payments';
+import type {
+  LinkAppearance,
+  PlatformPay,
+} from '@stripe/react-native-payments';
 
 /**
  * Preview. Card brands accepted in Onramp Link or Google Pay.
@@ -182,6 +185,12 @@ export type IdType = 'social_security_number' | 'ca_sin' | 'co_nit' | 'ph_tin';
  * @beta
  */
 export type KycInfo = {
+  /** Wallet email for Link registration or UI prefill. Not submitted by attachKycInfo. */
+  email?: string;
+  /** Wallet phone normalized to E.164, when possible. Suitable for Link registration; not submitted by attachKycInfo. */
+  phone?: string;
+  /** Original wallet phone for display or correction. Do not pass to registration without validating E.164. Not submitted by attachKycInfo. */
+  rawPhone?: string;
   /** Customer’s first name, if collected. */
   firstName?: string;
   /** Customer’s last name, if collected. */
@@ -315,3 +324,143 @@ export type FulfillKycRequirementsSuccess = {
 export type PartnerTermsSuccess = {
   status: 'accepted' | 'notRequired';
 };
+
+/**
+ * Preview. Supported crypto networks for wallet address registration.
+ *
+ * @beta
+ */
+export enum CryptoNetwork {
+  bitcoin = 'bitcoin',
+  ethereum = 'ethereum',
+  solana = 'solana',
+  polygon = 'polygon',
+  stellar = 'stellar',
+  avalanche = 'avalanche',
+  base = 'base',
+  aptos = 'aptos',
+  optimism = 'optimism',
+  worldchain = 'worldchain',
+  xrpl = 'xrpl',
+  sui = 'sui',
+  arbitrum = 'arbitrum',
+  tempo = 'tempo',
+  celo = 'celo',
+}
+
+/**
+ * Preview. Wallet address and network to register.
+ *
+ * @beta
+ */
+export type RegisterWalletAddressParams = {
+  walletAddress: string;
+  network: CryptoNetwork;
+};
+
+/**
+ * Preview. A short-lived challenge used to prove ownership of a wallet.
+ *
+ * @beta
+ */
+export type WalletOwnershipChallenge = {
+  challengeId: string;
+  walletAddress: string;
+  network: CryptoNetwork;
+  message: string;
+  expiresAt: string;
+};
+
+/**
+ * Preview. A registered crypto consumer wallet.
+ *
+ * @beta
+ */
+export type CryptoConsumerWallet = {
+  id: string;
+  walletAddress: string;
+  network: CryptoNetwork;
+  verifiedOwnership: boolean;
+};
+
+/**
+ * Preview. Samsung Pay parameters for `collectPaymentMethod`. Android only.
+ *
+ * @beta
+ */
+export type OnrampSamsungPayParams = {
+  currencyCode: string;
+  /** Amount in the currency's smallest unit. */
+  amount: number;
+  orderNumber: string;
+};
+
+/**
+ * Preview. Google Pay parameters for `collectPaymentMethod`. Android only.
+ * Native reads `currencyCode`, `amount`, `label`, and `transactionId`.
+ *
+ * @beta
+ */
+export type OnrampGooglePayParams = Pick<
+  PlatformPay.GooglePayBaseParams,
+  'currencyCode' | 'label'
+> & {
+  /** Amount in the currency's smallest unit. */
+  amount: number;
+  transactionId?: string;
+};
+
+/**
+ * Preview. Apple Pay and Google Pay parameters for `collectPaymentMethod`.
+ *
+ * @beta
+ */
+export type OnrampPlatformPayParams = {
+  googlePay?: OnrampGooglePayParams;
+  samsungPay?: OnrampSamsungPayParams;
+  applePay?: PlatformPay.ApplePayBaseParams &
+    PlatformPay.ApplePayPaymentMethodParams;
+};
+
+/**
+ * Preview. Display data for a selected payment method.
+ *
+ * @beta
+ */
+export type PaymentMethodDisplayData = {
+  icon: string;
+  label: string;
+  sublabel?: string;
+  type: 'Card' | 'BankAccount' | 'ApplePay' | 'GooglePay' | 'SamsungPay';
+};
+
+/**
+ * Preview. Result of `collectPaymentMethod`.
+ *
+ * @beta
+ */
+export type CollectPaymentMethodSuccess = {
+  displayData: PaymentMethodDisplayData;
+  kycInfo?: KycInfo;
+  createCryptoPaymentToken: () => Promise<string>;
+};
+
+/**
+ * Preview. Card or bank details used to look up display data.
+ *
+ * @beta
+ */
+export type CryptoPaymentToken =
+  | {
+      card: {
+        brand: string;
+        funding: string;
+        last4: string;
+      };
+    }
+  | {
+      us_bank_account: {
+        bank_name?: string | null;
+        last4: string;
+      };
+    };
