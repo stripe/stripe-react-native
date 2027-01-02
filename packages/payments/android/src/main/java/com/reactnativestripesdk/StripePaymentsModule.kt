@@ -431,14 +431,17 @@ class StripePaymentsModule(
   }
 
   @ReactMethod
-  override fun confirmPaymentSheetPayment(promise: Promise) {
+  override fun confirmPaymentSheetPayment(
+    sheetId: String?,
+    promise: Promise,
+  ) {
     bindInstalledClient()
     if (paymentSheetManager == null) {
       promise.resolve(PaymentSheetManager.createMissingInitError())
       return
     }
 
-    paymentSheetManager?.confirmPayment(promise)
+    paymentSheetManager?.confirmPayment(promise, sheetId)
   }
 
   @ReactMethod

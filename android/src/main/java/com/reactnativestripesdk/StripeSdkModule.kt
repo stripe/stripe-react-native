@@ -302,7 +302,7 @@ class StripeSdkModule(
 
   @ReactMethod
   override fun confirmPaymentSheetPayment(promise: Promise) {
-    paymentsOrResolveMissing(promise)?.confirmPaymentSheetPayment(promise)
+    paymentsOrResolveMissing(promise)?.confirmPaymentSheetPayment(null, promise)
   }
 
   @ReactMethod

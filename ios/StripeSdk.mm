@@ -116,7 +116,7 @@ RCT_EXPORT_METHOD(confirmPayment:(nonnull NSString *)paymentIntentClientSecret
 RCT_EXPORT_METHOD(confirmPaymentSheetPayment:(nonnull RCTPromiseResolveBlock)resolve
                                       reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripePaymentsSdkImpl.shared confirmPaymentSheetPayment:resolve rejecter:reject];
+  [StripePaymentsSdkImpl.shared confirmPaymentSheetPayment:nil resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(confirmPlatformPay:(nonnull NSString *)clientSecret

@@ -397,6 +397,11 @@ describe('core entry guard', () => {
           'packages/payments/__tests__/useCustomerSheet.test.tsx'
         ),
         path.join(root, 'packages/payments/__tests__/withPayments.test.ts'),
+        path.join(root, 'packages/payments/__tests__/usePaymentSheet.test.tsx'),
+        path.join(
+          root,
+          'packages/payments/__tests__/useFlowController.test.tsx'
+        ),
       ].sort()
     );
 

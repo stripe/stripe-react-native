@@ -84,3 +84,70 @@ appId: ${APP_ID}
 - assertVisible:
     id: "payments_payment_sheet_result"
     text: "present:failed:This Payment Sheet was destroyed."
+- extendedWaitUntil:
+    visible:
+      id: "payments_flow_controller_status"
+      text: "ready"
+    timeout: 150000
+- tapOn: "Reload"
+- extendedWaitUntil:
+    visible:
+      id: "payments_flow_controller_status"
+      text: "ready"
+    timeout: 150000
+- tapOn: "Choose payment method"
+- runFlow:
+    file: helpers/dismiss-link-verification.yml
+- tapOn:
+    text: "Card"
+    optional: true
+- tapOn:
+    text: "New card"
+    optional: true
+- extendedWaitUntil:
+    visible: "Card number. Supported cards include.*"
+    timeout: 150000
+- tapOn:
+    text: "Card number. Supported cards include.*"
+- inputText: "4242424242424242"
+- tapOn:
+    text: "MM / YY"
+    optional: true
+- inputText: "0145"
+- inputText: "123"
+- tapOn:
+    text: "ZIP.*"
+    optional: true
+- inputText: "94102"
+- scrollUntilVisible:
+    element:
+      id: primary_button
+    optional: true
+- scrollUntilVisible:
+    element:
+      text: "Continue"
+    optional: true
+- scrollUntilVisible:
+    element:
+      text: "purchase!"
+    optional: true
+- tapOn:
+    id: primary_button
+    optional: true
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "purchase!"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "payments_flow_controller_status"
+      text: "selected"
+    timeout: 150000
+- tapOn: "Confirm"
+- extendedWaitUntil:
+    visible:
+      id: "payments_flow_controller_result"
+      text: "flow:confirm:completed"
+    timeout: 150000

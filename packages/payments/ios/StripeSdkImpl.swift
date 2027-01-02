@@ -40,6 +40,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     let loadedPaymentSheet = LoadedPaymentSheet()
     var paymentSheetConfirmInFlight = false
+    var flowControllerUpdateSettler: PromiseSettler?
     internal var paymentSheet: PaymentSheet? {
         loadedPaymentSheet.sheet
     }
@@ -240,6 +241,11 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             resolve(Errors.createError(ErrorType.Failed, StripeSdkImpl.canceledPaymentSheetLoadMessage))
             return
         }
+        if params["update"] as? Bool == true,
+           params["customFlow"] as? Bool == true {
+            updateLoadedFlowController(params: params, resolve: resolve)
+            return
+        }
         let (error, built) = buildPaymentSheetConfiguration(params: params)
         guard var configuration = built else {
             resolve(error)
@@ -338,11 +344,20 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolve(NSNull())
     }
 
-    @objc(confirmPaymentSheetPayment:rejecter:)
-    public func confirmPaymentSheetPayment(resolver resolve: @escaping RCTPromiseResolveBlock,
+    @objc(confirmPaymentSheetPayment:resolver:rejecter:)
+    public func confirmPaymentSheetPayment(sheetId: String?,
+                                           resolver resolve: @escaping RCTPromiseResolveBlock,
                                            rejecter reject: @escaping RCTPromiseRejectBlock) {
         let settler = PromiseSettler(resolve)
         DispatchQueue.main.async {
+            if !self.loadedPaymentSheet.matchesSheetId(sheetId) {
+                settler.settle(Errors.createError(ErrorType.Failed, StripeSdkImpl.canceledPaymentSheetLoadMessage))
+                return
+            }
+            if self.flowControllerUpdateSettler != nil {
+                settler.settle(Errors.createError(ErrorType.Failed, StripeSdkImpl.flowControllerUpdateMessage))
+                return
+            }
             if self.paymentSheetConfirmInFlight {
                 settler.settle(Errors.createError(ErrorType.Failed, "A payment confirmation is already in progress."))
                 return
@@ -555,6 +570,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         DispatchQueue.main.async {
             if !self.loadedPaymentSheet.matchesSheetId(options["sheetId"] as? String) {
                 settler.settle(Errors.createError(ErrorType.Failed, StripeSdkImpl.canceledPaymentSheetLoadMessage))
+                return
+            }
+            if self.flowControllerUpdateSettler != nil {
+                settler.settle(Errors.createError(ErrorType.Failed, StripeSdkImpl.flowControllerUpdateMessage))
                 return
             }
             let owner: AnyObject
@@ -1216,6 +1235,8 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         "Check the PaymentIntent or SetupIntent status before retrying."
     static let canceledPaymentSheetLoadMessage =
         "The Payment Sheet load was canceled. Load the sheet again."
+    static let flowControllerUpdateMessage =
+        "The Flow Controller update has not finished or failed. Update again."
 
     struct ConfirmationError: Error, LocalizedError {
         private var errorMessage: String

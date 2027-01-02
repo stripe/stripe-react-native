@@ -14,6 +14,7 @@ protocol PaymentSheetFlowControlling: AnyObject {
     func paymentOptionResult() -> NSDictionary?
     func presentPaymentOptions(from viewController: UIViewController, completion: @escaping (Bool) -> Void)
     func confirm(from viewController: UIViewController, completion: @escaping (PaymentSheetResult) -> Void)
+    func update(intentConfiguration: PaymentSheet.IntentConfiguration, completion: @escaping (Error?) -> Void)
 }
 
 final class StripePaymentSheetFlowController: PaymentSheetFlowControlling {
@@ -37,6 +38,10 @@ final class StripePaymentSheetFlowController: PaymentSheetFlowControlling {
 
     func confirm(from viewController: UIViewController, completion: @escaping (PaymentSheetResult) -> Void) {
         controller.confirm(from: viewController, completion: completion)
+    }
+
+    func update(intentConfiguration: PaymentSheet.IntentConfiguration, completion: @escaping (Error?) -> Void) {
+        controller.update(intentConfiguration: intentConfiguration, completion: completion)
     }
 }
 

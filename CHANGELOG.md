@@ -32,6 +32,7 @@
 * [Added] `@stripe/react-native-payments` exports preview `createLinkController` and `useLinkController` for Link Controller. `createLinkController` and `present` run on the client passed in. `confirmSetupIntent` needs that client to be the installed one. `present` and `confirmSetupIntent` resolve `completed`, `canceled`, or `failed`. `destroy` releases the native controller.
 * [Added] `@stripe/react-native-payments` exports `createPaymentSheet` and `resetPaymentSheetCustomer`; `createPaymentSheet` takes a `StripeClient` and returns a controller with `present`, `update`, and `destroy`, and `applePay.setOrderTracking` returns named order-tracking fields.
 * [Added] `@stripe/react-native-payments` exports `createEmbeddedPaymentElement`, `useEmbeddedPaymentElement`, and `EmbeddedPaymentElementView`; the element runs on the client you pass, and on Android it loads when the view mounts.
+* [Added] `@stripe/react-native-payments` exports `createFlowController`, `usePaymentSheet`, and `useFlowController`; Flow Controller `present` shows the payment options and `confirm` charges the selected option.
 
 **Fixes**
 
@@ -57,6 +58,8 @@
 * [Changed] Android: a failed Embedded Payment Element `update()` now resolves `{ status: 'failed', message }` instead of `null`.
 * [Fixed] Link Controller now settles every promise: destroying it answers a pending present or SetupIntent confirmation, a second present or confirmation while one is open fails, and a slower older initialization no longer replaces a newer controller.
 * [Fixed] Android: Payment Sheet matches each deferred confirm answer to its request, keeps the newest Flow Controller load, and settles confirm once. After a failed Flow Controller load, load the sheet again before you present or confirm.
+* [Fixed] Android: with `customFlow`, `presentPaymentSheet` now returns the `Timeout` error also when a payment method was already chosen.
+* [Fixed] Android: with `customFlow`, an icon that cannot be drawn no longer fails `initPaymentSheet` or `presentPaymentSheet`; `paymentOption.image` is then an empty string.
 * [Fixed] Android: calling `initPaymentSheet` while a Payment Sheet is open no longer leaves `presentPaymentSheet` waiting forever. It now returns the open sheet's result.
 * [Changed] Android: `initPaymentSheet` without a payment intent secret, setup intent secret, or intent configuration now returns Failed.
 * [Fixed] Android: after Flow Controller payment options time out with a payment method already selected, the next confirm no longer reports Timeout when the payment completed.

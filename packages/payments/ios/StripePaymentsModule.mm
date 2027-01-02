@@ -168,10 +168,11 @@ RCT_EXPORT_METHOD(presentPaymentSheet:(nonnull NSDictionary *)options
   [StripePaymentsSdkImpl.shared presentPaymentSheet:options resolver:resolve rejecter:reject];
 }
 
-RCT_EXPORT_METHOD(confirmPaymentSheetPayment:(nonnull RCTPromiseResolveBlock)resolve
-                                      reject:(nonnull RCTPromiseRejectBlock)reject)
+RCT_EXPORT_METHOD(confirmPaymentSheetPayment:(nullable NSString *)sheetId
+                                      resolve:(nonnull RCTPromiseResolveBlock)resolve
+                                       reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  [StripePaymentsSdkImpl.shared confirmPaymentSheetPayment:resolve rejecter:reject];
+  [StripePaymentsSdkImpl.shared confirmPaymentSheetPayment:sheetId resolver:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(resetPaymentSheetCustomer:(nonnull RCTPromiseResolveBlock)resolve

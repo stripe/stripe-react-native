@@ -1,6 +1,7 @@
 import { useStripeClient } from '@stripe/react-native-core';
 import {
   createPaymentSheet,
+  useFlowController,
   type PaymentSheetController,
 } from '@stripe/react-native-payments';
 import { PaymentSheet } from '@stripe/stripe-react-native';
@@ -9,6 +10,40 @@ import { Alert, Text } from 'react-native';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import * as backend from '../api/backend';
+
+const intentOptions = {
+  merchantDisplayName: 'Example Inc.',
+  primaryButtonLabel: 'purchase!',
+  returnURL: 'com.stripe.react.native://stripe-redirect',
+  defaultBillingDetails: {
+    name: 'Jane Doe',
+    address: {
+      country: 'US',
+      postalCode: '94102',
+    },
+  },
+  intent: {
+    mode: {
+      type: 'payment' as const,
+      amount: 5099,
+      currencyCode: 'USD',
+      captureMethod: PaymentSheet.CaptureMethod.Automatic,
+    },
+    onConfirm: async () => {
+      const { clientSecret, error } =
+        await backend.createPaymentIntentForPaymentSheet({});
+      if (error || !clientSecret) {
+        return {
+          error: {
+            code: 'Failed' as const,
+            message: error ?? 'The server did not return a client secret.',
+          },
+        };
+      }
+      return { clientSecret };
+    },
+  },
+};
 
 function PaymentsPaymentSheetForm() {
   const client = useStripeClient();
@@ -20,40 +55,7 @@ function PaymentsPaymentSheetForm() {
       return;
     }
     try {
-      const next = await createPaymentSheet(client, {
-        merchantDisplayName: 'Example Inc.',
-        primaryButtonLabel: 'purchase!',
-        returnURL: 'com.stripe.react.native://stripe-redirect',
-        defaultBillingDetails: {
-          name: 'Jane Doe',
-          address: {
-            country: 'US',
-            postalCode: '94102',
-          },
-        },
-        intent: {
-          mode: {
-            type: 'payment',
-            amount: 5099,
-            currencyCode: 'USD',
-            captureMethod: PaymentSheet.CaptureMethod.Automatic,
-          },
-          onConfirm: async () => {
-            const { clientSecret, error } =
-              await backend.createPaymentIntentForPaymentSheet({});
-            if (error || !clientSecret) {
-              return {
-                error: {
-                  code: 'Failed',
-                  message:
-                    error ?? 'The server did not return a client secret.',
-                },
-              };
-            }
-            return { clientSecret };
-          },
-        },
-      });
+      const next = await createPaymentSheet(client, intentOptions);
       setSheet(next);
       setResultText('loaded');
     } catch (error) {
@@ -92,10 +94,59 @@ function PaymentsPaymentSheetForm() {
   );
 }
 
+function PaymentsFlowControllerForm() {
+  const flow = useFlowController({
+    getConfiguration: async () => intentOptions,
+  });
+  const [resultText, setResultText] = useState<string>(flow.status);
+
+  const present = async () => {
+    const result = await flow.present();
+    if (result.status === 'failed') {
+      setResultText(`flow:present:failed:${result.error.message}`);
+      return;
+    }
+    setResultText(`flow:present:${result.status}`);
+  };
+
+  const confirm = async () => {
+    const result = await flow.confirm();
+    if (result.status === 'failed') {
+      setResultText(`flow:confirm:failed:${result.error.message}`);
+      return;
+    }
+    setResultText(`flow:confirm:${result.status}`);
+  };
+
+  return (
+    <>
+      <Text testID="payments_flow_controller_status">{flow.status}</Text>
+      <Text testID="payments_flow_controller_result">{resultText}</Text>
+      <Text testID="payments_flow_controller_option">
+        {flow.paymentOption?.label ?? 'none'}
+      </Text>
+      <Button
+        variant="primary"
+        title="Choose payment method"
+        onPress={present}
+      />
+      <Button variant="primary" title="Confirm" onPress={confirm} />
+      <Button
+        variant="primary"
+        title="Reload"
+        onPress={() => {
+          flow.reload().catch(() => undefined);
+        }}
+      />
+    </>
+  );
+}
+
 export default function PaymentsPaymentSheetScreen() {
   return (
     <PaymentScreen>
       <PaymentsPaymentSheetForm />
+      <PaymentsFlowControllerForm />
     </PaymentScreen>
   );
 }

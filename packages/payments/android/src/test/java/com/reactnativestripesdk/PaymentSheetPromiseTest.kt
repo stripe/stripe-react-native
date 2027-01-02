@@ -40,6 +40,7 @@ import org.robolectric.util.ReflectionHelpers
 @RunWith(RobolectricTestRunner::class)
 @LooperMode(LooperMode.Mode.PAUSED)
 @OptIn(ReactNativeSdkInternal::class)
+@Suppress("LargeClass")
 class PaymentSheetPromiseTest {
   @Test
   fun confirmWithoutAFlowControllerResolvesFailed() = runManager { manager, activity ->
@@ -555,6 +556,96 @@ class PaymentSheetPromiseTest {
       val confirmResult = confirm.resolveCalls.awaitItem().value as ReadableMap
       assertThat(confirmResult.hasKey("error")).isFalse()
       confirm.ensureAllEventsConsumed()
+    }
+  }
+
+  @Test
+  fun optionsTimeoutWithASelectedPaymentMethodReturnsTimeout() = runManager { manager, _ ->
+    val callbacks = mutableListOf<PaymentSheet.FlowController.ConfigCallback>()
+    val controller = recordingFlowController(callbacks)
+    val constructorArgs = mutableListOf<List<Any?>>()
+    val settings = withSettings().defaultAnswer(RETURNS_SELF)
+    mockConstruction(PaymentSheet.FlowController.Builder::class.java, settings) { builder, context ->
+      constructorArgs.add(context.arguments())
+      Mockito.`when`(builder.build(any(FragmentActivity::class.java))).thenReturn(controller)
+    }.use {
+      val load = FakePromise()
+      manager.configure(flowArguments("pi_timeout_secret_timeout"), load)
+      callbacks.single().onConfigured(true, null)
+      load.resolveCalls.awaitItem()
+      load.ensureAllEventsConsumed()
+
+      val present = FakePromise()
+      manager.present(present)
+      shadowOf(Looper.getMainLooper()).idle()
+      ReflectionHelpers.setField(manager, "paymentSheetTimedOut", true)
+      val optionCallback = constructorArgs.single()[1] as PaymentOptionResultCallback
+      val paymentOption = mock(PaymentOption::class.java)
+      val icon =
+        BitmapDrawable(
+          RuntimeEnvironment.getApplication().resources,
+          Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888),
+        )
+      Mockito.`when`(paymentOption.label).thenReturn("Visa •••• 4242")
+      Mockito.`when`(paymentOption.icon()).thenReturn(icon)
+      val optionResult = mock(PaymentOptionResult::class.java)
+      Mockito.`when`(optionResult.paymentOption).thenReturn(paymentOption)
+      Mockito.`when`(optionResult.didCancel).thenReturn(true)
+      optionCallback.onPaymentOptionResult(optionResult)
+      shadowOf(Looper.getMainLooper()).idle()
+
+      val presentResult = present.resolveCalls.awaitItem().value as ReadableMap
+      val error = presentResult.getMap("error")
+      assertThat(error?.getString("code")).isEqualTo("Timeout")
+      present.ensureAllEventsConsumed()
+    }
+  }
+
+  @Test
+  fun paymentOptionIconFailureStillReturnsTheLabel() = runManager { manager, _ ->
+    val callbacks = mutableListOf<PaymentSheet.FlowController.ConfigCallback>()
+    val controller = recordingFlowController(callbacks)
+    val constructorArgs = mutableListOf<List<Any?>>()
+    val settings = withSettings().defaultAnswer(RETURNS_SELF)
+    mockConstruction(PaymentSheet.FlowController.Builder::class.java, settings) { builder, context ->
+      constructorArgs.add(context.arguments())
+      Mockito.`when`(builder.build(any(FragmentActivity::class.java))).thenReturn(controller)
+    }.use {
+      val paymentOption = mock(PaymentOption::class.java)
+      Mockito.`when`(paymentOption.label).thenReturn("Visa •••• 4242")
+      Mockito.`when`(paymentOption.icon()).thenThrow(IllegalStateException("icon"))
+      Mockito.`when`(controller.getPaymentOption()).thenReturn(paymentOption)
+
+      val load = FakePromise()
+      manager.configure(flowArguments("pi_icon_secret_iconfail"), load)
+      callbacks.single().onConfigured(true, null)
+      shadowOf(Looper.getMainLooper()).idle()
+      Thread.sleep(200)
+      shadowOf(Looper.getMainLooper()).idle()
+      val loadResult = load.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(loadResult.hasKey("error")).isFalse()
+      assertThat(loadResult.getMap("paymentOption")?.getString("label")).isEqualTo("Visa •••• 4242")
+      assertThat(loadResult.getMap("paymentOption")?.getString("image")).isEqualTo("")
+      load.ensureAllEventsConsumed()
+
+      val present = FakePromise()
+      manager.present(present)
+      shadowOf(Looper.getMainLooper()).idle()
+      val optionCallback = constructorArgs.single()[1] as PaymentOptionResultCallback
+      val optionResult = mock(PaymentOptionResult::class.java)
+      Mockito.`when`(optionResult.paymentOption).thenReturn(paymentOption)
+      Mockito.`when`(optionResult.didCancel).thenReturn(false)
+      optionCallback.onPaymentOptionResult(optionResult)
+      shadowOf(Looper.getMainLooper()).idle()
+      Thread.sleep(200)
+      shadowOf(Looper.getMainLooper()).idle()
+
+      val presentResult = present.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(presentResult.hasKey("error")).isFalse()
+      assertThat(presentResult.getMap("paymentOption")?.getString("label")).isEqualTo("Visa •••• 4242")
+      assertThat(presentResult.getMap("paymentOption")?.getString("image")).isEqualTo("")
+      assertThat(presentResult.getBoolean("didCancel")).isFalse()
+      present.ensureAllEventsConsumed()
     }
   }
 

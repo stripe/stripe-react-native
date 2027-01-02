@@ -5,6 +5,10 @@ appId: ${APP_ID}
 - tapOn: "Accept a payment"
 - tapOn: "Prebuilt UI (single-step)"
 - tapOn: "Checkout"
+- extendedWaitUntil:
+    visible: "Confirm it's you"
+    timeout: 8000
+    optional: true
 - runFlow:
     file: helpers/dismiss-link-verification.yml
 - tapOn:

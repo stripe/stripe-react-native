@@ -172,7 +172,14 @@ extension StripeSdkImpl {
     ) {
         let sheetId = params["sheetId"] as? String
         func installPaymentSheet(_ sheet: PaymentSheet, load: LoadedPaymentSheet.Load) {
-            loadedPaymentSheet.installSheet(sheet, load: load, sheetId: sheetId).forEach { $0([]) }
+            let resolvers = loadedPaymentSheet.installSheet(sheet, load: load, sheetId: sheetId)
+            if !resolvers.isEmpty {
+                flowControllerUpdateSettler?.settle(
+                    Errors.createError(ErrorType.Failed, StripeSdkImpl.canceledPaymentSheetLoadMessage)
+                )
+                flowControllerUpdateSettler = nil
+            }
+            resolvers.forEach { $0([]) }
         }
 
         if let paymentIntentClientSecret = params["paymentIntentClientSecret"] as? String {
@@ -238,6 +245,47 @@ extension StripeSdkImpl {
         }
     }
 
+    func updateLoadedFlowController(
+        params: NSDictionary,
+        resolve: @escaping RCTPromiseResolveBlock
+    ) {
+        guard let flowController = paymentSheetFlowController else {
+            resolve(Errors.createError(ErrorType.Failed, StripeSdkImpl.canceledPaymentSheetLoadMessage))
+            return
+        }
+        guard let intentConfiguration = params["intentConfiguration"] as? NSDictionary else {
+            resolve(Errors.createError(ErrorType.Failed, "One of `paymentIntentClientSecret`, `setupIntentClientSecret`, or `intentConfiguration` is required"))
+            return
+        }
+        let intentConfig: PaymentSheet.IntentConfiguration
+        switch buildIntentConfiguration(
+            intentConfigurationParams: intentConfiguration,
+            source: "paymentSheet",
+            sheetId: params["sheetId"] as? String
+        ) {
+        case .success(let builtIntentConfig):
+            intentConfig = builtIntentConfig
+        case .failure(let error):
+            resolve(Errors.createError(ErrorType.Failed, error.message))
+            return
+        }
+        flowControllerUpdateSettler?.settle(
+            Errors.createError(ErrorType.Failed, StripeSdkImpl.canceledPaymentSheetLoadMessage)
+        )
+        let settler = PromiseSettler(resolve)
+        flowControllerUpdateSettler = settler
+        flowController.update(intentConfiguration: intentConfig) { [weak self] error in
+            guard let self, self.flowControllerUpdateSettler === settler else { return }
+            if let error {
+                settler.settle(Errors.createError(ErrorType.Failed, error as NSError))
+                return
+            }
+            self.flowControllerUpdateSettler = nil
+            let option = Mappers.createResult("paymentOption", flowController.paymentOptionResult())
+            settler.settle(option)
+        }
+    }
+
     private func loadFlowController(_ input: PaymentSheetFlowControllerCreateInput, load: LoadedPaymentSheet.Load, sheetId: String?) {
         createPaymentSheetFlowController(input) { [weak self, loadedPaymentSheet] result in
             guard self != nil else {
@@ -251,7 +299,14 @@ extension StripeSdkImpl {
                 loadedPaymentSheet.failLoad(load).forEach { $0(error) }
             case .success(let flowController):
                 let option = Mappers.createResult("paymentOption", flowController.paymentOptionResult())
-                loadedPaymentSheet.installFlowController(flowController, load: load, sheetId: sheetId).forEach { $0(option) }
+                let resolvers = loadedPaymentSheet.installFlowController(flowController, load: load, sheetId: sheetId)
+                if !resolvers.isEmpty {
+                    self?.flowControllerUpdateSettler?.settle(
+                        Errors.createError(ErrorType.Failed, StripeSdkImpl.canceledPaymentSheetLoadMessage)
+                    )
+                    self?.flowControllerUpdateSettler = nil
+                }
+                resolvers.forEach { $0(option) }
             }
         }
     }
