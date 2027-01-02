@@ -10,15 +10,15 @@ import android.util.Log
  * before they reach React Native's Linking module.
  *
  * This prevents Expo Router from receiving the URL and dismissing the current screen.
- * The URL is stored in StripeSdkModule's internal storage and retrieved via polling.
+ * The URL is stored in StripeConnectModule's internal storage and retrieved via polling.
  *
  * HOW IT WORKS:
  * 1. Android launches this Activity when a stripe-connect://<applicationId> URL is opened
- * 2. onCreate() stores the URL via StripeSdkModule.storeStripeConnectDeepLink() if its host
+ * 2. onCreate() stores the URL via StripeConnectModule.storeStripeConnectDeepLink() if its host
  *    is this app's package name
  * 3. Launches an Intent to bring the main app to the foreground
  * 4. The Activity immediately finishes without showing any UI
- * 5. JavaScript polls for URLs via NativeStripeSdk.pollAndClearPendingStripeConnectUrls()
+ * 5. JavaScript polls for URLs via NativeStripeConnectModule.pollAndClearPendingStripeConnectUrls()
  *
  * MANIFEST CONFIGURATION:
  * The AndroidManifest.xml declares this Activity with:
@@ -45,7 +45,7 @@ class StripeConnectDeepLinkInterceptorActivity : Activity() {
       uri.host.equals(applicationContext.packageName, ignoreCase = true)
     ) {
       // Store in SDK's internal storage (thread-safe)
-      StripeSdkModule.storeStripeConnectDeepLink(uri.toString())
+      StripeConnectModule.storeStripeConnectDeepLink(uri.toString())
     } else {
       Log.w(TAG, "Ignoring link not addressed to this app")
     }

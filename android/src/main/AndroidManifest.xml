@@ -1,21 +1,3 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
           package="com.reactnativestripesdk">
-
-    <application>
-        <!-- Handles stripe-connect:// links addressed to this app's application ID -->
-        <activity
-            android:name=".StripeConnectDeepLinkInterceptorActivity"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar"
-            android:exported="true"
-            android:launchMode="singleTask"
-            android:excludeFromRecents="true"
-            android:noHistory="true">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="stripe-connect" android:host="${applicationId}" />
-            </intent-filter>
-        </activity>
-    </application>
 </manifest>

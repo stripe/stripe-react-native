@@ -7,6 +7,19 @@
  * need a bob build. Node and publish still resolve `lib/commonjs`.
  */
 
+// Mock Connect TurboModule
+jest.mock('../src/nativeStripeConnect', () => ({
+  __esModule: true,
+  default: {
+    getConstants: jest.fn(() => ({
+      applicationId: 'com.example.app',
+    })),
+    openAuthenticatedWebView: jest.fn(),
+    downloadAndShareFile: jest.fn(),
+    pollAndClearPendingStripeConnectUrls: jest.fn(async () => []),
+  },
+}));
+
 // Mock OnrampSdk TurboModule
 jest.mock('../src/specs/NativeOnrampSdkModule', () => ({
   __esModule: true,

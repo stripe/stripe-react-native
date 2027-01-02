@@ -35,6 +35,17 @@ import java.util.concurrent.TimeUnit
 @LooperMode(LooperMode.Mode.PAUSED)
 class StripeSdkModuleLifecycleTest {
   @Test
+  fun systemInfoIncludesTheApplicationId() {
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val module = StripeSdkModule(context)
+
+    @Suppress("UNCHECKED_CAST")
+    val systemInfo = module.constants!!["SYSTEM_INFO"] as Map<String, Any>
+
+    assertThat(systemInfo["applicationId"]).isEqualTo(context.packageName)
+  }
+
+  @Test
   fun initializingWithoutAnActivityRegistersTheRecreationCallback() = runScenario {
     val fixture = newModule()
     assertThat(fixture.context.currentActivity).isNull()
@@ -303,20 +314,6 @@ class StripeSdkModuleLifecycleTest {
     stripeActivity.finishCalls.expectNoEvents()
   }
 
-  @Test
-  fun openingAuthenticatedWebViewAfterAddressSheetKeepsTheStripeActivityOpen() = runScenario {
-    val fixture = newModule(reactActivity())
-    fixture.installScopedClient()
-    fixture.showAddressSheet()
-    fixture.openAuthenticatedWebView()
-
-    dispatchActivityCreated(reactActivity(), Bundle())
-    val stripeActivity = stripeActivity()
-    dispatchActivityCreated(stripeActivity)
-
-    stripeActivity.finishCalls.expectNoEvents()
-  }
-
   private fun runScenario(block: suspend Scenario.() -> Unit) = runTest {
     val scenario = Scenario()
     val advancedFraudSignalsEnabled = Stripe.advancedFraudSignalsEnabled
@@ -491,14 +488,6 @@ class StripeSdkModuleLifecycleTest {
       view.setVisible(true)
       view.onAfterUpdateTransaction()
       shadowOf(Looper.getMainLooper()).idle()
-    }
-
-    suspend fun openAuthenticatedWebView() {
-      val promise = FakePromise()
-      module.openAuthenticatedWebView("id", "https://example.com", promise)
-      shadowOf(Looper.getMainLooper()).idle()
-      assertThat(promise.resolveCalls.awaitItem().value).isNull()
-      promise.ensureAllEventsConsumed()
     }
 
     fun clickAddToWallet() {

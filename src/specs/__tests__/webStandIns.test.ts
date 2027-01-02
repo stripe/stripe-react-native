@@ -49,14 +49,14 @@ const paymentsNativeSpecFiles = fs
       name !== 'NativeStripePaymentsModule.ts'
   );
 
-const connectNativeSpecFiles = fs
-  .readdirSync(connectSpecsDir)
-  .filter(
-    (name) =>
-      name.startsWith('Native') &&
-      name.endsWith('.ts') &&
-      !name.endsWith('.web.ts')
-  );
+const connectNativeSpecFiles = fs.readdirSync(connectSpecsDir).filter(
+  (name) =>
+    name.startsWith('Native') &&
+    name.endsWith('.ts') &&
+    !name.endsWith('.web.ts') &&
+    // Root loads this TurboModule through nativeStripeConnect, as payments does.
+    name !== 'NativeStripeConnectModule.ts'
+);
 
 const onrampNativeSpecFiles = fs
   .readdirSync(onrampSpecsDir)
@@ -267,6 +267,17 @@ describe('Native*.web.ts entries', () => {
       ).default;
       expect(mod).toBeNull();
     });
+  });
+});
+
+describe('nativeStripeConnect web stand-in', () => {
+  it('returns inert getConstants and throws on call', () => {
+    const NativeStripeConnect =
+      require('../../nativeStripeConnect.web').default;
+    expect(NativeStripeConnect.getConstants()).toEqual({});
+    expect(() =>
+      NativeStripeConnect.pollAndClearPendingStripeConnectUrls()
+    ).toThrow(/not supported on web/);
   });
 });
 

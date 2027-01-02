@@ -64,19 +64,6 @@ class StripePaymentsModuleLifecycleTest {
   }
 
   @Test
-  fun paymentsAuthWebViewKeepsAStripeActivityDuringRecreation() {
-    installClient()
-    module.bindInstalledClient()
-    module.isAuthWebViewActive = true
-
-    val stripeActivity = PaymentsLifecycleStripeActivity()
-    dispatchActivityCreated(reactActivity(), Bundle())
-    dispatchActivityCreated(stripeActivity)
-
-    assertThat(stripeActivity.finished).isFalse()
-  }
-
-  @Test
   fun paymentsRepeatedBindClearsTheRecreationFlag() {
     installClient()
     module.bindInstalledClient()

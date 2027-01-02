@@ -49,7 +49,7 @@
   },
   "codegenConfig": {
     "name": "rnstripeconnect",
-    "type": "components",
+    "type": "all",
     "jsSrcsDir": "src/specs",
     "android": {
       "javaPackageName": "com.reactnativestripe.connect"

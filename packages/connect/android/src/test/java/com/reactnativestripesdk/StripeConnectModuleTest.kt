@@ -14,45 +14,38 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.LooperMode
-import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @LooperMode(LooperMode.Mode.PAUSED)
-class StripeSdkModuleConnectTest {
+class StripeConnectModuleTest {
   private val context = BridgeReactContext(RuntimeEnvironment.getApplication())
 
   @Before
   fun clearStoredUrls() {
-    StripeSdkModule.retrieveAndClearPendingUrls()
+    StripeConnectModule.retrieveAndClearPendingUrls()
   }
 
   @Test
-  fun systemInfoIncludesTheApplicationId() {
-    val module = StripeSdkModule(context)
+  fun constantsIncludeTheApplicationId() {
+    val module = StripeConnectModule(context)
 
-    @Suppress("UNCHECKED_CAST")
-    val systemInfo = module.constants!!["SYSTEM_INFO"] as Map<String, Any>
-
-    assertThat(systemInfo["applicationId"]).isEqualTo(context.packageName)
+    assertThat(module.constants!!["applicationId"]).isEqualTo(context.packageName)
   }
 
   @Test
   fun openingAnAuthenticatedWebViewDiscardsUrlsStoredBeforeButKeepsLaterOnes() {
-    val module = StripeSdkModule(context)
+    val module = StripeConnectModule(context)
     context.onHostResume(Robolectric.buildActivity(FakeReactActivity::class.java).get())
     val oldUrl = "stripe-connect://${context.packageName}/old"
     val newUrl = "stripe-connect://${context.packageName}/new"
-    StripeSdkModule.storeStripeConnectDeepLink(oldUrl)
-    module.storeStripeConnectDeepLink(oldUrl, FakePromise())
+    StripeConnectModule.storeStripeConnectDeepLink(oldUrl)
 
     val opened = FakePromise()
     module.openAuthenticatedWebView("id", "https://example.com", opened)
     shadowOf(Looper.getMainLooper()).idle()
     assertThat(opened.resolveCalls.takeItem().value).isNull()
 
-    val instanceUrls: List<String> = ReflectionHelpers.getField(module, "pendingStripeConnectUrls")
-    assertThat(instanceUrls).isEmpty()
-    StripeSdkModule.storeStripeConnectDeepLink(newUrl)
+    StripeConnectModule.storeStripeConnectDeepLink(newUrl)
     val polled = FakePromise()
     module.pollAndClearPendingStripeConnectUrls(polled)
     val urls = polled.resolveCalls.takeItem().value as ReadableArray

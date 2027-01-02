@@ -2,7 +2,7 @@
 
 ## @stripe/stripe-react-native
 
-The native SDK still ships in `@stripe/stripe-react-native`. `@stripe/react-native-core` holds the platform floor that package builds with. Connect's native views ship in `@stripe/react-native-connect`, so add that package to the app's dependencies as well. Crypto Onramp ships in `@stripe/react-native-onramp`, so add that package when the app uses Onramp. Remove the Expo `includeOnramp` option, `StripeSdk_includeOnramp` from `gradle.properties`, and `pod 'stripe-react-native/Onramp'` from the Podfile.
+The native SDK still ships in `@stripe/stripe-react-native`. `@stripe/react-native-core` holds the platform floor that package builds with. Connect's native views, sign-in, CSV export, and Android deep links ship in `@stripe/react-native-connect`, so add that package to the app's dependencies as well. Android apps that called `StripeSdkModule.storeStripeConnectDeepLink` should remove that call, because the interceptor activity stores the links, or call `com.reactnativestripesdk.StripeConnectModule.storeStripeConnectDeepLink` instead. Crypto Onramp ships in `@stripe/react-native-onramp`, so add that package when the app uses Onramp. Remove the Expo `includeOnramp` option, `StripeSdk_includeOnramp` from `gradle.properties`, and `pod 'stripe-react-native/Onramp'` from the Podfile.
 
 ### Android SDK versions
 

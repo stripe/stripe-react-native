@@ -19,7 +19,7 @@ class StripeConnectDeepLinkInterceptorActivityTest {
 
   @Before
   fun clearStoredUrls() {
-    StripeSdkModule.retrieveAndClearPendingUrls()
+    StripeConnectModule.retrieveAndClearPendingUrls()
   }
 
   private fun launchWith(url: String) =
@@ -34,7 +34,7 @@ class StripeConnectDeepLinkInterceptorActivityTest {
     launchWith("stripe-connect://other.app/x")
     launchWith("stripe-connect:///x")
 
-    assertThat(StripeSdkModule.retrieveAndClearPendingUrls()).isEmpty()
+    assertThat(StripeConnectModule.retrieveAndClearPendingUrls()).isEmpty()
   }
 
   @Test
@@ -45,7 +45,7 @@ class StripeConnectDeepLinkInterceptorActivityTest {
     launchWith("stripe-connect://$packageName.other/x")
     launchWith("https://$packageName/x")
 
-    assertThat(StripeSdkModule.retrieveAndClearPendingUrls()).isEmpty()
+    assertThat(StripeConnectModule.retrieveAndClearPendingUrls()).isEmpty()
   }
 
   @Test
@@ -56,7 +56,7 @@ class StripeConnectDeepLinkInterceptorActivityTest {
         Intent(Intent.ACTION_VIEW),
       ).create()
 
-    assertThat(StripeSdkModule.retrieveAndClearPendingUrls()).isEmpty()
+    assertThat(StripeConnectModule.retrieveAndClearPendingUrls()).isEmpty()
   }
 
   // Pins current behavior: only the host is compared, so user info and port are accepted.
@@ -67,7 +67,7 @@ class StripeConnectDeepLinkInterceptorActivityTest {
     launchWith(withUserInfo)
     launchWith(withPort)
 
-    assertThat(StripeSdkModule.retrieveAndClearPendingUrls())
+    assertThat(StripeConnectModule.retrieveAndClearPendingUrls())
       .containsExactly(withUserInfo, withPort)
   }
 
@@ -77,7 +77,7 @@ class StripeConnectDeepLinkInterceptorActivityTest {
     launchWith("stripe-connect://$packageName/x")
     launchWith(upperCased)
 
-    assertThat(StripeSdkModule.retrieveAndClearPendingUrls())
+    assertThat(StripeConnectModule.retrieveAndClearPendingUrls())
       .containsExactly("stripe-connect://$packageName/x", upperCased)
   }
 
