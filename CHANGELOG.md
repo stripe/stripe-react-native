@@ -38,6 +38,7 @@
 
 **Fixes**
 
+* [Fixed] Android: `presentPaymentSheet` and `confirmPaymentSheetPayment` no longer return a `Timeout` error instead of the real result when the `presentPaymentSheet` timeout runs out after the sheet has reported a completed payment, while the options sheet is closing with a payment method selected, or after payment options time out with a payment method already selected.
 * [Fixed] iOS: an Embedded Payment Element screen no longer shows, updates, or confirms another screen's element after that other screen has loaded. Confirm with no element now resolves Failed instead of hanging.
 * [Fixed] iOS: a second `createPlatformPayPaymentMethod` or `createPlatformPayToken` while Apple Pay is open, and `createPlatformPayPaymentMethod` while `confirmPlatformPay` is open or the other way round, now fails with `Apple Pay is already in progress` instead of replacing the first call.
 * [Fixed] iOS: `dismissPlatformPay` now settles an open `createPlatformPayPaymentMethod` promise as canceled.
@@ -66,7 +67,6 @@
 * [Fixed] Android: with `customFlow`, an icon that cannot be drawn no longer fails `initPaymentSheet` or `presentPaymentSheet`; `paymentOption.image` is then an empty string.
 * [Fixed] Android: calling `initPaymentSheet` while a Payment Sheet is open no longer leaves `presentPaymentSheet` waiting forever. It now returns the open sheet's result.
 * [Changed] Android: `initPaymentSheet` without a payment intent secret, setup intent secret, or intent configuration now returns Failed.
-* [Fixed] Android: after Flow Controller payment options time out with a payment method already selected, the next confirm no longer reports Timeout when the payment completed.
 * [Fixed] Android: Payment Sheet and Embedded Payment Element each ignore the other's deferred confirm events, so an app that loaded both no longer creates two intents.
 * [Fixed] iOS: Payment Sheet keeps the newest load, waits for each deferred confirm answer by request id, tags each deferred confirm event with its source, settles present and confirm once, and returns Failed when a second confirm starts while one is open. Payment Sheet and Embedded Payment Element each ignore the other's deferred confirm events.
 
