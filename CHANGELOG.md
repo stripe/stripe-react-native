@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Unreleased
+
+**Fixes**
+
+* [Fixed] Android: a second CustomerSheet or custom flow `presentPaymentSheet` call made while the previous result is still loading its payment option image now gets its own result, and the first call resolves instead of hanging.
+
 ## 0.88.1 - 2026-12-22
 
 **Fixes**
