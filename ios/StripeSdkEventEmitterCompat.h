@@ -18,10 +18,10 @@
 - (void)emitOnCustomerSessionProviderSetupIntentClientSecret:(NSDictionary *)value;
 - (void)emitOnCustomerSessionProviderCustomerSessionClientSecret:(NSDictionary *)value;
 - (void)emitEmbeddedPaymentElementDidUpdateHeight:(NSDictionary *)value;
-- (void)emitEmbeddedPaymentElementWillPresent;
+- (void)emitEmbeddedPaymentElementWillPresent:(NSDictionary *)value;
 - (void)emitEmbeddedPaymentElementDidUpdatePaymentOption:(NSDictionary *)value;
 - (void)emitEmbeddedPaymentElementFormSheetConfirmComplete:(NSDictionary *)value;
-- (void)emitEmbeddedPaymentElementRowSelectionImmediateAction;
+- (void)emitEmbeddedPaymentElementRowSelectionImmediateAction:(NSDictionary *)value;
 - (void)emitEmbeddedPaymentElementLoadingFailed:(NSDictionary *)value;
 - (void)emitOnCustomPaymentMethodConfirmHandlerCallback:(NSDictionary *)value;
 - (void)emitOnCheckoutClientSecretRequested:(NSDictionary *)value;

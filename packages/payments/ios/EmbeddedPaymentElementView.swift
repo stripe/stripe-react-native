@@ -14,6 +14,9 @@ import UIKit
 public class EmbeddedPaymentElementContainerView: UIView, UIGestureRecognizerDelegate {
 
     private var embeddedPaymentElementView: UIView?
+    private weak var shownElement: EmbeddedPaymentElement?
+    private var didShowElement = false
+    @objc public var confirmSurfaceId: String?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -27,6 +30,13 @@ public class EmbeddedPaymentElementContainerView: UIView, UIGestureRecognizerDel
     public override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil {
+            if let confirmSurfaceId,
+               confirmSurfaceId != StripeSdkImpl.shared.embeddedConfirmSurfaceId {
+                if didShowElement || StripeSdkImpl.shared.embeddedInstance != nil {
+                    reportReplacedElement()
+                }
+                return
+            }
             guard StripeSdkImpl.shared.embeddedInstance != nil else {
                 return
             }
@@ -40,7 +50,11 @@ public class EmbeddedPaymentElementContainerView: UIView, UIGestureRecognizerDel
                 if taken {
                     self.attachPaymentElementIfAvailable()
                 } else {
-                    StripeSdkImpl.shared.emitter?.emitEmbeddedPaymentElementLoadingFailed(["message": LiveSheet.message])
+                    var payload: [String: Any] = ["message": LiveSheet.message]
+                    if let confirmSurfaceId = self.confirmSurfaceId {
+                        payload["confirmSurfaceId"] = confirmSurfaceId
+                    }
+                    StripeSdkImpl.shared.emitter?.emitEmbeddedPaymentElementLoadingFailed(payload)
                 }
             }
         }
@@ -61,6 +75,16 @@ public class EmbeddedPaymentElementContainerView: UIView, UIGestureRecognizerDel
             return
         }
 
+        if didShowElement && shownElement !== embeddedElement {
+            reportReplacedElement()
+            return
+        }
+        if let confirmSurfaceId,
+           confirmSurfaceId != StripeSdkImpl.shared.embeddedConfirmSurfaceId {
+            reportReplacedElement()
+            return
+        }
+
         let paymentElementView = embeddedElement.view
         addSubview(paymentElementView)
         paymentElementView.translatesAutoresizingMaskIntoConstraints = false
@@ -73,9 +97,20 @@ public class EmbeddedPaymentElementContainerView: UIView, UIGestureRecognizerDel
         ])
 
         self.embeddedPaymentElementView = paymentElementView
+        self.shownElement = embeddedElement
+        self.didShowElement = true
 
         // Update the presenting view controller whenever we attach
         updatePresentingViewController()
+    }
+
+    private func reportReplacedElement() {
+        removePaymentElement()
+        var payload: [String: Any] = ["message": StripeSdkImpl.embeddedReloadMessage]
+        if let confirmSurfaceId {
+            payload["confirmSurfaceId"] = confirmSurfaceId
+        }
+        StripeSdkImpl.shared.emitter?.emitEmbeddedPaymentElementLoadingFailed(payload)
     }
 
     private func removePaymentElement() {

@@ -48,6 +48,15 @@ using namespace facebook::react;
   RCTEmbeddedPaymentElementViewHandleCommand(self, commandName, args);
 }
 
+- (void)updateProps:(const facebook::react::Props::Shared &)props
+           oldProps:(const facebook::react::Props::Shared &)oldProps
+{
+  const auto &newViewProps = *std::static_pointer_cast<const EmbeddedPaymentElementViewProps>(props);
+  NSDictionary *configuration = stripe::react::convertFollyDynamicToNSDictionaryOrNil(newViewProps.configuration);
+  _view.confirmSurfaceId = configuration[@"confirmSurfaceId"];
+  [super updateProps:props oldProps:oldProps];
+}
+
 #pragma mark - Shared Codegen Commands
 
 // These commands are declared on the shared `NativeEmbeddedPaymentElement`

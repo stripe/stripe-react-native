@@ -25,10 +25,10 @@ private final class IntentErrorEmitter: NSObject, StripeSdkEmitter {
     func emitOnCustomerSessionProviderSetupIntentClientSecret(_ value: [String: Any]) {}
     func emitOnCustomerSessionProviderCustomerSessionClientSecret(_ value: [String: Any]) {}
     func emitEmbeddedPaymentElementDidUpdateHeight(_ value: [String: Any]) {}
-    func emitEmbeddedPaymentElementWillPresent() {}
+    func emitEmbeddedPaymentElementWillPresent(_ value: [String: Any]) {}
     func emitEmbeddedPaymentElementDidUpdatePaymentOption(_ value: [String: Any]) {}
     func emitEmbeddedPaymentElementFormSheetConfirmComplete(_ value: [String: Any]) {}
-    func emitEmbeddedPaymentElementRowSelectionImmediateAction() {}
+    func emitEmbeddedPaymentElementRowSelectionImmediateAction(_ value: [String: Any]) {}
     func emitOnCustomPaymentMethodConfirmHandlerCallback(_ value: [String: Any]) {}
     func emitPaymentMethodMessagingElementDidUpdateHeight(_ value: [String: Any]) {}
     func emitPaymentMethodMessagingElementConfigureResult(_ value: [String: Any]) {}

@@ -33,6 +33,7 @@
 
 **Fixes**
 
+* [Fixed] iOS: an Embedded Payment Element screen no longer shows, updates, or confirms another screen's element after that other screen has loaded. Confirm with no element now resolves Failed instead of hanging.
 * [Fixed] iOS: a second `createPlatformPayPaymentMethod` or `createPlatformPayToken` while Apple Pay is open, and `createPlatformPayPaymentMethod` while `confirmPlatformPay` is open or the other way round, now fails with `Apple Pay is already in progress` instead of replacing the first call.
 * [Fixed] iOS: `dismissPlatformPay` now settles an open `createPlatformPayPaymentMethod` promise as canceled.
 * [Fixed] iOS: `createPlatformPayPaymentMethod` and `createPlatformPayToken` called while another screen is closing now open Apple Pay after that screen has closed. Before, the sheet did not open and the promise never settled.

@@ -996,9 +996,14 @@ class StripeSdkModule(
   @ReactMethod
   override fun confirmEmbeddedPaymentElement(
     viewTag: Double,
+    confirmSurfaceId: String?,
     promise: Promise,
   ) {
-    paymentsOrResolveMissing(promise)?.confirmEmbeddedPaymentElement(viewTag, promise)
+    paymentsOrResolveMissing(promise)?.confirmEmbeddedPaymentElement(
+      viewTag,
+      confirmSurfaceId,
+      promise,
+    )
   }
 
   @ReactMethod
@@ -1012,9 +1017,14 @@ class StripeSdkModule(
   @ReactMethod
   override fun clearEmbeddedPaymentOption(
     viewTag: Double,
+    confirmSurfaceId: String?,
     promise: Promise,
   ) {
-    paymentsOrResolveMissing(promise)?.clearEmbeddedPaymentOption(viewTag, promise)
+    paymentsOrResolveMissing(promise)?.clearEmbeddedPaymentOption(
+      viewTag,
+      confirmSurfaceId,
+      promise,
+    )
   }
 
   @ReactMethod
