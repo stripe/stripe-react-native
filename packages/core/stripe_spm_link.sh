@@ -16,10 +16,12 @@
 # unless it also contains an object this wrapper reexports.
 #
 # StripeApplePay, StripePaymentSheet, and StripePaymentsUI are automatic
-# libraries. Keep -reexport_framework when Name.framework exists on a -F
-# path. Xcode can emit Name.framework under a hashed PackageProduct name
-# instead; re-export that framework and do not fall back to Name.o, which
-# would compile a second copy beside the dynamic image. Otherwise reexport
+# libraries. Keep -reexport_framework when Name.framework on a -F path has
+# its library or .tbd. When both that name and a hashed PackageProduct name
+# exist, re-export the image this link command already names. Xcode can emit
+# Name.framework under a hashed PackageProduct name instead; re-export that
+# framework and do not fall back to Name.o, which would compile a second
+# copy beside the dynamic image. Otherwise reexport
 # Name.o from that -F directory or from the products directory that contains
 # it, and drop that same path from the link file list so the linker sees it
 # once. Expo emits StripePaymentsUI.o with no StripePaymentsUI.framework on
@@ -69,6 +71,7 @@ is_payments_framework_binary() {
   [[ "$1" == */StripeReactNativePayments.framework/StripeReactNativePayments ]]
 }
 
+original_args=("$@")
 framework_dirs=()
 prev=""
 for arg in "$@"; do
@@ -80,34 +83,75 @@ for arg in "$@"; do
   prev="$arg"
 done
 
+# A folder counts only when the library or the eager-linking .tbd is there.
+framework_ready() {
+  local fw="$1"
+  local base
+  [[ -d "$fw" ]] || return 1
+  base="$(basename "$fw" .framework)"
+  [[ -f "$fw/$base" || -f "$fw/$base.tbd" ]]
+}
+
+# True when this link command already names that image, ignoring the
+# -reexport_framework flags the pod xcconfig always passes as the plain name.
+link_names_image() {
+  local want="$1"
+  local arg prev=""
+  for arg in "${original_args[@]}"; do
+    if [[ "$arg" == */"$want".framework/"$want" || "$arg" == */"$want".framework/"$want".tbd ]]; then
+      return 0
+    fi
+    if [[ "$prev" == "-framework" && "$arg" == "$want" ]]; then
+      return 0
+    fi
+    prev="$arg"
+  done
+  return 1
+}
+
 choose_reexport() {
   local name="$1"
-  local dir parent candidate base
+  local dir parent candidate base hashed=""
+  local plain_ready=0 hashed_ready=0
   reexport_choice="-Wl,-reexport_framework,$name"
   for dir in "${framework_dirs[@]}"; do
-    if [[ -d "$dir/$name.framework" ]]; then
-      return
+    if framework_ready "$dir/$name.framework"; then
+      plain_ready=1
+      break
     fi
   done
   for dir in "${framework_dirs[@]}"; do
     for candidate in "$dir/${name}_-"*_PackageProduct.framework; do
-      if [[ -d "$candidate" ]]; then
-        base="$(basename "$candidate" .framework)"
-        reexport_choice="-Wl,-reexport_framework,$base"
-        return
+      if framework_ready "$candidate"; then
+        hashed="$(basename "$candidate" .framework)"
+        hashed_ready=1
+        break 2
       fi
     done
     parent="$(dirname "$dir")"
     if [[ -n "$parent" && "$parent" != "$dir" ]]; then
       for candidate in "$parent/${name}_-"*_PackageProduct.framework; do
-        if [[ -d "$candidate" ]]; then
-          base="$(basename "$candidate" .framework)"
-          reexport_choice="-Wl,-reexport_framework,$base"
-          return
+        if framework_ready "$candidate"; then
+          hashed="$(basename "$candidate" .framework)"
+          hashed_ready=1
+          break 2
         fi
       done
     fi
   done
+  if [[ "$plain_ready" -eq 1 && "$hashed_ready" -eq 1 ]]; then
+    if link_names_image "$hashed" && ! link_names_image "$name"; then
+      reexport_choice="-Wl,-reexport_framework,$hashed"
+    fi
+    return
+  fi
+  if [[ "$plain_ready" -eq 1 ]]; then
+    return
+  fi
+  if [[ "$hashed_ready" -eq 1 ]]; then
+    reexport_choice="-Wl,-reexport_framework,$hashed"
+    return
+  fi
   for dir in "${framework_dirs[@]}"; do
     if [[ -f "$dir/$name.o" ]]; then
       reexport_choice="-Wl,-reexport_library,$dir/$name.o"

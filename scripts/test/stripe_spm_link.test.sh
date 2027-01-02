@@ -163,3 +163,96 @@ if grep -q 'StripeFinancialConnectionsLite.o' "$CLANG_LOG.filelist"; then
   cat "$CLANG_LOG.filelist" >&2
   exit 1
 fi
+
+# A leftover folder with only Info.plist is not a framework.
+mkdir -p "$work/PackageFrameworks/StripePaymentSheet.framework"
+: > "$work/PackageFrameworks/StripePaymentSheet.framework/Info.plist"
+: > "$CLANG_LOG"
+"$link" -F "$work/PackageFrameworks" \
+  -Wl,-reexport_framework,StripePaymentSheet \
+  "$work/PackageFrameworks/StripePaymentSheet_-demo_PackageProduct.framework/StripePaymentSheet_-demo_PackageProduct"
+if ! grep -q -- 'StripePaymentSheet_-demo_PackageProduct' "$CLANG_LOG"; then
+  echo "Info.plist leftover hid the hashed PaymentSheet framework" >&2
+  cat "$CLANG_LOG" >&2
+  exit 1
+fi
+if grep -q -- '-Wl,-reexport_framework,StripePaymentSheet$' "$CLANG_LOG"; then
+  echo "Info.plist leftover kept the unhashed reexport name" >&2
+  cat "$CLANG_LOG" >&2
+  exit 1
+fi
+
+# Xcode links early against the .tbd, before the library exists.
+mkdir -p "$work/TbdFrameworks/StripePaymentSheet.framework"
+: > "$work/TbdFrameworks/StripePaymentSheet.framework/StripePaymentSheet.tbd"
+: > "$CLANG_LOG"
+"$link" -F "$work/TbdFrameworks" \
+  -Wl,-reexport_framework,StripePaymentSheet
+if ! grep -q -- '-Wl,-reexport_framework,StripePaymentSheet$' "$CLANG_LOG"; then
+  echo "PaymentSheet .tbd was not treated as a framework" >&2
+  cat "$CLANG_LOG" >&2
+  exit 1
+fi
+
+# Both names exist: take the image this link command already names.
+: > "$work/PackageFrameworks/StripePaymentSheet.framework/StripePaymentSheet"
+: > "$CLANG_LOG"
+"$link" -F "$work/PackageFrameworks" \
+  -Wl,-reexport_framework,StripePaymentSheet \
+  "$work/PackageFrameworks/StripePaymentSheet_-demo_PackageProduct.framework/StripePaymentSheet_-demo_PackageProduct"
+if ! grep -q -- 'StripePaymentSheet_-demo_PackageProduct' "$CLANG_LOG"; then
+  echo "both PaymentSheet names existed and the hashed link argument was ignored" >&2
+  cat "$CLANG_LOG" >&2
+  exit 1
+fi
+if grep -q -- '-Wl,-reexport_framework,StripePaymentSheet$' "$CLANG_LOG"; then
+  echo "both PaymentSheet names existed and the leftover unhashed name was kept" >&2
+  cat "$CLANG_LOG" >&2
+  exit 1
+fi
+
+: > "$CLANG_LOG"
+"$link" -F "$work/PackageFrameworks" \
+  -Wl,-reexport_framework,StripePaymentSheet \
+  "$work/PackageFrameworks/StripePaymentSheet.framework/StripePaymentSheet"
+if ! grep -q -- '-Wl,-reexport_framework,StripePaymentSheet$' "$CLANG_LOG"; then
+  echo "both PaymentSheet names existed and the plain link argument was ignored" >&2
+  cat "$CLANG_LOG" >&2
+  exit 1
+fi
+if grep -q -- 'reexport_framework,StripePaymentSheet_-demo_PackageProduct' "$CLANG_LOG"; then
+  echo "plain PaymentSheet link argument was rewritten to the hashed name" >&2
+  cat "$CLANG_LOG" >&2
+  exit 1
+fi
+
+: > "$CLANG_LOG"
+"$link" -F "$work/PackageFrameworks" \
+  -Wl,-reexport_framework,StripePaymentSheet \
+  -framework StripePaymentSheet_-demo_PackageProduct
+if ! grep -q -- 'StripePaymentSheet_-demo_PackageProduct' "$CLANG_LOG"; then
+  echo "both PaymentSheet names existed and -framework hashed was ignored" >&2
+  cat "$CLANG_LOG" >&2
+  exit 1
+fi
+if grep -q -- '-Wl,-reexport_framework,StripePaymentSheet$' "$CLANG_LOG"; then
+  echo "both PaymentSheet names existed and -framework hashed kept the unhashed name" >&2
+  cat "$CLANG_LOG" >&2
+  exit 1
+fi
+
+: > "$work/PackageFrameworks/StripePaymentSheet_-demo_PackageProduct.framework/StripePaymentSheet_-demo_PackageProduct.tbd"
+: > "$CLANG_LOG"
+"$link" -F "$work/PackageFrameworks" \
+  -Wl,-reexport_framework,StripePaymentSheet \
+  "$work/PackageFrameworks/StripePaymentSheet_-demo_PackageProduct.framework/StripePaymentSheet_-demo_PackageProduct.tbd"
+if ! grep -q -- 'StripePaymentSheet_-demo_PackageProduct' "$CLANG_LOG"; then
+  echo "both PaymentSheet names existed and the hashed .tbd path was ignored" >&2
+  cat "$CLANG_LOG" >&2
+  exit 1
+fi
+if grep -q -- '-Wl,-reexport_framework,StripePaymentSheet$' "$CLANG_LOG"; then
+  echo "both PaymentSheet names existed and the hashed .tbd path kept the unhashed name" >&2
+  cat "$CLANG_LOG" >&2
+  exit 1
+fi

@@ -491,6 +491,9 @@ class StripeSpmOnrampTraitTest < Minitest::Test
       FileUtils.mkdir_p(File.join(frameworks, 'StripeApplePay.framework'))
       FileUtils.mkdir_p(File.join(frameworks, 'StripePaymentSheet.framework'))
       FileUtils.mkdir_p(File.join(frameworks, 'StripePaymentsUI.framework'))
+      FileUtils.touch(File.join(frameworks, 'StripeApplePay.framework', 'StripeApplePay'))
+      FileUtils.touch(File.join(frameworks, 'StripePaymentSheet.framework', 'StripePaymentSheet'))
+      FileUtils.touch(File.join(frameworks, 'StripePaymentsUI.framework', 'StripePaymentsUI'))
       FileUtils.touch(File.join(products, 'StripeApplePay.o'))
       FileUtils.touch(File.join(products, 'StripePaymentSheet.o'))
       flags = [

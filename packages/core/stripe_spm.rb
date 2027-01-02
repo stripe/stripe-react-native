@@ -699,12 +699,7 @@ module StripeSPM
     # does not keep a second image. A file list with none of those objects is
     # forwarded unchanged, unless it already lists an object the wrapper
     # reexports. StripeApplePay, StripePaymentSheet, and StripePaymentsUI are
-    # automatic: the wrapper keeps -reexport_framework when Name.framework is
-    # on a -F path. When Xcode emits a hashed PackageProduct framework, it
-    # re-exports that framework and does not link Name.o. Otherwise it
-    # reexports Name.o from that directory or from the products directory
-    # that contains it, and drops that path from the link file list so the
-    # linker sees it once. The umbrella drops those objects when
+    # automatic: see stripe_spm_link.sh. The umbrella drops those objects when
     # StripeReactNativePayments.framework is on the link line.
     #
     # StripePaymentSheet, StripePaymentsUI, and StripeApplePay are static and
