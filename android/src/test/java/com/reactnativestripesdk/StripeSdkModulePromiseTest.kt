@@ -20,9 +20,9 @@ import org.robolectric.annotation.LooperMode
 class StripeSdkModulePromiseTest {
   @Test
   fun updateEmbeddedPaymentElement_resolvesFailedInsteadOfHanging() = runTest {
-    runWithModule { module, _ ->
+    runWithModule { _, paymentsModule ->
       val promise = FakePromise()
-      module.updateEmbeddedPaymentElement(JavaOnlyMap(), promise)
+      paymentsModule.updateEmbeddedPaymentElement(JavaOnlyMap(), promise)
       val result = promise.resolveCalls.awaitItem().value as ReadableMap
       assertThat(result.getMap("error")?.getString("code")).isEqualTo("Failed")
       assertThat(result.getMap("error")?.getString("message"))
@@ -33,9 +33,9 @@ class StripeSdkModulePromiseTest {
 
   @Test
   fun dismissPlatformPay_resolvesFalse() = runTest {
-    runWithModule { module, _ ->
+    runWithModule { _, paymentsModule ->
       val promise = FakePromise()
-      module.dismissPlatformPay(promise)
+      paymentsModule.dismissPlatformPay(promise)
       assertThat(promise.resolveCalls.awaitItem().value).isEqualTo(false)
       promise.ensureAllEventsConsumed()
     }
@@ -43,9 +43,9 @@ class StripeSdkModulePromiseTest {
 
   @Test
   fun updatePlatformPaySheet_resolvesEmptyMap() = runTest {
-    runWithModule { module, _ ->
+    runWithModule { _, paymentsModule ->
       val promise = FakePromise()
-      module.updatePlatformPaySheet(null, null, null, promise)
+      paymentsModule.updatePlatformPaySheet(null, null, null, promise)
       val result = promise.resolveCalls.awaitItem().value as ReadableMap
       assertThat(result.toHashMap()).isEmpty()
       promise.ensureAllEventsConsumed()
@@ -57,7 +57,7 @@ class StripeSdkModulePromiseTest {
     runWithModule { module, paymentsModule ->
       val waiter = paymentsModule.embeddedIntentCreationResults.begin("req-root")
       val promise = FakePromise()
-      module.intentCreationCallback(
+      paymentsModule.intentCreationCallback(
         JavaOnlyMap.of("clientSecret", "pi_secret", "requestId", "req-root"),
         promise,
       )
@@ -73,7 +73,7 @@ class StripeSdkModulePromiseTest {
     runWithModule { module, paymentsModule ->
       val waiter = paymentsModule.embeddedConfirmationTokenCreationResults.begin("req-token-root")
       val promise = FakePromise()
-      module.confirmationTokenCreationCallback(
+      paymentsModule.confirmationTokenCreationCallback(
         JavaOnlyMap.of("clientSecret", "ct_secret", "requestId", "req-token-root"),
         promise,
       )

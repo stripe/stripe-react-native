@@ -360,6 +360,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                                            rejecter reject: @escaping RCTPromiseRejectBlock) {
         let settler = PromiseSettler(resolve)
         DispatchQueue.main.async {
+            if self.paymentSheet == nil && self.paymentSheetFlowController == nil {
+                settler.settle(Errors.createError(ErrorType.Failed, "No payment sheet has been initialized yet"))
+                return
+            }
             if !self.loadedPaymentSheet.matchesSheetId(sheetId) {
                 settler.settle(Errors.createError(ErrorType.Failed, StripeSdkImpl.canceledPaymentSheetLoadMessage))
                 return
@@ -578,6 +582,10 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         var paymentSheetViewController: UIViewController?
 
         DispatchQueue.main.async {
+            if self.paymentSheet == nil && self.paymentSheetFlowController == nil {
+                settler.settle(Errors.createError(ErrorType.Failed, "No payment sheet has been initialized yet. You must call `initPaymentSheet` before `presentPaymentSheet`."))
+                return
+            }
             if !self.loadedPaymentSheet.matchesSheetId(options["sheetId"] as? String) {
                 settler.settle(Errors.createError(ErrorType.Failed, StripeSdkImpl.canceledPaymentSheetLoadMessage))
                 return

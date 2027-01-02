@@ -573,6 +573,7 @@ private final class RecordingPlatformPayEmitter: NSObject, StripePaymentsTypedEm
     func emitCheckoutControllerDidUpdate(_ value: [String: Any]) {}
     func emitCheckoutServerUpdateRequested(_ value: [String: Any]) {}
     func emitCheckoutExpressCheckoutDidComplete(_ value: [String: Any]) {}
+    func emitCheckoutControllerDidSelectPaymentOption(_ value: [String: Any]) {}
     func emitOnCustomerAdapterFetchPaymentMethodsCallback(_ value: [String: Any]) {}
     func emitOnCustomerAdapterAttachPaymentMethodCallback(_ value: [String: Any]) {}
     func emitOnCustomerAdapterDetachPaymentMethodCallback(_ value: [String: Any]) {}

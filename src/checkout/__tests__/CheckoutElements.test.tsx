@@ -2,16 +2,21 @@ import {
   checkoutSession as session,
   checkoutSessionWithExpressWallet as sessionWithWallet,
 } from '../__fixtures__/session';
-import { addListener } from '../../events';
-import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
+import { addPaymentsListener } from '../../events';
+import NativeStripePayments from '../../nativeStripePayments';
 import type { CheckoutElements } from '../../types/CheckoutElements';
 import {
   createCheckoutElements,
   getCheckoutExpressCheckoutElementId,
 } from '../createCheckoutElements';
 
-jest.mock('../../events', () => ({ addListener: jest.fn() }));
-jest.mock('../../specs/NativeStripeSdkModule', () => ({
+jest.mock('../../events', () => ({
+  addPaymentsListener: jest.fn(),
+  isPaymentsPackageSheetId: (sheetId?: string | null) =>
+    typeof sheetId === 'string' && sheetId.startsWith('payment-sheet-'),
+  LEGACY_PAYMENT_SHEET_ID: 'legacy-root-payment-sheet',
+}));
+jest.mock('../../nativeStripePayments', () => ({
   __esModule: true,
   default: {
     createCheckout: jest.fn(),
@@ -36,9 +41,9 @@ const options: CheckoutElements.CreateOptions = {
 };
 
 const listeners = new Map<string, Set<(event: any) => void>>();
-const create = NativeStripeSdk.createCheckout as jest.Mock;
-const destroy = NativeStripeSdk.destroyCheckout as jest.Mock;
-const present = NativeStripeSdk.presentCheckoutPaymentElement as jest.Mock;
+const create = NativeStripePayments.createCheckout as jest.Mock;
+const destroy = NativeStripePayments.destroyCheckout as jest.Mock;
+const present = NativeStripePayments.presentCheckoutPaymentElement as jest.Mock;
 
 function emit(name: string, event: object) {
   listeners.get(name)?.forEach((listener) => listener(event));
@@ -46,7 +51,7 @@ function emit(name: string, event: object) {
 
 beforeEach(() => {
   listeners.clear();
-  (addListener as jest.Mock)
+  (addPaymentsListener as jest.Mock)
     .mockReset()
     .mockImplementation((name, listener) => {
       const callbacks = listeners.get(name) ?? new Set();
@@ -54,7 +59,7 @@ beforeEach(() => {
       callbacks.add(listener);
       return { remove: () => callbacks.delete(listener) };
     });
-  for (const method of Object.values(NativeStripeSdk)) {
+  for (const method of Object.values(NativeStripePayments)) {
     (method as jest.Mock).mockReset().mockResolvedValue(undefined);
   }
   create.mockImplementation(async () => ({ session }));
@@ -64,7 +69,7 @@ it('preserves native session snapshots and their express payment method availabi
   const controller = await createCheckoutElements(options);
   expect(controller.expressCheckoutElement).toBeNull();
   expect(controller.session).toBe(session);
-  expect(addListener).not.toHaveBeenCalledWith(
+  expect(addPaymentsListener).not.toHaveBeenCalledWith(
     'checkoutExpressCheckoutDidComplete',
     expect.any(Function)
   );
@@ -156,21 +161,27 @@ it('forwards mutations and preserves native errors', async () => {
   await controller.removePromotionCode();
   await controller.clearPaymentOption();
   await controller.clearLocalCustomerData();
-  expect(NativeStripeSdk.updateCheckoutEmail).toHaveBeenCalledWith(id, null);
-  expect(NativeStripeSdk.updateCheckoutShippingAddress).toHaveBeenCalledWith(
+  expect(NativeStripePayments.updateCheckoutEmail).toHaveBeenCalledWith(
     id,
-    address
+    null
   );
-  expect(NativeStripeSdk.applyCheckoutPromotionCode).toHaveBeenCalledWith(
+  expect(
+    NativeStripePayments.updateCheckoutShippingAddress
+  ).toHaveBeenCalledWith(id, address);
+  expect(NativeStripePayments.applyCheckoutPromotionCode).toHaveBeenCalledWith(
     id,
     'SAVE10'
   );
-  expect(NativeStripeSdk.removeCheckoutPromotionCode).toHaveBeenCalledWith(id);
-  expect(NativeStripeSdk.clearCheckoutPaymentOption).toHaveBeenCalledWith(id);
-  expect(NativeStripeSdk.clearCheckoutLocalCustomerData).toHaveBeenCalledTimes(
-    1
+  expect(NativeStripePayments.removeCheckoutPromotionCode).toHaveBeenCalledWith(
+    id
   );
-  const updateEmail = NativeStripeSdk.updateCheckoutEmail as jest.Mock;
+  expect(NativeStripePayments.clearCheckoutPaymentOption).toHaveBeenCalledWith(
+    id
+  );
+  expect(
+    NativeStripePayments.clearCheckoutLocalCustomerData
+  ).toHaveBeenCalledTimes(1);
+  const updateEmail = NativeStripePayments.updateCheckoutEmail as jest.Mock;
   const canceled = Object.assign(new Error('Canceled'), { code: 'Canceled' });
   updateEmail.mockRejectedValueOnce(canceled);
   await expect(controller.updateEmail(null)).rejects.toBe(canceled);
@@ -233,7 +244,7 @@ it('removes listeners when creation fails', async () => {
 it('returns native confirmation outcomes and preserves rejection errors', async () => {
   const controller = await createCheckoutElements(options);
   const id = create.mock.calls[0][1];
-  const confirm = NativeStripeSdk.confirmCheckout as jest.Mock;
+  const confirm = NativeStripePayments.confirmCheckout as jest.Mock;
   const failure = { code: 'Failed', message: 'Payment declined' };
   for (const result of [
     { status: 'completed', paymentStatus: 'paid' },
@@ -258,7 +269,7 @@ it('returns the result of a confirmation that was pending when destroyed', async
   const controller = await createCheckoutElements(options);
   const id = create.mock.calls[0][1];
   let finishConfirmation!: (result: CheckoutElements.Result) => void;
-  (NativeStripeSdk.confirmCheckout as jest.Mock).mockReturnValueOnce(
+  (NativeStripePayments.confirmCheckout as jest.Mock).mockReturnValueOnce(
     new Promise((resolve) => (finishConfirmation = resolve))
   );
   const confirmation = controller.confirm();
@@ -429,7 +440,7 @@ it('keeps explicit confirmation outcomes separate from the Express Checkout call
     ...options,
     expressCheckoutElement: { onResult },
   });
-  const confirm = NativeStripeSdk.confirmCheckout as jest.Mock;
+  const confirm = NativeStripePayments.confirmCheckout as jest.Mock;
   const results: CheckoutElements.Result[] = [
     { status: 'completed', paymentStatus: 'paid' },
     { status: 'canceled' },

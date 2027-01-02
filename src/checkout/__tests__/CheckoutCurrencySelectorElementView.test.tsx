@@ -4,15 +4,18 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { CheckoutCurrencySelectorElementView } from '../../components/CheckoutCurrencySelectorElementView';
 import { createCheckoutElements } from '../createCheckoutElements';
 import type { CheckoutElements } from '../../types/CheckoutElements';
-import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
+import NativeStripePayments from '../../nativeStripePayments';
 
 jest.mock('../../events', () => ({
-  addListener: jest.fn(() => ({ remove: jest.fn() })),
+  addPaymentsListener: jest.fn(() => ({ remove: jest.fn() })),
+  isPaymentsPackageSheetId: (sheetId?: string | null) =>
+    typeof sheetId === 'string' && sheetId.startsWith('payment-sheet-'),
+  LEGACY_PAYMENT_SHEET_ID: 'legacy-root-payment-sheet',
 }));
 jest.mock('@stripe/react-native-payments', () => ({
   NativeCheckoutCurrencySelectorElement: require('react-native').View,
 }));
-jest.mock('../../specs/NativeStripeSdkModule', () => ({
+jest.mock('../../nativeStripePayments', () => ({
   __esModule: true,
   default: { createCheckout: jest.fn(), destroyCheckout: jest.fn() },
 }));
@@ -23,7 +26,7 @@ it('exposes only available elements and follows their native height', async () =
     returnURL: 'example://checkout',
     currencySelectorElement: {},
   };
-  (NativeStripeSdk.createCheckout as jest.Mock)
+  (NativeStripePayments.createCheckout as jest.Mock)
     .mockResolvedValueOnce({ session, isCurrencySelectorAvailable: true })
     .mockResolvedValueOnce({ session, isCurrencySelectorAvailable: false });
   const available = await createCheckoutElements(options);
@@ -36,7 +39,7 @@ it('exposes only available elements and follows their native height', async () =
   );
   const nativeElement = UNSAFE_getByType(require('react-native').View);
   expect(nativeElement.props.controllerId).toBe(
-    (NativeStripeSdk.createCheckout as jest.Mock).mock.calls[0][1]
+    (NativeStripePayments.createCheckout as jest.Mock).mock.calls[0][1]
   );
   fireEvent(nativeElement, 'heightChanged', {
     nativeEvent: { height: 72 },

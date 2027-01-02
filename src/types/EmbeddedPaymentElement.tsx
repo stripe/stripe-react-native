@@ -15,7 +15,7 @@ import type {
 import type { PaymentMethod } from '.';
 import type * as ConfirmationToken from './ConfirmationToken';
 import * as PaymentSheetTypes from './PaymentSheet';
-import NativeStripeSdkModule from '../specs/NativeStripeSdkModule';
+import NativeStripePaymentsModule from '../nativeStripePayments';
 import {
   ReactElement,
   useCallback,
@@ -26,7 +26,11 @@ import {
 } from 'react';
 
 import React from 'react';
-import { addListener } from '../events';
+import {
+  addPaymentsListener,
+  isPaymentsPackageEmbeddedId,
+  isPaymentsPackageSheetId,
+} from '../events';
 import {
   NativeEmbeddedPaymentElement,
   NativeEmbeddedPaymentElementCommands as Commands,
@@ -241,10 +245,11 @@ function eventMatchesSurface(
 }
 
 function withConfirmSurfaceId<T>(value: T, confirmSurfaceId: string | null): T {
+  const next = { ...(value as object), paymentsTypedEvents: true } as T;
   if (!confirmSurfaceId) {
-    return value;
+    return next;
   }
-  return { ...value, confirmSurfaceId } as T;
+  return { ...(next as object), confirmSurfaceId } as T;
 }
 
 class EmbeddedPaymentElement {
@@ -259,7 +264,7 @@ class EmbeddedPaymentElement {
   async updateIntent(
     intentConfig: PaymentSheetTypes.IntentConfiguration
   ): Promise<unknown> {
-    return await NativeStripeSdkModule.updateEmbeddedPaymentElement(
+    return await NativeStripePaymentsModule.updateEmbeddedPaymentElement(
       withConfirmSurfaceId(intentConfig, this.confirmSurfaceId)
     );
   }
@@ -272,10 +277,11 @@ class EmbeddedPaymentElement {
    * Returns the final result: success, failure, or cancellation.
    */
   async confirm(): Promise<EmbeddedPaymentElementResult> {
-    const result = await NativeStripeSdkModule.confirmEmbeddedPaymentElement(
-      -1,
-      this.confirmSurfaceId
-    );
+    const result =
+      await NativeStripePaymentsModule.confirmEmbeddedPaymentElement(
+        -1,
+        this.confirmSurfaceId
+      );
     if (result.status === 'failed' && typeof result.error === 'string') {
       return { status: 'failed', error: new Error(result.error) };
     }
@@ -284,7 +290,10 @@ class EmbeddedPaymentElement {
 
   /** Clear the currently selected payment option (reset to null). */
   clearPaymentOption(): void {
-    NativeStripeSdkModule.clearEmbeddedPaymentOption(-1, this.confirmSurfaceId);
+    NativeStripePaymentsModule.clearEmbeddedPaymentOption(
+      -1,
+      this.confirmSurfaceId
+    );
   }
 }
 
@@ -304,7 +313,7 @@ async function createEmbeddedPaymentElement(
 ): Promise<EmbeddedPaymentElement> {
   setupConfigurationHandlers(configuration);
   setupIntentConfirmHandlers(intentConfig);
-  await NativeStripeSdkModule.createEmbeddedPaymentElement(
+  await NativeStripePaymentsModule.createEmbeddedPaymentElement(
     intentConfig,
     withConfirmSurfaceId(configuration, confirmSurfaceId)
   );
@@ -317,20 +326,26 @@ function setupIntentConfirmHandlers(
   const confirmHandler = intentConfig.confirmHandler;
   if (confirmHandler) {
     confirmHandlerCallback?.remove();
-    confirmHandlerCallback = addListener(
+    confirmHandlerCallback = addPaymentsListener(
       'onConfirmHandlerCallback',
       ({
         paymentMethod,
         shouldSavePaymentMethod,
         requestId,
         source,
+        sheetId,
       }: {
         paymentMethod: PaymentMethod.Result;
         shouldSavePaymentMethod: boolean;
         requestId?: string;
         source?: string;
+        sheetId?: string;
       }) => {
-        if (source === 'paymentSheet') {
+        if (
+          source === 'paymentSheet' ||
+          isPaymentsPackageSheetId(sheetId) ||
+          isPaymentsPackageEmbeddedId(sheetId)
+        ) {
           return;
         }
         confirmHandler(
@@ -342,12 +357,12 @@ function setupIntentConfirmHandlers(
             }
           ) => {
             if (requestId) {
-              NativeStripeSdkModule.intentCreationCallback({
+              NativeStripePaymentsModule.intentCreationCallback({
                 ...result,
                 requestId,
               });
             } else {
-              NativeStripeSdkModule.intentCreationCallback(result);
+              NativeStripePaymentsModule.intentCreationCallback(result);
             }
           }
         );
@@ -359,18 +374,24 @@ function setupIntentConfirmHandlers(
     intentConfig.confirmationTokenConfirmHandler;
   if (confirmationTokenConfirmHandler) {
     confirmationTokenHandlerCallback?.remove();
-    confirmationTokenHandlerCallback = addListener(
+    confirmationTokenHandlerCallback = addPaymentsListener(
       'onConfirmationTokenHandlerCallback',
       ({
         confirmationToken,
         requestId,
         source,
+        sheetId,
       }: {
         confirmationToken: ConfirmationToken.Result;
         requestId?: string;
         source?: string;
+        sheetId?: string;
       }) => {
-        if (source === 'paymentSheet') {
+        if (
+          source === 'paymentSheet' ||
+          isPaymentsPackageSheetId(sheetId) ||
+          isPaymentsPackageEmbeddedId(sheetId)
+        ) {
           return;
         }
         confirmationTokenConfirmHandler(
@@ -381,12 +402,14 @@ function setupIntentConfirmHandlers(
             }
           ) => {
             if (requestId) {
-              NativeStripeSdkModule.confirmationTokenCreationCallback({
+              NativeStripePaymentsModule.confirmationTokenCreationCallback({
                 ...result,
                 requestId,
               });
             } else {
-              NativeStripeSdkModule.confirmationTokenCreationCallback(result);
+              NativeStripePaymentsModule.confirmationTokenCreationCallback(
+                result
+              );
             }
           }
         );
@@ -406,9 +429,14 @@ function setupConfigurationHandlers(
       configuration.formSheetAction.onFormSheetConfirmComplete;
     if (confirmFormSheetHandler) {
       formSheetActionConfirmCallback?.remove();
-      formSheetActionConfirmCallback = addListener(
-        'embeddedPaymentElementFormSheetConfirmComplete',
-        (result: EmbeddedPaymentElementResult) => {
+      formSheetActionConfirmCallback = addPaymentsListener(
+        'onEmbeddedPaymentElementConfirmComplete',
+        (
+          result: EmbeddedPaymentElementResult & { confirmSurfaceId?: string }
+        ) => {
+          if (isPaymentsPackageEmbeddedId(result.confirmSurfaceId)) {
+            return;
+          }
           confirmFormSheetHandler(result);
         }
       );
@@ -422,24 +450,32 @@ function setupConfigurationHandlers(
         .confirmCustomPaymentMethodCallback;
     if (customPaymentMethodHandler) {
       customPaymentMethodConfirmCallback?.remove();
-      customPaymentMethodConfirmCallback = addListener(
+      customPaymentMethodConfirmCallback = addPaymentsListener(
         'onCustomPaymentMethodConfirmHandlerCallback',
         ({
           customPaymentMethod,
           billingDetails,
           requestId,
+          sheetId,
         }: {
           customPaymentMethod: PaymentSheetTypes.CustomPaymentMethod;
           billingDetails: BillingDetails | null;
           requestId: string;
+          sheetId?: string;
         }) => {
+          if (
+            isPaymentsPackageSheetId(sheetId) ||
+            isPaymentsPackageEmbeddedId(sheetId)
+          ) {
+            return;
+          }
           // Call the user's handler with a result handler callback
           customPaymentMethodHandler(
             customPaymentMethod,
             billingDetails,
             (result: PaymentSheetTypes.CustomPaymentMethodResult) => {
               // Send the result back to the native side
-              NativeStripeSdkModule.customPaymentMethodResultCallback({
+              NativeStripePaymentsModule.customPaymentMethodResultCallback({
                 ...result,
                 requestId,
               });
@@ -458,9 +494,12 @@ function setupConfigurationHandlers(
       configuration.rowSelectionBehavior.onSelectPaymentOption;
     if (rowSelectionHandler) {
       rowSelectionCallback?.remove();
-      rowSelectionCallback = addListener(
-        'embeddedPaymentElementRowSelectionImmediateAction',
-        () => {
+      rowSelectionCallback = addPaymentsListener(
+        'onEmbeddedPaymentElementRowSelectionImmediateAction',
+        (event?: { confirmSurfaceId?: string }) => {
+          if (isPaymentsPackageEmbeddedId(event?.confirmSurfaceId)) {
+            return;
+          }
           rowSelectionHandler();
         }
       );
@@ -516,9 +555,7 @@ export function useEmbeddedPaymentElement(
 ): UseEmbeddedPaymentElementResult {
   const isAndroid = Platform.OS === 'android';
   const confirmSurfaceId = useRef(
-    Platform.OS === 'ios'
-      ? `embedded-${Date.now()}-${Math.random().toString(36).slice(2)}`
-      : null
+    `legacy-root-embedded-${Date.now()}-${Math.random().toString(36).slice(2)}`
   ).current;
   const elementRef = useRef<EmbeddedPaymentElement | null>(null);
   const [element, setElement] = useState<EmbeddedPaymentElement | null>(null);
@@ -584,8 +621,8 @@ export function useEmbeddedPaymentElement(
   ]);
 
   useEffect(() => {
-    const sub = addListener(
-      'embeddedPaymentElementDidUpdatePaymentOption',
+    const sub = addPaymentsListener(
+      'onEmbeddedPaymentElementDidUpdatePaymentOption',
       (event: {
         paymentOption: PaymentOptionDisplayData | null;
         confirmSurfaceId?: string;
@@ -601,8 +638,8 @@ export function useEmbeddedPaymentElement(
 
   // Listen for height changes
   useEffect(() => {
-    const sub = addListener(
-      'embeddedPaymentElementDidUpdateHeight',
+    const sub = addPaymentsListener(
+      'onEmbeddedPaymentElementDidUpdateHeight',
       (event: { height: number; confirmSurfaceId?: string }) => {
         if (!eventMatchesSurface(event, confirmSurfaceId)) {
           return;
@@ -623,8 +660,8 @@ export function useEmbeddedPaymentElement(
 
   // Listen for loading failures
   useEffect(() => {
-    const sub = addListener(
-      'embeddedPaymentElementLoadingFailed',
+    const sub = addPaymentsListener(
+      'onEmbeddedPaymentElementLoadingFailed',
       (nativeError: { message: string; confirmSurfaceId?: string }) => {
         if (!eventMatchesSurface(nativeError, confirmSurfaceId)) {
           return;
@@ -669,8 +706,8 @@ export function useEmbeddedPaymentElement(
     if (!confirmFormSheetHandler) {
       return;
     }
-    const sub = addListener(
-      'embeddedPaymentElementFormSheetConfirmComplete',
+    const sub = addPaymentsListener(
+      'onEmbeddedPaymentElementConfirmComplete',
       (
         result: EmbeddedPaymentElementResult & { confirmSurfaceId?: string }
       ) => {
@@ -695,8 +732,8 @@ export function useEmbeddedPaymentElement(
     if (!rowSelectionHandler) {
       return;
     }
-    const sub = addListener(
-      'embeddedPaymentElementRowSelectionImmediateAction',
+    const sub = addPaymentsListener(
+      'onEmbeddedPaymentElementRowSelectionImmediateAction',
       (event: { confirmSurfaceId?: string }) => {
         if (!eventMatchesSurface(event, confirmSurfaceId)) {
           return;
@@ -714,7 +751,7 @@ export function useEmbeddedPaymentElement(
         <NativeEmbeddedPaymentElement
           ref={viewRef}
           style={[{ width: '100%', height: height }]}
-          configuration={configuration}
+          configuration={withConfirmSurfaceId(configuration, null)}
           intentConfiguration={intentConfig}
         />
       );
@@ -744,9 +781,16 @@ export function useEmbeddedPaymentElement(
     if (isAndroid) {
       if (currentRef) {
         const promise = new Promise<EmbeddedPaymentElementResult>((resolve) => {
-          const sub = addListener(
-            'embeddedPaymentElementFormSheetConfirmComplete',
-            (result: EmbeddedPaymentElementResult) => {
+          const sub = addPaymentsListener(
+            'onEmbeddedPaymentElementConfirmComplete',
+            (
+              result: EmbeddedPaymentElementResult & {
+                confirmSurfaceId?: string;
+              }
+            ) => {
+              if (isPaymentsPackageEmbeddedId(result.confirmSurfaceId)) {
+                return;
+              }
               sub.remove();
               resolve(result);
             }
@@ -772,9 +816,12 @@ export function useEmbeddedPaymentElement(
         const currentRef = viewRef.current;
         if (currentRef) {
           return new Promise((resolve) => {
-            const sub = addListener(
-              'embeddedPaymentElementUpdateComplete',
-              (result) => {
+            const sub = addPaymentsListener(
+              'onEmbeddedPaymentElementUpdateComplete',
+              (result: { confirmSurfaceId?: string }) => {
+                if (isPaymentsPackageEmbeddedId(result.confirmSurfaceId)) {
+                  return;
+                }
                 sub.remove();
                 resolve(result);
               }
@@ -807,7 +854,7 @@ export function useEmbeddedPaymentElement(
       if (tag == null) {
         return Promise.reject(new Error('Unable to find Android view handle'));
       }
-      return NativeStripeSdkModule.clearEmbeddedPaymentOption(tag, null);
+      return NativeStripePaymentsModule.clearEmbeddedPaymentOption(tag, null);
     }
 
     // iOS: clear on the element instance

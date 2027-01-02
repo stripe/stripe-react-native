@@ -53,6 +53,10 @@ jest.mock('@stripe/react-native-connect', () => {
   };
 });
 
+jest.mock('../../nativeStripePayments', () => ({
+  __esModule: true,
+  default: {},
+}));
 jest.mock('../../specs/NativeStripeSdkModule', () =>
   mockCreateNativeStripeSdkMock()
 );

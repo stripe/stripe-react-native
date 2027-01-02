@@ -188,6 +188,52 @@ class ConfirmCallClientTest {
   }
 
   @Test
+  fun aPassedClientLeavesALoadedPaymentSheetInPlace() {
+    PaymentConfiguration.init(context, PROCESS_KEY)
+    val initPromise = FakePromise()
+    module.initPaymentSheet(
+      JavaOnlyMap.of(
+        "merchantDisplayName", "Confirm call",
+        "paymentIntentClientSecret", "pi_confirm_secret",
+      ),
+      initPromise,
+    )
+    shadowOf(Looper.getMainLooper()).idle()
+    assertThat(module.paymentSheetManager).isNotNull()
+
+    seedCallStripe("pk_test_confirm_call", "acct_confirm_call")
+    module.handleNextAction(
+      "pi_confirm_secret",
+      null,
+      client("pk_test_confirm_call", "acct_confirm_call"),
+      FakePromise(),
+    )
+    shadowOf(Looper.getMainLooper()).idle()
+
+    assertThat(module.paymentSheetManager).isNotNull()
+  }
+
+  @Test
+  fun aRootStyleCallWithNoClientDestroysALoadedPaymentSheet() {
+    PaymentConfiguration.init(context, PROCESS_KEY)
+    val initPromise = FakePromise()
+    module.initPaymentSheet(
+      JavaOnlyMap.of(
+        "merchantDisplayName", "Confirm call",
+        "paymentIntentClientSecret", "pi_confirm_secret",
+      ),
+      initPromise,
+    )
+    shadowOf(Looper.getMainLooper()).idle()
+    assertThat(module.paymentSheetManager).isNotNull()
+
+    module.handleNextAction("pi_confirm_secret", null, null, FakePromise())
+    shadowOf(Looper.getMainLooper()).idle()
+
+    assertThat(module.paymentSheetManager).isNull()
+  }
+
+  @Test
   fun aRootStyleCallWithNoClientStillRequiresTheInstalledClient() {
     setHolderFields(stripe = null, publishableKey = null)
     ReflectionHelpers.setField(StripeClientHolder, "cleared", true)

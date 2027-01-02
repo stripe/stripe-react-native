@@ -1,5 +1,5 @@
-import { addListener } from '../events';
-import NativeStripeSdk from '../specs/NativeStripeSdkModule';
+import { addPaymentsListener } from '../events';
+import NativeStripePayments from '../nativeStripePayments';
 import { createCheckoutBridgeId } from './CheckoutControllerEventEmitter';
 
 /** Runs the merchant callback when native is ready to update this session. */
@@ -18,39 +18,42 @@ export async function runServerUpdate(
   });
   const complete = async (error: string | null) => {
     if (active) {
-      await NativeStripeSdk.completeCheckoutServerUpdate(
+      await NativeStripePayments.completeCheckoutServerUpdate(
         controllerId,
         operationId,
         error
       );
     }
   };
-  const subscription = addListener('checkoutServerUpdateRequested', (event) => {
-    if (
-      !active ||
-      event.controllerId !== controllerId ||
-      event.operationId !== operationId ||
-      requested
-    ) {
-      return;
+  const subscription = addPaymentsListener(
+    'checkoutServerUpdateRequested',
+    (event) => {
+      if (
+        !active ||
+        event.controllerId !== controllerId ||
+        event.operationId !== operationId ||
+        requested
+      ) {
+        return;
+      }
+      requested = true;
+      Promise.resolve()
+        .then(serverUpdate)
+        .then(
+          () => complete(null),
+          (error: unknown) => {
+            serverUpdateFailed = true;
+            return complete(
+              error instanceof Error ? error.message : String(error)
+            );
+          }
+        )
+        .catch(rejectCompletion);
     }
-    requested = true;
-    Promise.resolve()
-      .then(serverUpdate)
-      .then(
-        () => complete(null),
-        (error: unknown) => {
-          serverUpdateFailed = true;
-          return complete(
-            error instanceof Error ? error.message : String(error)
-          );
-        }
-      )
-      .catch(rejectCompletion);
-  });
+  );
   try {
     await Promise.race([
-      NativeStripeSdk.runCheckoutServerUpdate(controllerId, operationId),
+      NativeStripePayments.runCheckoutServerUpdate(controllerId, operationId),
       completionFailure,
     ]);
   } catch (error) {

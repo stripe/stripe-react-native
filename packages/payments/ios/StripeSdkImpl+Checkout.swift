@@ -44,7 +44,11 @@ extension StripeSdkImpl {
                                   checkoutControllers[controllerId] != nil else {
                                 return
                             }
-                            if !usesTypedEvents {
+                            if usesTypedEvents {
+                                paymentsTypedEmitter?.emitCheckoutControllerDidSelectPaymentOption([
+                                    "controllerId": controllerId,
+                                ])
+                            } else {
                                 emitter?.emitCheckoutControllerDidSelectPaymentOption([
                                     "controllerId": controllerId,
                                 ])

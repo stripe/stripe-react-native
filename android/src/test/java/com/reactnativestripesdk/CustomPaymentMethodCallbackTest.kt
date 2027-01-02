@@ -3,7 +3,6 @@ package com.reactnativestripesdk
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.NativeModule
-import com.facebook.react.bridge.ReadableMap
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
@@ -33,29 +32,12 @@ class CustomPaymentMethodCallbackTest {
   }
 
   @Test
-  fun rootCustomPaymentMethodResultCallbackWithoutPaymentsResolvesAnError() {
-    val module = StripeSdkModule(BridgeReactContext(RuntimeEnvironment.getApplication()))
-    val promise = FakePromise()
-
-    module.customPaymentMethodResultCallback(
-      JavaOnlyMap.of("status", "completed", "requestId", "waiting"),
-      promise,
-    )
-
-    val resolved = promise.resolveCalls.asChannel().tryReceive().getOrNull()?.value as ReadableMap
-    assertThat(resolved.getMap("error")?.getString("code")).isEqualTo("Failed")
-    assertThat(resolved.getMap("error")?.getString("message"))
-      .isEqualTo("Internal error: no custom payment method callback")
-    module.invalidate()
-  }
-
-  @Test
-  fun rootCustomPaymentMethodResultCallbackCompletesPaymentsWaiter() =
+  fun paymentsCustomPaymentMethodResultCallbackCompletesPaymentsWaiter() =
     runBlocking {
       ConfirmEventFixture().use { fixture ->
         val pending = fixture.paymentsModule.customPaymentMethodResults.begin("waiting")
 
-        fixture.module.customPaymentMethodResultCallback(
+        fixture.paymentsModule.customPaymentMethodResultCallback(
           JavaOnlyMap.of("status", "completed", "requestId", "waiting"),
           FakePromise(),
         )

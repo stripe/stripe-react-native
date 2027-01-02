@@ -1,9 +1,14 @@
-import { addListener } from '../../events';
-import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
+import { addPaymentsListener } from '../../events';
+import NativeStripePayments from '../../nativeStripePayments';
 import { runServerUpdate } from '../runServerUpdate';
 
-jest.mock('../../events', () => ({ addListener: jest.fn() }));
-jest.mock('../../specs/NativeStripeSdkModule', () => ({
+jest.mock('../../events', () => ({
+  addPaymentsListener: jest.fn(),
+  isPaymentsPackageSheetId: (sheetId?: string | null) =>
+    typeof sheetId === 'string' && sheetId.startsWith('payment-sheet-'),
+  LEGACY_PAYMENT_SHEET_ID: 'legacy-root-payment-sheet',
+}));
+jest.mock('../../nativeStripePayments', () => ({
   __esModule: true,
   default: {
     runCheckoutServerUpdate: jest.fn(),
@@ -21,9 +26,9 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-const start = NativeStripeSdk.runCheckoutServerUpdate as jest.Mock;
-const complete = NativeStripeSdk.completeCheckoutServerUpdate as jest.Mock;
-const listen = addListener as jest.Mock;
+const start = NativeStripePayments.runCheckoutServerUpdate as jest.Mock;
+const complete = NativeStripePayments.completeCheckoutServerUpdate as jest.Mock;
+const listen = addPaymentsListener as jest.Mock;
 const controllerId = 'controller';
 
 beforeEach(() => {

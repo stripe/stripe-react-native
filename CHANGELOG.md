@@ -19,6 +19,7 @@
 * [Added] `@stripe/react-native-core` provides `createStripeClient`, `StripeClientProvider`, and the other client APIs that apps import directly.
 * [Added] `@stripe/react-native-core`: `resolveClientArgs(client)` returns the publishable key and account to pass to a native call without installing the client.
 * [Changed] Calls from `@stripe/stripe-react-native` use the installed client ([the process client](docs/migration-1.0.md#the-process-client)).
+* [Changed] `@stripe/stripe-react-native` now calls the payments native module directly, with no change to the public API.
 * [Added] `client.createRadarSession()` creates the Radar session on the client it is called on, without installing that client.
 * [Added] `@stripe/react-native-payments` exports `AddressSheet`, with the same props as the root `AddressSheet` plus `client`. Without `client`, the sheet uses the provider's client. On iOS the sheet runs on that client. On Android it uses that client's publishable key and ignores `stripeAccountId`.
 * [Added] `@stripe/react-native-payments` exports `CardField`, which keeps card details in the native view unless `dangerouslyGetFullCardDetails` is set, so apps create or confirm a card payment method without passing the card number.

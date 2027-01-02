@@ -10,10 +10,6 @@ import StripeReactNativeCore
 /// Confirm, Payment Sheet, and Embedded Payment Element runners.
 extension BridgeRunners {
     static let paymentRunners: [String: Runner] = [
-        "StripeSdk.createPaymentMethod": createPaymentMethod,
-        "StripeSdk.confirmPayment": confirmPaymentsPayment,
-        "StripeSdk.confirmSetupIntent": confirmPaymentsSetupIntent,
-        "StripeSdk.createToken": createToken,
         "StripePayments.createPaymentMethod": createPaymentMethod,
         "StripePayments.confirmPayment": confirmPaymentsPayment,
         "StripePayments.confirmSetupIntent": confirmPaymentsSetupIntent,
@@ -109,26 +105,12 @@ extension BridgeRunners {
                 ])
             }
         },
-        "StripeSdk.initPaymentSheet": initPaymentSheet,
         "StripePayments.initPaymentSheet": initPaymentSheet,
-        "StripeSdk.presentPaymentSheet": presentPaymentSheet,
         "StripePayments.presentPaymentSheet": presentPaymentSheet,
-        "StripeSdk.intentCreationCallback": { fixture in
-            let result = try require(fixture.dictionary("result"), "result")
-            return paymentsModuleResult { sdk, resolution in
-                sdk.intentCreationCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
-            }
-        },
         "StripePayments.intentCreationCallback": { fixture in
             let result = try require(fixture.dictionary("result"), "result")
             return paymentsModuleResult { sdk, resolution in
                 sdk.intentCreationCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
-            }
-        },
-        "StripeSdk.confirmationTokenCreationCallback": { fixture in
-            let result = try require(fixture.dictionary("result"), "result")
-            return paymentsModuleResult { sdk, resolution in
-                sdk.confirmationTokenCreationCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
             }
         },
         "StripePayments.confirmationTokenCreationCallback": { fixture in
@@ -137,20 +119,12 @@ extension BridgeRunners {
                 sdk.confirmationTokenCreationCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
             }
         },
-        "StripeSdk.customPaymentMethodResultCallback": { fixture in
-            let result = try require(fixture.dictionary("result"), "result")
-            return paymentsModuleResult { sdk, resolution in
-                sdk.customPaymentMethodResultCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
-            }
-        },
         "StripePayments.customPaymentMethodResultCallback": { fixture in
             let result = try require(fixture.dictionary("result"), "result")
             return paymentsModuleResult { sdk, resolution in
                 sdk.customPaymentMethodResultCallback(result: result, resolver: resolution.resolve, rejecter: resolution.reject)
             }
         },
-        "StripeSdk.createEmbeddedPaymentElement": createEmbeddedPaymentElement,
-        "StripeSdk.updateEmbeddedPaymentElement": updateEmbeddedPaymentElement,
         "StripePayments.createEmbeddedPaymentElement": createEmbeddedPaymentElement,
         "StripePayments.updateEmbeddedPaymentElement": updateEmbeddedPaymentElement,
     ]

@@ -1,12 +1,23 @@
-import { addListener } from '../events';
+import { addPaymentsListener } from '../events';
 import { initPaymentSheet } from '../functions';
-import NativeStripeSdk from '../specs/NativeStripeSdkModule';
+import NativeStripePayments from '../nativeStripePayments';
 import { useEmbeddedPaymentElement } from '../types/EmbeddedPaymentElement';
 import { CustomPaymentMethodResultStatus } from '../types/PaymentSheet';
 import { renderHook, waitFor } from '@testing-library/react-native';
 
-jest.mock('../events', () => ({ addListener: jest.fn() }));
+jest.mock('../events', () => ({
+  addPaymentsListener: jest.fn(),
+  isPaymentsPackageSheetId: (sheetId?: string | null) =>
+    typeof sheetId === 'string' && sheetId.startsWith('payment-sheet-'),
+  isPaymentsPackageEmbeddedId: (id?: string | null) =>
+    typeof id === 'string' && id.startsWith('embedded-'),
+  LEGACY_PAYMENT_SHEET_ID: 'legacy-root-payment-sheet',
+}));
 jest.mock('../specs/NativeStripeSdkModule', () => ({
+  __esModule: true,
+  default: { getConstants: jest.fn(() => ({})) },
+}));
+jest.mock('../nativeStripePayments', () => ({
   __esModule: true,
   default: {
     getConstants: jest.fn(() => ({})),
@@ -20,7 +31,7 @@ jest.mock('@stripe/react-native-payments', () => ({
   NativeEmbeddedPaymentElementCommands: {},
 }));
 
-const native = jest.mocked(NativeStripeSdk);
+const native = jest.mocked(NativeStripePayments);
 const listeners = new Map<string, (event: any) => void>();
 
 beforeEach(() => {
@@ -29,7 +40,7 @@ beforeEach(() => {
   native.initPaymentSheet.mockResolvedValue({});
   native.createEmbeddedPaymentElement.mockResolvedValue(undefined);
   native.customPaymentMethodResultCallback.mockResolvedValue(undefined);
-  jest.mocked(addListener).mockImplementation((event, handler) => {
+  jest.mocked(addPaymentsListener).mockImplementation((event, handler) => {
     listeners.set(event, handler as (payload: any) => void);
     return { remove: jest.fn() } as any;
   });

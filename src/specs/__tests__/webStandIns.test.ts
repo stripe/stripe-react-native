@@ -279,6 +279,9 @@ describe('web call-time error styles', () => {
     jest.doMock('../../specs/NativeStripeSdkModule', () =>
       jest.requireActual('../../specs/NativeStripeSdkModule.web')
     );
+    jest.doMock('../../nativeStripePayments', () =>
+      jest.requireActual('../../nativeStripePayments.web')
+    );
     jest.doMock('../../specs/NativeOnrampSdkModule', () =>
       jest.requireActual('../../specs/NativeOnrampSdkModule.web')
     );
@@ -295,11 +298,40 @@ describe('web call-time error styles', () => {
     jest.doMock('../NativeStripeSdkModule', () =>
       jest.requireActual('../NativeStripeSdkModule.web')
     );
+    jest.doMock('../../nativeStripePayments', () =>
+      jest.requireActual('../../nativeStripePayments.web')
+    );
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     const { initPaymentSheet } = jest.requireActual('../../functions');
     const result = await initPaymentSheet({
       merchantDisplayName: 'Test',
     });
     expectWebUnsupported(result.error);
+  });
+
+  it('initPaymentSheet with a confirmHandler returns { error: StripeWebUnsupportedError }', async () => {
+    const { Platform } = require('react-native');
+    const originalOS = Platform.OS;
+    Platform.OS = 'web';
+    jest.doMock('../NativeStripeSdkModule', () =>
+      jest.requireActual('../NativeStripeSdkModule.web')
+    );
+    jest.doMock('../../nativeStripePayments', () =>
+      jest.requireActual('../../nativeStripePayments.web')
+    );
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { initPaymentSheet } = jest.requireActual('../../functions');
+      const result = await initPaymentSheet({
+        merchantDisplayName: 'Test',
+        intentConfiguration: {
+          mode: { amount: 100, currencyCode: 'USD' },
+          confirmHandler: jest.fn(),
+        },
+      });
+      expectWebUnsupported(result.error);
+    } finally {
+      Platform.OS = originalOS;
+    }
   });
 });

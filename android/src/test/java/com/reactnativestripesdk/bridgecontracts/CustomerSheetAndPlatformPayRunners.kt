@@ -72,35 +72,14 @@ internal class ModuleReactContext : BridgeReactContext(RuntimeEnvironment.getApp
 internal object CustomerSheetAndPlatformPayRunners {
   val runners: Map<String, (BridgeFixture) -> BridgeObservation> =
     mapOf(
-      "StripeSdk.initCustomerSheet" to ::initCustomerSheet,
       "StripePayments.initCustomerSheet" to ::initCustomerSheet,
-      "StripeSdk.presentCustomerSheet" to { fixture -> presentCustomerSheet(fixture, payments = false) },
       "StripePayments.presentCustomerSheet" to { fixture -> presentCustomerSheet(fixture, payments = true) },
-      "StripeSdk.customerSheetRequestCallback" to ::customerSheetRequestCallback,
       "StripePayments.customerSheetRequestCallback" to ::customerSheetRequestCallback,
-      "StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback" to { fixture ->
-        BridgeRunners.moduleResult { module, promise ->
-          module.clientSecretProviderCustomerSessionClientSecretCallback(
-            requireNotNull(fixture.map("customerSessionClientSecret")),
-            promise,
-          )
-        }
-      },
       "StripePayments.clientSecretProviderCustomerSessionClientSecretCallback" to { fixture ->
         BridgeRunners.paymentsModuleResult { module, promise ->
           module.clientSecretProviderCustomerSessionClientSecretCallback(
             requireNotNull(fixture.map("customerSessionClientSecret")),
             promise,
-          )
-        }
-      },
-      "StripeSdk.isPlatformPaySupported" to { fixture ->
-        withModule { module, context ->
-          module.isPlatformPaySupported(fixture.map("params"), FakePromise())
-          idle()
-          val payments = requireNotNull(context.getNativeModule(StripePaymentsModule::class.java))
-          BridgeObservation(
-            roots = mapOf("googlePayLauncher" to BridgeAssert.child(payments, "googlePayPaymentMethodLauncherManager")),
           )
         }
       },
@@ -114,13 +93,6 @@ internal object CustomerSheetAndPlatformPayRunners {
           )
         }
       },
-      "StripeSdk.createPlatformPayPaymentMethod" to { fixture ->
-        val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-        PaymentConfiguration.init(context, BridgeRunners.PUBLISHABLE_KEY)
-        val googlePay = requireNotNull(fixture.map("params")?.getMap("googlePay"))
-        val request = googlePayRequestJson(context, googlePay)
-        BridgeObservation(roots = mapOf("googlePayRequest" to jsonValue(request)))
-      },
       "StripePayments.createPlatformPayPaymentMethod" to { fixture ->
         val context = BridgeReactContext(RuntimeEnvironment.getApplication())
         PaymentConfiguration.init(context, BridgeRunners.PUBLISHABLE_KEY)
@@ -128,7 +100,6 @@ internal object CustomerSheetAndPlatformPayRunners {
         val request = googlePayRequestJson(context, googlePay, fixture.map("client"))
         BridgeObservation(roots = mapOf("googlePayRequest" to jsonValue(request)))
       },
-      "StripeSdk.confirmPlatformPay" to { fixture -> googlePayLauncher(fixture) },
       "StripePayments.confirmPlatformPay" to { fixture -> googlePayLauncher(fixture) },
     )
 
@@ -200,7 +171,7 @@ internal object CustomerSheetAndPlatformPayRunners {
           if (looper.nextScheduledTaskTime != pendingBefore) scheduledWithoutSheet = 1
         }
       } else {
-        BridgeRunners.moduleResult { module, promise ->
+        BridgeRunners.paymentsModuleResult { module, promise ->
           idle()
           val pendingBefore = looper.nextScheduledTaskTime
           module.presentCustomerSheet(params, promise)
@@ -317,7 +288,7 @@ internal object CustomerSheetAndPlatformPayRunners {
       if (fixture.method.startsWith("StripePayments.")) {
         paymentsModule.initCustomerSheet(params, overrides, fixture.map("client"), false, promise)
       } else {
-        module.initCustomerSheet(params, overrides, promise)
+        paymentsModule.initCustomerSheet(params, overrides, null, false, promise)
       }
       idle()
       val manager =
@@ -355,7 +326,7 @@ internal object CustomerSheetAndPlatformPayRunners {
           module.customerSheetRequestCallback(response, promise)
         }
       } else {
-        BridgeRunners.moduleResult { module, promise ->
+        BridgeRunners.paymentsModuleResult { module, promise ->
           module.customerSheetRequestCallback(response, promise)
         }
       }
@@ -376,7 +347,7 @@ internal object CustomerSheetAndPlatformPayRunners {
         if (fixture.method.startsWith("StripePayments.")) {
           paymentsModule.customerSheetRequestCallback(body, promise)
         } else {
-          module.customerSheetRequestCallback(body, promise)
+          paymentsModule.customerSheetRequestCallback(body, promise)
         }
         idle()
         BridgeRunners.settledValue(promise)

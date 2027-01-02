@@ -412,7 +412,7 @@ final class PaymentsOwnEventsTests: XCTestCase {
         }
         if usesTypedEvents {
             XCTAssertFalse(oldEmitter.events.contains("checkoutControllerDidSelectPaymentOption"))
-            XCTAssertFalse(typedEmitter.events.contains("checkoutControllerDidSelectPaymentOption"))
+            XCTAssertTrue(typedEmitter.events.contains("checkoutControllerDidSelectPaymentOption"))
         } else {
             XCTAssertTrue(oldEmitter.events.contains("checkoutControllerDidSelectPaymentOption"))
             XCTAssertFalse(typedEmitter.events.contains("checkoutControllerDidSelectPaymentOption"))
@@ -559,6 +559,7 @@ private final class RecordingTypedEmitter: NSObject, StripePaymentsTypedEmitter,
     func emitCheckoutControllerDidUpdate(_ value: [String: Any]) { record("checkoutControllerDidUpdate", value) }
     func emitCheckoutServerUpdateRequested(_ value: [String: Any]) { record("checkoutServerUpdateRequested", value) }
     func emitCheckoutExpressCheckoutDidComplete(_ value: [String: Any]) { record("checkoutExpressCheckoutDidComplete", value) }
+    func emitCheckoutControllerDidSelectPaymentOption(_ value: [String: Any]) { record("checkoutControllerDidSelectPaymentOption", value) }
     func emitOnCustomerAdapterFetchPaymentMethodsCallback(_ value: [String: Any]) { record("onCustomerAdapterFetchPaymentMethodsCallback", value) }
     func emitOnCustomerAdapterAttachPaymentMethodCallback(_ value: [String: Any]) { record("onCustomerAdapterAttachPaymentMethodCallback", value) }
     func emitOnCustomerAdapterDetachPaymentMethodCallback(_ value: [String: Any]) { record("onCustomerAdapterDetachPaymentMethodCallback", value) }

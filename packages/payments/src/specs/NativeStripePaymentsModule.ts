@@ -111,10 +111,10 @@ export interface Spec extends TurboModule {
     params: UnsafeObject<Token.CreateParams>
   ): Promise<CreateTokenResult>;
   initPaymentSheet(
-    params: UnsafeObject<PaymentSheet.SetupParams>
+    params: UnsafeObject<PaymentSheet.SetupParams & { sheetId?: string }>
   ): Promise<InitPaymentSheetResult>;
   presentPaymentSheet(
-    options: UnsafeObject<PaymentSheet.PresentOptions>
+    options: UnsafeObject<PaymentSheet.PresentOptions & { sheetId?: string }>
   ): Promise<PresentPaymentSheetResult>;
   confirmPaymentSheetPayment(
     sheetId?: string | null
@@ -179,6 +179,10 @@ export interface Spec extends TurboModule {
       result: Object;
     }>
   >;
+  readonly checkoutControllerDidSelectPaymentOption: CodegenTypes.EventEmitter<{
+    controllerId: string;
+  }>;
+
   readonly onCustomerAdapterFetchPaymentMethodsCallback: CodegenTypes.EventEmitter<{
     requestId: string;
   }>;

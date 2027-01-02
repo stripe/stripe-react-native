@@ -1,15 +1,19 @@
 import type { EventSubscription } from 'react-native';
 import { CustomerSheet } from '../CustomerSheet';
 import { addListener } from '../../events';
-import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
+import NativeStripePayments from '../../nativeStripePayments';
 import type {
   ClientSecretProvider,
   CustomerSessionClientSecret,
 } from '../../types/CustomerSheet';
-import { CustomerSheetError } from '../../types';
 
-jest.mock('../../events', () => ({ addListener: jest.fn() }));
-jest.mock('../../specs/NativeStripeSdkModule', () => ({
+jest.mock('../../events', () => ({
+  addListener: jest.fn(),
+  isPaymentsPackageSheetId: (sheetId?: string | null) =>
+    typeof sheetId === 'string' && sheetId.startsWith('payment-sheet-'),
+  LEGACY_PAYMENT_SHEET_ID: 'legacy-root-payment-sheet',
+}));
+jest.mock('../../nativeStripePayments', () => ({
   __esModule: true,
   default: {
     initCustomerSheet: jest.fn(),
@@ -18,7 +22,7 @@ jest.mock('../../specs/NativeStripeSdkModule', () => ({
   },
 }));
 
-const native = jest.mocked(NativeStripeSdk);
+const native = jest.mocked(NativeStripePayments);
 const eventName = 'onCustomerSessionProviderCustomerSessionClientSecret';
 type Handler = (event: { requestId: string }) => Promise<void>;
 const listeners = new Set<Handler>();
@@ -173,8 +177,8 @@ it('keeps the previous listeners when a later initialize fails', async () => {
   merchant.provideCustomerSessionClientSecret.mockResolvedValue(secret('old'));
   await initialize(merchant);
   native.initCustomerSheet.mockResolvedValueOnce({
-    error: { code: CustomerSheetError.Failed, message: 'bad config' },
-  });
+    error: { code: 'Failed', message: 'bad config' },
+  } as never);
   await expect(
     CustomerSheet.initialize({
       merchantDisplayName: 'Test',

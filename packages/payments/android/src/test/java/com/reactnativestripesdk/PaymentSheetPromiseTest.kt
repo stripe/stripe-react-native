@@ -96,6 +96,8 @@ class PaymentSheetPromiseTest {
       val manager = PaymentSheetManager(context, sheetArguments(), FakePromise())
       val holder = Any()
       try {
+        ReflectionHelpers.setField(manager, "paymentSheet", mock(PaymentSheet::class.java))
+        ReflectionHelpers.setField(manager, "lastConfigureWasCustomFlow", false)
         assertThat(LiveSheet.tryTakeSheet(holder, activityController.get(), context)).isTrue()
         activityController.pause()
         shadowOf(Looper.getMainLooper()).idle()

@@ -6,16 +6,19 @@ import {
   ExpressCheckoutElementView,
 } from '../../components/ExpressCheckoutElementView';
 import { createCheckoutElements } from '../createCheckoutElements';
-import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
+import NativeStripePayments from '../../nativeStripePayments';
 import { checkoutSessionWithExpressWallet as sessionWithWallet } from '../__fixtures__/session';
 
 jest.mock('../../events', () => ({
-  addListener: jest.fn(() => ({ remove: jest.fn() })),
+  addPaymentsListener: jest.fn(() => ({ remove: jest.fn() })),
+  isPaymentsPackageSheetId: (sheetId?: string | null) =>
+    typeof sheetId === 'string' && sheetId.startsWith('payment-sheet-'),
+  LEGACY_PAYMENT_SHEET_ID: 'legacy-root-payment-sheet',
 }));
 jest.mock('@stripe/react-native-payments', () => ({
   NativeCheckoutExpressCheckoutElement: require('react-native').View,
 }));
-jest.mock('../../specs/NativeStripeSdkModule', () => ({
+jest.mock('../../nativeStripePayments', () => ({
   __esModule: true,
   default: { createCheckout: jest.fn(), destroyCheckout: jest.fn() },
 }));
@@ -33,7 +36,7 @@ it('rejects elements that were not created by this SDK', () => {
 });
 
 it('routes the controller ID and native height, resetting height when the handle changes', async () => {
-  const create = NativeStripeSdk.createCheckout as jest.Mock;
+  const create = NativeStripePayments.createCheckout as jest.Mock;
   create.mockReset().mockResolvedValue({ session: sessionWithWallet });
   const options = {
     clientSecret: 'cs_test_secret',
