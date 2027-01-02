@@ -166,6 +166,7 @@
       "^@stripe/react-native-core$": "<rootDir>/packages/core/src/index.ts",
       "^@stripe/react-native-connect$": "<rootDir>/packages/connect/src/index.ts",
       "^@stripe/react-native-payments$": "<rootDir>/packages/payments/src/index.ts",
+      "^@stripe/react-native-onramp$": "<rootDir>/packages/onramp/src/index.ts",
       "^@stripe/react-native-payments/checkout$": "<rootDir>/packages/payments/src/checkout/index.ts",
       "^@stripe/react-native-payments/paymentSheetTypes$": "<rootDir>/packages/payments/src/types/paymentSheetTypes.ts",
       "^@stripe/react-native-payments/rootTypes$": "<rootDir>/packages/payments/src/rootTypes.ts",

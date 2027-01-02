@@ -563,8 +563,12 @@ internal object CheckoutAndVerticalRunners {
       when {
         fixture.name.endsWith("connected-account.json") -> "acct_bridge_contracts"
         fixture.name.endsWith("client-mismatch.json") -> null
+        fixture.name.endsWith("passed-account.json") ->
+          return onrampResult { module, promise ->
+            module.configureOnramp(config, fixture.map("client"), promise)
+          }
         else ->
-          return onrampResult { module, promise -> module.configureOnramp(config, promise) }
+          return onrampResult { module, promise -> module.configureOnramp(config, null, promise) }
       }
     return withInstalledClient(BridgeRunners.PUBLISHABLE_KEY, account) {
       onrampResult { module, promise ->
@@ -572,7 +576,7 @@ internal object CheckoutAndVerticalRunners {
           JavaOnlyMap.of("publishableKey", BridgeRunners.PUBLISHABLE_KEY, "stripeAccountId", account),
           FakePromise(),
         )
-        module.configureOnramp(config, promise)
+        module.configureOnramp(config, fixture.map("client"), promise)
       }
     }
   }

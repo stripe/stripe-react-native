@@ -6,7 +6,11 @@ import type { UnsafeObject } from './utils';
 export interface Spec {
   initialise(params: UnsafeObject<InitialiseParams>): Promise<void>;
   configureOnramp(
-    config: UnsafeObject<Onramp.Configuration>
+    config: UnsafeObject<Onramp.Configuration>,
+    client?: UnsafeObject<{
+      publishableKey: string;
+      stripeAccountId?: string;
+    }> | null
   ): Promise<Onramp.VoidResult>;
   isSamsungPaySupported(): Promise<boolean>;
   hasLinkAccount(email: string): Promise<Onramp.HasLinkAccountResult>;

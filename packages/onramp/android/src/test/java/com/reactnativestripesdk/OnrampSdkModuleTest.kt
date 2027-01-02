@@ -7,6 +7,8 @@ import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReadableMap
+import com.reactnativestripe.core.StripeClientHolder
+import com.stripe.android.Stripe
 import com.stripe.android.crypto.onramp.ExperimentalCryptoOnramp
 import com.stripe.android.crypto.onramp.OnrampCoordinator
 import com.stripe.android.crypto.onramp.model.OnrampConfigurationResult
@@ -195,6 +197,101 @@ class OnrampSdkModuleTest {
   }
 
   @Test
+  fun configureOnramp_failsWhenThePassedClientHasAnAccount() = runBlocking {
+    val module = OnrampSdkModule(BridgeReactContext(RuntimeEnvironment.getApplication()))
+    val promise = FakePromise()
+    module.configureOnramp(
+      JavaOnlyMap.of("merchantDisplayName", "Test"),
+      JavaOnlyMap.of("publishableKey", "pk_passed", "stripeAccountId", "acct_passed"),
+      promise,
+    )
+    val result = promise.resolveCalls.awaitItem().value as ReadableMap
+    assertEquals("Failed", result.getMap("error")?.getString("code"))
+    assertEquals("client_mismatch", result.getMap("error")?.getString("stripeErrorCode"))
+    promise.ensureAllEventsConsumed()
+  }
+
+  @Test
+  fun configureOnramp_usesThePassedKeyWhenTheInstalledKeyIsDifferent() {
+    val context = RuntimeEnvironment.getApplication()
+    StripeClientHolder.install(context, mock(Stripe::class.java), "pk_installed_fake", null)
+    val module = OnrampSdkModule(BridgeReactContext(context))
+    module.initialise(
+      JavaOnlyMap.of("publishableKey", "pk_root_init", "appInfo", JavaOnlyMap()),
+      FakePromise(),
+    )
+    val capture = ConfigureKeyCapture()
+    setPrivateField(module, "onrampCoordinator", capture.coordinator)
+    try {
+      module.configureOnramp(
+        JavaOnlyMap.of("merchantDisplayName", "Test"),
+        JavaOnlyMap.of("publishableKey", "pk_passed_real"),
+        FakePromise(),
+      )
+      capture.awaitKey(module)
+      assertEquals("pk_passed_real", capture.key)
+      val storedKey =
+        module.javaClass.getDeclaredField("publishableKey")
+      storedKey.isAccessible = true
+      assertEquals("pk_root_init", storedKey.get(module))
+    } finally {
+      module.invalidate()
+    }
+  }
+
+  @Test
+  fun configureOnramp_nullClientUsesTheInitialisedKeyAfterAPassedClient() {
+    val context = RuntimeEnvironment.getApplication()
+    StripeClientHolder.install(context, mock(Stripe::class.java), "pk_installed_fake", null)
+    val module = OnrampSdkModule(BridgeReactContext(context))
+    module.initialise(
+      JavaOnlyMap.of("publishableKey", "pk_root_init", "appInfo", JavaOnlyMap()),
+      FakePromise(),
+    )
+    try {
+      val passed = ConfigureKeyCapture()
+      setPrivateField(module, "onrampCoordinator", passed.coordinator)
+      module.configureOnramp(
+        JavaOnlyMap.of("merchantDisplayName", "Test"),
+        JavaOnlyMap.of("publishableKey", "pk_passed_real"),
+        FakePromise(),
+      )
+      passed.awaitKey(module)
+      assertEquals("pk_passed_real", passed.key)
+
+      val root = ConfigureKeyCapture()
+      setPrivateField(module, "onrampCoordinator", root.coordinator)
+      module.configureOnramp(
+        JavaOnlyMap.of("merchantDisplayName", "Test"),
+        null,
+        FakePromise(),
+      )
+      root.awaitKey(module)
+      assertEquals("pk_root_init", root.key)
+    } finally {
+      module.invalidate()
+    }
+  }
+
+  @Test
+  fun configureOnramp_failsWhenThePassedClientHasAnEmptyKey() = runBlocking {
+    val module = OnrampSdkModule(BridgeReactContext(RuntimeEnvironment.getApplication()))
+    val promise = FakePromise()
+    module.configureOnramp(
+      JavaOnlyMap.of("merchantDisplayName", "Test"),
+      JavaOnlyMap.of("publishableKey", ""),
+      promise,
+    )
+    val result = promise.resolveCalls.awaitItem().value as ReadableMap
+    assertEquals("Failed", result.getMap("error")?.getString("code"))
+    assertEquals(
+      "You must provide publishableKey",
+      result.getMap("error")?.getString("message"),
+    )
+    promise.ensureAllEventsConsumed()
+  }
+
+  @Test
   fun configureOnramp_resolvesCanceledWhenInvalidatedAfterConfigureReturns() {
     val module = OnrampSdkModule(BridgeReactContext(RuntimeEnvironment.getApplication()))
     module.initialise(
@@ -221,7 +318,7 @@ class OnrampSdkModuleTest {
 
     val promise = FakePromise()
     try {
-      module.configureOnramp(JavaOnlyMap.of("merchantDisplayName", "Test"), promise)
+      module.configureOnramp(JavaOnlyMap.of("merchantDisplayName", "Test"), null, promise)
       assertTrue("configure was not called", configured.await(5, TimeUnit.SECONDS))
       module.invalidate()
       val launchJob = module.onrampLaunchJob
@@ -384,4 +481,35 @@ class OnrampSdkModuleTest {
       .single { !it.isSynthetic && it.parameterCount == arguments.size }
       .apply { isAccessible = true }
       .newInstance(*arguments) as T
+
+  private inner class ConfigureKeyCapture {
+    private val configured = CountDownLatch(1)
+    var key: String? = null
+    val coordinator =
+      mock(OnrampCoordinator::class.java) { invocation ->
+        if (invocation.method.name == "configure") {
+          val configuration = invocation.arguments[0]
+          val state =
+            configuration.javaClass
+              .getMethod("build\$crypto_onramp_release")
+              .invoke(configuration)
+          key =
+            state.javaClass.getMethod("getPublishableKey").invoke(state) as String
+          configured.countDown()
+          nativeResult(
+            OnrampConfigurationResult.Failed::class.java,
+            IllegalStateException("configure stopped"),
+          )
+        } else {
+          RETURNS_DEFAULTS.answer(invocation)
+        }
+      }
+
+    fun awaitKey(module: OnrampSdkModule) {
+      assertTrue("configure was not called", configured.await(5, TimeUnit.SECONDS))
+      val launchJob = module.onrampLaunchJob
+      assertNotNull(launchJob)
+      joinWhileRunningMainLooper(launchJob!!)
+    }
+  }
 }

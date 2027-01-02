@@ -1,5 +1,6 @@
 import Stripe
 @_spi(ReactNativeSDK) import StripeCore
+import StripeReactNativeCore
 @testable import StripeReactNativeOnramp
 import UIKit
 import XCTest
@@ -20,6 +21,54 @@ class OnrampSdkImplTests: XCTestCase {
     override func tearDown() {
         STPAPIClient.shared.publishableKey = previousPublishableKey
         super.tearDown()
+    }
+
+    func test_configureOnramp_resolvesFailedWhenPassedClientHasNoKey() {
+        let sdk = OnrampSdkImpl()
+        let resolved = expectation(description: "configureOnramp resolves")
+        sdk.configureOnramp(
+            config: ["merchantDisplayName": "Test"],
+            client: [:],
+            resolver: { value in
+                let error = (value as? NSDictionary)?["error"] as? NSDictionary
+                XCTAssertEqual(error?["code"] as? String, "Failed")
+                XCTAssertEqual(error?["message"] as? String, "You must provide publishableKey")
+                resolved.fulfill()
+            },
+            rejecter: { _, _, _ in
+                XCTFail("configureOnramp should resolve a Failed map")
+            }
+        )
+        wait(for: [resolved], timeout: 2)
+    }
+
+    func test_authenticateUserWithToken_failsWhenSessionClientIsNotInstalled() {
+        let sdk = OnrampSdkImpl()
+        let coordinator = FakeOnrampCoordinator()
+        sdk.cryptoOnrampCoordinator = coordinator
+        sdk.sessionPublishableKey = "pk_passed"
+        sdk.sessionStripeAccountId = nil
+        StripeClientHolder.installProcess(
+            StripeClientHolder.Process(publishableKey: "pk_installed", stripeAccountId: nil),
+            urlScheme: nil,
+            merchantIdentifier: nil
+        )
+
+        let resolved = expectation(description: "authenticateUserWithToken resolves")
+        sdk.authenticateUserWithToken(
+            "latcs_123",
+            resolver: { value in
+                let error = (value as? NSDictionary)?["error"] as? NSDictionary
+                XCTAssertEqual(error?["code"] as? String, "Failed")
+                XCTAssertEqual(error?["stripeErrorCode"] as? String, "client_mismatch")
+                resolved.fulfill()
+            },
+            rejecter: { _, _, _ in
+                XCTFail("authenticateUserWithToken should resolve a mismatch")
+            }
+        )
+        wait(for: [resolved], timeout: 2)
+        StripeClientHolder.clear()
     }
 
     func test_attachKycInfo_resolvesFailureWhenCoordinatorThrows() {

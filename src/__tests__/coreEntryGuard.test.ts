@@ -415,6 +415,12 @@ describe('core entry guard', () => {
           root,
           'packages/payments/__tests__/useFlowController.test.tsx'
         ),
+        path.join(root, 'packages/onramp/__tests__/onramp.test.ts'),
+        path.join(root, 'packages/onramp/__tests__/hooks.test.tsx'),
+        path.join(
+          root,
+          'packages/onramp/__tests__/onrampDoesNotImportStripeReactNative.test.ts'
+        ),
       ].sort()
     );
 

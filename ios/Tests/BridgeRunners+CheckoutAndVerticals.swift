@@ -504,7 +504,7 @@ extension BridgeRunners {
                 client.publishableKey = saved.0
             }
             let observation = onrampModuleResult { sdk, resolution in
-                sdk.configureOnramp(config: config, resolver: resolution.resolve, rejecter: resolution.reject)
+                sdk.configureOnramp(config: config, client: fixture.dictionary("client"), resolver: resolution.resolve, rejecter: resolution.reject)
             }
             return BridgeObservation(roots: observation.roots.merging([
                 "configuration": Mappers.mapToOnrampConfiguration(config),
