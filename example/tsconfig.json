@@ -11,7 +11,15 @@
       ],
       "@stripe/stripe-react-native": ["../src/index.tsx"],
       "@stripe/react-native-payments": ["../packages/payments/src/index.ts"],
-      "@stripe/react-native-payments/checkout": ["../packages/payments/src/checkout/index.ts"]
+      "@stripe/react-native-payments/checkout": [
+        "../packages/payments/src/checkout/index.ts"
+      ],
+      "@stripe/react-native-payments/paymentSheetTypes": [
+        "../packages/payments/src/types/paymentSheetTypes.ts"
+      ],
+      "@stripe/react-native-payments/rootTypes": [
+        "../packages/payments/src/rootTypes.ts"
+      ]
     }
   }
 }

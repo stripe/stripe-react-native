@@ -5,8 +5,11 @@ import {
   resolveClientArgs,
   type StripeClient,
 } from '@stripe/react-native-core';
-import { PaymentSheet } from '@stripe/stripe-react-native';
-import { createPlatformPay, createPlatformPayPaymentMethod } from '../src';
+import {
+  createPlatformPay,
+  createPlatformPayPaymentMethod,
+  PaymentSheet,
+} from '../src';
 import type { CreatePlatformPayOptions } from '../src';
 
 const getEnforcing = TurboModuleRegistry.getEnforcing.bind(TurboModuleRegistry);

@@ -4,7 +4,7 @@ import {
   type NativeSyntheticEvent,
   type ViewProps,
 } from 'react-native';
-import type { PaymentMethodMessagingElementAppearance } from '@stripe/stripe-react-native';
+import type { PaymentMethodMessagingElementAppearance } from './types/paymentMethodMessaging';
 import {
   messagingBinding,
   type PaymentMethodMessagingController,

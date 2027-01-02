@@ -1,7 +1,25 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "rootDir": "."
+    "rootDir": ".",
+    "paths": {
+      "react-native/Libraries/Types/CodegenTypes": [
+        "./node_modules/react-native/Libraries/Types/CodegenTypesNamespace.d.ts"
+      ],
+      "@stripe/stripe-react-native": ["./src/index.tsx"],
+      "@stripe/react-native-payments": [
+        "./packages/payments/lib/typescript/src/index.d.ts"
+      ],
+      "@stripe/react-native-payments/checkout": [
+        "./packages/payments/lib/typescript/src/checkout/index.d.ts"
+      ],
+      "@stripe/react-native-payments/paymentSheetTypes": [
+        "./packages/payments/lib/typescript/src/types/paymentSheetTypes.d.ts"
+      ],
+      "@stripe/react-native-payments/rootTypes": [
+        "./packages/payments/lib/typescript/src/rootTypes.d.ts"
+      ]
+    }
   },
   "include": ["src"]
 }

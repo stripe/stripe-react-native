@@ -298,7 +298,7 @@ Pass exactly one of `paymentIntentClientSecret`, `setupIntentClientSecret`, and 
 
 `applePay.setOrderTracking` takes no argument and returns an object, or a promise of one, with `orderTypeIdentifier`, `orderIdentifier`, `webServiceUrl`, and `authenticationToken`. If the handler throws, the Apple Pay sheet still closes. The old type listed `orderIdentifier` first and used a completion callback.
 
-Until `@stripe/stripe-react-native` is retired, take enum values such as `PaymentSheet.CollectionMode` from that package. `@stripe/react-native-payments` imports those types, and a type-only import does not provide the values.
+Take enum values such as `PaymentSheet.CollectionMode` from `@stripe/react-native-payments`.
 
 ```tsx
 import { createStripeClient } from '@stripe/react-native-core';
@@ -330,9 +330,9 @@ New: `createEmbeddedPaymentElement(client, options)`, `useEmbeddedPaymentElement
 import { createStripeClient } from '@stripe/react-native-core';
 import {
   EmbeddedPaymentElementView,
+  PaymentSheet,
   useEmbeddedPaymentElement,
 } from '@stripe/react-native-payments';
-import { PaymentSheet } from '@stripe/stripe-react-native';
 
 const client = createStripeClient({ publishableKey: 'pk_...' });
 

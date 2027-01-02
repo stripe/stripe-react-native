@@ -1,15 +1,11 @@
-import type {
-  ConfirmationToken,
-  PaymentMethod,
-  PaymentSheet as OldPaymentSheet,
-} from '@stripe/stripe-react-native';
 import type { StripeError } from '@stripe/react-native-core';
+import type * as ConfirmationToken from './confirmationToken';
+import type * as PaymentMethod from './paymentMethod';
+import type * as OldPaymentSheet from './paymentSheetTypes';
 
 /**
  * Shared Payment Sheet options. Nested appearance, wallet, and billing types
- * match `@stripe/stripe-react-native`. Until that package is retired, take
- * enum values such as `PaymentSheet.CollectionMode` from it: a type-only
- * import does not provide those values.
+ * match the `PaymentSheet` namespace exported from this package.
  */
 type SharedPaymentSheetOptions = Omit<
   OldPaymentSheet.SetupParamsBase,

@@ -5,6 +5,7 @@ import * as AuBECSDebitFormComponent from './types/auBecsDebitForm';
 import * as PaymentMethod from './types/paymentMethod';
 import * as PlatformPay from './types/platformPay';
 import * as SetupIntent from './types/setupIntent';
+import * as PaymentSheet from './types/paymentSheetTypes';
 import {
   default as NativeCardField,
   Commands as NativeCardFieldCommands,
@@ -21,7 +22,11 @@ import {
   type NativeProps as NativeEmbeddedPaymentElementProps,
 } from './specs/NativeEmbeddedPaymentElement';
 
-export { PaymentIntent, PaymentMethod, PlatformPay, SetupIntent };
+export { PaymentIntent, PaymentMethod, PlatformPay, SetupIntent, PaymentSheet };
+export { PaymentMethodLayout } from './types/paymentSheetTypes';
+export type { AddressDetails } from './types/common';
+export { PaymentMethodMessagingElementStyle } from './types/paymentMethodMessaging';
+export type { PaymentMethodMessagingElementAppearance } from './types/paymentMethodMessaging';
 export {
   confirmPayment,
   confirmSetupIntent,

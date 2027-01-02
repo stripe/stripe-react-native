@@ -7,7 +7,8 @@ import {
   useStripeClient,
   type StripeClient,
 } from '@stripe/react-native-core';
-import type { AddressDetails, PaymentSheet } from '@stripe/stripe-react-native';
+import type { AddressDetails } from './types/common';
+import type * as PaymentSheet from './types/paymentSheetTypes';
 import NativeAddressSheet from './specs/NativeAddressSheet';
 
 /**

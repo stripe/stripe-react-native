@@ -7,7 +7,7 @@ import {
 import type {
   PaymentMethodMessagingElementAppearance,
   PaymentMethodMessagingElementConfiguration,
-} from '@stripe/stripe-react-native';
+} from '../types/paymentMethodMessaging';
 import type { UnsafeMixed } from './utils';
 
 type ConfigureResultPayload = Readonly<{

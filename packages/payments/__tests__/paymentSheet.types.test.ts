@@ -1,4 +1,4 @@
-import type { PaymentSheet } from '@stripe/stripe-react-native';
+import type { PaymentSheet } from '../src';
 import type { CreatePaymentSheetOptions, IntentConfiguration } from '../src';
 
 const paymentIntent: CreatePaymentSheetOptions = {

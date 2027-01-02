@@ -14,7 +14,7 @@ import type {
   CustomerSheetResult,
   PresentCustomerSheetOptions,
 } from './types/customerSheet';
-import type { PaymentSheet } from '@stripe/stripe-react-native';
+import type * as PaymentSheet from './types/paymentSheetTypes';
 import type { Result as PaymentMethodResult } from './types/paymentMethod';
 
 const DESTROYED = 'This Customer Sheet controller was destroyed.';

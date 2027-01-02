@@ -15,6 +15,10 @@
     "src/specs",
     "checkout.js",
     "checkout.d.ts",
+    "paymentSheetTypes.js",
+    "paymentSheetTypes.d.ts",
+    "rootTypes.js",
+    "rootTypes.d.ts",
     "lib",
     "android",
     "ios",
@@ -101,8 +105,7 @@
     "targets": {
       "build": {
         "dependsOn": [
-          "^build",
-          "@stripe/stripe-react-native:build"
+          "^build"
         ],
         "inputs": [
           "production",

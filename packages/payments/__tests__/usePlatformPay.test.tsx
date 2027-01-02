@@ -5,7 +5,7 @@ import {
   useStripeClient,
   type StripeClient,
 } from '@stripe/react-native-core';
-import { PaymentSheet } from '@stripe/stripe-react-native';
+import { PaymentSheet } from '../src';
 import { PlatformPay, usePlatformPay } from '../src';
 
 jest.mock('@stripe/react-native-core', () => {

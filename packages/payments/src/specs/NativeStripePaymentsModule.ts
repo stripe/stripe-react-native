@@ -3,38 +3,41 @@ import {
   type TurboModule,
   TurboModuleRegistry,
 } from 'react-native';
+import type { CheckoutElements } from '../types/checkoutElements';
 import type {
-  CheckoutElements,
+  CustomerAdapter,
+  CustomerSheetInitParams,
+  CustomerSheetPresentParams,
+  CustomerSheetResult,
+} from '../types/customerSheetInit';
+import type {
+  EmbeddedPaymentElementConfiguration,
+  EmbeddedPaymentElementResult,
+} from '../types/embeddedPaymentElementConfiguration';
+import type * as LinkController from '../types/linkControllerNamespace';
+import type * as ConfirmationToken from '../types/confirmationToken';
+import type * as PaymentIntent from '../types/paymentIntent';
+import type * as PaymentMethod from '../types/paymentMethod';
+import type * as PaymentSheet from '../types/paymentSheetTypes';
+import type * as PlatformPay from '../types/platformPaySpec';
+import type * as SetupIntent from '../types/setupIntent';
+import type * as Token from '../types/token';
+import type {
   ConfirmPaymentResult,
   ConfirmPaymentSheetPaymentResult,
   ConfirmSetupIntentResult,
   CreatePaymentMethodResult,
   CreateTokenForCVCUpdateResult,
   CreateTokenResult,
-  CustomerAdapter,
-  CustomerSheetError,
-  CustomerSheetInitParams,
-  CustomerSheetPresentParams,
-  CustomerSheetResult,
-  EmbeddedPaymentElementConfiguration,
-  EmbeddedPaymentElementResult,
   HandleNextActionForSetupResult,
   HandleNextActionResult,
   InitPaymentSheetResult,
-  IntentConfiguration,
-  LinkController,
-  ConfirmationToken,
-  PaymentIntent,
-  PaymentMethod,
-  PaymentSheet,
-  PlatformPay,
   PresentPaymentSheetResult,
   RetrievePaymentIntentResult,
   RetrieveSetupIntentResult,
-  SetupIntent,
-  StripeError,
-  Token,
-} from '@stripe/stripe-react-native';
+} from '../types/nativeResults';
+import type { IntentConfiguration } from '../types/paymentSheetTypes';
+import type { CustomerSheetError, StripeError } from '../types/stripeError';
 import type { UnsafeObject } from './utils';
 
 type NativeCallClient = {
