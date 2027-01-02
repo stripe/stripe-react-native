@@ -8,6 +8,7 @@ import {
 } from '@stripe/react-native-core';
 import type { PaymentSheet } from '@stripe/stripe-react-native';
 import type { Spec as NativeStripePaymentsSpec } from './specs/NativeStripePaymentsModule';
+import { nativeIntentConfiguration } from './internal/nativeIntentConfiguration';
 import type {
   CreatePaymentSheetOptions,
   IntentConfiguration,
@@ -123,6 +124,10 @@ function answerOrderTrackingEmpty(): void {
     .catch(() => undefined);
 }
 
+function ownsPaymentSheetEvent(sheetId?: string): boolean {
+  return sheetId == null || sheetId.startsWith('payment-sheet-');
+}
+
 function nativeSdk(): NativeStripePaymentsSpec {
   return TurboModuleRegistry.getEnforcing<NativeStripePaymentsSpec>(
     'StripePayments'
@@ -157,15 +162,7 @@ function nativeParams(
   }
 
   if (intent) {
-    const { confirmWith, ...intentRest } = intent;
-    const intentConfiguration: Record<string, unknown> = { ...intentRest };
-    delete intentConfiguration.onConfirm;
-    if (confirmWith === 'confirmationToken') {
-      intentConfiguration.confirmationTokenConfirmHandler = true;
-    } else {
-      intentConfiguration.confirmHandler = true;
-    }
-    params.intentConfiguration = intentConfiguration;
+    params.intentConfiguration = nativeIntentConfiguration(intent);
   }
 
   if (applePay) {
@@ -253,6 +250,9 @@ function bindSharedListeners(): void {
         handleConfirm(session, event).catch(() => undefined);
         return;
       }
+      if (!ownsPaymentSheetEvent(event.sheetId)) {
+        return;
+      }
       answerLateIntentRequest(event.requestId).catch(() => undefined);
     })
   );
@@ -261,6 +261,9 @@ function bindSharedListeners(): void {
       const session = sessions.get(event.sheetId);
       if (session) {
         handleConfirmationToken(session, event).catch(() => undefined);
+        return;
+      }
+      if (!ownsPaymentSheetEvent(event.sheetId)) {
         return;
       }
       answerLateConfirmationTokenRequest(event.requestId).catch(
@@ -273,6 +276,9 @@ function bindSharedListeners(): void {
       const session = sessions.get(event.sheetId);
       if (session) {
         handleCustomPaymentMethod(session, event).catch(() => undefined);
+        return;
+      }
+      if (!ownsPaymentSheetEvent(event.sheetId)) {
         return;
       }
       answerLateCustomPaymentMethodRequest(event.requestId).catch(

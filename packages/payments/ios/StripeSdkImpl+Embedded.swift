@@ -7,7 +7,9 @@
 
 import Foundation
 import React
+@_spi(ReactNativeSDK) import StripeCore
 @_spi(ExperimentalAllowsRemovalOfLastSavedPaymentMethodAPI) @_spi(ReactNativeSDK) @_spi(CardFundingFilteringPrivatePreview) import StripePaymentSheet
+import StripeReactNativeCore
 
 extension StripeSdkImpl {
   static let embeddedReloadMessage =
@@ -21,18 +23,39 @@ extension StripeSdkImpl {
                                            resolve: @escaping RCTPromiseResolveBlock,
                                            reject: @escaping RCTPromiseRejectBlock) {
     let confirmSurfaceId = configuration["confirmSurfaceId"] as? String
+    let typedEvents = configuration["paymentsTypedEvents"] as? Bool == true
     let intentConfiguration: PaymentSheet.IntentConfiguration
-    switch buildIntentConfiguration(intentConfigurationParams: intentConfig, source: "embedded") {
+    switch buildIntentConfiguration(
+      intentConfigurationParams: intentConfig,
+      source: "embedded",
+      sheetId: typedEvents ? confirmSurfaceId : nil
+    ) {
     case .success(let builtIntentConfig):
       intentConfiguration = builtIntentConfig
     case .failure(let error):
-      emitLoadingFailed(message: error.message, confirmSurfaceId: confirmSurfaceId)
+      emitLoadingFailed(message: error.message, confirmSurfaceId: confirmSurfaceId, typedEvents: typedEvents)
       resolve(nil)
       return
     }
 
-    guard let builtConfiguration = buildEmbeddedPaymentElementConfiguration(params: configuration).configuration else {
-      emitLoadingFailed(message: "Invalid configuration", confirmSurfaceId: confirmSurfaceId)
+    if let client = configuration["client"] as? NSDictionary {
+      guard let publishableKey = client["publishableKey"] as? String, !publishableKey.isEmpty else {
+        emitLoadingFailed(
+          message: "You must provide publishableKey",
+          confirmSurfaceId: confirmSurfaceId,
+          typedEvents: typedEvents
+        )
+        resolve(nil)
+        return
+      }
+    }
+    let built = buildEmbeddedPaymentElementConfiguration(params: configuration)
+    guard let builtConfiguration = built.configuration else {
+      emitLoadingFailed(
+        message: "Invalid configuration",
+        confirmSurfaceId: confirmSurfaceId,
+        typedEvents: typedEvents
+      )
       resolve(nil)
       return
     }
@@ -47,12 +70,13 @@ extension StripeSdkImpl {
           self.attachEmbeddedIfAllowed(
             embeddedPaymentElement,
             confirmSurfaceId: confirmSurfaceId,
+            typedEvents: typedEvents,
             resolve: resolve,
             reject: reject
           )
         }
       } catch {
-        emitLoadingFailed(error: error, confirmSurfaceId: confirmSurfaceId)
+        emitLoadingFailed(error: error, confirmSurfaceId: confirmSurfaceId, typedEvents: typedEvents)
         // Resolve so the JS hook can finish loading; loading errors are
         // surfaced through the embeddedPaymentElementLoadingFailed event.
         resolve(nil)
@@ -64,11 +88,12 @@ extension StripeSdkImpl {
   func attachEmbeddedIfAllowed(
     _ element: EmbeddedPaymentElement,
     confirmSurfaceId: String?,
+    typedEvents: Bool = false,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
     if !LiveSheet.shared.isOnScreen() {
-      attachEmbedded(element, confirmSurfaceId: confirmSurfaceId)
+      attachEmbedded(element, confirmSurfaceId: confirmSurfaceId, typedEvents: typedEvents)
       resolve(nil)
       return
     }
@@ -83,7 +108,7 @@ extension StripeSdkImpl {
         reject(ErrorType.Failed, LiveSheet.message, nil)
         return
       }
-      self.attachEmbedded(element, confirmSurfaceId: confirmSurfaceId)
+      self.attachEmbedded(element, confirmSurfaceId: confirmSurfaceId, typedEvents: typedEvents)
       resolve(nil)
     }
   }
@@ -91,7 +116,7 @@ extension StripeSdkImpl {
   /// Wires up a freshly created element and emits its initial height /
   /// payment-option state to JS.
   @nonobjc
-  private func attachEmbedded(_ element: EmbeddedPaymentElement, confirmSurfaceId: String?) {
+  private func attachEmbedded(_ element: EmbeddedPaymentElement, confirmSurfaceId: String?, typedEvents: Bool) {
     if embeddedInstance !== element {
       embeddedInstance?.delegate = nil
     }
@@ -99,6 +124,7 @@ extension StripeSdkImpl {
     element.presentingViewController = RCTPresentedViewController()
     self.embeddedInstance = element
     self.embeddedConfirmSurfaceId = confirmSurfaceId
+    self.embeddedUsesTypedEvents = typedEvents
 
     embeddedInstanceDelegate.embeddedPaymentElementDidUpdateHeight(embeddedPaymentElement: element)
     embeddedInstanceDelegate.embeddedPaymentElementDidUpdatePaymentOption(embeddedPaymentElement: element)
@@ -119,17 +145,70 @@ extension StripeSdkImpl {
   }
 
   @nonobjc
-  private func emitLoadingFailed(message: String, confirmSurfaceId: String?) {
+  func emitEmbeddedHeight(_ payload: [String: Any]) {
+    if embeddedUsesTypedEvents {
+      paymentsTypedEmitter?.emitOnEmbeddedPaymentElementDidUpdateHeight(payload)
+    } else {
+      emitter?.emitEmbeddedPaymentElementDidUpdateHeight(payload)
+    }
+  }
+
+  @nonobjc
+  func emitEmbeddedPaymentOption(_ payload: [String: Any]) {
+    if embeddedUsesTypedEvents {
+      paymentsTypedEmitter?.emitOnEmbeddedPaymentElementDidUpdatePaymentOption(payload)
+    } else {
+      emitter?.emitEmbeddedPaymentElementDidUpdatePaymentOption(payload)
+    }
+  }
+
+  @nonobjc
+  func emitEmbeddedLoadingFailed(_ payload: [String: Any], typedEvents: Bool? = nil) {
+    if typedEvents ?? embeddedUsesTypedEvents {
+      paymentsTypedEmitter?.emitOnEmbeddedPaymentElementLoadingFailed(payload)
+    } else {
+      emitter?.emitEmbeddedPaymentElementLoadingFailed(payload)
+    }
+  }
+
+  @nonobjc
+  func emitEmbeddedConfirmComplete(_ payload: [String: Any], typedEvents: Bool? = nil) {
+    if typedEvents ?? embeddedUsesTypedEvents {
+      paymentsTypedEmitter?.emitOnEmbeddedPaymentElementConfirmComplete(payload)
+    } else {
+      emitter?.emitEmbeddedPaymentElementFormSheetConfirmComplete(payload)
+    }
+  }
+
+  @nonobjc
+  func emitEmbeddedRowSelection(_ payload: [String: Any], typedEvents: Bool? = nil) {
+    if typedEvents ?? embeddedUsesTypedEvents {
+      paymentsTypedEmitter?.emitOnEmbeddedPaymentElementRowSelectionImmediateAction(payload)
+    } else {
+      emitter?.emitEmbeddedPaymentElementRowSelectionImmediateAction(payload)
+    }
+  }
+
+  @nonobjc
+  func emitEmbeddedWillPresent(_ payload: [String: Any]) {
+    if embeddedUsesTypedEvents {
+      return
+    }
+    emitter?.emitEmbeddedPaymentElementWillPresent(payload)
+  }
+
+  @nonobjc
+  private func emitLoadingFailed(message: String, confirmSurfaceId: String?, typedEvents: Bool) {
     var payload: [String: Any] = ["message": message]
     if let confirmSurfaceId {
       payload["confirmSurfaceId"] = confirmSurfaceId
     }
-    self.emitter?.emitEmbeddedPaymentElementLoadingFailed(payload)
+    self.emitEmbeddedLoadingFailed(payload, typedEvents: typedEvents)
   }
 
   @nonobjc
-  private func emitLoadingFailed(error: Error, confirmSurfaceId: String?) {
-    emitLoadingFailed(message: error.localizedDescription, confirmSurfaceId: confirmSurfaceId)
+  private func emitLoadingFailed(error: Error, confirmSurfaceId: String?, typedEvents: Bool) {
+    emitLoadingFailed(message: error.localizedDescription, confirmSurfaceId: confirmSurfaceId, typedEvents: typedEvents)
   }
 
   @nonobjc
@@ -148,7 +227,7 @@ extension StripeSdkImpl {
       if let confirmSurfaceId {
         payload["confirmSurfaceId"] = confirmSurfaceId
       }
-      self.emitter?.emitEmbeddedPaymentElementLoadingFailed(payload)
+      self.emitEmbeddedLoadingFailed(payload)
       // We don't resolve with an error b/c loading errors are handled via the embeddedPaymentElementLoadingFailed event
       resolve(nil)
     }
@@ -183,20 +262,19 @@ extension StripeSdkImpl {
           }
           embeddedInstance.presentingViewController = RCTPresentedViewController()
           embeddedInstance.confirm { result in
+              var payload: [String: Any]
               switch result {
               case .completed:
-                  // Return an object with { status: 'completed' }
-                  resolve(["status": "completed"])
+                  payload = ["status": "completed"]
               case .canceled:
-                  // Return an object with { status: 'canceled' }
-                  resolve(["status": "canceled"])
+                  payload = ["status": "canceled"]
               case .failed(let error):
-                  // Return an object with { status: 'failed', error }
-                  resolve([
+                  payload = [
                     "status": "failed",
                     "error": error.localizedDescription,
-                  ])
+                  ]
               }
+              resolve(payload)
           }
       }
   }
@@ -209,7 +287,11 @@ extension StripeSdkImpl {
   ) {
     let confirmSurfaceId = intentConfig["confirmSurfaceId"] as? String
     let intentConfiguration: PaymentSheet.IntentConfiguration
-    switch buildIntentConfiguration(intentConfigurationParams: intentConfig, source: "embedded") {
+    switch buildIntentConfiguration(
+      intentConfigurationParams: intentConfig,
+      source: "embedded",
+      sheetId: embeddedUsesTypedEvents ? confirmSurfaceId : nil
+    ) {
     case .success(let builtIntentConfig):
       intentConfiguration = builtIntentConfig
     case .failure(let error):
@@ -259,21 +341,21 @@ class StripeSdkEmbeddedPaymentElementDelegate: EmbeddedPaymentElementDelegate {
 
   func embeddedPaymentElementDidUpdateHeight(embeddedPaymentElement: StripePaymentSheet.EmbeddedPaymentElement) {
     let newHeight = embeddedPaymentElement.view.systemLayoutSizeFitting(CGSize(width: embeddedPaymentElement.view.bounds.width, height: UIView.layoutFittingCompressedSize.height)).height
-    self.sdkImpl?.emitter?.emitEmbeddedPaymentElementDidUpdateHeight(
+    self.sdkImpl?.emitEmbeddedHeight(
       self.sdkImpl?.embeddedEventPayload(["height": newHeight]) ?? ["height": newHeight]
     )
   }
 
   func embeddedPaymentElementDidUpdatePaymentOption(embeddedPaymentElement: EmbeddedPaymentElement) {
     let displayDataDict = embeddedPaymentElement.paymentOption?.toDictionary()
-    self.sdkImpl?.emitter?.emitEmbeddedPaymentElementDidUpdatePaymentOption(
+    self.sdkImpl?.emitEmbeddedPaymentOption(
       self.sdkImpl?.embeddedEventPayload(["paymentOption": displayDataDict as Any])
         ?? ["paymentOption": displayDataDict as Any]
     )
   }
 
   func embeddedPaymentElementWillPresent(embeddedPaymentElement: EmbeddedPaymentElement) {
-    self.sdkImpl?.emitter?.emitEmbeddedPaymentElementWillPresent(
+    self.sdkImpl?.emitEmbeddedWillPresent(
       self.sdkImpl?.embeddedEventPayload() ?? [:]
     )
   }
@@ -301,7 +383,7 @@ extension StripeSdkImpl {
     if let applePayParams = params["applePay"] as? NSDictionary {
       do {
         configuration.applePay = try ApplePayUtils.buildPaymentSheetApplePayConfig(
-          merchantIdentifier: self.merchantIdentifier,
+          merchantIdentifier: self.merchantIdentifierForPlatformPayCreate(params["client"] as? NSDictionary),
           merchantCountryCode: applePayParams["merchantCountryCode"] as? String,
           paymentSummaryItems: applePayParams["cartItems"] as? [[String: Any]],
           buttonType: applePayParams["buttonType"] as? NSNumber,
@@ -413,6 +495,7 @@ extension StripeSdkImpl {
        let actionType = formSheetActionParams["type"] as? String {
       if actionType == "confirm" {
         let confirmSurfaceId = params["confirmSurfaceId"] as? String
+        let typedEvents = params["paymentsTypedEvents"] as? Bool == true
         configuration.formSheetAction = .confirm { [weak self] (result: EmbeddedPaymentElementResult) in
           guard let self = self else { return }
           var resultDict: [String: Any]
@@ -432,7 +515,7 @@ extension StripeSdkImpl {
           }
 
           // Send the result back to JS via an event.
-          self.emitter?.emitEmbeddedPaymentElementFormSheetConfirmComplete(resultDict)
+          self.emitEmbeddedConfirmComplete(resultDict, typedEvents: typedEvents)
         }
       } else if actionType == "continue" {
         configuration.formSheetAction = .continue
@@ -445,12 +528,13 @@ extension StripeSdkImpl {
         configuration.rowSelectionBehavior = .default
       } else if behaviorType == "immediateAction" {
         let confirmSurfaceId = params["confirmSurfaceId"] as? String
+        let typedEvents = params["paymentsTypedEvents"] as? Bool == true
         configuration.rowSelectionBehavior = .immediateAction { [weak self] in
           var payload: [String: Any] = [:]
           if let confirmSurfaceId {
             payload["confirmSurfaceId"] = confirmSurfaceId
           }
-          self?.emitter?.emitEmbeddedPaymentElementRowSelectionImmediateAction(payload)
+          self?.emitEmbeddedRowSelection(payload, typedEvents: typedEvents)
         }
       }
     }
@@ -470,10 +554,26 @@ extension StripeSdkImpl {
 
           configuration.customPaymentMethodConfiguration = .init(
             customPaymentMethods: customMethods,
-            customPaymentMethodConfirmHandler: StripeSdkImpl.createCustomPaymentMethodConfirmHandler(sdkImpl: self)
+            customPaymentMethodConfirmHandler: StripeSdkImpl.createCustomPaymentMethodConfirmHandler(
+              sdkImpl: self,
+              sheetId: (params["paymentsTypedEvents"] as? Bool == true)
+                ? params["confirmSurfaceId"] as? String
+                : nil
+            )
           )
         }
       }
+
+    if let client = params["client"] as? NSDictionary {
+      guard let publishableKey = client["publishableKey"] as? String, !publishableKey.isEmpty else {
+        return (Errors.createError(ErrorType.Failed, "You must provide publishableKey"), nil)
+      }
+      let stripeAccountId = (client["stripeAccountId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+      configuration.apiClient = CallAPIClients.client(
+        publishableKey: publishableKey,
+        stripeAccountId: stripeAccountId
+      )
+    }
 
     return (nil, configuration)
   }

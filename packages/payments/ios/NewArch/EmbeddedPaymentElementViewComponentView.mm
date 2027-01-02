@@ -54,6 +54,7 @@ using namespace facebook::react;
   const auto &newViewProps = *std::static_pointer_cast<const EmbeddedPaymentElementViewProps>(props);
   NSDictionary *configuration = stripe::react::convertFollyDynamicToNSDictionaryOrNil(newViewProps.configuration);
   _view.confirmSurfaceId = configuration[@"confirmSurfaceId"];
+  _view.paymentsTypedEvents = [configuration[@"paymentsTypedEvents"] boolValue];
   [super updateProps:props oldProps:oldProps];
 }
 

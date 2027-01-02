@@ -532,6 +532,45 @@ class StripePaymentsModule(
     }
   }
 
+  fun emitEmbeddedConfirm(params: WritableMap, sheetId: String) {
+    params.putString("sheetId", sheetId)
+    emitOnConfirmHandlerCallback(params)
+  }
+
+  fun emitEmbeddedConfirmationToken(params: WritableMap, sheetId: String) {
+    params.putString("sheetId", sheetId)
+    emitOnConfirmationTokenHandlerCallback(params)
+  }
+
+  fun emitEmbeddedCustomPaymentMethod(params: WritableMap, sheetId: String) {
+    params.putString("sheetId", sheetId)
+    emitOnCustomPaymentMethodConfirmHandlerCallback(params)
+  }
+
+  fun emitEmbeddedHeight(params: WritableMap) {
+    emitOnEmbeddedPaymentElementDidUpdateHeight(params)
+  }
+
+  fun emitEmbeddedPaymentOption(params: WritableMap) {
+    emitOnEmbeddedPaymentElementDidUpdatePaymentOption(params)
+  }
+
+  fun emitEmbeddedLoadingFailed(params: WritableMap) {
+    emitOnEmbeddedPaymentElementLoadingFailed(params)
+  }
+
+  fun emitEmbeddedConfirmComplete(params: WritableMap) {
+    emitOnEmbeddedPaymentElementConfirmComplete(params)
+  }
+
+  fun emitEmbeddedUpdateComplete(params: WritableMap) {
+    emitOnEmbeddedPaymentElementUpdateComplete(params)
+  }
+
+  fun emitEmbeddedRowSelection(params: WritableMap) {
+    emitOnEmbeddedPaymentElementRowSelectionImmediateAction(params)
+  }
+
   @ReactMethod
   override fun intentCreationCallback(
     params: ReadableMap,

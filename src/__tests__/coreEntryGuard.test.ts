@@ -364,6 +364,18 @@ describe('core entry guard', () => {
         ),
         path.join(
           root,
+          'packages/payments/__tests__/embeddedPaymentElement.test.ts'
+        ),
+        path.join(
+          root,
+          'packages/payments/__tests__/useEmbeddedPaymentElement.test.tsx'
+        ),
+        path.join(
+          root,
+          'packages/payments/__tests__/EmbeddedPaymentElementView.test.tsx'
+        ),
+        path.join(
+          root,
           'packages/payments/__tests__/useNativeController.test.tsx'
         ),
         path.join(

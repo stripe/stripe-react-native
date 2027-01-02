@@ -159,6 +159,8 @@ Native Stripe has one process client. `@stripe/stripe-react-native` APIs run on 
 | `@stripe/react-native-payments` `createCustomerSheet` and `useCustomerSheet` | android | Install that client first and keep it installed while you use the sheet. A client that differs from the installed one fails with `stripeErrorCode: 'client_mismatch'`. |
 | `@stripe/react-native-payments` `createPaymentSheet` | ios | Runs on the client you pass. The passed client is not installed. |
 | `@stripe/react-native-payments` `createPaymentSheet` | android | Runs on the client you pass. The passed client is not installed. |
+| `@stripe/react-native-payments` `createEmbeddedPaymentElement` | ios | Runs on the client you pass. Apple Pay uses that client's merchant identifier. The passed client is not installed. |
+| `@stripe/react-native-payments` `createEmbeddedPaymentElement` | android | Runs on the client you pass. The element loads when `EmbeddedPaymentElementView` mounts. The passed client is not installed. |
 
 `CardField`, `CardForm` and `AuBECSDebitForm` take no `client` prop. `CardField` and `CardForm` use the process client to look up the card number and to check whether to offer a choice of card network, so pay with that same client. Install a client before you mount them: on Android the app crashes if no client was ever installed. `AuBECSDebitForm` makes no network request.
 
@@ -309,6 +311,44 @@ await sheet.destroy();
 `resetPaymentSheetCustomer()` still takes no client.
 
 `@stripe/stripe-react-native` still exposes `initPaymentSheet`, `presentPaymentSheet`, and `resetPaymentSheetCustomer`, which resolve `{ error }`, until an app switches imports.
+
+### Embedded Payment Element
+
+Old: `useEmbeddedPaymentElement` from `@stripe/stripe-react-native`. Confirm, update, and clear go through that hook.
+
+New: `createEmbeddedPaymentElement(client, options)`, `useEmbeddedPaymentElement`, and `EmbeddedPaymentElementView` from `@stripe/react-native-payments`. The element runs on the client you pass. Creating it does not install the client. `intent` requires `onConfirm`. Set `confirmWith` to `'paymentMethod'` or `'confirmationToken'`. `confirm` resolves `{ status: 'completed' }`, `{ status: 'canceled' }`, or `{ status: 'failed', error }`. A destroyed element and a second `confirm` while one is running resolve `failed`. If the element is destroyed while `confirm` is open, the result is `failed` and asks you to check the intent status before retrying. `update` resolves `'succeeded'`, `'failed'`, or `'canceled'` when a newer update replaced it. On Android the element loads when `EmbeddedPaymentElementView` mounts, so `createEmbeddedPaymentElement` returns before that load finishes; a failed load is reported on the hook's `error`. If another screen takes this element's place, confirm fails and says to load it again; call `reload()`.
+
+```tsx
+import { createStripeClient } from '@stripe/react-native-core';
+import {
+  EmbeddedPaymentElementView,
+  useEmbeddedPaymentElement,
+} from '@stripe/react-native-payments';
+import { PaymentSheet } from '@stripe/stripe-react-native';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+
+function Screen() {
+  const element = useEmbeddedPaymentElement({
+    client,
+    getConfiguration: async () => ({
+      merchantDisplayName: 'Example Ltd.',
+      intent: {
+        mode: {
+          type: 'payment',
+          amount: 1099,
+          currencyCode: 'USD',
+          captureMethod: PaymentSheet.CaptureMethod.Automatic,
+        },
+        onConfirm: async () => ({ clientSecret: 'pi_..._secret_...' }),
+      },
+    }),
+  });
+  return <EmbeddedPaymentElementView element={element} />;
+}
+```
+
+
 
 ### `setReturnUrlSchemeOnAndroid`
 

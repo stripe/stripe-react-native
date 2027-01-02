@@ -1075,4 +1075,9 @@ private final class TypedPaymentSheetEmitter: NSObject, StripePaymentsTypedEmitt
     func emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback(_ value: [String: Any]) {}
     func emitOnCustomerSessionProviderSetupIntentClientSecret(_ value: [String: Any]) {}
     func emitOnCustomerSessionProviderCustomerSessionClientSecret(_ value: [String: Any]) {}
+    func emitOnEmbeddedPaymentElementDidUpdateHeight(_ value: [String: Any]) {}
+    func emitOnEmbeddedPaymentElementDidUpdatePaymentOption(_ value: [String: Any]) {}
+    func emitOnEmbeddedPaymentElementLoadingFailed(_ value: [String: Any]) {}
+    func emitOnEmbeddedPaymentElementConfirmComplete(_ value: [String: Any]) {}
+    func emitOnEmbeddedPaymentElementRowSelectionImmediateAction(_ value: [String: Any]) {}
 }

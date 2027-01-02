@@ -74,6 +74,9 @@ class EmbeddedPaymentElementView(
   /** JS controller that owns confirm and update events from this view. */
   var confirmSurfaceId: String? = null
 
+  /** True when this view belongs to the payments package's Embedded API. */
+  var paymentsTypedEvents: Boolean = false
+
   val rowSelectionBehaviorType = mutableStateOf<RowSelectionBehaviorType?>(null)
   val useConfirmationTokenCallback = mutableStateOf(false)
 
@@ -182,7 +185,7 @@ class EmbeddedPaymentElementView(
           }
         }
       }
-    requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementFormSheetConfirmComplete(map)
+    emitConfirmCompleteEvent(map)
   }
 
   private fun inactiveCreateIntentResult(): CreateIntentResult.Failure =
@@ -211,15 +214,99 @@ class EmbeddedPaymentElementView(
   ) {
     params.putString("requestId", requestId)
     params.putString("source", "embedded")
-    stampSurface(params)
+    if (!paymentsTypedEvents) {
+      stampSurface(params)
+    }
+  }
+
+  private fun emitEmbeddedConfirmRequest(params: WritableMap) {
+    val module = requireStripePaymentsModule()
+    val sheetId = confirmSurfaceId
+    if (paymentsTypedEvents && sheetId != null) {
+      module.emitEmbeddedConfirm(params, sheetId)
+    } else {
+      module.eventEmitter.emitOnConfirmHandlerCallback(params)
+    }
+  }
+
+  private fun emitEmbeddedConfirmationTokenRequest(params: WritableMap) {
+    val module = requireStripePaymentsModule()
+    val sheetId = confirmSurfaceId
+    if (paymentsTypedEvents && sheetId != null) {
+      module.emitEmbeddedConfirmationToken(params, sheetId)
+    } else {
+      module.eventEmitter.emitOnConfirmationTokenHandlerCallback(params)
+    }
+  }
+
+  private fun emitEmbeddedCustomPaymentRequest(params: WritableMap) {
+    val module = requireStripePaymentsModule()
+    val sheetId = confirmSurfaceId
+    if (paymentsTypedEvents && sheetId != null) {
+      module.emitEmbeddedCustomPaymentMethod(params, sheetId)
+    } else {
+      module.eventEmitter.emitOnCustomPaymentMethodConfirmHandlerCallback(params)
+    }
+  }
+
+  private fun emitHeightEvent(params: WritableMap) {
+    val module = requireStripePaymentsModule()
+    if (paymentsTypedEvents) {
+      module.emitEmbeddedHeight(params)
+    } else {
+      module.eventEmitter.emitEmbeddedPaymentElementDidUpdateHeight(params)
+    }
+  }
+
+  private fun emitPaymentOptionEvent(params: WritableMap) {
+    val module = requireStripePaymentsModule()
+    if (paymentsTypedEvents) {
+      module.emitEmbeddedPaymentOption(params)
+    } else {
+      module.eventEmitter.emitEmbeddedPaymentElementDidUpdatePaymentOption(params)
+    }
+  }
+
+  private fun emitLoadingFailedEvent(params: WritableMap) {
+    val module = requireStripePaymentsModule()
+    if (paymentsTypedEvents) {
+      module.emitEmbeddedLoadingFailed(params)
+    } else {
+      module.eventEmitter.emitEmbeddedPaymentElementLoadingFailed(params)
+    }
+  }
+
+  private fun emitConfirmCompleteEvent(params: WritableMap) {
+    val module = requireStripePaymentsModule()
+    if (paymentsTypedEvents) {
+      module.emitEmbeddedConfirmComplete(params)
+    } else {
+      module.eventEmitter.emitEmbeddedPaymentElementFormSheetConfirmComplete(params)
+    }
+  }
+
+  private fun emitUpdateCompleteEvent(params: WritableMap) {
+    val module = requireStripePaymentsModule()
+    if (paymentsTypedEvents) {
+      module.emitEmbeddedUpdateComplete(params)
+    } else {
+      module.eventEmitter.emitEmbeddedPaymentElementUpdateComplete(params)
+    }
+  }
+
+  private fun emitRowSelectionEvent(params: WritableMap?) {
+    val module = requireStripePaymentsModule()
+    if (paymentsTypedEvents) {
+      module.emitEmbeddedRowSelection(params ?: Arguments.createMap())
+    } else {
+      module.eventEmitter.emitEmbeddedPaymentElementRowSelectionImmediateAction(params)
+    }
   }
 
   private fun emitRowSelection() {
     val params = Arguments.createMap()
     stampSurface(params)
-    requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementRowSelectionImmediateAction(
-      if (params.toHashMap().isEmpty()) null else params,
-    )
+    emitRowSelectionEvent(if (params.toHashMap().isEmpty()) null else params)
   }
 
   @SuppressLint("RestrictedApi")
@@ -293,7 +380,7 @@ class EmbeddedPaymentElementView(
                 }
                 val resultFromJavascript =
                   try {
-                    stripeSdkModule.eventEmitter.emitOnConfirmationTokenHandlerCallback(params)
+                    emitEmbeddedConfirmationTokenRequest(params)
                     tokenDeferred.await()
                   } catch (error: CallbackRegistryException) {
                     return@Builder CreateIntentResult.Failure(
@@ -368,7 +455,7 @@ class EmbeddedPaymentElementView(
                 }
                 val resultFromJavascript =
                   try {
-                    stripeSdkModule.eventEmitter.emitOnConfirmHandlerCallback(params)
+                    emitEmbeddedConfirmRequest(params)
                     intentDeferred.await()
                   } catch (error: CallbackRegistryException) {
                     return@Builder CreateIntentResult.Failure(
@@ -472,7 +559,7 @@ class EmbeddedPaymentElementView(
             putMap("paymentOption", optMap)
             stampSurface(this)
           }
-        requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementDidUpdatePaymentOption(payload)
+        emitPaymentOptionEvent(payload)
       }
     }
 
@@ -536,7 +623,7 @@ class EmbeddedPaymentElementView(
         putDouble("height", height.toDouble())
         stampSurface(this)
       }
-    requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementDidUpdateHeight(params)
+    emitHeightEvent(params)
   }
 
   private fun handleConfigureResult(result: EmbeddedPaymentElement.ConfigureResult) {
@@ -557,7 +644,7 @@ class EmbeddedPaymentElementView(
             putString("status", "succeeded")
             stampSurface(this)
           }
-        requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementUpdateComplete(payload)
+        emitUpdateCompleteEvent(payload)
       }
       is EmbeddedPaymentElement.ConfigureResult.Failed -> {
         emitUpdateFailed(result.error)
@@ -589,7 +676,7 @@ class EmbeddedPaymentElementView(
         putString("message", error.localizedMessage ?: error.toString())
         stampSurface(this)
       }
-    requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementUpdateComplete(payload)
+    emitUpdateCompleteEvent(payload)
   }
 
   private fun emitConfirmFailed(
@@ -603,7 +690,7 @@ class EmbeddedPaymentElementView(
         surfaceId?.let { putString("confirmSurfaceId", it) }
       }
     runCatching {
-      requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementFormSheetConfirmComplete(payload)
+      emitConfirmCompleteEvent(payload)
     }
   }
 
@@ -617,7 +704,7 @@ class EmbeddedPaymentElementView(
         putString("failureKind", failureKind)
         confirmSurfaceId?.takeIf { it.isNotEmpty() }?.let { putString("confirmSurfaceId", it) }
       }
-    requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementLoadingFailed(payload)
+    emitLoadingFailedEvent(payload)
   }
 
   private fun claimLiveSheet(
@@ -808,10 +895,12 @@ class EmbeddedPaymentElementView(
     customPaymentRequestId = requestId
     val pending = stripeSdkModule.customPaymentMethodResults.begin(requestId)
 
-    stripeSdkModule.eventEmitter.emitOnCustomPaymentMethodConfirmHandlerCallback(
+    emitEmbeddedCustomPaymentRequest(
       mapFromCustomPaymentMethod(customPaymentMethod, billingDetails).apply {
         putString("requestId", requestId)
-        stampSurface(this)
+        if (!paymentsTypedEvents) {
+          stampSurface(this)
+        }
       },
     )
 

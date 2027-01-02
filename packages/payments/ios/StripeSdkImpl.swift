@@ -22,6 +22,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     public weak var cardFormView: CardFormView?
     public var embeddedInstance: EmbeddedPaymentElement?
     public var embeddedConfirmSurfaceId: String?
+    public var embeddedUsesTypedEvents = false
     lazy var embeddedInstanceDelegate = StripeSdkEmbeddedPaymentElementDelegate(sdkImpl: self)
 
     @objc public weak var emitter: StripeSdkEmitter?
