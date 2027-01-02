@@ -1329,8 +1329,9 @@ const DEFAULT_FONT =
 // template literal on iOS and on Android from 13.13.1, so a backtick or `${` in
 // any value runs as script in the Connect page. injectedObjectScript serves the
 // same object safely there. On Android before 13.13.1 the prop is served from a
-// Java method, which is safe, and the page doesn't see injectedObjectScript's
-// definition, so the prop is still needed. An unknown version keeps the prop.
+// Java method, which is safe. Where document-start scripts are unsupported the
+// page also doesn't see the native copy of injectedObjectScript, so the prop is
+// still needed. An unknown version keeps the prop.
 // https://github.com/react-native-webview/react-native-webview/issues/3957
 // https://github.com/react-native-webview/react-native-webview/issues/3942
 // TODO: Remove injectedJavaScriptObject and this check once the minimum

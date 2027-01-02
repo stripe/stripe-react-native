@@ -116,7 +116,7 @@ class ConnectInlineHostView(
   private fun installDocumentStartScript(target: WebView) {
     val origin = connectJsOrigin ?: return
     val script = injectedObjectScript ?: return
-    if (target === webView && script == installedScript && documentStartHandler != null) return
+    if (target === webView && script == installedScript) return
     documentStartHandler?.let { ConnectDocumentStartScript.remove(it) }
     documentStartHandler = ConnectDocumentStartScript.install(target, script, origin)
     installedScript = script

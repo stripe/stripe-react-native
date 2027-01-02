@@ -10,7 +10,8 @@ export function wrapperDocumentCondition(origin: string, path: string): string {
   return `window.location.origin === ${JSON.stringify(origin)} && window.location.pathname === ${JSON.stringify(path)}`;
 }
 
-// Builds the script passed as `injectedJavaScriptBeforeContentLoaded`. In the
+// Builds the script passed as `injectedJavaScriptBeforeContentLoaded`, and on
+// Android also registered to run at document start. In the
 // Connect wrapper document it replaces `window.ReactNativeWebView` with a
 // read-only bridge object that defines `injectedObjectJson()`, which the
 // Connect page JSON.parses on startup, and tags outgoing messages.
