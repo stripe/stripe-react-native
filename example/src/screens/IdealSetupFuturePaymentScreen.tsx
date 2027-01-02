@@ -1,19 +1,23 @@
+import { PaymentMethod } from '@stripe/react-native-payments';
 import React, { useState } from 'react';
 import { Alert, StyleSheet, TextInput, View } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
-import { useConfirmSetupIntent } from '@stripe/stripe-react-native';
+import { useConfirmSetupIntent } from '@stripe/react-native-payments';
 import { createSetupIntent } from '../api/backend';
 import Button from '../components/Button';
 import { colors } from '../colors';
 import PaymentScreen from '../components/PaymentScreen';
-import type { BillingDetails } from '@stripe/stripe-react-native';
 import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
+import { showError } from '../showError';
 
-export default function IdealSetupFuturePaymentScreen() {
+type BillingDetails = PaymentMethod.BillingDetails;
+
+function IdealSetupFuturePaymentScreenForm() {
   const [email, setEmail] = useState('');
   const [bankName, setBankName] = useState<string | undefined>();
 
-  const { confirmSetupIntent, loading } = useConfirmSetupIntent();
+  const { confirmSetupIntent, status } = useConfirmSetupIntent();
+  const loading = status === 'loading';
 
   const createSetupIntentOnBackend = async (customerEmail: string) => {
     const { clientSecret } = await createSetupIntent({
@@ -32,31 +36,34 @@ export default function IdealSetupFuturePaymentScreen() {
       name: 'John Doe',
     };
 
-    const { error, setupIntent } = await confirmSetupIntent(
-      clientSecret,
-      {
-        paymentMethodType: 'Ideal',
-        paymentMethodData: {
-          billingDetails,
-          bankName,
+    try {
+      const setupIntent = await confirmSetupIntent(
+        clientSecret,
+        {
+          paymentMethodType: 'Ideal',
+          paymentMethodData: {
+            billingDetails,
+            bankName,
+          },
         },
-      },
-      { returnURL: CONFIRM_RETURN_URL }
-    );
+        { returnURL: CONFIRM_RETURN_URL }
+      );
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Setup intent confirmation error', error.message);
-    } else if (setupIntent) {
       Alert.alert(
         'Success',
         `Setup intent created. Intent status: ${setupIntent.status}`
+      );
+    } catch (error) {
+      showError(error);
+      console.log(
+        'Setup intent confirmation error',
+        error instanceof Error ? error.message : String(error)
       );
     }
   };
 
   return (
-    <PaymentScreen>
+    <>
       <TextInput
         autoCapitalize="none"
         placeholder="E-mail"
@@ -94,6 +101,14 @@ export default function IdealSetupFuturePaymentScreen() {
           disabled={!email}
         />
       </View>
+    </>
+  );
+}
+
+export default function IdealSetupFuturePaymentScreen() {
+  return (
+    <PaymentScreen>
+      <IdealSetupFuturePaymentScreenForm />
     </PaymentScreen>
   );
 }

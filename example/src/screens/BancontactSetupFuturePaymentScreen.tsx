@@ -1,7 +1,5 @@
-import {
-  BillingDetails,
-  useConfirmSetupIntent,
-} from '@stripe/stripe-react-native';
+import { PaymentMethod } from '@stripe/react-native-payments';
+import { useConfirmSetupIntent } from '@stripe/react-native-payments';
 import React, { useState } from 'react';
 import { Alert, StyleSheet, TextInput } from 'react-native';
 import Button from '../components/Button';
@@ -9,10 +7,14 @@ import PaymentScreen from '../components/PaymentScreen';
 import { createSetupIntent } from '../api/backend';
 import { colors } from '../colors';
 import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
+import { showError } from '../showError';
 
-export default function BancontactSetupFuturePaymentScreen() {
+type BillingDetails = PaymentMethod.BillingDetails;
+
+function BancontactSetupFuturePaymentScreenForm() {
   const [email, setEmail] = useState('');
-  const { confirmSetupIntent, loading } = useConfirmSetupIntent();
+  const { confirmSetupIntent, status } = useConfirmSetupIntent();
+  const loading = status === 'loading';
 
   const createSetupIntentOnBackend = async (customerEmail: string) => {
     const { clientSecret } = await createSetupIntent({
@@ -31,30 +33,33 @@ export default function BancontactSetupFuturePaymentScreen() {
       email,
     };
 
-    const { error, setupIntent } = await confirmSetupIntent(
-      clientSecret,
-      {
-        paymentMethodType: 'Bancontact',
-        paymentMethodData: {
-          billingDetails,
+    try {
+      const setupIntent = await confirmSetupIntent(
+        clientSecret,
+        {
+          paymentMethodType: 'Bancontact',
+          paymentMethodData: {
+            billingDetails,
+          },
         },
-      },
-      { returnURL: CONFIRM_RETURN_URL }
-    );
+        { returnURL: CONFIRM_RETURN_URL }
+      );
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Setup intent confirmation error', error.message);
-    } else if (setupIntent) {
       Alert.alert(
         'Success',
         `Setup intent created. Intent status: ${setupIntent.status}`
+      );
+    } catch (error) {
+      showError(error);
+      console.log(
+        'Setup intent confirmation error',
+        error instanceof Error ? error.message : String(error)
       );
     }
   };
 
   return (
-    <PaymentScreen>
+    <>
       <TextInput
         autoCapitalize="none"
         placeholder="E-mail"
@@ -69,6 +74,14 @@ export default function BancontactSetupFuturePaymentScreen() {
         title="Save"
         loading={loading}
       />
+    </>
+  );
+}
+
+export default function BancontactSetupFuturePaymentScreen() {
+  return (
+    <PaymentScreen>
+      <BancontactSetupFuturePaymentScreenForm />
     </PaymentScreen>
   );
 }

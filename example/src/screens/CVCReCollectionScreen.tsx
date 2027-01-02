@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useStripe } from '@stripe/stripe-react-native';
+import {
+  useConfirmPayment,
+  useCreateTokenForCVCUpdate,
+} from '@stripe/react-native-payments';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import {
@@ -9,13 +12,15 @@ import {
   createPaymentIntent,
 } from '../api/backend';
 import { colors } from '../colors';
+import { showError } from '../showError';
 
-export default function CVCReCollectionScreen() {
+function CVCReCollectionScreenForm() {
   const [cvc, setCvc] = useState<string>();
   const [email, setEmail] = useState<string>();
   const [loading, setLoading] = useState(false);
 
-  const { confirmPayment, createTokenForCVCUpdate } = useStripe();
+  const { confirmPayment } = useConfirmPayment();
+  const { createTokenForCVCUpdate } = useCreateTokenForCVCUpdate();
 
   // Creates a PaymentIntent for a new customer and saves a test card (a Visa
   // ending in 4242) to them: the saved card whose CVC is collected again.
@@ -44,39 +49,42 @@ export default function CVCReCollectionScreen() {
       return;
     }
     setLoading(true);
-
-    // 1. fetch Intent Client Secret from backend
-    const {
-      clientSecret,
-      paymentMethodId,
-      error: paymentIntentError,
-    } = await createPaymentIntentForSavedCard();
-
-    if (paymentIntentError) {
-      Alert.alert('Error', paymentIntentError);
-      setLoading(false);
-      return;
-    }
-
-    // 2. Confirm payment with CVC
-    // The rest will be done automatically using webhooks
-    const { error, paymentIntent } = await confirmPayment(clientSecret, {
-      paymentMethodType: 'Card',
-      paymentMethodData: {
-        cvc,
+    try {
+      // 1. fetch Intent Client Secret from backend
+      const {
+        clientSecret,
         paymentMethodId,
-      },
-    });
+        error: paymentIntentError,
+      } = await createPaymentIntentForSavedCard();
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-    } else if (paymentIntent) {
-      Alert.alert(
-        'Success',
-        `The payment was confirmed successfully! currency: ${paymentIntent.currency}`
-      );
+      if (paymentIntentError) {
+        Alert.alert('Error', paymentIntentError);
+        return;
+      }
+
+      // 2. Confirm payment with CVC
+      // The rest will be done automatically using webhooks
+      try {
+        const paymentIntent = await confirmPayment(clientSecret, {
+          paymentMethodType: 'Card',
+          paymentMethodData: {
+            cvc,
+            paymentMethodId,
+          },
+        });
+
+        Alert.alert(
+          'Success',
+          `The payment was confirmed successfully! currency: ${paymentIntent.currency}`
+        );
+      } catch (error) {
+        showError(error);
+      }
+    } catch (error) {
+      showError(error);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const paySynchronously = async () => {
@@ -85,11 +93,8 @@ export default function CVCReCollectionScreen() {
     }
     setLoading(true);
 
-    const { tokenId, error } = await createTokenForCVCUpdate(cvc);
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      return;
-    } else if (tokenId) {
+    try {
+      const tokenId = await createTokenForCVCUpdate(cvc);
       // Have the server confirm the PaymentIntent with the saved card and the CVC token
       const {
         clientSecret,
@@ -112,12 +117,15 @@ export default function CVCReCollectionScreen() {
       } else {
         // Handle other statuses accordingly
       }
+    } catch (error) {
+      showError(error);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
-    <PaymentScreen>
+    <>
       <TextInput
         autoCapitalize="none"
         style={styles.input}
@@ -155,6 +163,14 @@ export default function CVCReCollectionScreen() {
           disabled={!cvc}
         />
       </View>
+    </>
+  );
+}
+
+export default function CVCReCollectionScreen() {
+  return (
+    <PaymentScreen>
+      <CVCReCollectionScreenForm />
     </PaymentScreen>
   );
 }

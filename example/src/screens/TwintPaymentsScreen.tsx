@@ -1,17 +1,21 @@
-import type { BillingDetails } from '@stripe/stripe-react-native';
+import { PaymentMethod } from '@stripe/react-native-payments';
 import React, { useState } from 'react';
 import { Alert, StyleSheet, TextInput, View, Text, Switch } from 'react-native';
-import { useConfirmPayment } from '@stripe/stripe-react-native';
+import { useConfirmPayment } from '@stripe/react-native-payments';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent } from '../api/backend';
 import { colors } from '../colors';
 import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
+import { showError } from '../showError';
 
-export default function TwintPaymentScreen() {
+type BillingDetails = PaymentMethod.BillingDetails;
+
+function TwintPaymentScreenForm() {
   const [email, setEmail] = useState('');
   const [recurring, setRecurring] = useState(false);
-  const { confirmPayment, loading } = useConfirmPayment();
+  const { confirmPayment, status } = useConfirmPayment();
+  const loading = status === 'loading';
 
   const fetchPaymentIntentClientSecret = async () => {
     const { clientSecret, error } = await createPaymentIntent({
@@ -38,46 +42,49 @@ export default function TwintPaymentScreen() {
       email: 'john@example.com',
     };
 
-    const { error, paymentIntent } = await confirmPayment(
-      clientSecret,
-      {
-        paymentMethodType: 'Twint',
-        paymentMethodData: {
-          billingDetails,
-          ...(recurring
-            ? {
-                mandateData: {
-                  customerAcceptance: {
-                    online: {
-                      ipAddress: '0.0.0.0',
-                      userAgent: 'React Native Stripe Example',
+    try {
+      const paymentIntent = await confirmPayment(
+        clientSecret,
+        {
+          paymentMethodType: 'Twint',
+          paymentMethodData: {
+            billingDetails,
+            ...(recurring
+              ? {
+                  mandateData: {
+                    customerAcceptance: {
+                      online: {
+                        ipAddress: '0.0.0.0',
+                        userAgent: 'React Native Stripe Example',
+                      },
                     },
                   },
-                },
-              }
-            : {}),
+                }
+              : {}),
+          },
         },
-      },
-      {
-        setupFutureUsage: recurring ? 'OffSession' : undefined,
-        returnURL: CONFIRM_RETURN_URL,
-      }
-    );
+        {
+          setupFutureUsage: recurring ? 'OffSession' : undefined,
+          returnURL: CONFIRM_RETURN_URL,
+        }
+      );
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Payment confirmation error', error.message);
-    } else if (paymentIntent) {
       Alert.alert(
         'Success',
         `The payment was confirmed successfully! currency: ${paymentIntent.currency}`
       );
       console.log('Success from promise', paymentIntent);
+    } catch (error) {
+      showError(error);
+      console.log(
+        'Payment confirmation error',
+        error instanceof Error ? error.message : String(error)
+      );
     }
   };
 
   return (
-    <PaymentScreen paymentMethod="twint">
+    <>
       <TextInput
         placeholder="E-mail"
         autoCapitalize="none"
@@ -101,6 +108,14 @@ export default function TwintPaymentScreen() {
         />
         <Text style={styles.text}>Recurring payment</Text>
       </View>
+    </>
+  );
+}
+
+export default function TwintPaymentScreen() {
+  return (
+    <PaymentScreen paymentMethod="twint">
+      <TwintPaymentScreenForm />
     </PaymentScreen>
   );
 }

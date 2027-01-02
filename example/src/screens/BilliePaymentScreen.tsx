@@ -3,17 +3,20 @@ import { Alert, StyleSheet, TextInput } from 'react-native';
 import {
   useConfirmPayment,
   useConfirmSetupIntent,
-} from '@stripe/stripe-react-native';
+} from '@stripe/react-native-payments';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent, createSetupIntent } from '../api/backend';
 import { colors } from '../colors';
 import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
+import { showError } from '../showError';
 
-export default function BilliePaymentScreen() {
+function BilliePaymentScreenForm() {
   const [email, setEmail] = useState('');
-  const { confirmPayment, loading } = useConfirmPayment();
-  const { confirmSetupIntent, loading: setupLoading } = useConfirmSetupIntent();
+  const { confirmPayment, status } = useConfirmPayment();
+  const loading = status === 'loading';
+  const { confirmSetupIntent, status: setupStatus } = useConfirmSetupIntent();
+  const setupLoading = setupStatus === 'loading';
 
   const fetchClientSecret = async (intentType: 'setup' | 'payment') => {
     const { clientSecret, error } = await (
@@ -37,29 +40,32 @@ export default function BilliePaymentScreen() {
       return;
     }
 
-    const { error, paymentIntent } = await confirmPayment(
-      clientSecret,
-      {
-        paymentMethodType: 'Billie',
-        paymentMethodData: {
-          billingDetails: {
-            email: 'stripe@test.com',
-            address: {
-              country: 'US',
+    try {
+      const paymentIntent = await confirmPayment(
+        clientSecret,
+        {
+          paymentMethodType: 'Billie',
+          paymentMethodData: {
+            billingDetails: {
+              email: 'stripe@test.com',
+              address: {
+                country: 'US',
+              },
             },
           },
         },
-      },
-      { returnURL: CONFIRM_RETURN_URL }
-    );
+        { returnURL: CONFIRM_RETURN_URL }
+      );
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Payment confirmation error', error.message);
-    } else if (paymentIntent) {
       Alert.alert(
         'Success',
         `The payment was confirmed successfully! currency: ${paymentIntent.currency}`
+      );
+    } catch (error) {
+      showError(error);
+      console.log(
+        'Payment confirmation error',
+        error instanceof Error ? error.message : String(error)
       );
     }
   };
@@ -73,52 +79,55 @@ export default function BilliePaymentScreen() {
       return;
     }
 
-    const { error, setupIntent } = await confirmSetupIntent(
-      clientSecret,
-      {
-        paymentMethodType: 'Billie',
-        paymentMethodData: {
-          mandateData: {
-            customerAcceptance: {
-              online: {
-                ipAddress: '1.1.1.1',
-                userAgent: 'my-agent',
+    try {
+      const setupIntent = await confirmSetupIntent(
+        clientSecret,
+        {
+          paymentMethodType: 'Billie',
+          paymentMethodData: {
+            mandateData: {
+              customerAcceptance: {
+                online: {
+                  ipAddress: '1.1.1.1',
+                  userAgent: 'my-agent',
+                },
+              },
+            },
+            shippingDetails: {
+              address: {
+                city: 'Houston',
+                country: 'US',
+                line1: '1459  Circle Drive',
+                state: 'Texas',
+                postalCode: '77063',
+              },
+              email: 'myemail@s.com',
+              name: 'John Doe',
+            },
+            billingDetails: {
+              email: 'stripe@test.com',
+              address: {
+                country: 'US',
               },
             },
           },
-          shippingDetails: {
-            address: {
-              city: 'Houston',
-              country: 'US',
-              line1: '1459  Circle Drive',
-              state: 'Texas',
-              postalCode: '77063',
-            },
-            email: 'myemail@s.com',
-            name: 'John Doe',
-          },
-          billingDetails: {
-            email: 'stripe@test.com',
-            address: {
-              country: 'US',
-            },
-          },
         },
-      },
-      { returnURL: CONFIRM_RETURN_URL }
-    );
+        { returnURL: CONFIRM_RETURN_URL }
+      );
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Setup confirmation error', error.message);
-    } else if (setupIntent) {
       Alert.alert('Success', `Status: ${setupIntent.status}`);
       console.log('Success from promise', setupIntent);
+    } catch (error) {
+      showError(error);
+      console.log(
+        'Setup confirmation error',
+        error instanceof Error ? error.message : String(error)
+      );
     }
   };
 
   return (
-    <PaymentScreen paymentMethod="billie">
+    <>
       <TextInput
         autoCapitalize="none"
         placeholder="E-mail"
@@ -142,6 +151,14 @@ export default function BilliePaymentScreen() {
         accessibilityLabel="Setup"
         loading={setupLoading}
       />
+    </>
+  );
+}
+
+export default function BilliePaymentScreen() {
+  return (
+    <PaymentScreen paymentMethod="billie">
+      <BilliePaymentScreenForm />
     </PaymentScreen>
   );
 }

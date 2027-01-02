@@ -1,4 +1,7 @@
-import { PaymentIntent, useConfirmPayment } from '@stripe/stripe-react-native';
+import {
+  PaymentIntent,
+  useConfirmPayment,
+} from '@stripe/react-native-payments';
 import React, { useMemo, useState } from 'react';
 import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import Button from '../components/Button';
@@ -6,6 +9,7 @@ import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent } from '../api/backend';
 import { colors } from '../colors';
 import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
+import { showError } from '../showError';
 
 type MultibancoVoucherDetails = {
   voucherURL?: string;
@@ -14,11 +18,12 @@ type MultibancoVoucherDetails = {
   expiresAt?: number;
 };
 
-export default function MultibancoPaymentScreen() {
+function MultibancoPaymentScreenForm() {
   const [email, setEmail] = useState('');
   const [voucherDetails, setVoucherDetails] =
     useState<MultibancoVoucherDetails | null>(null);
-  const { confirmPayment, loading } = useConfirmPayment();
+  const { confirmPayment, status } = useConfirmPayment();
+  const loading = status === 'loading';
 
   const fetchPaymentIntentClientSecret = async () => {
     const { clientSecret, error } = await createPaymentIntent({
@@ -50,27 +55,27 @@ export default function MultibancoPaymentScreen() {
       return;
     }
 
-    const { error, paymentIntent } = await confirmPayment(
-      clientSecret,
-      {
-        paymentMethodType: 'Multibanco',
-        paymentMethodData: {
-          billingDetails: {
-            name: 'John Doe',
-            email,
+    let paymentIntent;
+    try {
+      paymentIntent = await confirmPayment(
+        clientSecret,
+        {
+          paymentMethodType: 'Multibanco',
+          paymentMethodData: {
+            billingDetails: {
+              name: 'John Doe',
+              email,
+            },
           },
         },
-      },
-      { returnURL: CONFIRM_RETURN_URL }
-    );
-
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Payment confirmation error', error.message);
-      return;
-    }
-
-    if (!paymentIntent) {
+        { returnURL: CONFIRM_RETURN_URL }
+      );
+    } catch (error) {
+      showError(error);
+      console.log(
+        'Payment confirmation error',
+        error instanceof Error ? error.message : String(error)
+      );
       return;
     }
 
@@ -94,7 +99,7 @@ export default function MultibancoPaymentScreen() {
   };
 
   return (
-    <PaymentScreen paymentMethod="multibanco">
+    <>
       <TextInput
         autoCapitalize="none"
         placeholder="E-mail"
@@ -129,6 +134,14 @@ export default function MultibancoPaymentScreen() {
           </Text>
         </View>
       )}
+    </>
+  );
+}
+
+export default function MultibancoPaymentScreen() {
+  return (
+    <PaymentScreen paymentMethod="multibanco">
+      <MultibancoPaymentScreenForm />
     </PaymentScreen>
   );
 }

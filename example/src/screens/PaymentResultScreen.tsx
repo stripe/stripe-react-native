@@ -1,10 +1,15 @@
+import { useStripeClient } from '@stripe/react-native-core';
 import React from 'react';
-import { PaymentIntent, useStripe } from '@stripe/stripe-react-native';
+import {
+  PaymentIntent,
+  retrievePaymentIntent,
+} from '@stripe/react-native-payments';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import type { RouteProp } from '@react-navigation/native';
 import type { RootStackParamList } from '../App';
 import PaymentScreen from '../components/PaymentScreen';
+import { showError } from '../showError';
 
 type ScreenRouteProp = RouteProp<RootStackParamList, 'PaymentResultScreen'>;
 
@@ -12,24 +17,26 @@ type Props = {
   route: ScreenRouteProp;
 };
 
-export default function PaymentResultScreen({ route }: Props) {
+function PaymentResultScreenForm({ route }: Props) {
   const [result, setResult] = useState<string>();
   const [paymentIntentResult, setPaymentIntentResult] =
     useState<PaymentIntent.Result>();
-  const { retrievePaymentIntent } = useStripe();
+  const client = useStripeClient();
 
   const retrievePaymentIntentObject = useCallback(
     async (clientSecret: string) => {
-      const { paymentIntent, error } =
-        await retrievePaymentIntent(clientSecret);
-      if (error) {
-        Alert.alert(`Error code: ${error.code}`, error.message);
-      } else if (paymentIntent) {
+      if (!client) {
+        return;
+      }
+      try {
+        const paymentIntent = await retrievePaymentIntent(client, clientSecret);
         setPaymentIntentResult(paymentIntent);
         setResult(JSON.stringify(paymentIntent, null, 2));
+      } catch (error) {
+        showError(error);
       }
     },
-    [retrievePaymentIntent]
+    [client]
   );
 
   useEffect(() => {
@@ -46,7 +53,7 @@ export default function PaymentResultScreen({ route }: Props) {
   }, [retrievePaymentIntentObject, route]);
 
   return (
-    <PaymentScreen>
+    <>
       {paymentIntentResult && (
         <Text style={styles.text}>
           Payment intent status: {paymentIntentResult?.status}
@@ -54,6 +61,14 @@ export default function PaymentResultScreen({ route }: Props) {
       )}
 
       <Text>{result}</Text>
+    </>
+  );
+}
+
+export default function PaymentResultScreen({ route }: Props) {
+  return (
+    <PaymentScreen>
+      <PaymentResultScreenForm route={route} />
     </PaymentScreen>
   );
 }

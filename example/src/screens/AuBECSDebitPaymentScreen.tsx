@@ -6,14 +6,16 @@ import {
   useConfirmPayment,
   AuBECSDebitFormComponent,
   PaymentIntent,
-} from '@stripe/stripe-react-native';
+} from '@stripe/react-native-payments';
 import Button from '../components/Button';
 import { createPaymentIntent } from '../api/backend';
+import { showError } from '../showError';
 
-export default function AuBECSDebitPaymentScreen() {
+function AuBECSDebitPaymentScreenForm() {
   const [formDetails, setFormDetails] =
     useState<AuBECSDebitFormComponent.FormDetails>();
-  const { confirmPayment, loading } = useConfirmPayment();
+  const { confirmPayment, status } = useConfirmPayment();
+  const loading = status === 'loading';
   const [canPay, setCanPay] = useState(true);
 
   const fetchPaymentIntentClientSecret = async () => {
@@ -34,17 +36,14 @@ export default function AuBECSDebitPaymentScreen() {
 
     const clientSecret = await fetchPaymentIntentClientSecret();
     setCanPay(false);
-    const { error, paymentIntent } = await confirmPayment(clientSecret, {
-      paymentMethodType: 'AuBecsDebit',
-      paymentMethodData: {
-        formDetails,
-      },
-    });
+    try {
+      const paymentIntent = await confirmPayment(clientSecret, {
+        paymentMethodType: 'AuBecsDebit',
+        paymentMethodData: {
+          formDetails,
+        },
+      });
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Payment confirmation error', error.message);
-    } else if (paymentIntent) {
       if (paymentIntent.status === PaymentIntent.Status.Processing) {
         Alert.alert(
           'Processing',
@@ -58,12 +57,19 @@ export default function AuBECSDebitPaymentScreen() {
       } else {
         Alert.alert('Payment status:', paymentIntent.status);
       }
+    } catch (error) {
+      showError(error);
+      console.log(
+        'Payment confirmation error',
+        error instanceof Error ? error.message : String(error)
+      );
+    } finally {
+      setCanPay(true);
     }
-    setCanPay(true);
   };
 
   return (
-    <PaymentScreen paymentMethod="au_becs_debit">
+    <>
       <AuBECSDebitForm
         style={styles.form}
         onComplete={(value) => {
@@ -84,6 +90,14 @@ export default function AuBECSDebitPaymentScreen() {
           loading={loading}
         />
       </View>
+    </>
+  );
+}
+
+export default function AuBECSDebitPaymentScreen() {
+  return (
+    <PaymentScreen paymentMethod="au_becs_debit">
+      <AuBECSDebitPaymentScreenForm />
     </PaymentScreen>
   );
 }

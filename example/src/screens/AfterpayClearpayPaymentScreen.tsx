@@ -1,19 +1,20 @@
-import type {
-  BillingDetails,
-  PaymentMethod,
-} from '@stripe/stripe-react-native';
+import type { PaymentMethod } from '@stripe/react-native-payments';
 import React, { useState } from 'react';
 import { Alert, StyleSheet, TextInput } from 'react-native';
-import { useConfirmPayment } from '@stripe/stripe-react-native';
+import { useConfirmPayment } from '@stripe/react-native-payments';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent } from '../api/backend';
 import { colors } from '../colors';
 import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
+import { showError } from '../showError';
 
-export default function AfterpayClearpayPaymentScreen() {
+type BillingDetails = PaymentMethod.BillingDetails;
+
+function AfterpayClearpayPaymentScreenForm() {
   const [email, setEmail] = useState('');
-  const { confirmPayment, loading } = useConfirmPayment();
+  const { confirmPayment, status } = useConfirmPayment();
+  const loading = status === 'loading';
 
   const fetchPaymentIntentClientSecret = async () => {
     const { clientSecret, error } = await createPaymentIntent({
@@ -57,31 +58,34 @@ export default function AfterpayClearpayPaymentScreen() {
       name: 'John Doe',
     };
 
-    const { error, paymentIntent } = await confirmPayment(
-      clientSecret,
-      {
-        paymentMethodType: 'AfterpayClearpay',
-        paymentMethodData: {
-          billingDetails,
-          shippingDetails,
+    try {
+      const paymentIntent = await confirmPayment(
+        clientSecret,
+        {
+          paymentMethodType: 'AfterpayClearpay',
+          paymentMethodData: {
+            billingDetails,
+            shippingDetails,
+          },
         },
-      },
-      { returnURL: CONFIRM_RETURN_URL }
-    );
+        { returnURL: CONFIRM_RETURN_URL }
+      );
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Payment confirmation error', error.message);
-    } else if (paymentIntent) {
       Alert.alert(
         'Success',
         `The payment was confirmed successfully! currency: ${paymentIntent.currency}`
+      );
+    } catch (error) {
+      showError(error);
+      console.log(
+        'Payment confirmation error',
+        error instanceof Error ? error.message : String(error)
       );
     }
   };
 
   return (
-    <PaymentScreen>
+    <>
       <TextInput
         autoCapitalize="none"
         placeholder="E-mail"
@@ -97,6 +101,14 @@ export default function AfterpayClearpayPaymentScreen() {
         accessibilityLabel="Pay"
         loading={loading}
       />
+    </>
+  );
+}
+
+export default function AfterpayClearpayPaymentScreen() {
+  return (
+    <PaymentScreen>
+      <AfterpayClearpayPaymentScreenForm />
     </PaymentScreen>
   );
 }

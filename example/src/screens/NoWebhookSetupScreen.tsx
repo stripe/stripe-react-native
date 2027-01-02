@@ -1,15 +1,26 @@
+import { useStripeClient } from '@stripe/react-native-core';
+import { PaymentMethod } from '@stripe/react-native-payments';
 import React, { useState } from 'react';
 import { Alert, StyleSheet } from 'react-native';
-import { CardField, useStripe } from '@stripe/stripe-react-native';
+import {
+  CardField,
+  SetupIntent,
+  retrieveSetupIntent,
+  useCreatePaymentMethod,
+  useHandleNextActionForSetup,
+} from '@stripe/react-native-payments';
 import { createAndConfirmSetupIntent } from '../api/backend';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { BillingDetails, SetupIntent } from '@stripe/stripe-react-native';
+import { showError } from '../showError';
 
-export default function NoWebhookSetupScreen() {
+type BillingDetails = PaymentMethod.BillingDetails;
+
+function NoWebhookSetupScreenForm() {
   const [loading, setLoading] = useState(false);
-  const { createPaymentMethod, retrieveSetupIntent, handleNextActionForSetup } =
-    useStripe();
+  const client = useStripeClient();
+  const { createPaymentMethod } = useCreatePaymentMethod();
+  const { handleNextActionForSetup } = useHandleNextActionForSetup();
 
   const handleSetupPress = async () => {
     setLoading(true);
@@ -27,17 +38,14 @@ export default function NoWebhookSetupScreen() {
     }; // mocked data for tests
 
     // 2. Create payment method
-    const { paymentMethod, error } = await createPaymentMethod({
-      paymentMethodType: 'Card',
-      paymentMethodData: { billingDetails },
-    });
-
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      setLoading(false);
-      return;
-    }
-    if (!paymentMethod) {
+    let paymentMethod;
+    try {
+      paymentMethod = await createPaymentMethod({
+        paymentMethodType: 'Card',
+        paymentMethodData: { billingDetails },
+      });
+    } catch (error) {
+      showError(error);
       setLoading(false);
       return;
     }
@@ -52,24 +60,23 @@ export default function NoWebhookSetupScreen() {
 
       // 4. The backend returns only the client secret. Check the status before
       // asking the SDK to handle any required authentication.
-      const intent = await retrieveSetupIntent(clientSecret);
+      if (!client) {
+        setLoading(false);
+        return;
+      }
+      const intent = await retrieveSetupIntent(client, clientSecret);
       const result =
-        intent.setupIntent?.status === SetupIntent.Status.RequiresAction
+        intent.status === SetupIntent.Status.RequiresAction
           ? await handleNextActionForSetup(clientSecret, returnURL)
           : intent;
 
-      if (result.error) {
-        Alert.alert(`Error code: ${result.error.code}`, result.error.message);
-      } else if (result.setupIntent.status === SetupIntent.Status.Succeeded) {
+      if (result.status === SetupIntent.Status.Succeeded) {
         Alert.alert('Success', 'The setup was confirmed successfully!');
       } else {
-        Alert.alert('Setup status', result.setupIntent.status);
+        Alert.alert('Setup status', result.status);
       }
     } catch (failure) {
-      Alert.alert(
-        'Error',
-        failure instanceof Error ? failure.message : String(failure)
-      );
+      showError(failure);
     } finally {
       setLoading(false);
     }
@@ -86,7 +93,7 @@ export default function NoWebhookSetupScreen() {
   };
 
   return (
-    <PaymentScreen>
+    <>
       <CardField
         autofocus
         onCardChange={(cardDetails) => {
@@ -107,6 +114,14 @@ export default function NoWebhookSetupScreen() {
         accessibilityLabel="Setup Payment Method"
         loading={loading}
       />
+    </>
+  );
+}
+
+export default function NoWebhookSetupScreen() {
+  return (
+    <PaymentScreen>
+      <NoWebhookSetupScreenForm />
     </PaymentScreen>
   );
 }
