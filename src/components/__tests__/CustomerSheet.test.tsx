@@ -6,6 +6,7 @@ import type {
   ClientSecretProvider,
   CustomerSessionClientSecret,
 } from '../../types/CustomerSheet';
+import { CustomerSheetError } from '../../types';
 
 jest.mock('../../events', () => ({ addListener: jest.fn() }));
 jest.mock('../../specs/NativeStripeSdkModule', () => ({
@@ -165,6 +166,24 @@ it('returns a matching error when the merchant throws synchronously', async () =
   expect(
     native.clientSecretProviderCustomerSessionClientSecretCallback.mock.calls
   ).toEqual([[{ requestId: 'A', error: 'Synchronous failure' }]]);
+});
+
+it('keeps the previous listeners when a later initialize fails', async () => {
+  const merchant = provider();
+  merchant.provideCustomerSessionClientSecret.mockResolvedValue(secret('old'));
+  await initialize(merchant);
+  native.initCustomerSheet.mockResolvedValueOnce({
+    error: { code: CustomerSheetError.Failed, message: 'bad config' },
+  });
+  await expect(
+    CustomerSheet.initialize({
+      merchantDisplayName: 'Test',
+      intentConfiguration: { paymentMethodTypes: ['card'] },
+      clientSecretProvider: provider(),
+    })
+  ).resolves.toMatchObject({ error: { message: 'bad config' } });
+  await emit('old');
+  expect(merchant.provideCustomerSessionClientSecret).toHaveBeenCalledTimes(1);
 });
 
 it('replaces the listener while preserving IDs of already running requests', async () => {

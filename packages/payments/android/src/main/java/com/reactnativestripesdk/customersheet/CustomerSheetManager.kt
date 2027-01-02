@@ -1,6 +1,7 @@
 package com.reactnativestripesdk.customersheet
 
 import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.graphics.drawable.Drawable
 import android.os.Bundle
@@ -59,6 +60,9 @@ class CustomerSheetManager(
   val customerSheetRequests = CustomerSheetRequestStore()
   private var presentPromise: Promise? = null
   private var keepJsAwake: KeepJsAwakeTask? = null
+  private val timeoutHandler = Handler(Looper.getMainLooper())
+  private var timeoutRunnable: Runnable? = null
+  private var timeoutCallbacks: DefaultActivityLifecycleCallbacks? = null
 
   override fun onCreate() {
     val configuration =
@@ -139,13 +143,20 @@ class CustomerSheetManager(
   }
 
   override fun onDestroy() {
+    if (presentPromise != null) {
+      resolvePresentPromise(
+        createError(ErrorType.Failed.toString(), "CustomerSheet was destroyed."),
+      )
+    }
+    cancelPresentTimeout()
     customerSheetRequests.failAll("CustomerSheet was destroyed.")
     customerSessionProvider?.invalidate()
     customerSessionProvider = null
     super.onDestroy()
   }
 
-  private fun handleResult(result: CustomerSheetResult) {
+  internal fun handleResult(result: CustomerSheetResult) {
+    cancelPresentTimeout()
     when (result) {
       is CustomerSheetResult.Failed -> {
         resolvePresentPromise(createError(ErrorType.Failed.toString(), result.exception))
@@ -195,21 +206,29 @@ class CustomerSheetManager(
     promise: Promise?,
     timeout: Long?,
   ) {
-    UiThreadUtil.runOnUiThread {
-      val activity = getCurrentActivityOrResolveWithError(promise) ?: return@runOnUiThread
-      LiveSheet.takeSheetOrWait(this, activity, context) { taken ->
-        if (!taken) {
-          promise?.resolve(LiveSheet.error())
-          return@takeSheetOrWait
+    val start = {
+      val activity = getCurrentActivityOrResolveWithError(promise)
+      if (activity != null) {
+        LiveSheet.takeSheetOrWait(this, activity, context) { taken ->
+          if (!taken) {
+            promise?.resolve(LiveSheet.error())
+          } else {
+            this.promise = promise
+            this.timeout = timeout
+            onPresent()
+          }
         }
-        this.promise = promise
-        this.timeout = timeout
-        onPresent()
       }
+    }
+    if (UiThreadUtil.isOnUiThread()) {
+      start()
+    } else {
+      UiThreadUtil.runOnUiThread { start() }
     }
   }
 
   override fun onPresent() {
+    cancelPresentTimeout()
     keepJsAwake = context.let { KeepJsAwakeTask(it).apply { start() } }
     presentPromise = promise
     val timeout = timeout
@@ -221,7 +240,7 @@ class CustomerSheetManager(
   }
 
   private fun presentWithTimeout(timeout: Long) {
-    var activities: MutableList<Activity> = mutableListOf()
+    val activities = mutableListOf<Activity>()
     val activityLifecycleCallbacks =
       object : DefaultActivityLifecycleCallbacks() {
         override fun onActivityCreated(
@@ -232,21 +251,19 @@ class CustomerSheetManager(
         }
 
         override fun onActivityDestroyed(activity: Activity) {
-          activities = mutableListOf()
-          context.currentActivity?.application?.unregisterActivityLifecycleCallbacks(this)
+          activities.remove(activity)
         }
       }
 
-    Handler(Looper.getMainLooper())
-      .postDelayed(
-        {
-          // customerSheetActivity?.finish()
-          for (a in activities) {
-            a.finish()
-          }
-        },
-        timeout,
-      )
+    val runnable =
+      Runnable {
+        activities.filterNot { it.isFinishing }.forEach { it.finish() }
+        // Since stripe-android 23.12.0, a sheet that closes without a result doesn't call back.
+        resolvePresentPromise(createError("Timeout", "The payment has timed out."))
+      }
+    timeoutCallbacks = activityLifecycleCallbacks
+    timeoutRunnable = runnable
+    timeoutHandler.postDelayed(runnable, timeout)
 
     context
       .currentActivity
@@ -254,6 +271,15 @@ class CustomerSheetManager(
       ?.registerActivityLifecycleCallbacks(activityLifecycleCallbacks)
 
     customerSheet?.present() ?: run { resolvePresentPromise(createMissingInitError()) }
+  }
+
+  private fun cancelPresentTimeout() {
+    timeoutRunnable?.let { timeoutHandler.removeCallbacks(it) }
+    timeoutRunnable = null
+    timeoutCallbacks?.let {
+      (context.applicationContext as? Application)?.unregisterActivityLifecycleCallbacks(it)
+    }
+    timeoutCallbacks = null
   }
 
   internal fun retrievePaymentOptionSelection(promise: Promise) {
@@ -299,6 +325,8 @@ class CustomerSheetManager(
           Log.e("StripeReactNative", "No promise found for CustomerSheet.present")
           return
         }
+    this.presentPromise = null
+    cancelPresentTimeout()
     keepJsAwake?.stop()
     keepJsAwake = null
     presentPromise.resolve(value)

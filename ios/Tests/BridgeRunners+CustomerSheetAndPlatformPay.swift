@@ -183,29 +183,51 @@ extension BridgeRunners {
     private static func presentedSheetTimeout(_ params: NSDictionary) -> [String: Any] {
         withFailingStripeAPI {
             let sdk = StripeReactNativePayments.StripeSdkImpl()
+            let timedOut = Gate()
             sdk.customerSheet = CustomerSheet(
                 configuration: CustomerSheet.Configuration(),
                 customer: StripeCustomerAdapter(customerEphemeralKeyProvider: {
-                    CustomerEphemeralKey(customerId: "cus_bridge_contracts", ephemeralKeySecret: "ek_test_bridge_contracts")
+                    await timedOut.wait()
+                    return CustomerEphemeralKey(customerId: "cus_bridge_contracts", ephemeralKeySecret: "ek_test_bridge_contracts")
                 })
             )
             var scheduled: (delay: TimeInterval, work: () -> Void)?
             sdk.scheduleOnMain = { scheduled = ($0, $1) }
             let resolution = Resolution()
             sdk.presentCustomerSheet(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
+            // The load waits for the timeout. Otherwise a failed load can answer first,
+            // and the first answer is the one that counts.
             spinMainRunLoop {
-                guard scheduled != nil, let presented = sdk.customerSheetViewController?.presentedViewController else {
-                    return false
-                }
-                return !presented.isBeingPresented
+                scheduled != nil && sdk.customerSheetViewController?.presentedViewController != nil
             }
             scheduled?.work()
             let result = resolution.result
+            timedOut.open()
             spinMainRunLoop { sdk.customerSheetViewController?.presentedViewController == nil }
             return [
                 "scheduledMillis": scheduled.map { Int(($0.delay * 1000).rounded()) } as Any,
                 "result": result as Any,
             ]
+        }
+    }
+
+    /// Holds async work until the runner opens it.
+    @MainActor
+    private final class Gate {
+        private var isOpen = false
+        private var waiting: [CheckedContinuation<Void, Never>] = []
+
+        nonisolated init() {}
+
+        func wait() async {
+            if isOpen { return }
+            await withCheckedContinuation { waiting.append($0) }
+        }
+
+        func open() {
+            isOpen = true
+            waiting.forEach { $0.resume() }
+            waiting = []
         }
     }
 

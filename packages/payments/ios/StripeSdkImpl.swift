@@ -117,6 +117,13 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     var customerSheet: CustomerSheet?
     var customerAdapter: StripeCustomerAdapter?
     var customerSheetViewController: UIViewController?
+    var presentCustomerSheetView: (
+        CustomerSheet,
+        UIViewController,
+        @escaping (CustomerSheet.CustomerSheetResult) -> Void
+    ) -> Void = { sheet, viewController, completion in
+        sheet.present(from: viewController, completion: completion)
+    }
     var scheduleOnMain: (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }

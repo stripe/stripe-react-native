@@ -138,11 +138,13 @@ final class PromiseSettler {
         self.resolve = resolve
     }
 
-    func settle(_ value: Any?) {
+    @discardableResult
+    func settle(_ value: Any?) -> Bool {
         lock.lock()
         let resolve = self.resolve
         self.resolve = nil
         lock.unlock()
         resolve?(value)
+        return resolve != nil
     }
 }

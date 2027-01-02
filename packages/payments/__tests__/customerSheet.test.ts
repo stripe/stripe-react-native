@@ -118,16 +118,33 @@ describe('createCustomerSheet', () => {
     });
   });
 
-  it('marks the previous controller destroyed when a later create fails', async () => {
-    const first = await createCustomerSheet(client(), legacy);
+  it('keeps the previous controller when a later create fails', async () => {
+    const firstFetch = jest.fn(async () => []);
+    const secondFetch = jest.fn(async () => []);
+    const first = await createCustomerSheet(client(), {
+      ...legacy,
+      customerAdapter: { fetchPaymentMethods: firstFetch },
+    });
     native.initCustomerSheet.mockResolvedValueOnce({
       error: { code: 'Failed', message: 'bad config' },
     });
-    await expect(createCustomerSheet(client(), legacy)).rejects.toMatchObject({
+    await expect(
+      createCustomerSheet(client(), {
+        ...legacy,
+        customerAdapter: { fetchPaymentMethods: secondFetch },
+      })
+    ).rejects.toMatchObject({
       message: 'bad config',
     });
-    expect(first.status).toBe('destroyed');
-    await expect(first.present()).resolves.toMatchObject({ status: 'failed' });
+    expect(first.status).toBe('ready');
+    await listeners.get('onCustomerAdapterFetchPaymentMethodsCallback')!({
+      requestId: 'req_keep',
+    });
+    expect(firstFetch).toHaveBeenCalledTimes(1);
+    expect(secondFetch).not.toHaveBeenCalled();
+    await expect(first.present()).resolves.toMatchObject({
+      status: 'selected',
+    });
   });
 
   it('maps a selected present result', async () => {
@@ -333,7 +350,7 @@ describe('createCustomerSheet', () => {
     });
   });
 
-  it('throws when native init rejects and removes adapter listeners', async () => {
+  it('throws when native init rejects and attaches no adapter listeners', async () => {
     native.initCustomerSheet.mockRejectedValueOnce(
       Object.assign(new Error('init failed'), { code: 'Failed' })
     );

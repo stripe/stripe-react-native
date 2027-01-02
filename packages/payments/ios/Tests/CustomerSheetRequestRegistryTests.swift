@@ -102,6 +102,32 @@ final class CustomerSheetRequestRegistryTests: XCTestCase {
         }
     }
 
+    func test_failedInitKeepsOpenRequests() async throws {
+        let sdk = StripeSdkImpl()
+        sdk.initCustomerSheet(
+            params: [
+                "customerId": "cus_test",
+                "customerEphemeralKeySecret": "ek_test",
+            ],
+            customerAdapterOverrides: [:],
+            resolver: { _ in },
+            rejecter: { _, _, _ in }
+        )
+        let first = await startRequest(sdk)
+        var initError: NSDictionary?
+        sdk.initCustomerSheet(
+            params: [:],
+            customerAdapterOverrides: [:],
+            resolver: { initError = ($0 as? NSDictionary)?["error"] as? NSDictionary },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertEqual(initError?["code"] as? String, "Failed")
+        XCTAssertNil(first.failureMessage)
+        XCTAssertNil(bridgeError(sdk, response: success(first.id, secret: "kept")))
+        await fulfillment(of: [first.completed], timeout: 2)
+        XCTAssertEqual(first.result, "kept")
+    }
+
     private func startRequest(_ sdk: StripeSdkImpl) async -> Pending {
         let pending = Pending()
         Task {

@@ -94,6 +94,7 @@ export enum AddressSheetError {
 export enum CustomerSheetError {
   Failed = 'Failed',
   Canceled = 'Canceled',
+  Timeout = 'Timeout',
 }
 
 export enum PlatformPayError {

@@ -97,7 +97,7 @@ export type CreateCustomerSheetOptions = (
  * Options for `CustomerSheetController.present`.
  */
 export type PresentCustomerSheetOptions = {
-  /** Time (in milliseconds) before the Customer Sheet will automatically dismiss. */
+  /** Time (in milliseconds) before the Customer Sheet will automatically dismiss, at which point `present` resolves `{ status: 'failed' }` with `error.code` `'Timeout'`. */
   timeout?: number;
   /** Controls how the modal is presented (after animation). iOS only. Defaults to `popover`. See https://developer.apple.com/documentation/uikit/uimodalpresentationstyle for more info. */
   iosPresentationStyle?:

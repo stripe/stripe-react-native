@@ -31,7 +31,7 @@
   "platformOnly": {
     "presenter.presentationStyle": "CustomerSheetPresentParams.presentationStyle is documented as iOS only.",
     "presenter.animationStyle": "CustomerSheetPresentParams.animationStyle is documented as iOS only.",
-    "timeout.result.error.code": "When the timeout fires, iOS dismisses the sheet and resolves a Timeout error. Android finishes the sheet's activities and resolves whatever the sheet callback then reports, which needs a real sheet.",
+    "timeout.result.error.code": "When the timeout fires, iOS dismisses the sheet and resolves a Timeout error. Android finishes the sheet's activities and resolves Timeout, which needs a real sheet.",
     "timeout.result.error.message": "As for timeout.result.error.code."
   }
 }
