@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.runtime.Composable
@@ -99,6 +100,29 @@ class EmbeddedPaymentElementView(
   private var customPaymentRequestId: String? = null
   private var intentConfirmRequestId: String? = null
   private var confirmationTokenConfirmRequestId: String? = null
+  private var configured = false
+
+  init {
+    addOnAttachStateChangeListener(
+      object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+          val elementConfig = latestElementConfig
+          val intentConfig = latestIntentConfig
+          if (elementConfig != null && intentConfig != null) {
+            if (configured) {
+              claimLiveSheet(onTaken = {}, onBlocked = {
+                reportConfigurationLoadingFailed(IllegalStateException(LiveSheet.MESSAGE))
+              })
+            } else {
+              configure(elementConfig, intentConfig)
+            }
+          }
+        }
+
+        override fun onViewDetachedFromWindow(v: View) = Unit
+      },
+    )
+  }
 
   fun setUseConfirmationTokenCallback(value: Boolean) {
     useConfirmationTokenCallback.value = value
@@ -419,11 +443,12 @@ class EmbeddedPaymentElementView(
               )
 
             handleUpdateResult(result)
-            latestIntentConfig =
-              when (result) {
-                is EmbeddedPaymentElement.ConfigureResult.Succeeded -> ev.intentConfiguration
-                is EmbeddedPaymentElement.ConfigureResult.Failed -> null
-              }
+            if (
+              result is EmbeddedPaymentElement.ConfigureResult.Failed &&
+                latestIntentConfig === ev.intentConfiguration
+            ) {
+              latestIntentConfig = null
+            }
           }
 
           is Event.Confirm -> {
@@ -595,30 +620,92 @@ class EmbeddedPaymentElementView(
     requireStripePaymentsModule().eventEmitter.emitEmbeddedPaymentElementLoadingFailed(payload)
   }
 
+  private fun claimLiveSheet(
+    onTaken: () -> Unit,
+    onBlocked: () -> Unit,
+    allowUnattached: Boolean = false,
+  ) {
+    if (!isAttachedToWindow) {
+      if (allowUnattached) onTaken()
+      return
+    }
+    LiveSheet.takeEmbeddedOrWait(this) { taken ->
+      if (!isAttachedToWindow) {
+        if (taken) LiveSheet.releaseIfOwner(this)
+        if (allowUnattached) onBlocked()
+        return@takeEmbeddedOrWait
+      }
+      if (taken) onTaken() else onBlocked()
+    }
+  }
+
   // APIs
   fun configure(
     config: EmbeddedPaymentElement.Configuration,
     intentConfig: PaymentSheet.IntentConfiguration,
   ) {
-    bindInstalledClient()
-    events.trySend(Event.Configure(config, intentConfig))
+    latestElementConfig = config
+    latestIntentConfig = intentConfig
+    if (!isAttachedToWindow) {
+      if (LiveSheet.isOnScreen()) {
+        configured = false
+        return
+      }
+      bindInstalledClient()
+      configured = true
+      sendLatestConfigure(intentConfig)
+      return
+    }
+    claimLiveSheet(
+      onTaken = {
+        bindInstalledClient()
+        configured = true
+        sendLatestConfigure(intentConfig)
+      },
+      onBlocked = {
+        reportConfigurationLoadingFailed(IllegalStateException(LiveSheet.MESSAGE))
+      },
+    )
+  }
+
+  private fun sendLatestConfigure(fallback: PaymentSheet.IntentConfiguration) {
+    val elementConfig = latestElementConfig ?: return
+    val intentConfig = latestIntentConfig ?: fallback
+    events.trySend(Event.Configure(elementConfig, intentConfig))
   }
 
   fun update(intentConfig: PaymentSheet.IntentConfiguration) {
-    bindInstalledClient()
-    events.trySend(Event.Update(intentConfig))
+    latestIntentConfig = intentConfig
+    claimLiveSheet(
+      onTaken = {
+        bindInstalledClient()
+        events.trySend(Event.Update(latestIntentConfig ?: intentConfig))
+      },
+      onBlocked = {
+        reportUpdateLoadingFailed(IllegalStateException(LiveSheet.MESSAGE))
+      },
+      allowUnattached = true,
+    )
   }
 
   fun confirm() {
-    bindInstalledClient()
-    if (confirming) {
-      if (!confirmSurfaceId.isNullOrEmpty()) {
-        emitConfirmFailed(IllegalStateException(CONFIRM_ALREADY_IN_PROGRESS))
-      }
-      return
-    }
-    confirming = true
-    events.trySend(Event.Confirm)
+    claimLiveSheet(
+      onTaken = {
+        bindInstalledClient()
+        if (confirming) {
+          if (!confirmSurfaceId.isNullOrEmpty()) {
+            emitConfirmFailed(IllegalStateException(CONFIRM_ALREADY_IN_PROGRESS))
+          }
+          return@claimLiveSheet
+        }
+        confirming = true
+        events.trySend(Event.Confirm)
+      },
+      onBlocked = {
+        emitConfirmFailed(IllegalStateException(LiveSheet.MESSAGE))
+      },
+      allowUnattached = true,
+    )
   }
 
   fun clearPaymentOption() {

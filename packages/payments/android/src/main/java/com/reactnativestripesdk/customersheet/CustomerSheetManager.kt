@@ -11,7 +11,9 @@ import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.bridge.WritableMap
+import com.reactnativestripesdk.LiveSheet
 import com.reactnativestripesdk.ReactNativeCustomerAdapter
 import com.reactnativestripesdk.ReactNativeCustomerSessionProvider
 import com.reactnativestripesdk.buildBillingDetails
@@ -189,6 +191,24 @@ class CustomerSheetManager(
     }
   }
 
+  override fun present(
+    promise: Promise?,
+    timeout: Long?,
+  ) {
+    UiThreadUtil.runOnUiThread {
+      val activity = getCurrentActivityOrResolveWithError(promise) ?: return@runOnUiThread
+      LiveSheet.takeSheetOrWait(this, activity, context) { taken ->
+        if (!taken) {
+          promise?.resolve(LiveSheet.error())
+          return@takeSheetOrWait
+        }
+        this.promise = promise
+        this.timeout = timeout
+        onPresent()
+      }
+    }
+  }
+
   override fun onPresent() {
     keepJsAwake = context.let { KeepJsAwakeTask(it).apply { start() } }
     presentPromise = promise
@@ -282,6 +302,7 @@ class CustomerSheetManager(
     keepJsAwake?.stop()
     keepJsAwake = null
     presentPromise.resolve(value)
+    LiveSheet.releaseIfOwner(this)
   }
 
   companion object {

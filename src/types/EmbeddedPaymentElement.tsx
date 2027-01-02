@@ -509,13 +509,18 @@ export function useEmbeddedPaymentElement(
   useEffect(() => {
     let active = true;
     (async () => {
-      const el = await createEmbeddedPaymentElement(
-        intentConfig,
-        configuration
-      );
-      if (!active) return;
-      elementRef.current = el;
-      setElement(el);
+      try {
+        const el = await createEmbeddedPaymentElement(
+          intentConfig,
+          configuration
+        );
+        if (!active) return;
+        elementRef.current = el;
+        setElement(el);
+      } catch (error: any) {
+        if (!active) return;
+        setLoadingError(new Error(error?.message ?? 'Failed to load'));
+      }
     })();
     return () => {
       active = false;

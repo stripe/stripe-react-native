@@ -324,12 +324,26 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                 settler.settle(Errors.createError(ErrorType.Failed, "A payment confirmation is already in progress."))
                 return
             }
-            if let paymentSheetFlowController = self.paymentSheetFlowController {
+            guard let paymentSheetFlowController = self.paymentSheetFlowController else {
+                settler.settle(Errors.createError(ErrorType.Failed, "No payment sheet has been initialized yet"))
+                return
+            }
+            let presenter = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
+            LiveSheet.shared.takeSheetOrWait(owner: paymentSheetFlowController, presenter: presenter) { taken in
+                if self.paymentSheetConfirmInFlight {
+                    settler.settle(Errors.createError(ErrorType.Failed, "A payment confirmation is already in progress."))
+                    return
+                }
+                if !taken {
+                    settler.settle(Errors.createError(ErrorType.Failed, LiveSheet.message))
+                    return
+                }
                 self.paymentSheetConfirmInFlight = true
                 paymentSheetFlowController.confirm(
                     from: RCTKeyWindow()?.rootViewController ?? UIViewController()
                 ) { paymentResult in
                     self.paymentSheetConfirmInFlight = false
+                    LiveSheet.shared.releaseIfOwner(paymentSheetFlowController)
                     switch paymentResult {
                     case .completed:
                         settler.settle([])
@@ -340,8 +354,6 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                         settler.settle(Errors.createError(ErrorType.Failed, error))
                     }
                 }
-            } else {
-                settler.settle(Errors.createError(ErrorType.Failed, "No payment sheet has been initialized yet"))
             }
         }
     }
@@ -360,45 +372,65 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         let settler = PromiseSettler(resolve)
         var paymentSheetViewController: UIViewController?
 
-        if let timeout = options["timeout"] as? Double {
-            DispatchQueue.main.asyncAfter(deadline: .now() + timeout/1000) {
-                if let paymentSheetViewController = paymentSheetViewController {
-                    paymentSheetViewController.dismiss(animated: true)
-                    settler.settle(Errors.createError(ErrorType.Timeout, "The payment has timed out."))
-                }
-            }
-        }
         DispatchQueue.main.async {
-            paymentSheetViewController = RCTKeyWindow()?.rootViewController ?? UIViewController()
-            if let paymentSheetFlowController = self.paymentSheetFlowController {
-                paymentSheetFlowController.presentPaymentOptions(
-                    from: findViewControllerPresenter(from: paymentSheetViewController!)
-                ) { didCancel in
-                    paymentSheetViewController = nil
-                    if let option = paymentSheetFlowController.paymentOptionResult() {
-                        settler.settle(Mappers.createResult("paymentOption", option, additionalFields: ["didCancel": didCancel]))
-                    } else {
-                        settler.settle(Errors.createError(ErrorType.Canceled, "The payment option selection flow has been canceled"))
-                    }
-                }
+            let owner: AnyObject
+            if let flowController = self.paymentSheetFlowController {
+                owner = flowController
             } else if let paymentSheet = self.paymentSheet {
-                self.presentPaymentSheetView(
-                    paymentSheet,
-                    findViewControllerPresenter(from: paymentSheetViewController!)
-                ) { paymentResult in
-                    paymentSheetViewController = nil
-                    switch paymentResult {
-                    case .completed:
-                        settler.settle([])
-                        self.loadedPaymentSheet.clearSheet(ifCurrent: paymentSheet)
-                    case .canceled:
-                        settler.settle(Errors.createError(ErrorType.Canceled, "The payment has been canceled"))
-                    case .failed(let error):
-                        settler.settle(Errors.createError(ErrorType.Failed, error as NSError))
-                    }
-                }
+                owner = paymentSheet
             } else {
                 settler.settle(Errors.createError(ErrorType.Failed, "No payment sheet has been initialized yet. You must call `initPaymentSheet` before `presentPaymentSheet`."))
+                return
+            }
+            let presenter = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
+            LiveSheet.shared.takeSheetOrWait(owner: owner, presenter: presenter) { taken in
+                if !taken {
+                    settler.settle(Errors.createError(ErrorType.Failed, LiveSheet.message))
+                    return
+                }
+                if let timeout = options["timeout"] as? Double {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + timeout/1000) {
+                        if let paymentSheetViewController = paymentSheetViewController {
+                            paymentSheetViewController.dismiss(animated: true)
+                            LiveSheet.shared.releaseIfOwner(owner)
+                            settler.settle(Errors.createError(ErrorType.Timeout, "The payment has timed out."))
+                        }
+                    }
+                }
+                paymentSheetViewController = RCTKeyWindow()?.rootViewController ?? UIViewController()
+                if let paymentSheetFlowController = self.paymentSheetFlowController {
+                    paymentSheetFlowController.presentPaymentOptions(
+                        from: findViewControllerPresenter(from: paymentSheetViewController!)
+                    ) { didCancel in
+                        paymentSheetViewController = nil
+                        LiveSheet.shared.releaseIfOwner(paymentSheetFlowController)
+                        if let option = paymentSheetFlowController.paymentOptionResult() {
+                            settler.settle(Mappers.createResult("paymentOption", option, additionalFields: ["didCancel": didCancel]))
+                        } else {
+                            settler.settle(Errors.createError(ErrorType.Canceled, "The payment option selection flow has been canceled"))
+                        }
+                    }
+                } else if let paymentSheet = self.paymentSheet {
+                    self.presentPaymentSheetView(
+                        paymentSheet,
+                        findViewControllerPresenter(from: paymentSheetViewController!)
+                    ) { paymentResult in
+                        paymentSheetViewController = nil
+                        LiveSheet.shared.releaseIfOwner(paymentSheet)
+                        switch paymentResult {
+                        case .completed:
+                            settler.settle([])
+                            self.loadedPaymentSheet.clearSheet(ifCurrent: paymentSheet)
+                        case .canceled:
+                            settler.settle(Errors.createError(ErrorType.Canceled, "The payment has been canceled"))
+                        case .failed(let error):
+                            settler.settle(Errors.createError(ErrorType.Failed, error as NSError))
+                        }
+                    }
+                } else {
+                    LiveSheet.shared.releaseIfOwner(owner)
+                    settler.settle(Errors.createError(ErrorType.Failed, "No payment sheet has been initialized yet. You must call `initPaymentSheet` before `presentPaymentSheet`."))
+                }
             }
         }
     }

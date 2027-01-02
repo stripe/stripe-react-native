@@ -54,6 +54,69 @@ class PaymentSheetPromiseTest {
   }
 
   @Test
+  fun presentWithTimeoutOnAPausedHostDoesNotFailAsASecondLiveSheet() =
+    runTest {
+      LiveSheet.reset()
+      val activityController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+      val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+      managerContext = context
+      context.onHostResume(activityController.get())
+      PaymentConfiguration.init(context, "pk_test_payment_sheet_promise")
+      val manager = PaymentSheetManager(context, sheetArguments(), FakePromise())
+      try {
+        activityController.pause()
+        shadowOf(Looper.getMainLooper()).idle()
+        val promise = FakePromise()
+        manager.presentWithTimeout(5_000, promise)
+        shadowOf(Looper.getMainLooper()).idle()
+        val result = promise.resolveCalls.awaitItem().value as ReadableMap
+        assertThat(result.getMap("error")?.getString("message")).isNotEqualTo(LiveSheet.MESSAGE)
+        promise.ensureAllEventsConsumed()
+      } finally {
+        manager.destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        context.onHostPause()
+        context.onHostDestroy()
+        context.destroy()
+        activityController.stop().destroy()
+        LiveSheet.reset()
+      }
+    }
+
+  @Test
+  fun presentWhileAnotherSheetIsLiveResolvesTheLiveSheetError() =
+    runTest {
+      LiveSheet.reset()
+      val activityController = Robolectric.buildActivity(FragmentActivity::class.java).setup()
+      val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+      managerContext = context
+      context.onHostResume(activityController.get())
+      PaymentConfiguration.init(context, "pk_test_payment_sheet_promise")
+      val manager = PaymentSheetManager(context, sheetArguments(), FakePromise())
+      val holder = Any()
+      try {
+        assertThat(LiveSheet.tryTakeSheet(holder, activityController.get(), context)).isTrue()
+        activityController.pause()
+        shadowOf(Looper.getMainLooper()).idle()
+        val promise = FakePromise()
+        manager.present(promise)
+        shadowOf(Looper.getMainLooper()).idle()
+        val result = promise.resolveCalls.awaitItem().value as ReadableMap
+        assertThat(result.getMap("error")?.getString("message")).isEqualTo(LiveSheet.MESSAGE)
+        promise.ensureAllEventsConsumed()
+        assertThat(holder).isNotNull()
+      } finally {
+        manager.destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        context.onHostPause()
+        context.onHostDestroy()
+        context.destroy()
+        activityController.stop().destroy()
+        LiveSheet.reset()
+      }
+    }
+
+  @Test
   fun secondConfirmWhileOneRunsResolvesAlreadyInProgress() = runManager { manager, _ ->
     val controller = mock(PaymentSheet.FlowController::class.java)
     ReflectionHelpers.setField(manager, "flowController", controller)

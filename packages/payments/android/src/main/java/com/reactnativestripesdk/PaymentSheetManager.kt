@@ -68,6 +68,7 @@ import kotlin.coroutines.resume
   ExperimentalAllowsRemovalOfLastSavedPaymentMethodApi::class,
   CardFundingFilteringPrivatePreview::class,
 )
+@Suppress("LargeClass")
 class PaymentSheetManager(
   context: ReactApplicationContext,
   private val arguments: ReadableMap,
@@ -368,18 +369,32 @@ class PaymentSheetManager(
   ) {
     UiThreadUtil.runOnUiThread {
       val activity = getCurrentActivityOrResolveWithError(promise) ?: return@runOnUiThread
-      val promiseViewModel =
-        ViewModelProvider.create(
-          owner = activity,
-          factory = PromiseViewModel.Factory,
-        )[PromiseViewModel::class]
-      promiseViewModel.setPromise(promise)
-      presentViewModel = promiseViewModel
-      presentSettled = false
-      this.promise = promise
-      this.timeout = timeout
-      onPresent()
+      LiveSheet.takeSheetOrWait(this, activity, context) { taken ->
+        if (!taken) {
+          promise?.resolve(LiveSheet.error())
+          return@takeSheetOrWait
+        }
+        presentAfterTake(activity, promise, timeout)
+      }
     }
+  }
+
+  private fun presentAfterTake(
+    activity: FragmentActivity,
+    promise: Promise?,
+    timeout: Long?,
+  ) {
+    val promiseViewModel =
+      ViewModelProvider.create(
+        owner = activity,
+        factory = PromiseViewModel.Factory,
+      )[PromiseViewModel::class]
+    promiseViewModel.setPromise(promise)
+    presentViewModel = promiseViewModel
+    presentSettled = false
+    this.promise = promise
+    this.timeout = timeout
+    onPresent()
   }
 
   override fun onPresent() {
@@ -409,6 +424,22 @@ class PaymentSheetManager(
   }
 
   fun presentWithTimeout(
+    timeout: Long,
+    promise: Promise,
+  ) {
+    UiThreadUtil.runOnUiThread {
+      val activity = getCurrentActivityOrResolveWithError(promise) ?: return@runOnUiThread
+      LiveSheet.takeSheetOrWait(this, activity, context) { taken ->
+        if (!taken) {
+          promise.resolve(LiveSheet.error())
+          return@takeSheetOrWait
+        }
+        presentWithTimeoutAfterTake(timeout, promise)
+      }
+    }
+  }
+
+  private fun presentWithTimeoutAfterTake(
     timeout: Long,
     promise: Promise,
   ) {
@@ -452,7 +483,12 @@ class PaymentSheetManager(
       ?.application
       ?.registerActivityLifecycleCallbacks(activityLifecycleCallbacks)
 
-    this.present(promise)
+    val activity = getCurrentActivityOrResolveWithError(promise)
+    if (activity == null) {
+      LiveSheet.releaseIfOwner(this)
+      return
+    }
+    presentAfterTake(activity, promise, timeout)
   }
 
   fun confirmPayment(promise: Promise) {
@@ -470,9 +506,25 @@ class PaymentSheetManager(
       promise.resolve(createMissingInitError())
       return
     }
-    confirmPromise = promise
-    confirmHostRef = hostActivityRef
-    controller.confirm()
+    val activity = getCurrentActivityOrResolveWithError(promise) ?: return
+    LiveSheet.takeSheetOrWait(this, activity, context) { taken ->
+      if (confirmPromise != null) {
+        promise.resolve(
+          createError(
+            PaymentSheetErrorType.Failed.toString(),
+            CONFIRM_ALREADY_IN_PROGRESS,
+          ),
+        )
+        return@takeSheetOrWait
+      }
+      if (!taken) {
+        promise.resolve(LiveSheet.error())
+        return@takeSheetOrWait
+      }
+      confirmPromise = promise
+      confirmHostRef = hostActivityRef
+      controller.confirm()
+    }
   }
 
   private fun configureFlowController(
@@ -594,6 +646,7 @@ class PaymentSheetManager(
       presentViewModel = null
     }
     promise = null
+    LiveSheet.releaseIfOwner(this)
   }
 
   private fun resolvePaymentResult(viewModel: PromiseViewModel, map: WritableMap) {
@@ -608,6 +661,7 @@ class PaymentSheetManager(
     val pending = confirmPromise ?: return
     confirmPromise = null
     pending.resolve(value)
+    LiveSheet.releaseIfOwner(this)
   }
 
   private fun settlePresent(value: Any?) {

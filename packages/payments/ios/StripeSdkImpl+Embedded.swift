@@ -40,14 +40,42 @@ extension StripeSdkImpl {
           intentConfiguration: intentConfiguration,
           configuration: configuration
         )
-        attachEmbedded(embeddedPaymentElement)
-        resolve(nil)
+        DispatchQueue.main.async {
+          self.attachEmbeddedIfAllowed(embeddedPaymentElement, resolve: resolve, reject: reject)
+        }
       } catch {
         emitLoadingFailed(error: error)
         // Resolve so the JS hook can finish loading; loading errors are
         // surfaced through the embeddedPaymentElementLoadingFailed event.
         resolve(nil)
       }
+    }
+  }
+
+  @nonobjc
+  func attachEmbeddedIfAllowed(
+    _ element: EmbeddedPaymentElement,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    if !LiveSheet.shared.isOnScreen() {
+      attachEmbedded(element)
+      resolve(nil)
+      return
+    }
+    guard LiveSheet.shared.isHeldByEmbedded() else {
+      reject(ErrorType.Failed, LiveSheet.message, nil)
+      return
+    }
+    let current = embeddedInstance
+    DispatchQueue.main.asyncAfter(deadline: .now() + LiveSheet.embeddedLeaveWait) {
+      // A newer element may have taken the place during the wait. Keep that one.
+      if LiveSheet.shared.isOnScreen() || self.embeddedInstance !== current {
+        reject(ErrorType.Failed, LiveSheet.message, nil)
+        return
+      }
+      self.attachEmbedded(element)
+      resolve(nil)
     }
   }
 
@@ -94,8 +122,16 @@ extension StripeSdkImpl {
   public func confirmEmbeddedPaymentElement(resolve: @escaping RCTPromiseResolveBlock,
                                             reject: @escaping RCTPromiseRejectBlock) {
       DispatchQueue.main.async { [weak self] in
-          self?.embeddedInstance?.presentingViewController = RCTPresentedViewController()
-          self?.embeddedInstance?.confirm { result in
+          guard let self = self else { return }
+          if LiveSheet.shared.isOnScreen() && LiveSheet.shared.isHeldByEmbedded() == false {
+              resolve([
+                "status": "failed",
+                "error": LiveSheet.message,
+              ])
+              return
+          }
+          self.embeddedInstance?.presentingViewController = RCTPresentedViewController()
+          self.embeddedInstance?.confirm { result in
               switch result {
               case .completed:
                   // Return an object with { status: 'completed' }
