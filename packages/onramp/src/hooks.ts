@@ -2,17 +2,39 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FailedError } from '@stripe/react-native-core';
 import { useOnrampContext } from './context';
 import {
+  attachKycInfo,
   authenticateUserWithToken,
   authorize,
+  fulfillKycRequirements,
   hasLinkAccount,
   isAuthError,
   logOut,
+  presentKycInfoVerification,
+  presentKycInfoVerificationAddress,
+  presentTermsAndConditionsIfNeeded,
+  presentTermsOfServiceIfNeeded,
+  presentUserAttestation,
   refreshLinkAuth,
   registerLinkUser,
+  retrieveMissingIdentifiers,
   sessionAuthIntentId,
+  submitIdentifiers,
   updatePhoneNumber,
+  verifyIdentity,
 } from './onramp';
-import type { AuthorizeSuccess, LinkUserInfo, OnrampSession } from './types';
+import type {
+  Address,
+  AuthorizeSuccess,
+  ComplianceIdentifier,
+  ComplianceIdentifierRequirements,
+  FulfillKycRequirementsSuccess,
+  KycInfo,
+  LinkUserInfo,
+  OnrampSession,
+  PartnerTermsSuccess,
+  PresentKycInfoVerificationResult,
+  SubmitIdentifiersSuccess,
+} from './types';
 import type { UseOnrampResult } from './useOnramp';
 
 const NOT_READY = 'Onramp is not ready.';
@@ -54,12 +76,14 @@ function useLookup<T>(
   enabled: boolean,
   session: OnrampSession | null,
   lookupKey: string,
-  load: (session: OnrampSession, lookupKey: string) => Promise<T>
+  load: (session: OnrampSession, lookupKey: string) => Promise<T>,
+  retry = false
 ): {
   status: LookupStatus;
   value: T | undefined;
   error: Error | null;
   reload: () => Promise<void>;
+  load: () => Promise<T | undefined>;
 } {
   const [status, setStatus] = useState<LookupStatus>(
     enabled ? 'loading' : 'idle'
@@ -70,44 +94,74 @@ function useLookup<T>(
   loadRef.current = load;
   const token = useRef(0);
 
-  const run = useCallback(async () => {
-    const current = ++token.current;
-    if (!enabled) {
-      setStatus('idle');
-      setValue(undefined);
-      setError(null);
-      return;
-    }
-    if (session == null) {
+  const run = useCallback(
+    async (manual = false) => {
+      const current = ++token.current;
+      if (!enabled && !manual) {
+        setStatus('idle');
+        setValue(undefined);
+        setError(null);
+        return;
+      }
+      if (session == null) {
+        setStatus(enabled ? 'loading' : 'idle');
+        setValue(undefined);
+        setError(null);
+        return;
+      }
       setStatus('loading');
-      setValue(undefined);
       setError(null);
-      return;
-    }
-    setStatus('loading');
-    setError(null);
-    try {
-      const next = await loadRef.current(session, lookupKey);
-      if (token.current !== current) {
-        return;
+      try {
+        let next: T;
+        try {
+          next = await loadRef.current(session, lookupKey);
+        } catch (caught) {
+          if (
+            retry &&
+            isAuthError(caught) &&
+            sessionAuthIntentId(session) != null
+          ) {
+            const refreshed = await refreshLinkAuth(session);
+            if (refreshed.status !== 'consented') {
+              throw caught;
+            }
+            next = await loadRef.current(session, lookupKey);
+          } else {
+            throw caught;
+          }
+        }
+        if (token.current !== current) {
+          return next;
+        }
+        setValue(next);
+        setStatus('ready');
+        return next;
+      } catch (caught) {
+        if (token.current !== current) {
+          throw caught;
+        }
+        setValue(undefined);
+        setError(asError(caught));
+        setStatus('error');
+        throw caught;
       }
-      setValue(next);
-      setStatus('ready');
-    } catch (caught) {
-      if (token.current !== current) {
-        return;
-      }
-      setValue(undefined);
-      setError(asError(caught));
-      setStatus('error');
-    }
-  }, [enabled, session, lookupKey]);
+    },
+    [enabled, session, lookupKey, retry]
+  );
 
   useEffect(() => {
     run().catch(() => undefined);
   }, [run]);
 
-  return { status, value, error, reload: run };
+  return {
+    status,
+    value,
+    error,
+    reload: async () => {
+      await run().catch(() => undefined);
+    },
+    load: () => run(true),
+  };
 }
 
 type ActionStatus = 'idle' | 'pending' | 'completed' | 'error';
@@ -123,6 +177,7 @@ function useAction<T>(
   error: Error | null;
   canRun: boolean;
   invoke: () => Promise<T>;
+  invokeWith: (action: (session: OnrampSession) => Promise<T>) => Promise<T>;
 } {
   const [status, setStatus] = useState<ActionStatus>('idle');
   const [result, setResult] = useState<T | undefined>(undefined);
@@ -140,56 +195,63 @@ function useAction<T>(
     setError(null);
   }, [session]);
 
-  const invoke = useCallback(async () => {
-    if (session == null) {
-      throw new FailedError(NOT_READY);
-    }
-    if (pending.current) {
-      throw new FailedError('An Onramp action is already in progress.');
-    }
-    const current = ++token.current;
-    pending.current = true;
-    setStatus('pending');
-    setError(null);
-    try {
-      let next: T;
+  const invokeWith = useCallback(
+    async (action: (ready: OnrampSession) => Promise<T>) => {
+      if (session == null) {
+        throw new FailedError(NOT_READY);
+      }
+      if (pending.current) {
+        throw new FailedError('An Onramp action is already in progress.');
+      }
+      const current = ++token.current;
+      pending.current = true;
+      setStatus('pending');
+      setError(null);
       try {
-        next = await runRef.current(session);
-      } catch (caught) {
-        if (
-          retry &&
-          isAuthError(caught) &&
-          sessionAuthIntentId(session) != null
-        ) {
-          const refreshed = await refreshLinkAuth(session);
-          if (refreshed.status !== 'consented') {
+        let next: T;
+        try {
+          next = await action(session);
+        } catch (caught) {
+          if (
+            retry &&
+            isAuthError(caught) &&
+            sessionAuthIntentId(session) != null
+          ) {
+            const refreshed = await refreshLinkAuth(session);
+            if (refreshed.status !== 'consented') {
+              throw caught;
+            }
+            next = await action(session);
+          } else {
             throw caught;
           }
-          next = await runRef.current(session);
-        } else {
+        }
+        if (token.current !== current) {
+          return next;
+        }
+        setResult(next);
+        setStatus('completed');
+        return next;
+      } catch (caught) {
+        if (token.current !== current) {
           throw caught;
         }
-      }
-      if (token.current !== current) {
-        return next;
-      }
-      setResult(next);
-      setStatus('completed');
-      return next;
-    } catch (caught) {
-      if (token.current !== current) {
+        setResult(undefined);
+        setError(asError(caught));
+        setStatus('error');
         throw caught;
+      } finally {
+        if (token.current === current) {
+          pending.current = false;
+        }
       }
-      setResult(undefined);
-      setError(asError(caught));
-      setStatus('error');
-      throw caught;
-    } finally {
-      if (token.current === current) {
-        pending.current = false;
-      }
-    }
-  }, [retry, session]);
+    },
+    [retry, session]
+  );
+  const invoke = useCallback(
+    () => invokeWith((ready) => runRef.current(ready)),
+    [invokeWith]
+  );
 
   return {
     status,
@@ -197,6 +259,7 @@ function useAction<T>(
     error,
     canRun: enabled && session != null && status !== 'pending',
     invoke,
+    invokeWith,
   };
 }
 
@@ -386,5 +449,321 @@ export function useLogOut(options?: {
     logOut: async () => {
       await action.invoke();
     },
+  };
+}
+
+/**
+ * Preview. Attaches KYC fields to the current Link user.
+ *
+ * @beta
+ */
+export function useAttachKycInfo(options: {
+  getKycInfo: () => Promise<KycInfo>;
+  enabled?: boolean;
+  retry?: boolean;
+  onramp?: OnrampSession | UseOnrampResult;
+}): {
+  status: ActionStatus;
+  error: Error | null;
+  canSubmit: boolean;
+  submit: () => Promise<void>;
+} {
+  const enabled = options.enabled !== false;
+  const retry = options.retry !== false;
+  const session = useResolvedSession(options.onramp);
+  const action = useAction(enabled, session, retry, async (ready) => {
+    const kycInfo = await options.getKycInfo();
+    await attachKycInfo(ready, kycInfo);
+  });
+  return {
+    status: action.status,
+    error: action.error,
+    canSubmit: action.canRun,
+    submit: async () => {
+      await action.invoke();
+    },
+  };
+}
+
+function wrapKycResult(
+  result: PresentKycInfoVerificationResult,
+  update: (address: Address) => Promise<PresentKycInfoVerificationResult>
+): PresentKycInfoVerificationResult {
+  if (result.status !== 'updateAddress') {
+    return result;
+  }
+  return {
+    status: 'updateAddress',
+    updateAddress: async (address) =>
+      wrapKycResult(await update(address), update),
+  };
+}
+
+/**
+ * Preview. Presents UI to verify KYC information.
+ *
+ * @beta
+ */
+export function usePresentKycInfoVerification(options?: {
+  enabled?: boolean;
+  retry?: boolean;
+  onramp?: OnrampSession | UseOnrampResult;
+}): {
+  status: ActionStatus;
+  result?: PresentKycInfoVerificationResult;
+  error: Error | null;
+  canPresent: boolean;
+  present: () => Promise<PresentKycInfoVerificationResult>;
+} {
+  const enabled = options?.enabled !== false;
+  const retry = options?.retry !== false;
+  const session = useResolvedSession(options?.onramp);
+  const action = useAction(enabled, session, retry, presentKycInfoVerification);
+  const update = async (address: Address) =>
+    action.invokeWith((ready) =>
+      presentKycInfoVerificationAddress(ready, address)
+    );
+  return {
+    status: action.status,
+    result:
+      action.status === 'completed' && action.result != null
+        ? wrapKycResult(action.result, update)
+        : undefined,
+    error: action.error,
+    canPresent: action.canRun,
+    present: async () => wrapKycResult(await action.invoke(), update),
+  };
+}
+
+/**
+ * Preview. Presents UI for the user to accept attestation.
+ *
+ * @beta
+ */
+export function usePresentUserAttestation(options?: {
+  enabled?: boolean;
+  retry?: boolean;
+  onramp?: OnrampSession | UseOnrampResult;
+}): {
+  status: ActionStatus;
+  error: Error | null;
+  canPresent: boolean;
+  present: () => Promise<void>;
+} {
+  const enabled = options?.enabled !== false;
+  const retry = options?.retry !== false;
+  const session = useResolvedSession(options?.onramp);
+  const action = useAction(enabled, session, retry, (ready) =>
+    presentUserAttestation(ready)
+  );
+  return {
+    status: action.status,
+    error: action.error,
+    canPresent: action.canRun,
+    present: async () => {
+      await action.invoke();
+    },
+  };
+}
+
+/**
+ * Preview. Launches document verification.
+ *
+ * @beta
+ */
+export function useVerifyIdentity(options?: {
+  enabled?: boolean;
+  retry?: boolean;
+  onramp?: OnrampSession | UseOnrampResult;
+}): {
+  status: ActionStatus;
+  error: Error | null;
+  canPresent: boolean;
+  present: () => Promise<void>;
+} {
+  const enabled = options?.enabled !== false;
+  const retry = options?.retry !== false;
+  const session = useResolvedSession(options?.onramp);
+  const action = useAction(enabled, session, retry, (ready) =>
+    verifyIdentity(ready)
+  );
+  return {
+    status: action.status,
+    error: action.error,
+    canPresent: action.canRun,
+    present: async () => {
+      await action.invoke();
+    },
+  };
+}
+
+/**
+ * Preview. Loads missing compliance identifier requirements.
+ *
+ * @beta
+ */
+export function useRetrieveMissingIdentifiers(options?: {
+  enabled?: boolean;
+  retry?: boolean;
+  onramp?: OnrampSession | UseOnrampResult;
+}): {
+  status: LookupStatus;
+  requirements?: ComplianceIdentifierRequirements;
+  error: Error | null;
+  canLoad: boolean;
+  load: () => Promise<ComplianceIdentifierRequirements>;
+  reload: () => Promise<void>;
+} {
+  const enabled = options?.enabled !== false;
+  const retry = options?.retry !== false;
+  const session = useResolvedSession(options?.onramp);
+  const lookup = useLookup(
+    enabled,
+    session,
+    'missing-identifiers',
+    (ready) => retrieveMissingIdentifiers(ready),
+    retry
+  );
+  return {
+    status: lookup.status,
+    requirements: lookup.status === 'ready' ? lookup.value : undefined,
+    error: lookup.error,
+    canLoad: session != null && lookup.status !== 'loading',
+    load: async () => {
+      const next = await lookup.load();
+      if (next == null) {
+        throw new FailedError(NOT_READY);
+      }
+      return next;
+    },
+    reload: async () => {
+      await lookup.load().catch(() => undefined);
+    },
+  };
+}
+
+/**
+ * Preview. Submits compliance identifiers.
+ *
+ * @beta
+ */
+export function useSubmitIdentifiers(options: {
+  getIdentifiers: () => Promise<ComplianceIdentifier[]>;
+  enabled?: boolean;
+  retry?: boolean;
+  onramp?: OnrampSession | UseOnrampResult;
+}): {
+  status: ActionStatus;
+  result?: SubmitIdentifiersSuccess;
+  error: Error | null;
+  canSubmit: boolean;
+  submit: () => Promise<SubmitIdentifiersSuccess>;
+} {
+  const enabled = options.enabled !== false;
+  const retry = options.retry !== false;
+  const session = useResolvedSession(options.onramp);
+  const action = useAction(enabled, session, retry, async (ready) => {
+    const identifiers = await options.getIdentifiers();
+    return submitIdentifiers(ready, identifiers);
+  });
+  return {
+    status: action.status,
+    result: action.result,
+    error: action.error,
+    canSubmit: action.canRun,
+    submit: action.invoke,
+  };
+}
+
+/**
+ * Preview. Collects additional KYC documents and questionnaire answers.
+ *
+ * @beta
+ */
+export function useFulfillKycRequirements(options?: {
+  enabled?: boolean;
+  retry?: boolean;
+  onramp?: OnrampSession | UseOnrampResult;
+}): {
+  status: ActionStatus;
+  result?: FulfillKycRequirementsSuccess;
+  error: Error | null;
+  canPresent: boolean;
+  present: () => Promise<FulfillKycRequirementsSuccess>;
+} {
+  const enabled = options?.enabled !== false;
+  const retry = options?.retry !== false;
+  const session = useResolvedSession(options?.onramp);
+  const action = useAction(enabled, session, retry, (ready) =>
+    fulfillKycRequirements(ready)
+  );
+  return {
+    status: action.status,
+    result: action.result,
+    error: action.error,
+    canPresent: action.canRun,
+    present: action.invoke,
+  };
+}
+
+/**
+ * Preview. Presents transaction terms when acceptance is required.
+ *
+ * @beta
+ */
+export function usePresentTermsAndConditionsIfNeeded(options?: {
+  enabled?: boolean;
+  retry?: boolean;
+  onramp?: OnrampSession | UseOnrampResult;
+}): {
+  status: ActionStatus;
+  result?: PartnerTermsSuccess;
+  error: Error | null;
+  canPresent: boolean;
+  present: () => Promise<PartnerTermsSuccess>;
+} {
+  const enabled = options?.enabled !== false;
+  const retry = options?.retry !== false;
+  const session = useResolvedSession(options?.onramp);
+  const action = useAction(enabled, session, retry, (ready) =>
+    presentTermsAndConditionsIfNeeded(ready)
+  );
+  return {
+    status: action.status,
+    result: action.result,
+    error: action.error,
+    canPresent: action.canRun,
+    present: action.invoke,
+  };
+}
+
+/**
+ * Preview. Presents partner terms of service when acceptance is required.
+ *
+ * @beta
+ */
+export function usePresentTermsOfServiceIfNeeded(options?: {
+  enabled?: boolean;
+  retry?: boolean;
+  onramp?: OnrampSession | UseOnrampResult;
+}): {
+  status: ActionStatus;
+  result?: PartnerTermsSuccess;
+  error: Error | null;
+  canPresent: boolean;
+  present: () => Promise<PartnerTermsSuccess>;
+} {
+  const enabled = options?.enabled !== false;
+  const retry = options?.retry !== false;
+  const session = useResolvedSession(options?.onramp);
+  const action = useAction(enabled, session, retry, (ready) =>
+    presentTermsOfServiceIfNeeded(ready)
+  );
+  return {
+    status: action.status,
+    result: action.result,
+    error: action.error,
+    canPresent: action.canRun,
+    present: action.invoke,
   };
 }

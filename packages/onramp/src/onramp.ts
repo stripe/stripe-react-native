@@ -6,10 +6,20 @@ import {
 } from '@stripe/react-native-core';
 import { nativeOnramp } from './native';
 import type {
+  Address,
   AuthorizeSuccess,
+  ComplianceIdentifier,
+  ComplianceIdentifierAlternativeGroup,
+  ComplianceIdentifierRequirement,
+  ComplianceIdentifierRequirements,
   CreateOnrampOptions,
+  FulfillKycRequirementsSuccess,
+  KycInfo,
   LinkUserInfo,
   OnrampSession,
+  PartnerTermsSuccess,
+  PresentKycInfoVerificationResult,
+  SubmitIdentifiersSuccess,
 } from './types';
 
 const DESTROYED = 'This Onramp session was destroyed.';
@@ -337,4 +347,283 @@ export function sessionAuthIntentId(
   session: OnrampSession
 ): (() => Promise<string>) | undefined {
   return (session as LiveSession).getAuthIntentId;
+}
+
+async function nativeCall(run: () => Promise<unknown>): Promise<unknown> {
+  let result: unknown;
+  try {
+    result = await run();
+  } catch (error) {
+    throw stripeErrorFromNative(error);
+  }
+  throwNative(result);
+  return result;
+}
+
+function asStringArray(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
+    return null;
+  }
+  return value as string[];
+}
+
+function asRequirements(
+  result: unknown
+): ComplianceIdentifierRequirements | null {
+  if (!isRecord(result)) {
+    return null;
+  }
+  if (
+    !Array.isArray(result.identifiers) ||
+    !Array.isArray(result.alternatives)
+  ) {
+    return null;
+  }
+  if (typeof result.carfTinRequired !== 'boolean') {
+    return null;
+  }
+  const identifiers: ComplianceIdentifierRequirement[] = [];
+  for (const item of result.identifiers) {
+    if (
+      !isRecord(item) ||
+      typeof item.type !== 'string' ||
+      (item.regulation !== 'eu_carf' && item.regulation !== 'eu_mica')
+    ) {
+      return null;
+    }
+    identifiers.push({ type: item.type, regulation: item.regulation });
+  }
+  const alternatives: ComplianceIdentifierAlternativeGroup[] = [];
+  for (const item of result.alternatives) {
+    if (!isRecord(item)) {
+      return null;
+    }
+    const original = asStringArray(item.originalMissingIdentifiers);
+    const alternative = asStringArray(item.alternativeMissingIdentifiers);
+    if (original == null || alternative == null) {
+      return null;
+    }
+    alternatives.push({
+      originalMissingIdentifiers: original,
+      alternativeMissingIdentifiers: alternative,
+    });
+  }
+  return {
+    identifiers,
+    alternatives,
+    carfTinRequired: result.carfTinRequired,
+  };
+}
+
+function mapKycVerification(
+  session: OnrampSession,
+  result: unknown
+): PresentKycInfoVerificationResult {
+  if (isRecord(result) && result.status === 'Confirmed') {
+    return { status: 'confirmed' };
+  }
+  if (isRecord(result) && result.status === 'UpdateAddress') {
+    return {
+      status: 'updateAddress',
+      updateAddress: (address: Address) =>
+        presentKycInfoVerificationAddress(session, address),
+    };
+  }
+  throw stripeErrorFromNative(result);
+}
+
+/** @internal */
+export async function presentKycInfoVerificationAddress(
+  session: OnrampSession,
+  updatedAddress: Address | null
+): Promise<PresentKycInfoVerificationResult> {
+  requireLive(session);
+  const result = await nativeCall(() =>
+    nativeOnramp().presentKycInfoVerification(updatedAddress)
+  );
+  return mapKycVerification(session, result);
+}
+
+/**
+ * Preview. Attaches KYC fields to the current Link user. Requires an
+ * authenticated Link user.
+ *
+ * @beta
+ */
+export async function attachKycInfo(
+  session: OnrampSession,
+  kycInfo: KycInfo
+): Promise<void> {
+  requireLive(session);
+  await nativeCall(() => nativeOnramp().attachKycInfo(kycInfo));
+}
+
+/**
+ * Preview. Presents UI to verify KYC information. Requires an authenticated
+ * Link user and a prior `attachKycInfo`. `updateAddress` is a successful
+ * result: call `updateAddress` with the corrected address. Cancel and
+ * failure throw.
+ *
+ * @beta
+ */
+export async function presentKycInfoVerification(
+  session: OnrampSession
+): Promise<PresentKycInfoVerificationResult> {
+  return presentKycInfoVerificationAddress(session, null);
+}
+
+/**
+ * Preview. Presents UI for the user to accept attestation. Requires an
+ * authenticated Link user. Cancel and failure throw.
+ *
+ * @beta
+ */
+export async function presentUserAttestation(
+  session: OnrampSession
+): Promise<void> {
+  requireLive(session);
+  const result = await nativeCall(() =>
+    nativeOnramp().presentUserAttestation()
+  );
+  if (isRecord(result) && result.status === 'Confirmed') {
+    return;
+  }
+  throw stripeErrorFromNative(result);
+}
+
+/**
+ * Preview. Creates an identity verification session and launches document
+ * verification. Requires an authenticated Link user. Cancel and failure
+ * throw.
+ *
+ * @beta
+ */
+export async function verifyIdentity(session: OnrampSession): Promise<void> {
+  requireLive(session);
+  await nativeCall(() => nativeOnramp().verifyIdentity());
+}
+
+/**
+ * Preview. Retrieves missing MiCA / CRS/CARF compliance identifier
+ * requirements. Requires an authenticated Link user.
+ *
+ * @beta
+ */
+export async function retrieveMissingIdentifiers(
+  session: OnrampSession
+): Promise<ComplianceIdentifierRequirements> {
+  requireLive(session);
+  const result = await nativeCall(() =>
+    nativeOnramp().retrieveMissingIdentifiers()
+  );
+  const requirements = asRequirements(result);
+  if (requirements == null) {
+    throw stripeErrorFromNative(result);
+  }
+  return requirements;
+}
+
+/**
+ * Preview. Submits compliance identifiers for the current Link user.
+ * Requires an authenticated Link user.
+ *
+ * @beta
+ */
+export async function submitIdentifiers(
+  session: OnrampSession,
+  identifiers: ComplianceIdentifier[]
+): Promise<SubmitIdentifiersSuccess> {
+  requireLive(session);
+  const result = await nativeCall(() =>
+    nativeOnramp().submitIdentifiers(identifiers)
+  );
+  const requirements = asRequirements(result);
+  if (
+    requirements == null ||
+    !isRecord(result) ||
+    typeof result.completed !== 'boolean'
+  ) {
+    throw stripeErrorFromNative(result);
+  }
+  const invalidIdentifiers = asStringArray(result.invalidIdentifiers);
+  if (invalidIdentifiers == null) {
+    throw stripeErrorFromNative(result);
+  }
+  return {
+    ...requirements,
+    completed: result.completed,
+    invalidIdentifiers,
+  };
+}
+
+/**
+ * Preview. Retrieves additional KYC requirements and presents document and
+ * questionnaire collection when needed. Requires an authenticated Link user.
+ * Returns `submitted`, `pendingVerification`, or `notRequired`. Submission
+ * is asynchronous and does not mean verification has completed. Cancel and
+ * failure throw.
+ *
+ * @beta
+ */
+export async function fulfillKycRequirements(
+  session: OnrampSession
+): Promise<FulfillKycRequirementsSuccess> {
+  requireLive(session);
+  const result = await nativeCall(() =>
+    nativeOnramp().fulfillKycRequirements()
+  );
+  if (isRecord(result) && result.status === 'Submitted') {
+    return { status: 'submitted' };
+  }
+  if (isRecord(result) && result.status === 'PendingVerification') {
+    return { status: 'pendingVerification' };
+  }
+  if (isRecord(result) && result.status === 'NotRequired') {
+    return { status: 'notRequired' };
+  }
+  throw stripeErrorFromNative(result);
+}
+
+function mapPartnerTerms(result: unknown): PartnerTermsSuccess {
+  if (isRecord(result) && result.status === 'Accepted') {
+    return { status: 'accepted' };
+  }
+  if (isRecord(result) && result.status === 'NotRequired') {
+    return { status: 'notRequired' };
+  }
+  throw stripeErrorFromNative(result);
+}
+
+/**
+ * Preview. Presents transaction terms when acceptance is required. Call
+ * before checkout. Requires an authenticated Link user. Returns `accepted`
+ * or `notRequired`. Cancel and failure throw.
+ *
+ * @beta
+ */
+export async function presentTermsAndConditionsIfNeeded(
+  session: OnrampSession
+): Promise<PartnerTermsSuccess> {
+  requireLive(session);
+  const result = await nativeCall(() =>
+    nativeOnramp().presentTermsAndConditionsIfNeeded()
+  );
+  return mapPartnerTerms(result);
+}
+
+/**
+ * Preview. Presents partner terms of service when acceptance is required.
+ * Call during onboarding after Link authentication. Returns `accepted` or
+ * `notRequired`. Cancel and failure throw.
+ *
+ * @beta
+ */
+export async function presentTermsOfServiceIfNeeded(
+  session: OnrampSession
+): Promise<PartnerTermsSuccess> {
+  requireLive(session);
+  const result = await nativeCall(() =>
+    nativeOnramp().presentTermsOfServiceIfNeeded()
+  );
+  return mapPartnerTerms(result);
 }
