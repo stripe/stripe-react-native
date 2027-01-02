@@ -3,7 +3,6 @@ package com.reactnativestripesdk
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -38,28 +37,23 @@ import com.reactnativestripesdk.utils.createResult
 import com.reactnativestripesdk.utils.getBooleanOr
 import com.reactnativestripesdk.utils.getIntegerList
 import com.reactnativestripesdk.utils.getStringList
-import com.reactnativestripesdk.utils.mapFromCustomPaymentMethod
 import com.reactnativestripesdk.utils.mapToPreferredNetworks
 import com.reactnativestripesdk.utils.parseCustomPaymentMethods
 import com.stripe.android.ExperimentalAllowsRemovalOfLastSavedPaymentMethodApi
+import com.stripe.android.core.ApiConfiguration
+import com.stripe.android.core.ApiConfigurationPreview
 import com.stripe.android.core.reactnative.ReactNativeSdkInternal
 import com.stripe.android.model.PaymentMethod
 import com.stripe.android.paymentelement.ConfirmCustomPaymentMethodCallback
-import com.stripe.android.paymentelement.CustomPaymentMethodResultHandler
 import com.stripe.android.paymentsheet.CardFundingFilteringPrivatePreview
-import com.stripe.android.paymentsheet.PaymentOptionResultCallback
 import com.stripe.android.paymentsheet.PaymentSheet
-import com.stripe.android.paymentsheet.PaymentSheetResult
-import com.stripe.android.paymentsheet.PaymentSheetResultCallback
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.lang.ref.WeakReference
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
@@ -84,11 +78,12 @@ class PaymentSheetManager(
   private lateinit var paymentSheetConfiguration: PaymentSheet.Configuration
   private var confirmPromise: Promise? = null
   private var confirmHostRef: WeakReference<FragmentActivity>? = null
-  private var paymentSheetTimedOut = false
+  internal var paymentSheetTimedOut = false
   private var keepJsAwake: KeepJsAwakeTask? = null
   private var lastConfigureWasCustomFlow: Boolean? = null
   private var paymentSheetCallbackKind: CallbackKind? = null
   private var flowControllerCallbackKind: CallbackKind? = null
+  internal var loadedSheetId: String? = null
 
   // Loads that are still waiting, newest last. They all get the newest load's answer.
   private val waitingFlowControllerLoads = mutableListOf<Promise>()
@@ -110,12 +105,20 @@ class PaymentSheetManager(
     super.onDestroy()
     flowController = null
     paymentSheet = null
+    loadedSheetId = null
   }
 
   fun configure(
     args: ReadableMap,
     promise: Promise,
   ) {
+    if (args.getBooleanOr("update", false) && !matchesLoadedSheetId(args.getString("sheetId"))) {
+      promise.resolve(createLoadAgainError())
+      return
+    }
+    if (refuseDifferentIdLoadWhileBusy(args, promise)) {
+      return
+    }
     val merchantDisplayName = args.getString("merchantDisplayName").orEmpty()
     if (merchantDisplayName.isEmpty()) {
       promise.resolve(
@@ -194,6 +197,9 @@ class PaymentSheetManager(
         else -> CallbackKind.IntentCreation
       }
     settleConfirmIfHostIsGone()
+    if (!hostActivityIsAlive()) {
+      presentViewModel = null
+    }
     if (hostActivityRef?.get() !== activity) {
       paymentSheet = null
       flowController = null
@@ -219,6 +225,7 @@ class PaymentSheetManager(
         nextSetupIntentClientSecret = nextSetupIntentClientSecret,
         nextIntentConfiguration = nextIntentConfiguration,
         nextPaymentSheetConfiguration = nextPaymentSheetConfiguration,
+        sheetId = args.getString("sheetId"),
       )
       return
     }
@@ -239,6 +246,7 @@ class PaymentSheetManager(
       paymentSheetCandidate = paymentSheet,
       flowControllerCandidate = null,
       callbackKind = callbackKind,
+      sheetId = args.getString("sheetId"),
     )
     (takeWaitingFlowControllerLoads() + promise).forEach { it.resolve(Arguments.createMap()) }
   }
@@ -287,87 +295,46 @@ class PaymentSheetManager(
     return builder.confirmCustomPaymentMethodCallback(this).build(activity)
   }
 
-  private fun buildPaymentSheetResultCallback(viewModel: PromiseViewModel): PaymentSheetResultCallback =
-    PaymentSheetResultCallback { paymentResult ->
-      if (paymentSheetTimedOut) {
-        paymentSheetTimedOut = false
-        resolvePaymentResult(
-          viewModel,
-          createError(PaymentSheetErrorType.Timeout.toString(), "The payment has timed out"),
-        )
-      } else {
-        when (paymentResult) {
-          is PaymentSheetResult.Canceled -> {
-            resolvePaymentResult(
-              viewModel,
-              createError(
-                PaymentSheetErrorType.Canceled.toString(),
-                "The payment flow has been canceled",
-              ),
-            )
-          }
+  private fun hostActivityIsAlive(): Boolean {
+    val host = hostActivityRef?.get() ?: return false
+    return !host.isFinishing && !host.isDestroyed
+  }
 
-          is PaymentSheetResult.Failed -> {
-            resolvePaymentResult(
-              viewModel,
-              createError(PaymentSheetErrorType.Failed.toString(), paymentResult.error),
-            )
-          }
-
-          is PaymentSheetResult.Completed -> {
-            resolvePaymentResult(viewModel, Arguments.createMap())
-          }
-        }
-      }
+  private fun refuseDifferentIdLoadWhileBusy(
+    args: ReadableMap,
+    promise: Promise,
+  ): Boolean {
+    if (!hostActivityIsAlive() || matchesLoadedSheetId(args.getString("sheetId"))) {
+      return false
     }
-
-  private fun buildPaymentOptionCallback(viewModel: PromiseViewModel): PaymentOptionResultCallback {
-    return PaymentOptionResultCallback { paymentOptionResult ->
-      paymentOptionResult.paymentOption?.let { paymentOption ->
-        paymentSheetTimedOut = false
-        // Convert drawable to bitmap asynchronously to avoid shared state issues
-        CoroutineScope(Dispatchers.Default).launch {
-          val imageString =
-            try {
-              convertDrawableToBase64(paymentOption.icon())
-            } catch (e: Exception) {
-              val result =
-                createError(
-                  PaymentSheetErrorType.Failed.toString(),
-                  "Failed to process payment option image: ${e.message}",
-                )
-              resolvePromise(viewModel, result)
-              return@launch
-            }
-
-          val option: WritableMap = Arguments.createMap()
-          option.putString("label", paymentOption.label)
-          option.putString("image", imageString)
-          val additionalFields: Map<String, Any> = mapOf("didCancel" to paymentOptionResult.didCancel)
-          val result = createResult("paymentOption", option, additionalFields)
-          resolvePromise(viewModel, result)
-        }
-      } ?: run {
-        val result =
-          if (paymentSheetTimedOut) {
-            paymentSheetTimedOut = false
-            createError(PaymentSheetErrorType.Timeout.toString(), "The payment has timed out")
-          } else {
-            createError(
-              PaymentSheetErrorType.Canceled.toString(),
-              "The payment option selection flow has been canceled",
-            )
-          }
-        resolvePromise(viewModel, result)
-      }
+    if (presentViewModel != null) {
+      promise.resolve(createError(ErrorType.Failed.toString(), PRESENT_ALREADY_IN_PROGRESS))
+      return true
     }
+    if (confirmPromise != null) {
+      promise.resolve(createError(ErrorType.Failed.toString(), CONFIRM_ALREADY_IN_PROGRESS))
+      return true
+    }
+    return false
   }
 
   override fun present(
     promise: Promise?,
     timeout: Long?,
   ) {
+    present(promise, timeout, loadedSheetId)
+  }
+
+  fun present(
+    promise: Promise?,
+    timeout: Long?,
+    sheetId: String?,
+  ) {
     UiThreadUtil.runOnUiThread {
+      if (!matchesLoadedSheetId(sheetId)) {
+        promise?.resolve(createLoadAgainError())
+        return@runOnUiThread
+      }
       val activity = getCurrentActivityOrResolveWithError(promise) ?: return@runOnUiThread
       LiveSheet.takeSheetOrWait(this, activity, context) { taken ->
         if (!taken) {
@@ -426,8 +393,13 @@ class PaymentSheetManager(
   fun presentWithTimeout(
     timeout: Long,
     promise: Promise,
+    sheetId: String? = loadedSheetId,
   ) {
     UiThreadUtil.runOnUiThread {
+      if (!matchesLoadedSheetId(sheetId)) {
+        promise.resolve(createLoadAgainError())
+        return@runOnUiThread
+      }
       val activity = getCurrentActivityOrResolveWithError(promise) ?: return@runOnUiThread
       LiveSheet.takeSheetOrWait(this, activity, context) { taken ->
         if (!taken) {
@@ -535,6 +507,7 @@ class PaymentSheetManager(
     nextSetupIntentClientSecret: String,
     nextIntentConfiguration: PaymentSheet.IntentConfiguration?,
     nextPaymentSheetConfiguration: PaymentSheet.Configuration,
+    sheetId: String?,
   ) {
     waitingFlowControllerLoads.add(promise)
     if (controller == null) {
@@ -553,6 +526,7 @@ class PaymentSheetManager(
           nextSetupIntentClientSecret = nextSetupIntentClientSecret,
           nextIntentConfiguration = nextIntentConfiguration,
           nextPaymentSheetConfiguration = nextPaymentSheetConfiguration,
+          sheetId = sheetId,
         )
       }
 
@@ -587,6 +561,7 @@ class PaymentSheetManager(
     nextSetupIntentClientSecret: String,
     nextIntentConfiguration: PaymentSheet.IntentConfiguration?,
     nextPaymentSheetConfiguration: PaymentSheet.Configuration,
+    sheetId: String?,
   ) {
     if (waitingFlowControllerLoads.lastOrNull() !== promise) {
       return
@@ -605,6 +580,7 @@ class PaymentSheetManager(
       paymentSheetCandidate = null,
       flowControllerCandidate = controller,
       callbackKind = callbackKind,
+      sheetId = sheetId,
     )
     handleFlowControllerConfigured(true, error, promises, controller)
   }
@@ -618,12 +594,14 @@ class PaymentSheetManager(
     paymentSheetCandidate: PaymentSheet?,
     flowControllerCandidate: PaymentSheet.FlowController?,
     callbackKind: CallbackKind,
+    sheetId: String?,
   ) {
     this.paymentIntentClientSecret = paymentIntentClientSecret
     this.setupIntentClientSecret = setupIntentClientSecret
     this.intentConfiguration = intentConfiguration
     this.paymentSheetConfiguration = paymentSheetConfiguration
     lastConfigureWasCustomFlow = customFlow
+    loadedSheetId = sheetId
     if (customFlow) {
       paymentSheet = null
       flowController = flowControllerCandidate
@@ -635,7 +613,7 @@ class PaymentSheetManager(
     }
   }
 
-  private fun resolvePromise(viewModel: PromiseViewModel, value: Any?) {
+  internal fun resolvePromise(viewModel: PromiseViewModel, value: Any?) {
     keepJsAwake?.stop()
     if (presentSettled) {
       return
@@ -649,7 +627,7 @@ class PaymentSheetManager(
     LiveSheet.releaseIfOwner(this)
   }
 
-  private fun resolvePaymentResult(viewModel: PromiseViewModel, map: WritableMap) {
+  internal fun resolvePaymentResult(viewModel: PromiseViewModel, map: WritableMap) {
     runWhenActivityAvailable(context) {
       confirmPromise?.let {
         settleConfirm(map)
@@ -674,6 +652,7 @@ class PaymentSheetManager(
       return
     }
     presentSettled = true
+    keepJsAwake?.stop()
     promise?.resolve(value)
     promise = null
   }
@@ -695,67 +674,11 @@ class PaymentSheetManager(
   ) {
     // Launch a transparent Activity to ensure React Native UI can appear on top of the Stripe proxy activity.
     try {
-      CustomPaymentMethodActivity.prepareStart()
-      val intent =
-        Intent(context, CustomPaymentMethodActivity::class.java).apply {
-          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-          addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
-        }
-      context.startActivity(intent)
+      startPaymentSheetCustomPaymentMethodActivity(context)
     } catch (e: Exception) {
       Log.e("StripeReactNative", "Failed to start CustomPaymentMethodActivity", e)
     }
-
-    val stripeSdkModule =
-      try {
-        context.getNativeModule(StripePaymentsModule::class.java)
-          ?: throw IllegalArgumentException("StripePaymentsModule not found")
-      } catch (ex: IllegalArgumentException) {
-        Log.e("StripeReactNative", "StripePaymentsModule not found for CPM callback", ex)
-        CustomPaymentMethodActivity.finishCurrent()
-        return
-      }
-
-    // Keep JS awake while React Native is backgrounded by Stripe SDK.
-    val keepJsAwakeTask =
-      KeepJsAwakeTask(context).apply { start() }
-
-    // Run on main coroutine scope.
-    CoroutineScope(Dispatchers.Main).launch {
-      try {
-        val requestId = UUID.randomUUID().toString()
-        val pending = stripeSdkModule.customPaymentMethodResults.begin(requestId)
-
-        // Give the CustomPaymentMethodActivity a moment to fully initialize
-        delay(CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS)
-
-        // Emit event so JS can show the Alert and eventually respond via `customPaymentMethodResultCallback`.
-        stripeSdkModule.eventEmitter.emitOnCustomPaymentMethodConfirmHandlerCallback(
-          mapFromCustomPaymentMethod(customPaymentMethod, billingDetails).apply {
-            putString("requestId", requestId)
-          },
-        )
-
-        // Await JS result.
-        val nativeResult =
-          try {
-            customPaymentMethodResultFromJs(pending.await())
-          } catch (error: CallbackRegistryException) {
-            customPaymentMethodResultFromFailure(error)
-          }
-
-        keepJsAwakeTask.stop()
-
-        // Return result to Stripe SDK.
-        CustomPaymentMethodResultHandler.handleCustomPaymentMethodResult(
-          context,
-          nativeResult,
-        )
-      } finally {
-        // Clean up the transparent activity
-        CustomPaymentMethodActivity.finishCurrent()
-      }
-    }
+    handlePaymentSheetCustomPaymentMethod(context, customPaymentMethod, billingDetails)
   }
 
   companion object {
@@ -765,12 +688,18 @@ class PaymentSheetManager(
         "No payment sheet has been initialized yet. You must call `initPaymentSheet` before `presentPaymentSheet`.",
       )
 
+    internal fun createLoadAgainError(): WritableMap =
+      createError(
+        PaymentSheetErrorType.Failed.toString(),
+        "The Payment Sheet load was canceled. Load the sheet again.",
+      )
+
     internal const val UNKNOWN_PAYMENT_OUTCOME_MESSAGE =
       "The Payment Sheet could not finish. Check the PaymentIntent or SetupIntent status before retrying."
     internal const val CONFIRM_ALREADY_IN_PROGRESS =
       "A payment confirmation is already in progress."
-
-    private const val CUSTOM_PAYMENT_METHOD_INIT_DELAY_MS = 100L
+    internal const val PRESENT_ALREADY_IN_PROGRESS =
+      "A Payment Sheet present is already in progress."
   }
 }
 
@@ -915,6 +844,7 @@ fun getBase64FromBitmap(bitmap: Bitmap?): String? {
 @OptIn(
   ExperimentalAllowsRemovalOfLastSavedPaymentMethodApi::class,
   CardFundingFilteringPrivatePreview::class,
+  ApiConfigurationPreview::class,
 )
 internal fun buildPaymentSheetConfiguration(
   args: ReadableMap,
@@ -974,6 +904,18 @@ internal fun buildPaymentSheetConfiguration(
   )
 
   mapToTermsDisplay(args)?.let { configurationBuilder.termsDisplay(it) }
+
+  args.getMap("client")?.let { client ->
+    val key = client.getString("publishableKey")
+    if (key.isNullOrEmpty()) {
+      throw PaymentSheetException("You must provide publishableKey")
+    }
+    val apiConfiguration = ApiConfiguration(key)
+    client.getString("stripeAccountId")?.takeIf { it.isNotEmpty() }?.let {
+      apiConfiguration.stripeAccountId(it)
+    }
+    configurationBuilder.apiConfiguration(apiConfiguration)
+  }
 
   return configurationBuilder.build()
 }

@@ -26,6 +26,7 @@ import CreateTokenScreen from './screens/CreateTokenScreen';
 import CustomerSheetScreen from './screens/CustomerSheetScreen';
 import CustomerSheetScreenCustomerSession from './screens/CustomerSheetScreenCustomerSession';
 import PaymentsCustomerSheetScreen from './screens/PaymentsCustomerSheetScreen';
+import PaymentsPaymentSheetScreen from './screens/PaymentsPaymentSheetScreen';
 import CVCReCollectionScreen from './screens/CVCReCollectionScreen';
 import EmbeddedPaymentElementConfirmScreen from './screens/EmbeddedPaymentElementConfirmScreen';
 import EmbeddedPaymentElementImmediateActionScreen from './screens/EmbeddedPaymentElementImmediateActionScreen';
@@ -127,6 +128,7 @@ export type RootStackParamList = {
   CustomerSheetScreen: undefined;
   CustomerSheetScreenCustomerSession: undefined;
   PaymentsCustomerSheetScreen: undefined;
+  PaymentsPaymentSheetScreen: undefined;
   RevolutPayScreen: undefined;
   PayByBankScreen: undefined;
   PaymentSheetWithPmoSfuScreen: undefined;
@@ -341,6 +343,10 @@ export default function App() {
           <Stack.Screen
             name="PaymentsCustomerSheetScreen"
             component={PaymentsCustomerSheetScreen}
+          />
+          <Stack.Screen
+            name="PaymentsPaymentSheetScreen"
+            component={PaymentsPaymentSheetScreen}
           />
           <Stack.Screen name="RevolutPayScreen" component={RevolutPayScreen} />
           <Stack.Screen name="PayByBankScreen" component={PayByBankScreen} />

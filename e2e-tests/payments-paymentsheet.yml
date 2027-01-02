@@ -1,0 +1,86 @@
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- tapOn: "Accept a payment"
+- scrollUntilVisible:
+    element:
+      text: "Payments Payment Sheet"
+    direction: DOWN
+- tapOn: "Payments Payment Sheet"
+- tapOn: "Load"
+- extendedWaitUntil:
+    visible:
+      id: "payments_payment_sheet_result"
+      text: "loaded"
+    timeout: 150000
+- tapOn: "Present"
+- runFlow:
+    file: helpers/dismiss-link-verification.yml
+- tapOn:
+    text: "Card"
+    optional: true
+- tapOn:
+    text: "New card"
+    optional: true
+- extendedWaitUntil:
+    visible: "Card number. Supported cards include.*"
+    timeout: 150000
+- tapOn:
+    text: "Card number. Supported cards include.*"
+- inputText: "4242424242424242"
+- tapOn:
+    text: "MM / YY"
+    optional: true
+- inputText: "0145"
+- inputText: "123"
+- tapOn:
+    text: "ZIP.*"
+    optional: true
+- inputText: "94102"
+- scrollUntilVisible:
+    element:
+      id: primary_button
+    optional: true
+- scrollUntilVisible:
+    element:
+      text: "purchase!"
+    optional: true
+- tapOn:
+    id: primary_button
+    optional: true
+- tapOn:
+    text: "purchase!"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "payments_payment_sheet_result"
+      text: "present:completed"
+    timeout: 150000
+- tapOn: "Load"
+- extendedWaitUntil:
+    visible:
+      id: "payments_payment_sheet_result"
+      text: "loaded"
+    timeout: 150000
+- tapOn: "Present"
+- extendedWaitUntil:
+    visible: "Close"
+    timeout: 150000
+    optional: true
+- tapOn:
+    id: "UIButton.Close"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "payments_payment_sheet_result"
+      text: "present:canceled"
+    timeout: 150000
+- tapOn: "Destroy"
+- tapOn: "Present"
+- assertVisible:
+    id: "payments_payment_sheet_result"
+    text: "present:failed:This Payment Sheet was destroyed."

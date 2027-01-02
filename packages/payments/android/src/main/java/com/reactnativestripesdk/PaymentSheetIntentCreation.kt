@@ -29,7 +29,7 @@ internal fun paymentSheetConfirmationTokenCreationCallback(
     val pending = stripeSdkModule.paymentSheetConfirmationTokenCreationResults.begin(requestId)
     val resultFromJavascript =
       try {
-        stripeSdkModule.eventEmitter.emitOnConfirmationTokenHandlerCallback(params)
+        stripeSdkModule.emitPaymentSheetConfirmationToken(params)
         pending.await()
       } catch (error: CallbackRegistryException) {
         return@CreateIntentWithConfirmationTokenCallback CreateIntentResult.Failure(
@@ -67,7 +67,7 @@ internal fun paymentSheetIntentCreationCallback(
     val pending = stripeSdkModule.paymentSheetIntentCreationResults.begin(requestId)
     val resultFromJavascript =
       try {
-        stripeSdkModule.eventEmitter.emitOnConfirmHandlerCallback(params)
+        stripeSdkModule.emitPaymentSheetConfirm(params)
         pending.await()
       } catch (error: CallbackRegistryException) {
         return@CreateIntentCallback CreateIntentResult.Failure(

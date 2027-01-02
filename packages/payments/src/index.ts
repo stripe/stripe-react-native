@@ -80,6 +80,20 @@ export {
   NativeCardFormCommands,
   type NativeCardFormFocusChangeEvent,
 };
+export { createPaymentSheet, resetPaymentSheetCustomer } from './paymentSheet';
+export type {
+  ApplePayParams,
+  ConfirmationTokenEvent,
+  CreatePaymentSheetOptions,
+  IntentConfiguration,
+  OrderTrackingDetails,
+  PaymentMethodEvent,
+  PaymentSheetController,
+  PaymentSheetControllerStatus,
+  PaymentSheetResult,
+  PresentPaymentSheetOptions,
+  UpdateResult,
+} from './paymentSheet';
 export { createPaymentMethodMessaging } from './paymentMethodMessaging';
 export { usePaymentMethodMessaging } from './usePaymentMethodMessaging';
 export type {

@@ -1,9 +1,7 @@
 #import "StripePaymentsModule.h"
 #import "StripeSwiftInterop.h"
 
-#import <React/RCTEventEmitter.h>
-
-@interface StripeReactNativePaymentsModule ()
+@interface StripeReactNativePaymentsModule () <StripePaymentsTypedEmitter>
 @end
 
 @implementation StripeReactNativePaymentsModule
@@ -27,7 +25,19 @@ RCT_EXTERN void RCTRegisterModule(Class);
 
 - (instancetype)init
 {
-  return [super init];
+  self = [super init];
+  if (self) {
+    StripePaymentsSdkImpl.shared.paymentsTypedEmitter = self;
+  }
+  return self;
+}
+
+- (void)addListener:(NSString *)eventType
+{
+}
+
+- (void)removeListeners:(double)count
+{
 }
 
 - (void)invalidate
@@ -38,12 +48,6 @@ RCT_EXTERN void RCTRegisterModule(Class);
   [StripePaymentsSdkImpl.shared invalidateLinkController];
   [StripePaymentsSdkImpl.shared invalidatePaymentSheetIntentCreationResults];
   [StripePaymentsSdkImpl.shared invalidateCreatePlatformPayPaymentMethod];
-  [super invalidate];
-}
-
-- (NSArray<NSString *> *)supportedEvents
-{
-  return @[];
 }
 
 RCT_EXPORT_METHOD(createPaymentMethod:(nonnull NSDictionary *)params
@@ -195,6 +199,21 @@ RCT_EXPORT_METHOD(customPaymentMethodResultCallback:(nonnull NSDictionary *)resu
                                              reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   [StripePaymentsSdkImpl.shared customPaymentMethodResultCallback:result resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(configureOrderTracking:(nonnull NSString *)orderTypeIdentifier
+                  orderIdentifier:(nonnull NSString *)orderIdentifier
+                  webServiceUrl:(nonnull NSString *)webServiceUrl
+                  authenticationToken:(nonnull NSString *)authenticationToken
+                  resolve:(nonnull RCTPromiseResolveBlock)resolve
+                  reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [StripePaymentsSdkImpl.shared configureOrderTracking:orderTypeIdentifier
+                                       orderIdentifier:orderIdentifier
+                                         webServiceUrl:webServiceUrl
+                                   authenticationToken:authenticationToken
+                                              resolver:resolve
+                                              rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(createCheckout:(nonnull NSDictionary *)params

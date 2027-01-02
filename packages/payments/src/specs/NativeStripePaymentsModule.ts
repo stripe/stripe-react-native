@@ -23,6 +23,7 @@ import type {
   InitPaymentSheetResult,
   IntentConfiguration,
   LinkController,
+  ConfirmationToken,
   PaymentIntent,
   PaymentMethod,
   PaymentSheet,
@@ -129,6 +130,33 @@ export interface Spec extends TurboModule {
       PaymentSheet.CustomPaymentMethodResult & { requestId: string }
     >
   ): Promise<void>;
+  configureOrderTracking(
+    orderTypeIdentifier: string,
+    orderIdentifier: string,
+    webServiceUrl: string,
+    authenticationToken: string
+  ): Promise<void>;
+
+  readonly onConfirmHandlerCallback: CodegenTypes.EventEmitter<{
+    sheetId: string;
+    requestId: string;
+    paymentMethod: UnsafeObject<PaymentMethod.Result>;
+    shouldSavePaymentMethod: boolean;
+  }>;
+  readonly onConfirmationTokenHandlerCallback: CodegenTypes.EventEmitter<{
+    sheetId: string;
+    requestId: string;
+    confirmationToken: UnsafeObject<ConfirmationToken.Result>;
+  }>;
+  readonly onCustomPaymentMethodConfirmHandlerCallback: CodegenTypes.EventEmitter<{
+    sheetId: string;
+    requestId: string;
+    customPaymentMethod: UnsafeObject<PaymentSheet.CustomPaymentMethod>;
+    billingDetails: Object | null;
+  }>;
+  readonly onOrderTrackingCallback: CodegenTypes.EventEmitter<{
+    sheetId: string;
+  }>;
 
   /** @CheckoutSessionPrivatePreview */
   createCheckout(
