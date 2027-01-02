@@ -410,4 +410,439 @@ class IntentResultMappersTests: XCTestCase {
         XCTAssertEqual(result["extra"] as? String, "field")
         XCTAssertEqual(result["another"] as? Int, 123)
     }
+
+    func test_mapFromBankAccount_nilAndFilled() {
+        XCTAssertNil(IntentResultMappers.mapFromBankAccount(nil))
+        let account = STPBankAccount.decodedObject(fromAPIResponse: [
+            "id": "ba_123",
+            "object": "bank_account",
+            "account_holder_name": "Jane Holder",
+            "account_holder_type": "individual",
+            "bank_name": "Stripe Bank",
+            "country": "US",
+            "currency": "usd",
+            "fingerprint": "fp_bank",
+            "last4": "6789",
+            "routing_number": "110000000",
+            "status": "verified",
+        ])
+        let mapped = IntentResultMappers.mapFromBankAccount(account)
+        XCTAssertEqual(mapped?["id"] as? String, "ba_123")
+        XCTAssertEqual(mapped?["bankName"] as? String, "Stripe Bank")
+        XCTAssertEqual(mapped?["accountHolderType"] as? String, "Individual")
+        XCTAssertEqual(mapped?["status"] as? String, "Verified")
+        XCTAssertEqual(mapped?["last4"] as? String, "6789")
+    }
+
+    func test_mapFromCard_nilAndFilled() {
+        XCTAssertNil(IntentResultMappers.mapFromCard(nil))
+        let card = STPCard.decodedObject(fromAPIResponse: [
+            "id": "card_123",
+            "last4": "4242",
+            "brand": "Visa",
+            "exp_month": 12,
+            "exp_year": 2030,
+            "funding": "credit",
+            "country": "US",
+            "name": "Jane Doe",
+            "address_city": "Austin",
+        ])
+        let mapped = IntentResultMappers.mapFromCard(card)
+        XCTAssertEqual(mapped?["brand"] as? String, "Visa")
+        XCTAssertEqual(mapped?["last4"] as? String, "4242")
+        XCTAssertEqual(mapped?["funding"] as? String, "Credit")
+        XCTAssertEqual((mapped?["address"] as? NSDictionary)?["city"] as? String, "Austin")
+    }
+
+    func test_mapFromToken_cardAndBankAccount() throws {
+        let cardToken = try XCTUnwrap(
+            STPToken.decodedObject(fromAPIResponse: [
+                "id": "tok_card",
+                "object": "token",
+                "created": 1_700_000_000,
+                "livemode": false,
+                "type": "card",
+                "used": false,
+                "card": [
+                    "id": "card_123",
+                    "last4": "4242",
+                    "brand": "Visa",
+                    "exp_month": 12,
+                    "exp_year": 2030,
+                ],
+            ])
+        )
+        let mappedCard = IntentResultMappers.mapFromToken(token: cardToken)
+        XCTAssertEqual(mappedCard["id"] as? String, "tok_card")
+        XCTAssertEqual(mappedCard["type"] as? String, "Card")
+        XCTAssertEqual((mappedCard["card"] as? NSDictionary)?["last4"] as? String, "4242")
+        XCTAssertTrue(mappedCard["bankAccount"] is NSNull)
+
+        let bankToken = try XCTUnwrap(
+            STPToken.decodedObject(fromAPIResponse: [
+                "id": "tok_bank",
+                "object": "token",
+                "created": 1_700_000_000,
+                "livemode": true,
+                "type": "bank_account",
+                "used": true,
+                "bank_account": [
+                    "id": "ba_tok",
+                    "last4": "1111",
+                    "bank_name": "Bank",
+                    "country": "US",
+                    "currency": "usd",
+                    "status": "new",
+                ],
+            ])
+        )
+        let mappedBank = IntentResultMappers.mapFromToken(token: bankToken)
+        XCTAssertEqual(mappedBank["type"] as? String, "BankAccount")
+        XCTAssertEqual((mappedBank["bankAccount"] as? NSDictionary)?["id"] as? String, "ba_tok")
+        XCTAssertEqual(mappedBank["livemode"] as? Bool, true)
+    }
+
+    func test_mapIntentShipping_withAndWithoutAddress() throws {
+        let withAddress = try XCTUnwrap(
+            STPPaymentIntentShippingDetails.decodedObject(fromAPIResponse: [
+                "name": "Jane",
+                "phone": "555",
+                "carrier": "UPS",
+                "tracking_number": "1Z",
+                "address": [
+                    "city": "Austin",
+                    "state": "TX",
+                    "country": "US",
+                    "line1": "1 Main",
+                    "postal_code": "78701",
+                ],
+            ])
+        )
+        let mapped = IntentResultMappers.mapIntentShipping(withAddress)
+        XCTAssertEqual(mapped["name"] as? String, "Jane")
+        XCTAssertEqual((mapped["address"] as? NSDictionary)?["city"] as? String, "Austin")
+
+        let withoutAddress = try XCTUnwrap(
+            STPPaymentIntentShippingDetails.decodedObject(fromAPIResponse: [
+                "name": "Jane",
+            ])
+        )
+        let mappedEmpty = IntentResultMappers.mapIntentShipping(withoutAddress)
+        XCTAssertEqual((mappedEmpty["address"] as? NSDictionary)?.count, 0)
+        XCTAssertTrue(mappedEmpty["carrier"] is NSNull)
+    }
+
+    func test_mapFromPaymentIntent_filledAndEmpty() throws {
+        let filled = try XCTUnwrap(
+            STPPaymentIntent.decodedObject(fromAPIResponse: [
+                "id": "pi_filled",
+                "object": "payment_intent",
+                "client_secret": "pi_filled_secret_abc",
+                "amount": 2500,
+                "currency": "usd",
+                "status": "requires_action",
+                "livemode": false,
+                "created": 1_700_000_000,
+                "payment_method_types": ["card"],
+                "capture_method": "manual",
+                "confirmation_method": "manual",
+                "description": "order 9",
+                "receipt_email": "jane@example.com",
+                "canceled_at": 1_700_000_100,
+                "shipping": [
+                    "name": "Jane",
+                    "address": ["city": "Austin"],
+                ],
+                "last_payment_error": [
+                    "type": "card_error",
+                    "code": "card_declined",
+                    "message": "declined",
+                    "decline_code": "generic_decline",
+                ],
+                "next_action": [
+                    "type": "redirect_to_url",
+                    "redirect_to_url": ["url": "https://stripe.com/next"],
+                ],
+            ])
+        )
+        let mapped = IntentResultMappers.mapFromPaymentIntent(paymentIntent: filled)
+        XCTAssertEqual(mapped["id"] as? String, "pi_filled")
+        XCTAssertEqual(mapped["status"] as? String, "RequiresAction")
+        XCTAssertEqual(mapped["captureMethod"] as? String, "Manual")
+        XCTAssertEqual(mapped["amount"] as? Int, 2500)
+        XCTAssertEqual(
+            ((mapped["shipping"] as? NSDictionary)?["address"] as? NSDictionary)?["city"] as? String,
+            "Austin"
+        )
+        XCTAssertEqual((mapped["lastPaymentError"] as? NSDictionary)?["type"] as? String, "card_error")
+        XCTAssertEqual((mapped["nextAction"] as? NSDictionary)?["type"] as? String, "urlRedirect")
+
+        let empty = try XCTUnwrap(
+            STPPaymentIntent.decodedObject(fromAPIResponse: [
+                "id": "pi_empty",
+                "object": "payment_intent",
+                "client_secret": "pi_empty_secret_abc",
+                "amount": 100,
+                "currency": "usd",
+                "status": "requires_payment_method",
+                "livemode": false,
+                "created": 10,
+                "payment_method_types": ["card"],
+            ])
+        )
+        let mappedEmpty = IntentResultMappers.mapFromPaymentIntent(paymentIntent: empty)
+        XCTAssertTrue(mappedEmpty["lastPaymentError"] is NSNull)
+        XCTAssertTrue(mappedEmpty["shipping"] is NSNull)
+        XCTAssertTrue(mappedEmpty["canceledAt"] is NSNull)
+        XCTAssertTrue(mappedEmpty["paymentMethod"] is NSNull)
+    }
+
+    func test_mapNextAction_tables() throws {
+        XCTAssertNil(IntentResultMappers.mapNextAction(nextAction: nil))
+
+        let cases: [([AnyHashable: Any], String, String, String)] = [
+            (
+                [
+                    "type": "redirect_to_url",
+                    "redirect_to_url": ["url": "https://stripe.com/redirect"],
+                ],
+                "urlRedirect",
+                "redirectUrl",
+                "https://stripe.com/redirect"
+            ),
+            (
+                [
+                    "type": "verify_with_microdeposits",
+                    "verify_with_microdeposits": [
+                        "arrival_date": 1_700_000_000,
+                        "hosted_verification_url": "https://stripe.com/verify",
+                        "microdeposit_type": "amounts",
+                    ],
+                ],
+                "verifyWithMicrodeposits",
+                "redirectUrl",
+                "https://stripe.com/verify"
+            ),
+            (
+                [
+                    "type": "wechat_pay_redirect_to_ios_app",
+                    "wechat_pay_redirect_to_ios_app": [
+                        "native_url": "weixin://pay",
+                    ],
+                ],
+                "weChatRedirect",
+                "redirectUrl",
+                "weixin://pay"
+            ),
+            (
+                [
+                    "type": "alipay_handle_redirect",
+                    "alipay_handle_redirect": [
+                        "url": "https://stripe.com/alipay",
+                        "native_url": "alipay://pay",
+                        "return_url": "app://return",
+                    ],
+                ],
+                "alipayRedirect",
+                "redirectUrl",
+                "https://stripe.com/alipay"
+            ),
+            (
+                [
+                    "type": "oxxo_display_details",
+                    "oxxo_display_details": [
+                        "expires_after": 1_700_000_000,
+                        "hosted_voucher_url": "https://stripe.com/oxxo",
+                        "number": "123",
+                    ],
+                ],
+                "oxxoVoucher",
+                "voucherURL",
+                "https://stripe.com/oxxo"
+            ),
+            (
+                [
+                    "type": "boleto_display_details",
+                    "boleto_display_details": [
+                        "number": "123",
+                        "expires_at": 1_700_000_000,
+                        "hosted_voucher_url": "https://stripe.com/boleto",
+                    ],
+                ],
+                "boletoVoucher",
+                "voucherURL",
+                "https://stripe.com/boleto"
+            ),
+            (
+                [
+                    "type": "konbini_display_details",
+                    "konbini_display_details": [
+                        "expires_at": 1_700_000_000,
+                        "hosted_voucher_url": "https://stripe.com/konbini",
+                    ],
+                ],
+                "konbiniVoucher",
+                "voucherURL",
+                "https://stripe.com/konbini"
+            ),
+        ]
+        for (json, expectedType, field, expectedValue) in cases {
+            let action = try XCTUnwrap(STPIntentAction.decodedObject(fromAPIResponse: json))
+            let mapped = IntentResultMappers.mapNextAction(nextAction: action)
+            XCTAssertEqual(mapped?["type"] as? String, expectedType)
+            XCTAssertEqual(mapped?[field] as? String, expectedValue)
+        }
+
+        let unknown = try XCTUnwrap(
+            STPIntentAction.decodedObject(fromAPIResponse: ["type": "use_stripe_sdk"])
+        )
+        XCTAssertNil(IntentResultMappers.mapNextAction(nextAction: unknown))
+    }
+
+    func test_mapFromSetupIntent_filledAndEmpty() throws {
+        let filled = try XCTUnwrap(
+            STPSetupIntent.decodedObject(fromAPIResponse: [
+                "id": "seti_1",
+                "object": "setup_intent",
+                "client_secret": "seti_1_secret_abc",
+                "created": 1_700_000_000,
+                "livemode": false,
+                "payment_method_types": ["card"],
+                "status": "succeeded",
+                "usage": "off_session",
+                "description": "save card",
+                "last_setup_error": [
+                    "type": "card_error",
+                    "code": "card_declined",
+                    "message": "declined",
+                ],
+            ])
+        )
+        let mapped = IntentResultMappers.mapFromSetupIntent(setupIntent: filled)
+        XCTAssertEqual(mapped["id"] as? String, "seti_1")
+        XCTAssertEqual(mapped["status"] as? String, "Succeeded")
+        XCTAssertEqual(mapped["usage"] as? String, "OffSession")
+        XCTAssertEqual(mapped["paymentMethodTypes"] as? [String], ["Card"])
+        XCTAssertEqual((mapped["lastSetupError"] as? NSDictionary)?["type"] as? String, "card_error")
+
+        let empty = try XCTUnwrap(
+            STPSetupIntent.decodedObject(fromAPIResponse: [
+                "id": "seti_empty",
+                "object": "setup_intent",
+                "client_secret": "seti_empty_secret_abc",
+                "created": 10,
+                "livemode": true,
+                "payment_method_types": ["card"],
+                "status": "requires_payment_method",
+            ])
+        )
+        let mappedEmpty = IntentResultMappers.mapFromSetupIntent(setupIntent: empty)
+        XCTAssertTrue(mappedEmpty["lastSetupError"] is NSNull)
+        XCTAssertTrue(mappedEmpty["paymentMethod"] is NSNull)
+        XCTAssertEqual(mappedEmpty["usage"] as? String, "None")
+    }
+
+    func test_mapPaymentMethodType_unknownAndRemainingNames() {
+        XCTAssertEqual(IntentResultMappers.mapPaymentMethodType(type: .unknown), "Unknown")
+        XCTAssertEqual(IntentResultMappers.mapPaymentMethodType(type: .link), "Link")
+        XCTAssertEqual(IntentResultMappers.mapToPaymentMethodType(type: "WeChatPay"), .weChatPay)
+        XCTAssertEqual(IntentResultMappers.mapToPaymentMethodType(type: "Link"), .link)
+    }
+
+    func test_mapFromPaymentMethod_nilCardSepaBacsAndBecs() throws {
+        XCTAssertNil(IntentResultMappers.mapFromPaymentMethod(nil))
+
+        let card = try XCTUnwrap(
+            STPPaymentMethod.decodedObject(fromAPIResponse: [
+                "id": "pm_card",
+                "object": "payment_method",
+                "type": "card",
+                "created": 1_700_000_000,
+                "livemode": false,
+                "card": [
+                    "brand": "visa",
+                    "last4": "4242",
+                    "exp_month": 12,
+                    "exp_year": 2030,
+                    "country": "US",
+                    "funding": "credit",
+                    "fingerprint": "fp_card",
+                ],
+            ])
+        )
+        let mappedCard = try XCTUnwrap(IntentResultMappers.mapFromPaymentMethod(card))
+        XCTAssertEqual(mappedCard["id"] as? String, "pm_card")
+        XCTAssertEqual(mappedCard["paymentMethodType"] as? String, "Card")
+        XCTAssertEqual((mappedCard["Card"] as? NSDictionary)?["brand"] as? String, "Visa")
+        XCTAssertEqual((mappedCard["Card"] as? NSDictionary)?["last4"] as? String, "4242")
+        XCTAssertEqual((mappedCard["Card"] as? NSDictionary)?["country"] as? String, "US")
+        XCTAssertEqual((mappedCard["Card"] as? NSDictionary)?["expMonth"] as? Int, 12)
+        XCTAssertEqual((mappedCard["Card"] as? NSDictionary)?["expYear"] as? Int, 2030)
+        XCTAssertEqual((mappedCard["Card"] as? NSDictionary)?["funding"] as? String, "credit")
+        XCTAssertEqual((mappedCard["Card"] as? NSDictionary)?["fingerprint"] as? String, "fp_card")
+
+        let sepa = try XCTUnwrap(
+            STPPaymentMethod.decodedObject(fromAPIResponse: [
+                "id": "pm_sepa",
+                "object": "payment_method",
+                "type": "sepa_debit",
+                "created": 1_700_000_000,
+                "livemode": false,
+                "sepa_debit": [
+                    "bank_code": "37040044",
+                    "branch_code": "123",
+                    "country": "DE",
+                    "fingerprint": "fp_sepa",
+                    "last4": "3000",
+                ],
+            ])
+        )
+        let mappedSepa = try XCTUnwrap(IntentResultMappers.mapFromPaymentMethod(sepa))
+        XCTAssertEqual(mappedSepa["paymentMethodType"] as? String, "SepaDebit")
+        XCTAssertEqual((mappedSepa["SepaDebit"] as? NSDictionary)?["bankCode"] as? String, "37040044")
+        XCTAssertEqual((mappedSepa["SepaDebit"] as? NSDictionary)?["last4"] as? String, "3000")
+        XCTAssertEqual((mappedSepa["SepaDebit"] as? NSDictionary)?["country"] as? String, "DE")
+        XCTAssertEqual((mappedSepa["SepaDebit"] as? NSDictionary)?["fingerprint"] as? String, "fp_sepa")
+
+        let bacs = try XCTUnwrap(
+            STPPaymentMethod.decodedObject(fromAPIResponse: [
+                "id": "pm_bacs",
+                "object": "payment_method",
+                "type": "bacs_debit",
+                "created": 1_700_000_000,
+                "livemode": false,
+                "bacs_debit": [
+                    "fingerprint": "fp_bacs",
+                    "last4": "4321",
+                    "sort_code": "108800",
+                ],
+            ])
+        )
+        let mappedBacs = try XCTUnwrap(IntentResultMappers.mapFromPaymentMethod(bacs))
+        XCTAssertEqual(mappedBacs["paymentMethodType"] as? String, "BacsDebit")
+        XCTAssertEqual((mappedBacs["BacsDebit"] as? NSDictionary)?["sortCode"] as? String, "108800")
+        XCTAssertEqual((mappedBacs["BacsDebit"] as? NSDictionary)?["last4"] as? String, "4321")
+        XCTAssertEqual((mappedBacs["BacsDebit"] as? NSDictionary)?["fingerprint"] as? String, "fp_bacs")
+        XCTAssertTrue((mappedBacs["AuBecsDebit"] as? NSDictionary)?["bsbNumber"] is NSNull)
+
+        let becs = try XCTUnwrap(
+            STPPaymentMethod.decodedObject(fromAPIResponse: [
+                "id": "pm_becs",
+                "object": "payment_method",
+                "type": "au_becs_debit",
+                "created": 1_700_000_000,
+                "livemode": false,
+                "au_becs_debit": [
+                    "bsb_number": "000000",
+                    "fingerprint": "fp_becs",
+                    "last4": "3335",
+                ],
+            ])
+        )
+        let mappedBecs = try XCTUnwrap(IntentResultMappers.mapFromPaymentMethod(becs))
+        XCTAssertEqual(mappedBecs["paymentMethodType"] as? String, "AuBecsDebit")
+        XCTAssertEqual((mappedBecs["AuBecsDebit"] as? NSDictionary)?["bsbNumber"] as? String, "000000")
+        XCTAssertEqual((mappedBecs["AuBecsDebit"] as? NSDictionary)?["last4"] as? String, "3335")
+        XCTAssertEqual((mappedBecs["AuBecsDebit"] as? NSDictionary)?["fingerprint"] as? String, "fp_becs")
+    }
 }
