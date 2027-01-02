@@ -12,6 +12,7 @@
 * [Removed] `setReturnUrlSchemeOnAndroid` is removed, so Android confirm no longer sends `urlScheme://safepay` and, unless the app passes `returnURL`, sends no return URL and opens the payment page in the browser instead of inside the app.
 * [Added] `@stripe/react-native-onramp` exports `createOnramp`, `StripeOnrampProvider`, `useOnramp`, and the Link sign-in and account calls. `createOnramp` runs on the client you pass. On iOS, `authenticateUserWithToken` uses the installed client.
 * [Added] `@stripe/react-native-onramp` exports the identity and compliance calls and their hooks, including `attachKycInfo`, `presentKycInfoVerification`, `fulfillKycRequirements`, and the terms calls.
+* [Added] `@stripe/react-native-onramp` exports wallet, payment collection, and checkout calls and their hooks, including `registerWalletAddress`, `collectPaymentMethod`, and `performCheckout`.
 * [Changed] `OnrampSdk.configureOnramp` on Android uses the client passed in. It fails with `stripeErrorCode: 'client_mismatch'` when that client has a `stripeAccountId`, because the native configuration takes a publishable key and no account.
 * [Changed] `@stripe/stripe-react-native` and `@stripe/react-native-payments` allow only one Payment Sheet, Flow Controller, Customer Sheet, or Embedded Payment Element to be live at a time, and a second one fails until the first is dismissed or unmounted.
 

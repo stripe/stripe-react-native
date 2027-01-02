@@ -1,4 +1,4 @@
-import { TurboModuleRegistry } from 'react-native';
+import { DeviceEventEmitter, TurboModuleRegistry } from 'react-native';
 import {
   FailedError,
   createStripeClient,
@@ -8,22 +8,31 @@ import {
   attachKycInfo,
   authenticateUserWithToken,
   authorize,
+  collectPaymentMethod,
   createOnramp,
+  deleteWalletAddress,
   fulfillKycRequirements,
+  getCryptoTokenDisplayData,
+  getWalletOwnershipChallenge,
   hasLinkAccount,
   isAuthError,
+  isSamsungPaySupported,
   logOut,
+  performCheckout,
   presentKycInfoVerification,
   presentTermsAndConditionsIfNeeded,
   presentTermsOfServiceIfNeeded,
   presentUserAttestation,
   refreshLinkAuth,
   registerLinkUser,
+  registerWalletAddress,
   retrieveMissingIdentifiers,
   submitIdentifiers,
+  submitWalletOwnershipSignature,
   updatePhoneNumber,
   verifyIdentity,
   withLinkAuthRetry,
+  CryptoNetwork,
 } from '../src';
 
 const get = TurboModuleRegistry.get.bind(TurboModuleRegistry);
@@ -46,7 +55,27 @@ const native = {
   fulfillKycRequirements: jest.fn(),
   presentTermsAndConditionsIfNeeded: jest.fn(),
   presentTermsOfServiceIfNeeded: jest.fn(),
+  isSamsungPaySupported: jest.fn(),
+  registerWalletAddress: jest.fn(),
+  deleteWalletAddress: jest.fn(),
+  getWalletOwnershipChallenge: jest.fn(),
+  submitWalletOwnershipSignature: jest.fn(),
+  collectPaymentMethod: jest.fn(),
+  createCryptoPaymentToken: jest.fn(),
+  getCryptoTokenDisplayData: jest.fn(),
+  performCheckout: jest.fn(),
+  provideCheckoutClientSecret: jest.fn(),
+  addListener: jest.fn(),
+  removeListeners: jest.fn(),
 };
+
+let checkoutSecret: string | null | undefined;
+
+function emitCheckoutSecret(onrampSessionId: string): void {
+  DeviceEventEmitter.emit('onCheckoutClientSecretRequested', {
+    onrampSessionId,
+  });
+}
 
 function client(publishableKey = 'pk_test_onramp'): StripeClient {
   return createStripeClient({ publishableKey });
@@ -97,6 +126,64 @@ beforeEach(() => {
   });
   native.presentTermsOfServiceIfNeeded.mockResolvedValue({
     status: 'NotRequired',
+  });
+  native.isSamsungPaySupported.mockResolvedValue(false);
+  native.registerWalletAddress.mockResolvedValue({});
+  native.deleteWalletAddress.mockResolvedValue({});
+  native.getWalletOwnershipChallenge.mockResolvedValue({
+    challenge: {
+      challengeId: 'ch_1',
+      walletAddress: '0xabc',
+      network: 'ethereum',
+      message: 'sign-me',
+      expiresAt: '2027-01-01T00:00:00Z',
+    },
+  });
+  native.submitWalletOwnershipSignature.mockResolvedValue({
+    consumerWallet: {
+      id: 'cw_1',
+      walletAddress: '0xabc',
+      network: 'ethereum',
+      verifiedOwnership: true,
+    },
+  });
+  native.collectPaymentMethod.mockResolvedValue({
+    displayData: {
+      icon: 'data:image/png;base64,abc',
+      label: 'Link',
+      sublabel: 'Visa Credit •••• 4242',
+      type: 'Card',
+    },
+  });
+  native.createCryptoPaymentToken.mockResolvedValue({
+    cryptoPaymentToken: 'cpt_1',
+  });
+  native.getCryptoTokenDisplayData.mockResolvedValue({
+    displayData: {
+      icon: 'data:image/png;base64,abc',
+      label: 'Visa',
+      type: 'Card',
+    },
+  });
+  checkoutSecret = undefined;
+  native.provideCheckoutClientSecret.mockImplementation(
+    (secret: string | null) => {
+      checkoutSecret = secret;
+    }
+  );
+  native.performCheckout.mockImplementation(async () => {
+    emitCheckoutSecret('cos_1');
+    await Promise.resolve();
+    await Promise.resolve();
+    if (checkoutSecret == null) {
+      return {
+        error: {
+          code: 'Failed',
+          message: 'Failed to provide checkout client secret',
+        },
+      };
+    }
+    return {};
   });
   jest.spyOn(TurboModuleRegistry, 'get').mockImplementation(((name: string) => {
     if (name === 'OnrampSdk') {
@@ -535,6 +622,347 @@ describe('kyc calls', () => {
     ).rejects.toMatchObject({
       message: 'This Onramp session was destroyed.',
     });
+  });
+});
+
+const displayData = {
+  icon: 'data:image/png;base64,abc',
+  label: 'Link',
+  sublabel: 'Visa Credit •••• 4242',
+  type: 'Card' as const,
+};
+
+describe('wallet and payment calls', () => {
+  it('registers, deletes, and proves a wallet, and collects a card', async () => {
+    const session = await createOnramp(client(), options);
+    await expect(isSamsungPaySupported(session)).resolves.toBe(false);
+    await expect(
+      registerWalletAddress(session, {
+        walletAddress: '0xabc',
+        network: CryptoNetwork.ethereum,
+      })
+    ).resolves.toBeUndefined();
+    expect(native.registerWalletAddress).toHaveBeenCalledWith(
+      '0xabc',
+      'ethereum'
+    );
+    await expect(deleteWalletAddress(session, 'cw_1')).resolves.toBeUndefined();
+    await expect(
+      getWalletOwnershipChallenge(session, {
+        walletAddress: '0xabc',
+        network: CryptoNetwork.ethereum,
+      })
+    ).resolves.toEqual({
+      challengeId: 'ch_1',
+      walletAddress: '0xabc',
+      network: 'ethereum',
+      message: 'sign-me',
+      expiresAt: '2027-01-01T00:00:00Z',
+    });
+    await expect(
+      submitWalletOwnershipSignature(session, 'ch_1', 'sig')
+    ).resolves.toEqual({
+      id: 'cw_1',
+      walletAddress: '0xabc',
+      network: 'ethereum',
+      verifiedOwnership: true,
+    });
+
+    const collected = await collectPaymentMethod(session, 'Card');
+    expect(collected.displayData).toEqual(displayData);
+    await expect(collected.createCryptoPaymentToken()).resolves.toBe('cpt_1');
+
+    native.collectPaymentMethod.mockResolvedValueOnce({
+      displayData: {
+        icon: 'data:image/png;base64,abc',
+        label: 'Apple Pay',
+        type: 'ApplePay',
+      },
+      kycInfo: { firstName: 'Jane', email: 'jane@example.com' },
+    });
+    const platform = await collectPaymentMethod(session, 'PlatformPay', {
+      applePay: {
+        merchantCountryCode: 'US',
+        currencyCode: 'USD',
+        cartItems: [
+          { label: 'Example', amount: '1.00', paymentType: 'Immediate' },
+        ],
+      },
+    });
+    expect(platform.kycInfo).toEqual({
+      firstName: 'Jane',
+      email: 'jane@example.com',
+    });
+    expect(native.collectPaymentMethod).toHaveBeenLastCalledWith(
+      'PlatformPay',
+      {
+        applePay: {
+          merchantCountryCode: 'US',
+          currencyCode: 'USD',
+          cartItems: [
+            { label: 'Example', amount: '1.00', paymentType: 'Immediate' },
+          ],
+        },
+      }
+    );
+
+    await expect(
+      getCryptoTokenDisplayData(session, {
+        card: { brand: 'visa', funding: 'credit', last4: '4242' },
+      })
+    ).resolves.toEqual({
+      icon: 'data:image/png;base64,abc',
+      label: 'Visa',
+      type: 'Card',
+    });
+  });
+
+  it('throws native wallet and payment errors and unexpected shapes', async () => {
+    const session = await createOnramp(client(), options);
+    native.isSamsungPaySupported.mockRejectedValueOnce(
+      new Error('samsung boom')
+    );
+    await expect(isSamsungPaySupported(session)).rejects.toMatchObject({
+      message: 'samsung boom',
+    });
+    native.registerWalletAddress.mockResolvedValueOnce({
+      error: { code: 'Failed', message: 'wallet failed' },
+    });
+    await expect(
+      registerWalletAddress(session, {
+        walletAddress: '0xabc',
+        network: CryptoNetwork.ethereum,
+      })
+    ).rejects.toMatchObject({ message: 'wallet failed' });
+    native.getWalletOwnershipChallenge.mockResolvedValueOnce({});
+    await expect(
+      getWalletOwnershipChallenge(session, {
+        walletAddress: '0xabc',
+        network: CryptoNetwork.ethereum,
+      })
+    ).rejects.toMatchObject({
+      message: 'The operation failed for an unknown reason',
+    });
+    native.submitWalletOwnershipSignature.mockResolvedValueOnce({
+      consumerWallet: { id: 'cw_1' },
+    });
+    await expect(
+      submitWalletOwnershipSignature(session, 'ch_1', 'sig')
+    ).rejects.toMatchObject({
+      message: 'The operation failed for an unknown reason',
+    });
+    native.collectPaymentMethod.mockResolvedValueOnce({
+      error: { code: 'Canceled', message: 'cancelled' },
+    });
+    await expect(collectPaymentMethod(session, 'Card')).rejects.toMatchObject({
+      message: 'cancelled',
+    });
+    native.collectPaymentMethod.mockResolvedValueOnce({
+      displayData: { icon: 'x', label: 'y', type: 'Nope' },
+    });
+    await expect(collectPaymentMethod(session, 'Card')).rejects.toMatchObject({
+      message: 'The operation failed for an unknown reason',
+    });
+    native.createCryptoPaymentToken.mockResolvedValueOnce({});
+    const collected = await collectPaymentMethod(session, 'BankAccount');
+    await expect(collected.createCryptoPaymentToken()).rejects.toMatchObject({
+      message: 'The operation failed for an unknown reason',
+    });
+    native.getCryptoTokenDisplayData.mockResolvedValueOnce({});
+    await expect(
+      getCryptoTokenDisplayData(session, {
+        us_bank_account: { last4: '6789' },
+      })
+    ).rejects.toMatchObject({
+      message: 'The operation failed for an unknown reason',
+    });
+  });
+});
+
+describe('performCheckout', () => {
+  it('asks for the client secret once and answers once', async () => {
+    const session = await createOnramp(client(), options);
+    const getCheckoutClientSecret = jest.fn(async (sessionId: string) => {
+      expect(sessionId).toBe('cos_1');
+      return 'cs_1';
+    });
+    await expect(
+      performCheckout(session, 'cos_1', getCheckoutClientSecret)
+    ).resolves.toBeUndefined();
+    expect(getCheckoutClientSecret).toHaveBeenCalledTimes(1);
+    expect(native.provideCheckoutClientSecret).toHaveBeenCalledTimes(1);
+    expect(native.provideCheckoutClientSecret).toHaveBeenCalledWith('cs_1');
+  });
+
+  it('answers with nothing when the handler throws', async () => {
+    const session = await createOnramp(client(), options);
+    await expect(
+      performCheckout(session, 'cos_1', async () => {
+        throw new Error('secret failed');
+      })
+    ).rejects.toMatchObject({
+      message: 'Failed to provide checkout client secret',
+    });
+    expect(native.provideCheckoutClientSecret).toHaveBeenCalledWith(null);
+  });
+
+  it('answers with nothing when the session ends while native waits', async () => {
+    const session = await createOnramp(client(), options);
+    let release: (value: unknown) => void = () => undefined;
+    native.performCheckout.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        })
+    );
+    let releaseSecret: (value: string) => void = () => undefined;
+    const checkout = performCheckout(
+      session,
+      'cos_1',
+      () =>
+        new Promise((resolve) => {
+          releaseSecret = resolve;
+        })
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    emitCheckoutSecret('cos_1');
+    await session.destroy();
+    expect(native.provideCheckoutClientSecret).toHaveBeenCalledWith(null);
+    releaseSecret('cs_late');
+    release({
+      error: {
+        code: 'Failed',
+        message: 'Failed to provide checkout client secret',
+      },
+    });
+    await expect(checkout).rejects.toMatchObject({
+      message: 'Failed to provide checkout client secret',
+    });
+  });
+
+  it('does not let a late handler answer the next checkout', async () => {
+    const first = await createOnramp(client(), options);
+    let releaseFirst: (value: unknown) => void = () => undefined;
+    native.performCheckout.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseFirst = resolve;
+        })
+    );
+    let releaseSecret: (value: string) => void = () => undefined;
+    const checkoutA = performCheckout(
+      first,
+      'cos_a',
+      () =>
+        new Promise((resolve) => {
+          releaseSecret = resolve;
+        })
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    emitCheckoutSecret('cos_a');
+    await first.destroy();
+    releaseFirst({
+      error: {
+        code: 'Failed',
+        message: 'Failed to provide checkout client secret',
+      },
+    });
+    await expect(checkoutA).rejects.toMatchObject({
+      message: 'Failed to provide checkout client secret',
+    });
+
+    const second = await createOnramp(client(), options);
+    native.provideCheckoutClientSecret.mockClear();
+    checkoutSecret = undefined;
+    let releaseB: (value: unknown) => void = () => undefined;
+    native.performCheckout.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseB = resolve;
+        })
+    );
+    let releaseSecretB: (value: string) => void = () => undefined;
+    const checkoutB = performCheckout(
+      second,
+      'cos_b',
+      () =>
+        new Promise((resolve) => {
+          releaseSecretB = resolve;
+        })
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    emitCheckoutSecret('cos_b');
+    releaseSecret('cs_late');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(native.provideCheckoutClientSecret).not.toHaveBeenCalled();
+    releaseSecretB('cs_b');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(native.provideCheckoutClientSecret).toHaveBeenCalledTimes(1);
+    expect(native.provideCheckoutClientSecret).toHaveBeenCalledWith('cs_b');
+    releaseB({});
+    await expect(checkoutB).resolves.toBeUndefined();
+  });
+
+  it('answers with nothing when the session ends before native asks', async () => {
+    const session = await createOnramp(client(), options);
+    let release: (value: unknown) => void = () => undefined;
+    native.performCheckout.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        })
+    );
+    const checkout = performCheckout(session, 'cos_1', async () => 'cs_1');
+    await Promise.resolve();
+    await Promise.resolve();
+    await session.destroy();
+    expect(native.provideCheckoutClientSecret).not.toHaveBeenCalled();
+    emitCheckoutSecret('cos_1');
+    await Promise.resolve();
+    expect(native.provideCheckoutClientSecret).toHaveBeenCalledWith(null);
+    release({
+      error: {
+        code: 'Failed',
+        message: 'Failed to provide checkout client secret',
+      },
+    });
+    await expect(checkout).rejects.toMatchObject({
+      message: 'Failed to provide checkout client secret',
+    });
+  });
+
+  it('fails a second checkout while one runs', async () => {
+    const session = await createOnramp(client(), options);
+    let release: (value: unknown) => void = () => undefined;
+    native.performCheckout.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        })
+    );
+    const first = performCheckout(session, 'cos_1', async () => 'cs_1');
+    await expect(
+      performCheckout(session, 'cos_2', async () => 'cs_2')
+    ).rejects.toMatchObject({
+      message: 'An Onramp checkout is already in progress.',
+    });
+    release({});
+    await first;
+  });
+
+  it('throws native checkout errors', async () => {
+    const session = await createOnramp(client(), options);
+    native.performCheckout.mockResolvedValueOnce({
+      error: { code: 'Canceled', message: 'checkout cancelled' },
+    });
+    await expect(
+      performCheckout(session, 'cos_1', async () => 'cs_1')
+    ).rejects.toMatchObject({ message: 'checkout cancelled' });
   });
 });
 

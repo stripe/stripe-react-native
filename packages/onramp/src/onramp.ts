@@ -4,22 +4,31 @@ import {
   stripeErrorFromNative,
   type StripeClient,
 } from '@stripe/react-native-core';
+import { DeviceEventEmitter, NativeEventEmitter, Platform } from 'react-native';
 import { nativeOnramp } from './native';
 import type {
   Address,
   AuthorizeSuccess,
+  CollectPaymentMethodSuccess,
   ComplianceIdentifier,
   ComplianceIdentifierAlternativeGroup,
   ComplianceIdentifierRequirement,
   ComplianceIdentifierRequirements,
   CreateOnrampOptions,
+  CryptoConsumerWallet,
+  CryptoNetwork,
+  CryptoPaymentToken,
   FulfillKycRequirementsSuccess,
   KycInfo,
   LinkUserInfo,
+  OnrampPlatformPayParams,
   OnrampSession,
   PartnerTermsSuccess,
+  PaymentMethodDisplayData,
   PresentKycInfoVerificationResult,
+  RegisterWalletAddressParams,
   SubmitIdentifiersSuccess,
+  WalletOwnershipChallenge,
 } from './types';
 
 const DESTROYED = 'This Onramp session was destroyed.';
@@ -28,6 +37,7 @@ const CREATING = 'An Onramp session is already being created.';
 const MISSING_AUTH_INTENT =
   'refreshLinkAuth requires getAuthIntentId on the Onramp session.';
 const DENIED = 'Link authorization was denied.';
+const CHECKOUT_RUNNING = 'An Onramp checkout is already in progress.';
 
 type LiveSession = OnrampSession & {
   destroyed: boolean;
@@ -36,6 +46,10 @@ type LiveSession = OnrampSession & {
 
 let live: LiveSession | null = null;
 let creating = false;
+let checkoutRunning = false;
+let checkoutSession: LiveSession | null = null;
+let checkoutCancel: (() => void) | null = null;
+let checkoutSubscription: { remove: () => void } | null = null;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === 'object' && !Array.isArray(value);
@@ -74,6 +88,29 @@ function markDestroyed(session: LiveSession): void {
   if (live === session) {
     live = null;
   }
+  if (checkoutSession === session) {
+    checkoutCancel?.();
+  }
+}
+
+function subscribeCheckout(
+  handler: (event: { onrampSessionId: string }) => void
+): { remove: () => void } {
+  const native = nativeOnramp();
+  const compatHandler = (...args: readonly Object[]) => {
+    const event = args[0] as { onrampSessionId?: string } | undefined;
+    handler({ onrampSessionId: event?.onrampSessionId ?? '' });
+  };
+  if (Platform.OS === 'ios') {
+    return new NativeEventEmitter(native as never).addListener(
+      'onCheckoutClientSecretRequested',
+      compatHandler
+    );
+  }
+  return DeviceEventEmitter.addListener(
+    'onCheckoutClientSecretRequested',
+    compatHandler
+  );
 }
 
 /**
@@ -626,4 +663,371 @@ export async function presentTermsOfServiceIfNeeded(
     nativeOnramp().presentTermsOfServiceIfNeeded()
   );
   return mapPartnerTerms(result);
+}
+
+const NETWORKS = new Set<string>([
+  'bitcoin',
+  'ethereum',
+  'solana',
+  'polygon',
+  'stellar',
+  'avalanche',
+  'base',
+  'aptos',
+  'optimism',
+  'worldchain',
+  'xrpl',
+  'sui',
+  'arbitrum',
+  'tempo',
+  'celo',
+]);
+
+const DISPLAY_TYPES = new Set([
+  'Card',
+  'BankAccount',
+  'ApplePay',
+  'GooglePay',
+  'SamsungPay',
+]);
+
+function asNetwork(value: unknown): CryptoNetwork | null {
+  if (typeof value === 'string' && NETWORKS.has(value)) {
+    return value as CryptoNetwork;
+  }
+  return null;
+}
+
+function asDisplayData(value: unknown): PaymentMethodDisplayData | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  if (
+    typeof value.icon !== 'string' ||
+    typeof value.label !== 'string' ||
+    typeof value.type !== 'string' ||
+    !DISPLAY_TYPES.has(value.type)
+  ) {
+    return null;
+  }
+  if (value.sublabel != null && typeof value.sublabel !== 'string') {
+    return null;
+  }
+  return {
+    icon: value.icon,
+    label: value.label,
+    type: value.type as PaymentMethodDisplayData['type'],
+    ...(typeof value.sublabel === 'string' ? { sublabel: value.sublabel } : {}),
+  };
+}
+
+function asKycInfo(value: unknown): KycInfo | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  return value as KycInfo;
+}
+
+function asChallenge(value: unknown): WalletOwnershipChallenge | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const network = asNetwork(value.network);
+  if (
+    typeof value.challengeId !== 'string' ||
+    typeof value.walletAddress !== 'string' ||
+    network == null ||
+    typeof value.message !== 'string' ||
+    typeof value.expiresAt !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    challengeId: value.challengeId,
+    walletAddress: value.walletAddress,
+    network,
+    message: value.message,
+    expiresAt: value.expiresAt,
+  };
+}
+
+function asWallet(value: unknown): CryptoConsumerWallet | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const network = asNetwork(value.network);
+  if (
+    typeof value.id !== 'string' ||
+    typeof value.walletAddress !== 'string' ||
+    network == null ||
+    typeof value.verifiedOwnership !== 'boolean'
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    walletAddress: value.walletAddress,
+    network,
+    verifiedOwnership: value.verifiedOwnership,
+  };
+}
+
+/**
+ * Preview. Whether Samsung Pay is ready for Onramp. Returns false on iOS
+ * and when Samsung Pay is not configured.
+ *
+ * @beta
+ */
+export async function isSamsungPaySupported(
+  session: OnrampSession
+): Promise<boolean> {
+  requireLive(session);
+  try {
+    return await nativeOnramp().isSamsungPaySupported();
+  } catch (error) {
+    throw stripeErrorFromNative(error);
+  }
+}
+
+/**
+ * Preview. Registers a crypto wallet address on the current Link account.
+ * Requires an authenticated Link user.
+ *
+ * @beta
+ */
+export async function registerWalletAddress(
+  session: OnrampSession,
+  params: RegisterWalletAddressParams
+): Promise<void> {
+  requireLive(session);
+  await nativeCall(() =>
+    nativeOnramp().registerWalletAddress(params.walletAddress, params.network)
+  );
+}
+
+/**
+ * Preview. Deletes a crypto wallet from the current Link account.
+ * Requires an authenticated Link user.
+ *
+ * @beta
+ */
+export async function deleteWalletAddress(
+  session: OnrampSession,
+  walletId: string
+): Promise<void> {
+  requireLive(session);
+  await nativeCall(() => nativeOnramp().deleteWalletAddress(walletId));
+}
+
+/**
+ * Preview. Creates a challenge for proving ownership of a registered wallet.
+ * Requires an authenticated Link user.
+ *
+ * @beta
+ */
+export async function getWalletOwnershipChallenge(
+  session: OnrampSession,
+  params: RegisterWalletAddressParams
+): Promise<WalletOwnershipChallenge> {
+  requireLive(session);
+  const result = await nativeCall(() =>
+    nativeOnramp().getWalletOwnershipChallenge(
+      params.walletAddress,
+      params.network
+    )
+  );
+  const challenge = isRecord(result) ? asChallenge(result.challenge) : null;
+  if (challenge == null) {
+    throw stripeErrorFromNative(result);
+  }
+  return challenge;
+}
+
+/**
+ * Preview. Verifies a signature over a wallet ownership challenge.
+ * Requires an authenticated Link user.
+ *
+ * @beta
+ */
+export async function submitWalletOwnershipSignature(
+  session: OnrampSession,
+  challengeId: string,
+  signature: string
+): Promise<CryptoConsumerWallet> {
+  requireLive(session);
+  const result = await nativeCall(() =>
+    nativeOnramp().submitWalletOwnershipSignature(challengeId, signature)
+  );
+  const wallet = isRecord(result) ? asWallet(result.consumerWallet) : null;
+  if (wallet == null) {
+    throw stripeErrorFromNative(result);
+  }
+  return wallet;
+}
+
+/** @internal */
+export async function createCryptoPaymentToken(
+  session: OnrampSession
+): Promise<string> {
+  requireLive(session);
+  const result = await nativeCall(() =>
+    nativeOnramp().createCryptoPaymentToken()
+  );
+  if (isRecord(result) && typeof result.cryptoPaymentToken === 'string') {
+    return result.cryptoPaymentToken;
+  }
+  throw stripeErrorFromNative(result);
+}
+
+/**
+ * Preview. Presents UI to collect or select a payment method.
+ * Cancel and failure throw.
+ *
+ * @beta
+ */
+export async function collectPaymentMethod(
+  session: OnrampSession,
+  paymentMethod: 'Card' | 'BankAccount' | 'CardAndBankAccount'
+): Promise<CollectPaymentMethodSuccess>;
+export async function collectPaymentMethod(
+  session: OnrampSession,
+  paymentMethod: 'PlatformPay' | 'SamsungPay',
+  platformPayParams: OnrampPlatformPayParams
+): Promise<CollectPaymentMethodSuccess>;
+export async function collectPaymentMethod(
+  session: OnrampSession,
+  paymentMethod:
+    | 'Card'
+    | 'BankAccount'
+    | 'CardAndBankAccount'
+    | 'PlatformPay'
+    | 'SamsungPay',
+  platformPayParams?: OnrampPlatformPayParams
+): Promise<CollectPaymentMethodSuccess> {
+  requireLive(session);
+  const result = await nativeCall(() =>
+    nativeOnramp().collectPaymentMethod(paymentMethod, platformPayParams ?? {})
+  );
+  const displayData = isRecord(result)
+    ? asDisplayData(result.displayData)
+    : null;
+  if (displayData == null) {
+    throw stripeErrorFromNative(result);
+  }
+  const kycInfo = isRecord(result) ? asKycInfo(result.kycInfo) : undefined;
+  return {
+    displayData,
+    ...(kycInfo != null ? { kycInfo } : {}),
+    createCryptoPaymentToken: () => createCryptoPaymentToken(session),
+  };
+}
+
+/**
+ * Preview. Looks up display data for a crypto payment token.
+ *
+ * @beta
+ */
+export async function getCryptoTokenDisplayData(
+  session: OnrampSession,
+  token: CryptoPaymentToken
+): Promise<PaymentMethodDisplayData> {
+  requireLive(session);
+  const result = await nativeCall(() =>
+    nativeOnramp().getCryptoTokenDisplayData(token)
+  );
+  const displayData = isRecord(result)
+    ? asDisplayData(result.displayData)
+    : null;
+  if (displayData == null) {
+    throw stripeErrorFromNative(result);
+  }
+  return displayData;
+}
+
+/**
+ * Preview. Runs checkout for an onramp session. Native asks for the
+ * checkout client secret once. If the handler throws, or the session ends
+ * while native waits, JavaScript answers with nothing. A second checkout
+ * fails while one runs. Cancel and failure throw.
+ *
+ * @beta
+ */
+export async function performCheckout(
+  session: OnrampSession,
+  sessionId: string,
+  getCheckoutClientSecret: (sessionId: string) => Promise<string>
+): Promise<void> {
+  const current = requireLive(session);
+  if (checkoutRunning) {
+    throw new FailedError(CHECKOUT_RUNNING);
+  }
+  checkoutRunning = true;
+  checkoutSession = current;
+  let answered = false;
+  let asked = false;
+  const answer = (clientSecret: string | null) => {
+    if (answered) {
+      return;
+    }
+    answered = true;
+    nativeOnramp().provideCheckoutClientSecret(clientSecret);
+  };
+  checkoutCancel = () => {
+    if (asked) {
+      answer(null);
+    }
+  };
+  checkoutSubscription = subscribeCheckout((event) => {
+    asked = true;
+    handleCheckoutSecretRequest(
+      current,
+      event,
+      getCheckoutClientSecret,
+      answer
+    ).catch(() => {
+      answer(null);
+    });
+  });
+  try {
+    await nativeCall(() => nativeOnramp().performCheckout(sessionId));
+  } finally {
+    answer(null);
+    checkoutSubscription?.remove();
+    checkoutSubscription = null;
+    checkoutRunning = false;
+    checkoutSession = null;
+    checkoutCancel = null;
+  }
+}
+
+async function handleCheckoutSecretRequest(
+  session: LiveSession,
+  event: { onrampSessionId: string },
+  getCheckoutClientSecret: (sessionId: string) => Promise<string>,
+  answer: (clientSecret: string | null) => void
+): Promise<void> {
+  if (session.destroyed || live !== session) {
+    answer(null);
+    return;
+  }
+  if (
+    typeof event?.onrampSessionId !== 'string' ||
+    event.onrampSessionId === ''
+  ) {
+    answer(null);
+    return;
+  }
+  try {
+    const secret = await getCheckoutClientSecret(event.onrampSessionId);
+    if (session.destroyed || live !== session) {
+      answer(null);
+      return;
+    }
+    answer(secret);
+  } catch {
+    answer(null);
+  }
 }

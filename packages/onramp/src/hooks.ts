@@ -5,10 +5,17 @@ import {
   attachKycInfo,
   authenticateUserWithToken,
   authorize,
+  collectPaymentMethod,
+  createCryptoPaymentToken,
+  deleteWalletAddress,
   fulfillKycRequirements,
+  getCryptoTokenDisplayData,
+  getWalletOwnershipChallenge,
   hasLinkAccount,
   isAuthError,
+  isSamsungPaySupported,
   logOut,
+  performCheckout,
   presentKycInfoVerification,
   presentKycInfoVerificationAddress,
   presentTermsAndConditionsIfNeeded,
@@ -16,9 +23,11 @@ import {
   presentUserAttestation,
   refreshLinkAuth,
   registerLinkUser,
+  registerWalletAddress,
   retrieveMissingIdentifiers,
   sessionAuthIntentId,
   submitIdentifiers,
+  submitWalletOwnershipSignature,
   updatePhoneNumber,
   verifyIdentity,
 } from './onramp';
@@ -27,13 +36,20 @@ import type {
   AuthorizeSuccess,
   ComplianceIdentifier,
   ComplianceIdentifierRequirements,
+  CollectPaymentMethodSuccess,
+  CryptoConsumerWallet,
+  CryptoPaymentToken,
   FulfillKycRequirementsSuccess,
   KycInfo,
   LinkUserInfo,
+  OnrampPlatformPayParams,
   OnrampSession,
   PartnerTermsSuccess,
+  PaymentMethodDisplayData,
   PresentKycInfoVerificationResult,
+  RegisterWalletAddressParams,
   SubmitIdentifiersSuccess,
+  WalletOwnershipChallenge,
 } from './types';
 import type { UseOnrampResult } from './useOnramp';
 
@@ -765,5 +781,290 @@ export function usePresentTermsOfServiceIfNeeded(options?: {
     error: action.error,
     canPresent: action.canRun,
     present: action.invoke,
+  };
+}
+
+/**
+ * Preview. Registers a crypto wallet address.
+ *
+ * @beta
+ */
+export function useRegisterWalletAddress(options: {
+  getWallet: () => Promise<RegisterWalletAddressParams>;
+  enabled?: boolean;
+  retry?: boolean;
+  onramp?: OnrampSession | UseOnrampResult;
+}): {
+  status: ActionStatus;
+  error: Error | null;
+  canSubmit: boolean;
+  submit: () => Promise<void>;
+} {
+  const enabled = options.enabled !== false;
+  const retry = options.retry !== false;
+  const session = useResolvedSession(options.onramp);
+  const action = useAction(enabled, session, retry, async (ready) => {
+    const wallet = await options.getWallet();
+    await registerWalletAddress(ready, wallet);
+  });
+  return {
+    status: action.status,
+    error: action.error,
+    canSubmit: action.canRun,
+    submit: async () => {
+      await action.invoke();
+    },
+  };
+}
+
+/**
+ * Preview. Deletes a crypto wallet address.
+ *
+ * @beta
+ */
+export function useDeleteWalletAddress(options: {
+  getWalletId: () => Promise<string>;
+  enabled?: boolean;
+  retry?: boolean;
+  onramp?: OnrampSession | UseOnrampResult;
+}): {
+  status: ActionStatus;
+  error: Error | null;
+  canSubmit: boolean;
+  submit: () => Promise<void>;
+} {
+  const enabled = options.enabled !== false;
+  const retry = options.retry !== false;
+  const session = useResolvedSession(options.onramp);
+  const action = useAction(enabled, session, retry, async (ready) => {
+    const walletId = await options.getWalletId();
+    await deleteWalletAddress(ready, walletId);
+  });
+  return {
+    status: action.status,
+    error: action.error,
+    canSubmit: action.canRun,
+    submit: async () => {
+      await action.invoke();
+    },
+  };
+}
+
+/**
+ * Preview. Creates a wallet ownership challenge.
+ *
+ * @beta
+ */
+export function useGetWalletOwnershipChallenge(options: {
+  getWallet: () => Promise<RegisterWalletAddressParams>;
+  enabled?: boolean;
+  retry?: boolean;
+  onramp?: OnrampSession | UseOnrampResult;
+}): {
+  status: ActionStatus;
+  result?: WalletOwnershipChallenge;
+  error: Error | null;
+  canSubmit: boolean;
+  submit: () => Promise<WalletOwnershipChallenge>;
+} {
+  const enabled = options.enabled !== false;
+  const retry = options.retry !== false;
+  const session = useResolvedSession(options.onramp);
+  const action = useAction(enabled, session, retry, async (ready) => {
+    const wallet = await options.getWallet();
+    return getWalletOwnershipChallenge(ready, wallet);
+  });
+  return {
+    status: action.status,
+    result: action.result,
+    error: action.error,
+    canSubmit: action.canRun,
+    submit: action.invoke,
+  };
+}
+
+/**
+ * Preview. Submits a wallet ownership signature.
+ *
+ * @beta
+ */
+export function useSubmitWalletOwnershipSignature(options: {
+  getSignature: () => Promise<{ challengeId: string; signature: string }>;
+  enabled?: boolean;
+  retry?: boolean;
+  onramp?: OnrampSession | UseOnrampResult;
+}): {
+  status: ActionStatus;
+  result?: CryptoConsumerWallet;
+  error: Error | null;
+  canSubmit: boolean;
+  submit: () => Promise<CryptoConsumerWallet>;
+} {
+  const enabled = options.enabled !== false;
+  const retry = options.retry !== false;
+  const session = useResolvedSession(options.onramp);
+  const action = useAction(enabled, session, retry, async (ready) => {
+    const payload = await options.getSignature();
+    return submitWalletOwnershipSignature(
+      ready,
+      payload.challengeId,
+      payload.signature
+    );
+  });
+  return {
+    status: action.status,
+    result: action.result,
+    error: action.error,
+    canSubmit: action.canRun,
+    submit: action.invoke,
+  };
+}
+
+type CollectPaymentMethodHookOptions = {
+  enabled?: boolean;
+  onramp?: OnrampSession | UseOnrampResult;
+} & (
+  | {
+      paymentMethod: 'Card' | 'BankAccount' | 'CardAndBankAccount';
+    }
+  | {
+      paymentMethod: 'PlatformPay' | 'SamsungPay';
+      platformPayParams: OnrampPlatformPayParams;
+    }
+);
+
+/**
+ * Preview. Collects or selects a payment method.
+ *
+ * @beta
+ */
+export function useCollectPaymentMethod(
+  options: CollectPaymentMethodHookOptions
+): {
+  status: ActionStatus;
+  displayData?: PaymentMethodDisplayData;
+  kycInfo?: KycInfo;
+  error: Error | null;
+  canCollect: boolean;
+  collect: () => Promise<CollectPaymentMethodSuccess>;
+  createCryptoPaymentToken: () => Promise<string>;
+} {
+  const enabled = options.enabled !== false;
+  const session = useResolvedSession(options.onramp);
+  const action = useAction(enabled, session, false, async (ready) => {
+    if (
+      options.paymentMethod === 'PlatformPay' ||
+      options.paymentMethod === 'SamsungPay'
+    ) {
+      return collectPaymentMethod(
+        ready,
+        options.paymentMethod,
+        options.platformPayParams
+      );
+    }
+    return collectPaymentMethod(ready, options.paymentMethod);
+  });
+  return {
+    status: action.status,
+    displayData:
+      action.status === 'completed' ? action.result?.displayData : undefined,
+    kycInfo: action.status === 'completed' ? action.result?.kycInfo : undefined,
+    error: action.error,
+    canCollect: action.canRun,
+    collect: action.invoke,
+    createCryptoPaymentToken: async () => {
+      if (session == null) {
+        throw new FailedError(NOT_READY);
+      }
+      return createCryptoPaymentToken(session);
+    },
+  };
+}
+
+/**
+ * Preview. Runs checkout for an onramp session.
+ *
+ * @beta
+ */
+export function useCheckout(options: {
+  getSessionId: () => Promise<string>;
+  getCheckoutClientSecret: (sessionId: string) => Promise<string>;
+  enabled?: boolean;
+  onramp?: OnrampSession | UseOnrampResult;
+}): {
+  status: ActionStatus;
+  error: Error | null;
+  canPresent: boolean;
+  present: () => Promise<void>;
+} {
+  const enabled = options.enabled !== false;
+  const session = useResolvedSession(options.onramp);
+  const action = useAction(enabled, session, false, async (ready) => {
+    const sessionId = await options.getSessionId();
+    await performCheckout(ready, sessionId, options.getCheckoutClientSecret);
+  });
+  return {
+    status: action.status,
+    error: action.error,
+    canPresent: action.canRun,
+    present: async () => {
+      await action.invoke();
+    },
+  };
+}
+
+/**
+ * Preview. Checks whether Samsung Pay is ready for Onramp.
+ *
+ * @beta
+ */
+export function useIsSamsungPaySupported(options?: {
+  enabled?: boolean;
+  onramp?: OnrampSession | UseOnrampResult;
+}): {
+  status: LookupStatus;
+  isSamsungPaySupported?: boolean;
+  error: Error | null;
+  reload: () => Promise<void>;
+} {
+  const enabled = options?.enabled !== false;
+  const session = useResolvedSession(options?.onramp);
+  const lookup = useLookup(enabled, session, 'samsung-pay', (ready) =>
+    isSamsungPaySupported(ready)
+  );
+  return {
+    status: lookup.status,
+    isSamsungPaySupported: lookup.status === 'ready' ? lookup.value : undefined,
+    error: lookup.error,
+    reload: lookup.reload,
+  };
+}
+
+/**
+ * Preview. Looks up display data for a crypto payment token.
+ *
+ * @beta
+ */
+export function useGetCryptoTokenDisplayData(options: {
+  token: CryptoPaymentToken;
+  enabled?: boolean;
+  onramp?: OnrampSession | UseOnrampResult;
+}): {
+  status: LookupStatus;
+  displayData?: PaymentMethodDisplayData;
+  error: Error | null;
+  reload: () => Promise<void>;
+} {
+  const enabled = options.enabled !== false;
+  const session = useResolvedSession(options.onramp);
+  const lookupKey = JSON.stringify(options.token);
+  const lookup = useLookup(enabled, session, lookupKey, (ready) =>
+    getCryptoTokenDisplayData(ready, options.token)
+  );
+  return {
+    status: lookup.status,
+    displayData: lookup.status === 'ready' ? lookup.value : undefined,
+    error: lookup.error,
+    reload: lookup.reload,
   };
 }
