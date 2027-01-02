@@ -1,6 +1,6 @@
 import React from 'react';
 import { EventSubscription } from 'react-native';
-import NativeStripeSdk from '../specs/NativeStripeSdkModule';
+import NativeStripePayments from '../nativeStripePayments';
 import type {
   CustomerSheetInitParams,
   CustomerSheetPresentParams,
@@ -47,7 +47,7 @@ async function answerCustomerSheetRequest(
   } catch (error) {
     response = { requestId, error: customerSheetRequestError(error) };
   }
-  await NativeStripeSdk.customerSheetRequestCallback(response);
+  await NativeStripePayments.customerSheetRequestCallback(response);
 }
 
 /** Initialize an instance of Customer Sheet with your desired configuration. */
@@ -71,9 +71,11 @@ const initialize = async (
     : {};
 
   try {
-    const { error } = await NativeStripeSdk.initCustomerSheet(
+    const { error } = await NativeStripePayments.initCustomerSheet(
       params,
-      customerAdapterOverrides
+      customerAdapterOverrides,
+      null,
+      false
     );
     if (error) {
       return { error };
@@ -240,7 +242,7 @@ function configureClientSecretProviderEventListeners(
           error: error instanceof Error ? error.message : String(error),
         };
       }
-      await NativeStripeSdk.clientSecretProviderCustomerSessionClientSecretCallback(
+      await NativeStripePayments.clientSecretProviderCustomerSessionClientSecretCallback(
         response
       );
     }
@@ -252,7 +254,7 @@ const present = async (
   params: CustomerSheetPresentParams = {}
 ): Promise<CustomerSheetResult> => {
   try {
-    return await NativeStripeSdk.presentCustomerSheet(params);
+    return await NativeStripePayments.presentCustomerSheet(params);
   } catch (error: any) {
     return {
       error,
@@ -267,7 +269,7 @@ const present = async (
 const retrievePaymentOptionSelection =
   async (): Promise<CustomerSheetResult> => {
     try {
-      return await NativeStripeSdk.retrieveCustomerSheetPaymentOptionSelection();
+      return await NativeStripePayments.retrieveCustomerSheetPaymentOptionSelection();
     } catch (error: any) {
       return {
         error,

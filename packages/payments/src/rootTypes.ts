@@ -53,3 +53,4 @@ export type {
   PaymentMethodMessagingElementFont,
   PaymentMethodMessagingElementState,
 } from './types/paymentMethodMessaging';
+export type { Spec as NativeStripePaymentsModuleSpec } from './specs/NativeStripePaymentsModule';

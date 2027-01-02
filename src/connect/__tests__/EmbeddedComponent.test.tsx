@@ -46,6 +46,10 @@ jest.mock('react-native-webview', () => {
   };
 });
 
+jest.mock('../../nativeStripePayments', () => ({
+  __esModule: true,
+  default: {},
+}));
 jest.mock('../../specs/NativeStripeSdkModule', () =>
   mockCreateNativeStripeSdkMock({
     collectBankAccountToken: jest.fn(),

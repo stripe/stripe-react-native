@@ -421,7 +421,7 @@ class StripeSdkModuleLifecycleTest {
     }
 
     fun initPaymentSheet() {
-      module.initPaymentSheet(
+      paymentsModule.initPaymentSheet(
         JavaOnlyMap.of("merchantDisplayName", "Lifecycle"),
         FakePromise(),
       )
@@ -447,14 +447,16 @@ class StripeSdkModuleLifecycleTest {
     }
 
     fun presentPaymentSheet() {
-      module.presentPaymentSheet(JavaOnlyMap(), FakePromise())
+      paymentsModule.presentPaymentSheet(JavaOnlyMap(), FakePromise())
       shadowOf(Looper.getMainLooper()).idle()
     }
 
     fun createCheckout() {
-      module.createCheckout(
+      paymentsModule.createCheckout(
         JavaOnlyMap.of("clientSecret", "cs_test_lifecycle"),
         "lifecycle-checkout",
+        null,
+        false,
         FakePromise(),
       )
       shadowOf(Looper.getMainLooper()).idle()

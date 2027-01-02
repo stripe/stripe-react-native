@@ -33,6 +33,94 @@ import org.robolectric.util.ReflectionHelpers
 @OptIn(ReactNativeSdkInternal::class)
 class PaymentSheetIdTest {
   @Test
+  fun presentWithoutASheetKeepsTheMissingInitMessageForTheRootId() = runManager { manager, _ ->
+    val present = FakePromise()
+    manager.present(present, null, "legacy-root-payment-sheet")
+    shadowOf(Looper.getMainLooper()).idle()
+    val result = present.resolveCalls.awaitItem().value as ReadableMap
+    assertThat(result.getMap("error")?.getString("message"))
+      .isEqualTo(
+        "No payment sheet has been initialized yet. You must call `initPaymentSheet` before `presentPaymentSheet`.",
+      )
+    present.ensureAllEventsConsumed()
+  }
+
+  @Test
+  fun confirmWithoutASheetKeepsTheMissingInitMessageForTheRootId() = runManager { manager, _ ->
+    val confirm = FakePromise()
+    manager.confirmPayment(confirm, "legacy-root-payment-sheet")
+    val result = confirm.resolveCalls.awaitItem().value as ReadableMap
+    assertThat(result.getMap("error")?.getString("message"))
+      .isEqualTo(
+        "No payment sheet has been initialized yet. You must call `initPaymentSheet` before `presentPaymentSheet`.",
+      )
+    confirm.ensureAllEventsConsumed()
+  }
+
+  @Test
+  fun presentAndConfirmKeepTheMissingInitMessageWhileTheFirstCustomFlowLoadIsRunning() =
+    runManager { manager, _ ->
+      val callbacks = mutableListOf<PaymentSheet.FlowController.ConfigCallback>()
+      val controller = mock(PaymentSheet.FlowController::class.java)
+      Mockito.doAnswer { invocation ->
+        callbacks.add(invocation.getArgument(2))
+        null
+      }.`when`(controller).configureWithPaymentIntent(
+        any(String::class.java),
+        any(PaymentSheet.Configuration::class.java),
+        any(PaymentSheet.FlowController.ConfigCallback::class.java),
+      )
+      val settings = withSettings().defaultAnswer(RETURNS_SELF)
+      mockConstruction(PaymentSheet.FlowController.Builder::class.java, settings) { builder, _ ->
+        Mockito.`when`(builder.build(any(FragmentActivity::class.java))).thenReturn(controller)
+      }.use {
+        val load = FakePromise()
+        manager.configure(
+          JavaOnlyMap.of(
+            "merchantDisplayName", "Promise test",
+            "paymentIntentClientSecret", "pi_test_secret_test",
+            "customFlow", true,
+            "sheetId", "legacy-root-payment-sheet",
+          ),
+          load,
+        )
+        load.resolveCalls.expectNoEvents()
+
+        val present = FakePromise()
+        manager.present(present, null, "legacy-root-payment-sheet")
+        shadowOf(Looper.getMainLooper()).idle()
+        val presentResult = present.resolveCalls.awaitItem().value as ReadableMap
+        assertThat(presentResult.getMap("error")?.getString("message"))
+          .isEqualTo(
+            "No payment sheet has been initialized yet. You must call `initPaymentSheet` before `presentPaymentSheet`.",
+          )
+        present.ensureAllEventsConsumed()
+
+        val confirm = FakePromise()
+        manager.confirmPayment(confirm, "legacy-root-payment-sheet")
+        val confirmResult = confirm.resolveCalls.awaitItem().value as ReadableMap
+        assertThat(confirmResult.getMap("error")?.getString("message"))
+          .isEqualTo(
+            "No payment sheet has been initialized yet. You must call `initPaymentSheet` before `presentPaymentSheet`.",
+          )
+        confirm.ensureAllEventsConsumed()
+
+        callbacks.single().onConfigured(false, IllegalStateException("configure failed"))
+        load.resolveCalls.awaitItem()
+
+        val presentAfterFail = FakePromise()
+        manager.present(presentAfterFail, null, "legacy-root-payment-sheet")
+        shadowOf(Looper.getMainLooper()).idle()
+        val failedPresent = presentAfterFail.resolveCalls.awaitItem().value as ReadableMap
+        assertThat(failedPresent.getMap("error")?.getString("message"))
+          .isEqualTo(
+            "No payment sheet has been initialized yet. You must call `initPaymentSheet` before `presentPaymentSheet`.",
+          )
+        presentAfterFail.ensureAllEventsConsumed()
+      }
+    }
+
+  @Test
   fun presentWithAWrongSheetIdFailsBeforeTakingTheLiveSheet() = runManager { manager, _ ->
     val load = FakePromise()
     manager.configure(

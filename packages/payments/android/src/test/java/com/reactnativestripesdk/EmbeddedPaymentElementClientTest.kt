@@ -111,6 +111,38 @@ class EmbeddedPaymentElementClientTest {
   }
 
   @Test
+  fun aTypedEventsViewWithoutASurfaceIdStillUsesTheTypedEmitter() {
+    val fixture = emitterFixture()
+    try {
+      val manager = EmbeddedPaymentElementViewManager()
+      manager.setConfiguration(
+        fixture.view,
+        DynamicFromObject(
+          JavaOnlyMap.of(
+            "merchantDisplayName", "Example",
+            "paymentsTypedEvents", true,
+          ),
+        ),
+      )
+      val confirmParams = confirmRequestParams(fixture.view, "req-confirm")
+      val tokenParams = confirmRequestParams(fixture.view, "req-token")
+      val customParams = JavaOnlyMap.of("requestId", "req-custom")
+      val failures =
+        fireEveryEmbeddedEvent(fixture.view, confirmParams, tokenParams, customParams)
+      assertThat(failures).hasSize(9)
+      failures.forEach { error ->
+        assertThat(rootCause(error)).isInstanceOf(NullPointerException::class.java)
+      }
+      assertThat(fixture.oldEvents).isEmpty()
+      assertThat(confirmParams.getString("sheetId")).isEmpty()
+      assertThat(tokenParams.getString("sheetId")).isEmpty()
+      assertThat(customParams.getString("sheetId")).isEmpty()
+    } finally {
+      fixture.close()
+    }
+  }
+
+  @Test
   fun anOldPackageViewSendsEveryEventOnlyToTheOldEmitter() {
     val fixture = emitterFixture()
     try {

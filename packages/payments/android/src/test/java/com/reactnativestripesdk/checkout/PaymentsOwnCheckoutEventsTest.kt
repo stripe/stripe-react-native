@@ -188,8 +188,10 @@ class PaymentsOwnCheckoutEventsTest {
     invokeImmediateAction(behavior)
     if (usesTypedEvents) {
       assertFalse(fixture.oldEvents.contains("checkoutControllerDidSelectPaymentOption"))
+      assertTrue(fixture.typedEvents.contains("checkoutControllerDidSelectPaymentOption"))
     } else {
       assertTrue(fixture.oldEvents.contains("checkoutControllerDidSelectPaymentOption"))
+      assertFalse(fixture.typedEvents.contains("checkoutControllerDidSelectPaymentOption"))
     }
   }
 
@@ -263,6 +265,7 @@ private val generatedCheckoutEvents =
     "emitCheckoutControllerDidUpdate" to "checkoutControllerDidUpdate",
     "emitCheckoutServerUpdateRequested" to "checkoutServerUpdateRequested",
     "emitCheckoutExpressCheckoutDidComplete" to "checkoutExpressCheckoutDidComplete",
+    "emitCheckoutControllerDidSelectPaymentOption" to "checkoutControllerDidSelectPaymentOption",
   )
 
 @OptIn(CheckoutSessionPreview::class)

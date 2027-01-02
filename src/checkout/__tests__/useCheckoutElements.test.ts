@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
-import { addListener } from '../../events';
+import { addPaymentsListener } from '../../events';
 import { useCheckoutElements } from '../../hooks/useCheckoutElements';
-import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
+import NativeStripePayments from '../../nativeStripePayments';
 import type { CheckoutElements } from '../../types/CheckoutElements';
 import {
   checkoutSession as session,
@@ -9,8 +9,17 @@ import {
 } from '../__fixtures__/session';
 import type { CheckoutControllerUpdate } from '../CheckoutControllerEventEmitter';
 
-jest.mock('../../events', () => ({ addListener: jest.fn() }));
+jest.mock('../../events', () => ({
+  addPaymentsListener: jest.fn(),
+  isPaymentsPackageSheetId: (sheetId?: string | null) =>
+    typeof sheetId === 'string' && sheetId.startsWith('payment-sheet-'),
+  LEGACY_PAYMENT_SHEET_ID: 'legacy-root-payment-sheet',
+}));
 jest.mock('../../specs/NativeStripeSdkModule', () => ({
+  __esModule: true,
+  default: { getConstants: jest.fn(() => ({})) },
+}));
+jest.mock('../../nativeStripePayments', () => ({
   __esModule: true,
   default: {
     getConstants: jest.fn(() => ({})),
@@ -29,16 +38,17 @@ const options: CheckoutElements.CreateOptions = {
   returnURL: 'example://checkout',
 };
 const getConfiguration = async () => options;
-const events = addListener as jest.Mock;
-const create = NativeStripeSdk.createCheckout as jest.Mock;
-const destroy = NativeStripeSdk.destroyCheckout as jest.Mock;
-const updateEmail = NativeStripeSdk.updateCheckoutEmail as jest.Mock;
-const confirm = NativeStripeSdk.confirmCheckout as jest.Mock;
+const events = addPaymentsListener as jest.Mock;
+const create = NativeStripePayments.createCheckout as jest.Mock;
+const destroy = NativeStripePayments.destroyCheckout as jest.Mock;
+const updateEmail = NativeStripePayments.updateCheckoutEmail as jest.Mock;
+const confirm = NativeStripePayments.confirmCheckout as jest.Mock;
 const clearLocalCustomerData =
-  NativeStripeSdk.clearCheckoutLocalCustomerData as jest.Mock;
-const startServerUpdate = NativeStripeSdk.runCheckoutServerUpdate as jest.Mock;
+  NativeStripePayments.clearCheckoutLocalCustomerData as jest.Mock;
+const startServerUpdate =
+  NativeStripePayments.runCheckoutServerUpdate as jest.Mock;
 const completeServerUpdate =
-  NativeStripeSdk.completeCheckoutServerUpdate as jest.Mock;
+  NativeStripePayments.completeCheckoutServerUpdate as jest.Mock;
 
 function renderCheckout(overrides: Partial<CheckoutElements.UseOptions> = {}) {
   const initialProps: CheckoutElements.UseOptions = {
@@ -156,7 +166,12 @@ it('reloads with the latest configuration and ignores old events', async () => {
   await act(reload);
 
   expect(destroy).toHaveBeenCalledWith(controllerId());
-  expect(create).toHaveBeenLastCalledWith(nextOptions, controllerId(1));
+  expect(create).toHaveBeenLastCalledWith(
+    nextOptions,
+    controllerId(1),
+    null,
+    true
+  );
   act(() =>
     emit({
       controllerId: controllerId(),
@@ -181,7 +196,7 @@ it('ignores stale configuration results', async () => {
   await act(() => pending.resolve({ ...options, clientSecret: 'stale' }));
 
   expect(create).toHaveBeenCalledTimes(1);
-  expect(create).toHaveBeenCalledWith(options, expect.any(String));
+  expect(create).toHaveBeenCalledWith(options, expect.any(String), null, true);
 });
 
 it('destroys a controller created after unmount', async () => {

@@ -395,6 +395,11 @@ jest.mock('../src/specs/NativeStripeSdkModule', () => ({
       },
     })),
     openAuthenticatedWebView: jest.fn(),
+  },
+}));
+
+jest.mock('../src/nativeStripePayments', () => ({
+  default: {
     createEmbeddedPaymentElement: jest.fn(async () => undefined),
     confirmEmbeddedPaymentElement: jest.fn(async () => ({
       status: 'completed',
@@ -403,5 +408,35 @@ jest.mock('../src/specs/NativeStripeSdkModule', () => ({
       status: 'succeeded',
     })),
     clearEmbeddedPaymentOption: jest.fn(async () => undefined),
+    onConfirmHandlerCallback: jest.fn(() => ({ remove: jest.fn() })),
+    onConfirmationTokenHandlerCallback: jest.fn(() => ({ remove: jest.fn() })),
+    onCustomPaymentMethodConfirmHandlerCallback: jest.fn(() => ({
+      remove: jest.fn(),
+    })),
+    onOrderTrackingCallback: jest.fn(() => ({ remove: jest.fn() })),
+    checkoutControllerDidUpdate: jest.fn(() => ({ remove: jest.fn() })),
+    checkoutServerUpdateRequested: jest.fn(() => ({ remove: jest.fn() })),
+    checkoutExpressCheckoutDidComplete: jest.fn(() => ({ remove: jest.fn() })),
+    checkoutControllerDidSelectPaymentOption: jest.fn(() => ({
+      remove: jest.fn(),
+    })),
+    onEmbeddedPaymentElementDidUpdateHeight: jest.fn(() => ({
+      remove: jest.fn(),
+    })),
+    onEmbeddedPaymentElementDidUpdatePaymentOption: jest.fn(() => ({
+      remove: jest.fn(),
+    })),
+    onEmbeddedPaymentElementLoadingFailed: jest.fn(() => ({
+      remove: jest.fn(),
+    })),
+    onEmbeddedPaymentElementConfirmComplete: jest.fn(() => ({
+      remove: jest.fn(),
+    })),
+    onEmbeddedPaymentElementUpdateComplete: jest.fn(() => ({
+      remove: jest.fn(),
+    })),
+    onEmbeddedPaymentElementRowSelectionImmediateAction: jest.fn(() => ({
+      remove: jest.fn(),
+    })),
   },
 }));

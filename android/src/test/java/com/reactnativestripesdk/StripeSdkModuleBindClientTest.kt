@@ -75,7 +75,7 @@ class StripeSdkModuleBindClientTest {
         "pk_a",
         "acct_a",
       )
-      bindByCreatePaymentMethod(module)
+      bindByCreatePaymentMethod(paymentsModule)
       module.bindInstalledClient()
       assertSame(stripeA, ReflectionHelpers.getField(paymentsModule, "stripe"))
       assertEquals("pk_a", ReflectionHelpers.getField<String>(paymentsModule, "publishableKey"))
@@ -90,7 +90,7 @@ class StripeSdkModuleBindClientTest {
         "pk_b",
         "acct_b",
       )
-      bindByCreatePaymentMethod(module)
+      bindByCreatePaymentMethod(paymentsModule)
       module.bindInstalledClient()
       assertSame(stripeB, ReflectionHelpers.getField(paymentsModule, "stripe"))
       assertEquals("pk_b", ReflectionHelpers.getField<String>(paymentsModule, "publishableKey"))
@@ -102,10 +102,10 @@ class StripeSdkModuleBindClientTest {
   }
 
   @Test
-  fun forwardedHeadlessCallsResolveMissingInitWhenNoClientIsInstalled() {
-    withModules { module, _ ->
+  fun paymentsHeadlessCallsResolveMissingInitWhenNoClientIsInstalled() {
+    withModules { _, paymentsModule ->
       val nextAction = FakePromise()
-      module.handleNextActionForSetup("seti_secret", null, nextAction)
+      paymentsModule.handleNextActionForSetup("seti_secret", null, null, nextAction)
       val nextActionResult = nextAction.resolveCalls.takeItem().value as ReadableMap
       assertEquals("Failed", nextActionResult.getMap("error")?.getString("code"))
       assertEquals(
@@ -114,7 +114,7 @@ class StripeSdkModuleBindClientTest {
       )
 
       val retrieve = FakePromise()
-      module.retrieveSetupIntent("seti_secret", retrieve)
+      paymentsModule.retrieveSetupIntent("seti_secret", null, retrieve)
       val retrieveResult = retrieve.resolveCalls.takeItem().value as ReadableMap
       assertEquals("Failed", retrieveResult.getMap("error")?.getString("code"))
       assertEquals(
@@ -123,7 +123,7 @@ class StripeSdkModuleBindClientTest {
       )
 
       val cvc = FakePromise()
-      module.createTokenForCVCUpdate("123", cvc)
+      paymentsModule.createTokenForCVCUpdate("123", null, cvc)
       val cvcResult = cvc.resolveCalls.takeItem().value as ReadableMap
       assertEquals("Failed", cvcResult.getMap("error")?.getString("code"))
       assertEquals(
@@ -135,17 +135,17 @@ class StripeSdkModuleBindClientTest {
 
   @Test
   fun paymentCallDropsACopiedClientAfterTheHolderIsCleared() {
-    withModules { module, _ ->
+    withModules { _, paymentsModule ->
       StripeClientHolder.install(
         RuntimeEnvironment.getApplication(),
         mock(Stripe::class.java),
         "pk_a",
         "acct_a",
       )
-      bindByCreatePaymentMethod(module)
+      bindByCreatePaymentMethod(paymentsModule)
       StripeClientHolder.clear()
       val promise = FakePromise()
-      module.retrievePaymentIntent("pi_secret", promise)
+      paymentsModule.retrievePaymentIntent("pi_secret", null, promise)
       val result = promise.resolveCalls.takeItem().value as ReadableMap
       assertEquals("Failed", result.getMap("error")?.getString("code"))
     }
@@ -165,7 +165,7 @@ class StripeSdkModuleBindClientTest {
         ),
         FakePromise(),
       )
-      bindByCreatePaymentMethod(module)
+      bindByCreatePaymentMethod(paymentsModule)
       assertEquals("pk_root", ReflectionHelpers.getField<String>(module, "publishableKey"))
       assertEquals("acct_root", ReflectionHelpers.getField<String>(module, "stripeAccountId"))
       assertEquals("pk_root", ReflectionHelpers.getField<String>(paymentsModule, "publishableKey"))
@@ -173,8 +173,8 @@ class StripeSdkModuleBindClientTest {
     }
   }
 
-  private fun bindByCreatePaymentMethod(module: StripeSdkModule) {
-    module.createPaymentMethod(JavaOnlyMap(), JavaOnlyMap(), FakePromise())
+  private fun bindByCreatePaymentMethod(module: StripePaymentsModule) {
+    module.createPaymentMethod(JavaOnlyMap(), JavaOnlyMap(), null, FakePromise())
   }
 
   private fun withModules(block: (StripeSdkModule, StripePaymentsModule) -> Unit) {

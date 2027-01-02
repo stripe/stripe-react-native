@@ -331,6 +331,13 @@ class PaymentSheetManager(
     sheetId: String?,
   ) {
     UiThreadUtil.runOnUiThread {
+      if (
+        (paymentSheet == null && flowController == null) ||
+        lastConfigureWasCustomFlow == null
+      ) {
+        promise?.resolve(createMissingInitError())
+        return@runOnUiThread
+      }
       if (!matchesLoadedSheetId(sheetId)) {
         promise?.resolve(createLoadAgainError())
         return@runOnUiThread
@@ -396,6 +403,13 @@ class PaymentSheetManager(
     sheetId: String? = loadedSheetId,
   ) {
     UiThreadUtil.runOnUiThread {
+      if (
+        (paymentSheet == null && flowController == null) ||
+        lastConfigureWasCustomFlow == null
+      ) {
+        promise.resolve(createMissingInitError())
+        return@runOnUiThread
+      }
       if (!matchesLoadedSheetId(sheetId)) {
         promise.resolve(createLoadAgainError())
         return@runOnUiThread
@@ -467,6 +481,13 @@ class PaymentSheetManager(
     promise: Promise,
     sheetId: String? = null,
   ) {
+    if (
+      (paymentSheet == null && flowController == null) ||
+      lastConfigureWasCustomFlow == null
+    ) {
+      promise.resolve(createMissingInitError())
+      return
+    }
     if (!matchesLoadedSheetId(sheetId)) {
       promise.resolve(createLoadAgainError())
       return

@@ -6,9 +6,18 @@ import type {
 } from '../types/CheckoutElements';
 import type { StripeError } from '../types/Errors';
 import { runServerUpdate } from './runServerUpdate';
-import NativeStripeSdk, {
-  type CheckoutCreateOptions,
-} from '../specs/NativeStripeSdkModule';
+import NativeStripePayments from '../nativeStripePayments';
+
+type CheckoutCreateOptions = Omit<
+  CheckoutElements.CreateOptions,
+  'expressCheckoutElement'
+> & {
+  expressCheckoutElement?: Omit<
+    CheckoutElements.ExpressCheckoutElementConfiguration,
+    'onResult'
+  >;
+};
+
 import {
   addCheckoutControllerListener,
   addCheckoutControllerSelectionListener,
@@ -187,9 +196,11 @@ export async function createCheckoutController(
     const isShippingAddressElementConfigured = Boolean(
       options.shippingAddressElement
     );
-    const result = await NativeStripeSdk.createCheckout(
+    const result = await NativeStripePayments.createCheckout(
       nativeCreateOptions(options),
-      controllerId
+      controllerId,
+      null,
+      true
     );
     session ??= result.session;
 
@@ -219,20 +230,22 @@ export async function createCheckoutController(
     const paymentElement = isPaymentElementConfigured
       ? {
           present: () =>
-            performOperation(() =>
-              NativeStripeSdk.presentCheckoutPaymentElement(controllerId)
-            ),
+            performOperation(async () => {
+              await NativeStripePayments.presentCheckoutPaymentElement(
+                controllerId
+              );
+            }),
         }
       : null;
     // Shipping collection is opt-in, matching the native Checkout configuration.
     const shippingAddressElement = isShippingAddressElementConfigured
       ? {
           present: () =>
-            performOperation(() =>
-              NativeStripeSdk.presentCheckoutShippingAddressElement(
+            performOperation(async () => {
+              await NativeStripePayments.presentCheckoutShippingAddressElement(
                 controllerId
-              )
-            ),
+              );
+            }),
         }
       : null;
     const currencySelectorElement = result.isCurrencySelectorAvailable
@@ -258,35 +271,40 @@ export async function createCheckoutController(
       },
       updateEmail: (email) =>
         performOperation(() =>
-          NativeStripeSdk.updateCheckoutEmail(controllerId, email)
+          NativeStripePayments.updateCheckoutEmail(controllerId, email)
         ),
       updateShippingAddress: (params) =>
         performOperation(() =>
-          NativeStripeSdk.updateCheckoutShippingAddress(controllerId, params)
+          NativeStripePayments.updateCheckoutShippingAddress(
+            controllerId,
+            params
+          )
         ),
       applyPromotionCode: (promotionCode) =>
         performOperation(() =>
-          NativeStripeSdk.applyCheckoutPromotionCode(
+          NativeStripePayments.applyCheckoutPromotionCode(
             controllerId,
             promotionCode.trim()
           )
         ),
       removePromotionCode: () =>
         performOperation(() =>
-          NativeStripeSdk.removeCheckoutPromotionCode(controllerId)
+          NativeStripePayments.removeCheckoutPromotionCode(controllerId)
         ),
       runServerUpdate: (serverUpdate) =>
         performOperation(() => runServerUpdate(controllerId, serverUpdate)),
       clearPaymentOption: () =>
         performOperation(() =>
-          NativeStripeSdk.clearCheckoutPaymentOption(controllerId)
+          NativeStripePayments.clearCheckoutPaymentOption(controllerId)
         ),
       clearLocalCustomerData: () =>
         performOperation(() =>
-          NativeStripeSdk.clearCheckoutLocalCustomerData()
+          NativeStripePayments.clearCheckoutLocalCustomerData()
         ),
       confirm: () =>
-        invokeIfActive(() => NativeStripeSdk.confirmCheckout(controllerId)),
+        invokeIfActive(() =>
+          NativeStripePayments.confirmCheckout(controllerId)
+        ),
       destroy: () => {
         if (destroyPromise) {
           return destroyPromise;
@@ -300,7 +318,7 @@ export async function createCheckoutController(
         selectionSubscription.remove();
         expressResultSubscription?.remove();
         destroyPromise = Promise.resolve().then(() =>
-          NativeStripeSdk.destroyCheckout(controllerId)
+          NativeStripePayments.destroyCheckout(controllerId)
         );
         return destroyPromise;
       },
@@ -314,7 +332,7 @@ export async function createCheckoutController(
     if (expressCheckoutElement) {
       expressCheckoutElementIds.set(expressCheckoutElement, controllerId);
     }
-    return controller;
+    return controller!;
   } catch (error) {
     subscription.remove();
     selectionSubscription.remove();

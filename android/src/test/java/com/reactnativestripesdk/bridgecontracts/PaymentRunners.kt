@@ -48,14 +48,6 @@ internal object PaymentRunners {
 
   val runners: Map<String, (BridgeFixture) -> BridgeObservation> =
     mapOf(
-      "StripeSdk.createPaymentMethod" to ::createPaymentMethod,
-      "StripeSdk.confirmPayment" to ::confirmPayment,
-      "StripeSdk.confirmSetupIntent" to ::confirmSetupIntent,
-      "StripeSdk.createToken" to { fixture ->
-        BridgeRunners.moduleResult { module, promise ->
-          module.createToken(requireNotNull(fixture.map("params")), promise)
-        }
-      },
       "StripePayments.createPaymentMethod" to ::createPaymentsPaymentMethod,
       "StripePayments.confirmPayment" to ::confirmPaymentsPayment,
       "StripePayments.confirmSetupIntent" to ::confirmPaymentsSetupIntent,
@@ -71,21 +63,10 @@ internal object PaymentRunners {
       "StripePayments.handleNextActionForSetup" to ::handlePaymentsNextActionForSetup,
       "StripeSdk.verifyMicrodeposits" to ::verifyMicrodeposits,
       "StripeSdk.collectBankAccount" to ::collectBankAccount,
-      "StripeSdk.initPaymentSheet" to ::initPaymentSheet,
       "StripePayments.initPaymentSheet" to ::initPaymentsPaymentSheet,
-      "StripeSdk.presentPaymentSheet" to { fixture ->
-        BridgeRunners.moduleResult { module, promise ->
-          module.presentPaymentSheet(requireNotNull(fixture.map("options")), promise)
-        }
-      },
       "StripePayments.presentPaymentSheet" to { fixture ->
         BridgeRunners.paymentsModuleResult { module, promise ->
           module.presentPaymentSheet(requireNotNull(fixture.map("options")), promise)
-        }
-      },
-      "StripeSdk.intentCreationCallback" to { fixture ->
-        BridgeRunners.moduleResult { module, promise ->
-          module.intentCreationCallback(requireNotNull(fixture.map("result")), promise)
         }
       },
       "StripePayments.intentCreationCallback" to { fixture ->
@@ -93,19 +74,9 @@ internal object PaymentRunners {
           module.intentCreationCallback(requireNotNull(fixture.map("result")), promise)
         }
       },
-      "StripeSdk.confirmationTokenCreationCallback" to { fixture ->
-        BridgeRunners.moduleResult { module, promise ->
-          module.confirmationTokenCreationCallback(requireNotNull(fixture.map("result")), promise)
-        }
-      },
       "StripePayments.confirmationTokenCreationCallback" to { fixture ->
         BridgeRunners.paymentsModuleResult { module, promise ->
           module.confirmationTokenCreationCallback(requireNotNull(fixture.map("result")), promise)
-        }
-      },
-      "StripeSdk.customPaymentMethodResultCallback" to { fixture ->
-        BridgeRunners.moduleResult { module, promise ->
-          module.customPaymentMethodResultCallback(fixture.map("result"), promise)
         }
       },
       "StripePayments.customPaymentMethodResultCallback" to { fixture ->
@@ -113,8 +84,6 @@ internal object PaymentRunners {
           module.customPaymentMethodResultCallback(fixture.map("result"), promise)
         }
       },
-      "StripeSdk.createEmbeddedPaymentElement" to ::createEmbeddedPaymentElement,
-      "StripeSdk.updateEmbeddedPaymentElement" to ::updateEmbeddedPaymentElement,
       "StripePayments.createEmbeddedPaymentElement" to ::createEmbeddedPaymentElement,
       "StripePayments.updateEmbeddedPaymentElement" to ::updatePaymentsEmbeddedPaymentElement,
     )
@@ -242,7 +211,7 @@ internal object PaymentRunners {
     val manager = EmbeddedPaymentElementViewManager()
     val intentConfiguration = manager.jsonToWritableMap(JSONObject(fixture.jsonString("intentConfig")))
     val update =
-      BridgeRunners.moduleResult { module, promise ->
+      BridgeRunners.paymentsModuleResult { module, promise ->
         module.updateEmbeddedPaymentElement(requireNotNull(fixture.map("intentConfig")), promise)
       }
     return BridgeObservation(
@@ -272,7 +241,9 @@ internal object PaymentRunners {
     return try {
       BridgeObservation(roots = mapOf("api" to factory.createPaymentMethodParams(type).toParamMap()))
     } catch (_: PaymentMethodCreateParamsException) {
-      BridgeRunners.moduleResult { module, promise -> module.createPaymentMethod(params, options, promise) }
+      BridgeRunners.paymentsModuleResult { module, promise ->
+        module.createPaymentMethod(params, options, null, promise)
+      }
     }
   }
 
@@ -291,11 +262,12 @@ internal object PaymentRunners {
   }
 
   private fun confirmPayment(fixture: BridgeFixture): BridgeObservation =
-    confirmedParams("confirmPaymentParams") { module, _, promise ->
-      module.confirmPayment(
+    confirmedParams("confirmPaymentParams") { _, payments, promise ->
+      payments.confirmPayment(
         requireNotNull(fixture.string("paymentIntentClientSecret")),
         fixture.map("params"),
         fixture.map("options"),
+        null,
         promise,
       )
     }
@@ -312,11 +284,12 @@ internal object PaymentRunners {
     }
 
   private fun confirmSetupIntent(fixture: BridgeFixture): BridgeObservation =
-    confirmedParams("confirmSetupParams") { module, _, promise ->
-      module.confirmSetupIntent(
+    confirmedParams("confirmSetupParams") { _, payments, promise ->
+      payments.confirmSetupIntent(
         requireNotNull(fixture.string("paymentIntentClientSecret")),
         requireNotNull(fixture.map("params")),
         requireNotNull(fixture.map("options")),
+        null,
         promise,
       )
     }

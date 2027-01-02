@@ -1,4 +1,4 @@
-import { addListener } from '../events';
+import { addPaymentsListener } from '../events';
 import type { CheckoutElements } from '../types/CheckoutElements';
 
 export interface CheckoutControllerUpdate {
@@ -23,7 +23,7 @@ export function addCheckoutControllerListener(
   controllerId: string,
   listener: (update: CheckoutControllerUpdate) => void
 ) {
-  return addListener('checkoutControllerDidUpdate', (update) => {
+  return addPaymentsListener('checkoutControllerDidUpdate', (update) => {
     if (update.controllerId === controllerId) {
       listener(update);
     }
@@ -35,11 +35,14 @@ export function addCheckoutControllerSelectionListener(
   controllerId: string,
   listener: (() => void) | undefined
 ) {
-  return addListener('checkoutControllerDidSelectPaymentOption', (event) => {
-    if (event.controllerId === controllerId) {
-      listener?.();
+  return addPaymentsListener(
+    'checkoutControllerDidSelectPaymentOption',
+    (event) => {
+      if (event.controllerId === controllerId) {
+        listener?.();
+      }
     }
-  });
+  );
 }
 
 /** Forwards inline Express Checkout payment results only to their owning controller. */
@@ -47,7 +50,7 @@ export function addCheckoutExpressResultListener(
   controllerId: string,
   listener: ((result: CheckoutElements.Result) => void) | undefined
 ) {
-  return addListener('checkoutExpressCheckoutDidComplete', (event) => {
+  return addPaymentsListener('checkoutExpressCheckoutDidComplete', (event) => {
     if (event.controllerId === controllerId) {
       listener?.(event.result);
     }

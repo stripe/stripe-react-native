@@ -8,7 +8,7 @@ import {
   Platform,
   NativeSyntheticEvent,
 } from 'react-native';
-import NativeStripeSdk from '../specs/NativeStripeSdkModule';
+import NativeStripePayments from '../nativeStripePayments';
 import {
   ButtonType,
   ButtonStyle,
@@ -149,7 +149,7 @@ export function PlatformPayButton({
 
   const orderTrackingCallback = setOrderTracking
     ? () => {
-        setOrderTracking(NativeStripeSdk.configureOrderTracking);
+        setOrderTracking(NativeStripePayments.configureOrderTracking);
       }
     : undefined;
 

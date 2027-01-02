@@ -1,5 +1,9 @@
 import { mockCreateNativeStripeSdkMock } from '../testUtils';
 
+jest.mock('../../nativeStripePayments', () => ({
+  __esModule: true,
+  default: {},
+}));
 jest.mock('../../specs/NativeStripeSdkModule', () =>
   mockCreateNativeStripeSdkMock()
 );

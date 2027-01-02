@@ -5,15 +5,18 @@ import { LayoutAnimation } from 'react-native';
 import { CheckoutPaymentElementView } from '../../components/CheckoutPaymentElementView';
 import { createCheckoutElements } from '../createCheckoutElements';
 import type { CheckoutElements } from '../../types/CheckoutElements';
-import NativeStripeSdk from '../../specs/NativeStripeSdkModule';
+import NativeStripePayments from '../../nativeStripePayments';
 
 jest.mock('../../events', () => ({
-  addListener: jest.fn(() => ({ remove: jest.fn() })),
+  addPaymentsListener: jest.fn(() => ({ remove: jest.fn() })),
+  isPaymentsPackageSheetId: (sheetId?: string | null) =>
+    typeof sheetId === 'string' && sheetId.startsWith('payment-sheet-'),
+  LEGACY_PAYMENT_SHEET_ID: 'legacy-root-payment-sheet',
 }));
 jest.mock('@stripe/react-native-payments', () => ({
   NativeCheckoutPaymentElement: require('react-native').View,
 }));
-jest.mock('../../specs/NativeStripeSdkModule', () => ({
+jest.mock('../../nativeStripePayments', () => ({
   __esModule: true,
   default: { createCheckout: jest.fn(), destroyCheckout: jest.fn() },
 }));
@@ -27,7 +30,7 @@ it('routes the controller ID and resets native height when the element changes',
     returnURL: 'example://checkout',
     paymentElement: {},
   };
-  (NativeStripeSdk.createCheckout as jest.Mock)
+  (NativeStripePayments.createCheckout as jest.Mock)
     .mockResolvedValueOnce({ controllerId: 'controller-1', session })
     .mockResolvedValueOnce({ controllerId: 'controller-2', session });
   const first = await createCheckoutElements(options);
@@ -37,7 +40,7 @@ it('routes the controller ID and resets native height when the element changes',
   );
   const nativeElement = () => UNSAFE_getByType(require('react-native').View);
   expect(nativeElement().props.controllerId).toBe(
-    (NativeStripeSdk.createCheckout as jest.Mock).mock.calls[0][1]
+    (NativeStripePayments.createCheckout as jest.Mock).mock.calls[0][1]
   );
   expect(nativeElement().props.style).toEqual({ width: '100%', height: 1 });
   fireEvent(nativeElement(), 'heightChanged', {
@@ -49,7 +52,7 @@ it('routes the controller ID and resets native height when the element changes',
   expect(nativeElement().props.style).toEqual({ width: '100%', height: 140 });
   rerender(<CheckoutPaymentElementView element={second.paymentElement!} />);
   expect(nativeElement().props.controllerId).toBe(
-    (NativeStripeSdk.createCheckout as jest.Mock).mock.calls[1][1]
+    (NativeStripePayments.createCheckout as jest.Mock).mock.calls[1][1]
   );
   expect(nativeElement().props.style).toEqual({ width: '100%', height: 1 });
   unmount();

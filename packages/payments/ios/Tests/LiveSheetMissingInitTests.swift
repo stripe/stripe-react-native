@@ -47,6 +47,31 @@ final class LiveSheetMissingInitTests: XCTestCase {
         }
     }
 
+    func test_presentPaymentSheetWithoutASheetKeepsTheMissingInitMessageForTheRootId() {
+        assertMissingInitLeavesSlotFree(
+            missingInitMessage:
+                "No payment sheet has been initialized yet. You must call `initPaymentSheet` before `presentPaymentSheet`."
+        ) { sdk, resolve, reject in
+            sdk.presentPaymentSheet(
+                options: ["sheetId": "legacy-root-payment-sheet"],
+                resolver: resolve,
+                rejecter: reject
+            )
+        }
+    }
+
+    func test_confirmPaymentSheetPaymentWithoutASheetKeepsTheMissingInitMessageForTheRootId() {
+        assertMissingInitLeavesSlotFree(
+            missingInitMessage: "No payment sheet has been initialized yet"
+        ) { sdk, resolve, reject in
+            sdk.confirmPaymentSheetPayment(
+                sheetId: "legacy-root-payment-sheet",
+                resolver: resolve,
+                rejecter: reject
+            )
+        }
+    }
+
     func test_presentCustomerSheetWithoutASheetLeavesTheSlotFree() {
         assertMissingInitLeavesSlotFree(
             missingInitMessage: "CustomerSheet has not been properly initialized."

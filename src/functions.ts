@@ -1,6 +1,7 @@
 import { createError } from './helpers';
 import { MissingRoutingNumber } from './types/Errors';
 import NativeStripeSdk from './specs/NativeStripeSdkModule';
+import NativeStripePayments from './nativeStripePayments';
 import type {
   PlatformPayError,
   ConfirmPaymentResult,
@@ -38,17 +39,21 @@ import type {
 import { Platform, EventSubscription } from 'react-native';
 import type { CollectFinancialConnectionsAccountsParams } from './types/FinancialConnections';
 import type { CollectBankAccountTokenParams } from './types/PaymentMethod';
-import { addListener } from './events';
+import {
+  addListener,
+  addPaymentsListener,
+  isPaymentsPackageEmbeddedId,
+  isPaymentsPackageSheetId,
+  LEGACY_PAYMENT_SHEET_ID,
+} from './events';
 
 export const createPaymentMethod = async (
   params: PaymentMethod.CreateParams,
   options: PaymentMethod.CreateOptions = {}
 ): Promise<CreatePaymentMethodResult> => {
   try {
-    const { paymentMethod, error } = await NativeStripeSdk.createPaymentMethod(
-      params,
-      options
-    );
+    const { paymentMethod, error } =
+      await NativeStripePayments.createPaymentMethod(params, options, null);
     if (error) {
       return {
         error,
@@ -78,7 +83,7 @@ export const createToken = async (
   }
 
   try {
-    const { token, error } = await NativeStripeSdk.createToken(params);
+    const { token, error } = await NativeStripePayments.createToken(params);
 
     if (error) {
       return {
@@ -100,14 +105,14 @@ export const retrievePaymentIntent = async (
 ): Promise<RetrievePaymentIntentResult> => {
   try {
     const { paymentIntent, error } =
-      await NativeStripeSdk.retrievePaymentIntent(clientSecret);
+      await NativeStripePayments.retrievePaymentIntent(clientSecret, null);
     if (error) {
       return {
         error,
       };
     }
     return {
-      paymentIntent: paymentIntent!,
+      paymentIntent: paymentIntent! as PaymentIntent.Result,
     };
   } catch (error: any) {
     return {
@@ -121,14 +126,14 @@ export const retrieveSetupIntent = async (
 ): Promise<RetrieveSetupIntentResult> => {
   try {
     const { setupIntent, error } =
-      await NativeStripeSdk.retrieveSetupIntent(clientSecret);
+      await NativeStripePayments.retrieveSetupIntent(clientSecret, null);
     if (error) {
       return {
         error,
       };
     }
     return {
-      setupIntent: setupIntent!,
+      setupIntent: setupIntent! as SetupIntent.Result,
     };
   } catch (error: any) {
     return {
@@ -151,10 +156,11 @@ export const confirmPayment = async (
   options: PaymentIntent.ConfirmOptions = {}
 ): Promise<ConfirmPaymentResult> => {
   try {
-    const { paymentIntent, error } = await NativeStripeSdk.confirmPayment(
+    const { paymentIntent, error } = await NativeStripePayments.confirmPayment(
       paymentIntentClientSecret,
       params ?? null,
-      options
+      options,
+      null
     );
     if (error) {
       return {
@@ -162,7 +168,7 @@ export const confirmPayment = async (
       };
     }
     return {
-      paymentIntent: paymentIntent!,
+      paymentIntent: paymentIntent! as PaymentIntent.Result,
     };
   } catch (error: any) {
     return {
@@ -182,17 +188,19 @@ export const handleNextAction = async (
   returnURL?: string
 ): Promise<HandleNextActionResult> => {
   try {
-    const { paymentIntent, error } = await NativeStripeSdk.handleNextAction(
-      paymentIntentClientSecret,
-      returnURL ?? null
-    );
+    const { paymentIntent, error } =
+      await NativeStripePayments.handleNextAction(
+        paymentIntentClientSecret,
+        returnURL ?? null,
+        null
+      );
     if (error) {
       return {
         error,
       };
     }
     return {
-      paymentIntent: paymentIntent!,
+      paymentIntent: paymentIntent! as PaymentIntent.Result,
     };
   } catch (error: any) {
     return {
@@ -213,9 +221,10 @@ export const handleNextActionForSetup = async (
 ): Promise<HandleNextActionForSetupResult> => {
   try {
     const { setupIntent, error } =
-      await NativeStripeSdk.handleNextActionForSetup(
+      await NativeStripePayments.handleNextActionForSetup(
         setupIntentClientSecret,
-        returnURL ?? null
+        returnURL ?? null,
+        null
       );
     if (error) {
       return {
@@ -223,7 +232,7 @@ export const handleNextActionForSetup = async (
       };
     }
     return {
-      setupIntent: setupIntent!,
+      setupIntent: setupIntent! as SetupIntent.Result,
     };
   } catch (error: any) {
     return {
@@ -238,18 +247,20 @@ export const confirmSetupIntent = async (
   options: SetupIntent.ConfirmOptions = {}
 ): Promise<ConfirmSetupIntentResult> => {
   try {
-    const { setupIntent, error } = await NativeStripeSdk.confirmSetupIntent(
-      paymentIntentClientSecret,
-      params,
-      options
-    );
+    const { setupIntent, error } =
+      await NativeStripePayments.confirmSetupIntent(
+        paymentIntentClientSecret,
+        params,
+        options,
+        null
+      );
     if (error) {
       return {
         error,
       };
     }
     return {
-      setupIntent: setupIntent!,
+      setupIntent: setupIntent! as SetupIntent.Result,
     };
   } catch (error: any) {
     return {
@@ -263,7 +274,7 @@ export const createTokenForCVCUpdate = async (
 ): Promise<CreateTokenForCVCUpdateResult> => {
   try {
     const { tokenId, error } =
-      await NativeStripeSdk.createTokenForCVCUpdate(cvc);
+      await NativeStripePayments.createTokenForCVCUpdate(cvc, null);
     if (error) {
       return {
         error,
@@ -359,20 +370,22 @@ export const initPaymentSheet = async (
   const confirmHandler = params?.intentConfiguration?.confirmHandler;
   if (confirmHandler) {
     confirmHandlerCallback?.remove();
-    confirmHandlerCallback = addListener(
+    confirmHandlerCallback = addPaymentsListener(
       'onConfirmHandlerCallback',
       ({
         paymentMethod,
         shouldSavePaymentMethod,
         requestId,
         source,
+        sheetId,
       }: {
         paymentMethod: PaymentMethod.Result;
         shouldSavePaymentMethod: boolean;
         requestId?: string;
         source?: string;
+        sheetId?: string;
       }) => {
-        if (source === 'embedded') {
+        if (source === 'embedded' || isPaymentsPackageSheetId(sheetId)) {
           return;
         }
         confirmHandler(
@@ -384,12 +397,12 @@ export const initPaymentSheet = async (
             }
           ) => {
             if (requestId) {
-              NativeStripeSdk.intentCreationCallback({
+              NativeStripePayments.intentCreationCallback({
                 ...callbackResult,
                 requestId,
               });
             } else {
-              NativeStripeSdk.intentCreationCallback(callbackResult);
+              NativeStripePayments.intentCreationCallback(callbackResult);
             }
           }
         );
@@ -401,18 +414,20 @@ export const initPaymentSheet = async (
     params?.intentConfiguration?.confirmationTokenConfirmHandler;
   if (confirmationTokenHandler) {
     confirmationTokenHandlerCallback?.remove();
-    confirmationTokenHandlerCallback = addListener(
+    confirmationTokenHandlerCallback = addPaymentsListener(
       'onConfirmationTokenHandlerCallback',
       ({
         confirmationToken,
         requestId,
         source,
+        sheetId,
       }: {
         confirmationToken: ConfirmationToken.Result;
         requestId?: string;
         source?: string;
+        sheetId?: string;
       }) => {
-        if (source === 'embedded') {
+        if (source === 'embedded' || isPaymentsPackageSheetId(sheetId)) {
           return;
         }
         confirmationTokenHandler(
@@ -423,12 +438,14 @@ export const initPaymentSheet = async (
             }
           ) => {
             if (requestId) {
-              NativeStripeSdk.confirmationTokenCreationCallback({
+              NativeStripePayments.confirmationTokenCreationCallback({
                 ...callbackResult,
                 requestId,
               });
             } else {
-              NativeStripeSdk.confirmationTokenCreationCallback(callbackResult);
+              NativeStripePayments.confirmationTokenCreationCallback(
+                callbackResult
+              );
             }
           }
         );
@@ -443,24 +460,32 @@ export const initPaymentSheet = async (
         .confirmCustomPaymentMethodCallback;
     if (customPaymentMethodHandler) {
       paymentSheetCustomPaymentMethodConfirmCallback?.remove();
-      paymentSheetCustomPaymentMethodConfirmCallback = addListener(
+      paymentSheetCustomPaymentMethodConfirmCallback = addPaymentsListener(
         'onCustomPaymentMethodConfirmHandlerCallback',
         ({
           customPaymentMethod,
           billingDetails,
           requestId,
+          sheetId,
         }: {
           customPaymentMethod: PaymentSheet.CustomPaymentMethod;
           billingDetails: import('./types').BillingDetails | null;
           requestId: string;
+          sheetId?: string;
         }) => {
+          if (
+            isPaymentsPackageSheetId(sheetId) ||
+            isPaymentsPackageEmbeddedId(sheetId)
+          ) {
+            return;
+          }
           // Call the user's handler with a result handler callback
           customPaymentMethodHandler(
             customPaymentMethod,
             billingDetails,
             (cpmResult: PaymentSheet.CustomPaymentMethodResult) => {
               // Send the result back to the native side
-              NativeStripeSdk.customPaymentMethodResultCallback({
+              NativeStripePayments.customPaymentMethodResultCallback({
                 ...cpmResult,
                 requestId,
               });
@@ -474,10 +499,17 @@ export const initPaymentSheet = async (
   const orderTrackingCallback = params?.applePay?.setOrderTracking;
   if (orderTrackingCallback) {
     orderTrackingCallbackListener?.remove();
-    orderTrackingCallbackListener = addListener(
+    orderTrackingCallbackListener = addPaymentsListener(
       'onOrderTrackingCallback',
-      () => {
-        orderTrackingCallback(NativeStripeSdk.configureOrderTracking);
+      (event) => {
+        const sheetId =
+          event && typeof event === 'object' && 'sheetId' in event
+            ? (event as { sheetId?: string }).sheetId
+            : undefined;
+        if (isPaymentsPackageSheetId(sheetId)) {
+          return;
+        }
+        orderTrackingCallback(NativeStripePayments.configureOrderTracking);
       }
     );
   }
@@ -488,7 +520,10 @@ export const initPaymentSheet = async (
         `[@stripe/stripe-react-native] You have not provided the 'returnURL' field to 'initPaymentSheet', so payment methods that require redirects will not be shown in your iOS Payment Sheet. Visit https://stripe.com/docs/payments/accept-a-payment?platform=react-native&ui=payment-sheet#react-native-set-up-return-url to learn more.`
       );
     }
-    result = await NativeStripeSdk.initPaymentSheet(params);
+    result = await NativeStripePayments.initPaymentSheet({
+      ...params,
+      sheetId: LEGACY_PAYMENT_SHEET_ID,
+    });
 
     if (result.error) {
       return {
@@ -510,7 +545,10 @@ export const presentPaymentSheet = async (
 ): Promise<PresentPaymentSheetResult> => {
   try {
     const { paymentOption, didCancel, error } =
-      await NativeStripeSdk.presentPaymentSheet(options);
+      await NativeStripePayments.presentPaymentSheet({
+        ...options,
+        sheetId: LEGACY_PAYMENT_SHEET_ID,
+      });
     if (error) {
       return {
         error,
@@ -530,7 +568,9 @@ export const presentPaymentSheet = async (
 export const confirmPaymentSheetPayment =
   async (): Promise<ConfirmPaymentSheetPaymentResult> => {
     try {
-      const { error } = await NativeStripeSdk.confirmPaymentSheetPayment();
+      const { error } = await NativeStripePayments.confirmPaymentSheetPayment(
+        LEGACY_PAYMENT_SHEET_ID
+      );
       if (error) {
         return {
           error,
@@ -550,7 +590,7 @@ export const confirmPaymentSheetPayment =
  * is also cleared during logout.
  */
 export const resetPaymentSheetCustomer = async (): Promise<null> => {
-  return await NativeStripeSdk.resetPaymentSheetCustomer();
+  return await NativeStripePayments.resetPaymentSheetCustomer();
 };
 
 /**
@@ -559,7 +599,7 @@ export const resetPaymentSheetCustomer = async (): Promise<null> => {
  * @CheckoutSessionPrivatePreview
  */
 export const clearCheckoutLocalCustomerData = async (): Promise<void> => {
-  await NativeStripeSdk.clearCheckoutLocalCustomerData();
+  await NativeStripePayments.clearCheckoutLocalCustomerData();
 };
 
 export const collectBankAccountForPayment = async (
@@ -788,7 +828,7 @@ export const Constants = NativeStripeSdk.getConstants();
 export const isPlatformPaySupported = async (params?: {
   googlePay?: PlatformPay.IsGooglePaySupportedParams;
 }): Promise<boolean> => {
-  return await NativeStripeSdk.isPlatformPaySupported(params ?? {});
+  return await NativeStripePayments.isPlatformPaySupported(params ?? {});
 };
 
 /**
@@ -802,11 +842,12 @@ export const confirmPlatformPaySetupIntent = async (
   params: PlatformPay.ConfirmParams
 ): Promise<PlatformPay.ConfirmSetupIntentResult> => {
   try {
-    const { error, setupIntent } = (await NativeStripeSdk.confirmPlatformPay(
-      clientSecret,
-      params,
-      false
-    )) as PlatformPay.ConfirmSetupIntentResult;
+    const { error, setupIntent } =
+      (await NativeStripePayments.confirmPlatformPay(
+        clientSecret,
+        params,
+        false
+      )) as PlatformPay.ConfirmSetupIntentResult;
     if (error) {
       return {
         error,
@@ -833,11 +874,12 @@ export const confirmPlatformPayPayment = async (
   params: PlatformPay.ConfirmParams
 ): Promise<PlatformPay.ConfirmPaymentResult> => {
   try {
-    const { error, paymentIntent } = (await NativeStripeSdk.confirmPlatformPay(
-      clientSecret,
-      params,
-      true
-    )) as PlatformPay.ConfirmPaymentResult;
+    const { error, paymentIntent } =
+      (await NativeStripePayments.confirmPlatformPay(
+        clientSecret,
+        params,
+        true
+      )) as PlatformPay.ConfirmPaymentResult;
     if (error) {
       return {
         error,
@@ -862,7 +904,7 @@ export const dismissPlatformPay = async (): Promise<boolean> => {
     return false;
   }
   try {
-    const didDismiss = await NativeStripeSdk.dismissPlatformPay();
+    const didDismiss = await NativeStripePayments.dismissPlatformPay();
     return didDismiss;
   } catch {
     return false;
@@ -879,9 +921,10 @@ export const createPlatformPayPaymentMethod = async (
 ): Promise<PlatformPay.PaymentMethodResult> => {
   try {
     const { error, paymentMethod, shippingContact } =
-      (await NativeStripeSdk.createPlatformPayPaymentMethod(
+      (await NativeStripePayments.createPlatformPayPaymentMethod(
         params,
-        false
+        false,
+        null
       )) as PlatformPay.PaymentMethodResult;
     if (error) {
       return {
@@ -909,9 +952,10 @@ export const createPlatformPayToken = async (
 ): Promise<PlatformPay.TokenResult> => {
   try {
     const { error, token, shippingContact } =
-      (await NativeStripeSdk.createPlatformPayPaymentMethod(
+      (await NativeStripePayments.createPlatformPayPaymentMethod(
         params,
-        true
+        true,
+        null
       )) as PlatformPay.TokenResult;
     if (error) {
       return {
@@ -952,7 +996,7 @@ export const updatePlatformPaySheet = async (params: {
   }
 
   try {
-    await NativeStripeSdk.updatePlatformPaySheet(
+    await NativeStripePayments.updatePlatformPaySheet(
       params.applePay.cartItems,
       params.applePay.shippingMethods,
       params.applePay.errors
@@ -973,7 +1017,7 @@ export const updatePlatformPaySheet = async (params: {
  */
 export const openPlatformPaySetup = async (): Promise<void> => {
   if (Platform.OS === 'ios') {
-    await NativeStripeSdk.openApplePaySetup();
+    await NativeStripePayments.openApplePaySetup();
   }
 };
 
@@ -1008,7 +1052,10 @@ export const initLinkController = async (
   params: LinkController.Configuration
 ): Promise<LinkController.InitResult> => {
   try {
-    const { error } = await NativeStripeSdk.initLinkController(params);
+    const { error } = await NativeStripePayments.initLinkController(
+      params,
+      null
+    );
     if (error) {
       return { error };
     }
@@ -1031,7 +1078,7 @@ export const presentLinkController =
   async (): Promise<LinkController.PresentResult> => {
     try {
       const { paymentMethod, paymentMethodPreview, error } =
-        await NativeStripeSdk.presentLinkController();
+        await NativeStripePayments.presentLinkController();
       if (error) {
         return { error };
       }
@@ -1058,9 +1105,13 @@ export const confirmLinkControllerSetupIntent = async (
   clientSecret: string
 ): Promise<LinkController.ConfirmSetupIntentResult> => {
   try {
-    const { error } = await NativeStripeSdk.confirmLinkControllerSetupIntent({
-      clientSecret,
-    });
+    const { error } =
+      await NativeStripePayments.confirmLinkControllerSetupIntent(
+        {
+          clientSecret,
+        },
+        null
+      );
     if (error) {
       return { error };
     }

@@ -1,10 +1,17 @@
-import { addListener } from '../events';
-import NativeStripeSdk from '../specs/NativeStripeSdkModule';
+import { addPaymentsListener } from '../events';
+import NativeStripePayments from '../nativeStripePayments';
 import { useEmbeddedPaymentElement } from '../types/EmbeddedPaymentElement';
 import { renderHook, waitFor } from '@testing-library/react-native';
 
-jest.mock('../events', () => ({ addListener: jest.fn() }));
-jest.mock('../specs/NativeStripeSdkModule', () => ({
+jest.mock('../events', () => ({
+  addPaymentsListener: jest.fn(),
+  isPaymentsPackageSheetId: (sheetId?: string | null) =>
+    typeof sheetId === 'string' && sheetId.startsWith('payment-sheet-'),
+  isPaymentsPackageEmbeddedId: (id?: string | null) =>
+    typeof id === 'string' && id.startsWith('embedded-'),
+  LEGACY_PAYMENT_SHEET_ID: 'legacy-root-payment-sheet',
+}));
+jest.mock('../nativeStripePayments', () => ({
   __esModule: true,
   default: {
     getConstants: jest.fn(() => ({})),
@@ -16,11 +23,11 @@ jest.mock('@stripe/react-native-payments', () => ({
   NativeEmbeddedPaymentElementCommands: {},
 }));
 
-const native = jest.mocked(NativeStripeSdk);
+const native = jest.mocked(NativeStripePayments);
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.mocked(addListener).mockImplementation(() => {
+  jest.mocked(addPaymentsListener).mockImplementation(() => {
     return { remove: jest.fn() } as any;
   });
 });

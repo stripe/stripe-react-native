@@ -74,7 +74,7 @@ class EmbeddedPaymentElementView(
   /** JS controller that owns confirm and update events from this view. */
   var confirmSurfaceId: String? = null
 
-  /** True when this view belongs to the payments package's Embedded API. */
+  /** True when events go to the typed StripePayments emitter. */
   var paymentsTypedEvents: Boolean = false
 
   val rowSelectionBehaviorType = mutableStateOf<RowSelectionBehaviorType?>(null)
@@ -221,9 +221,8 @@ class EmbeddedPaymentElementView(
 
   private fun emitEmbeddedConfirmRequest(params: WritableMap) {
     val module = requireStripePaymentsModule()
-    val sheetId = confirmSurfaceId
-    if (paymentsTypedEvents && sheetId != null) {
-      module.emitEmbeddedConfirm(params, sheetId)
+    if (paymentsTypedEvents) {
+      module.emitEmbeddedConfirm(params, confirmSurfaceId.orEmpty())
     } else {
       module.eventEmitter.emitOnConfirmHandlerCallback(params)
     }
@@ -231,9 +230,8 @@ class EmbeddedPaymentElementView(
 
   private fun emitEmbeddedConfirmationTokenRequest(params: WritableMap) {
     val module = requireStripePaymentsModule()
-    val sheetId = confirmSurfaceId
-    if (paymentsTypedEvents && sheetId != null) {
-      module.emitEmbeddedConfirmationToken(params, sheetId)
+    if (paymentsTypedEvents) {
+      module.emitEmbeddedConfirmationToken(params, confirmSurfaceId.orEmpty())
     } else {
       module.eventEmitter.emitOnConfirmationTokenHandlerCallback(params)
     }
@@ -241,9 +239,8 @@ class EmbeddedPaymentElementView(
 
   private fun emitEmbeddedCustomPaymentRequest(params: WritableMap) {
     val module = requireStripePaymentsModule()
-    val sheetId = confirmSurfaceId
-    if (paymentsTypedEvents && sheetId != null) {
-      module.emitEmbeddedCustomPaymentMethod(params, sheetId)
+    if (paymentsTypedEvents) {
+      module.emitEmbeddedCustomPaymentMethod(params, confirmSurfaceId.orEmpty())
     } else {
       module.eventEmitter.emitOnCustomPaymentMethodConfirmHandlerCallback(params)
     }

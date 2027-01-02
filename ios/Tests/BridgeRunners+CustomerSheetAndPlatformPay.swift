@@ -10,31 +10,18 @@ import StripeReactNativeCore
 
 extension BridgeRunners {
     static let customerSheetAndPlatformPayRunners: [String: Runner] = [
-        "StripeSdk.initCustomerSheet": initCustomerSheet,
         "StripePayments.initCustomerSheet": initCustomerSheet,
-        "StripeSdk.presentCustomerSheet": presentCustomerSheet,
         "StripePayments.presentCustomerSheet": presentCustomerSheet,
-        "StripeSdk.customerSheetRequestCallback": customerSheetRequestCallback,
         "StripePayments.customerSheetRequestCallback": customerSheetRequestCallback,
-        "StripeSdk.clientSecretProviderCustomerSessionClientSecretCallback": customerSessionClientSecretCallback,
         "StripePayments.clientSecretProviderCustomerSessionClientSecretCallback": customerSessionClientSecretCallback,
-        "StripeSdk.isPlatformPaySupported": { fixture in
-            let params = try require(fixture.dictionary("params"), "params")
-            return moduleResult { _, resolution in
-                StripeReactNativePayments.StripeSdkImpl().isPlatformPaySupported(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
-            }
-        },
         "StripePayments.isPlatformPaySupported": { fixture in
             let params = try require(fixture.dictionary("params"), "params")
             return moduleResult { _, resolution in
                 StripeReactNativePayments.StripeSdkImpl().isPlatformPaySupported(params: params, resolver: resolution.resolve, rejecter: resolution.reject)
             }
         },
-        "StripeSdk.createPlatformPayPaymentMethod": applePayRequest,
         "StripePayments.createPlatformPayPaymentMethod": applePayRequest,
-        "StripeSdk.confirmPlatformPay": applePayRequest,
         "StripePayments.confirmPlatformPay": applePayRequest,
-        "StripeSdk.updatePlatformPaySheet": updatePlatformPaySheet,
         "StripePayments.updatePlatformPaySheet": updatePlatformPaySheet,
         "StripePayments.presentPlatformPay": presentPlatformPayCall,
         "StripePayments.platformPayIntentCreationCallback": platformPayIntentCreationCallback,

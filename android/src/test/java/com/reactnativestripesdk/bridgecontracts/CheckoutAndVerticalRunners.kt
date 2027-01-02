@@ -54,27 +54,13 @@ import org.robolectric.Shadows.shadowOf
 internal object CheckoutAndVerticalRunners {
   val runners: Map<String, (BridgeFixture) -> BridgeObservation> =
     mapOf(
-      "StripeSdk.createCheckout" to ::createCheckout,
       "StripePayments.createCheckout" to ::createCheckout,
-      "StripeSdk.updateCheckoutShippingAddress" to { fixture ->
-        val params = requireNotNull(fixture.map("params"))
-        BridgeRunners
-          .moduleResult { module, promise ->
-            module.updateCheckoutShippingAddress(requireNotNull(fixture.string("controllerId")), params, promise)
-          }.with("address" to CheckoutConfigurationMapper.mapAddress(requireNotNull(params.getMap("address"))))
-      },
       "StripePayments.updateCheckoutShippingAddress" to { fixture ->
         val params = requireNotNull(fixture.map("params"))
         BridgeRunners
           .paymentsModuleResult { module, promise ->
             module.updateCheckoutShippingAddress(requireNotNull(fixture.string("controllerId")), params, promise)
           }.with("address" to CheckoutConfigurationMapper.mapAddress(requireNotNull(params.getMap("address"))))
-      },
-      "StripeSdk.confirmCheckout" to { fixture ->
-        val controllerId = requireNotNull(fixture.string("controllerId"))
-        BridgeRunners
-          .moduleResult { module, promise -> module.confirmCheckout(controllerId, promise) }
-          .with("completed" to completedCheckout(controllerId))
       },
       "StripePayments.confirmCheckout" to { fixture ->
         val controllerId = requireNotNull(fixture.string("controllerId"))
@@ -148,14 +134,7 @@ internal object CheckoutAndVerticalRunners {
         val token = requireNotNull(fixture.map("token"))
         onrampResult { module, promise -> module.getCryptoTokenDisplayData(token, promise) }
       },
-      "StripeSdk.initLinkController" to ::initLinkController,
       "StripePayments.initLinkController" to ::initLinkController,
-      "StripeSdk.presentLinkController" to {
-        val linked = linkedModuleResult { module, promise -> module.presentLinkController(promise) }
-        BridgeRunners
-          .moduleResult { module, promise -> module.presentLinkController(promise) }
-          .with("completed" to linked.result)
-      },
       "StripePayments.presentLinkController" to {
         val linked =
           linkedConfiguredModules { _, paymentsModule, promise ->
@@ -164,16 +143,6 @@ internal object CheckoutAndVerticalRunners {
         BridgeRunners
           .paymentsModuleResult { module, promise -> module.presentLinkController(promise) }
           .with("completed" to linked.result)
-      },
-      "StripeSdk.confirmLinkControllerSetupIntent" to { fixture ->
-        val params = requireNotNull(fixture.map("params"))
-        val linked =
-          linkedModuleResult { module, promise ->
-            module.confirmLinkControllerSetupIntent(params, promise)
-          }
-        BridgeRunners
-          .moduleResult { module, promise -> module.confirmLinkControllerSetupIntent(params, promise) }
-          .with("controller" to mapOf("clientSecret" to linked.confirmedClientSecret), "completed" to linked.result)
       },
       "StripePayments.confirmLinkControllerSetupIntent" to { fixture ->
         val params = requireNotNull(fixture.map("params"))
@@ -373,7 +342,7 @@ internal object CheckoutAndVerticalRunners {
       if (confirmThroughPayments) {
         paymentsModule.confirmCheckout(controllerId, promise)
       } else {
-        module.confirmCheckout(controllerId, promise)
+        paymentsModule.confirmCheckout(controllerId, promise)
       }
       shadowOf(Looper.getMainLooper()).idle()
       return BridgeRunners.settledValue(promise)
@@ -425,8 +394,8 @@ internal object CheckoutAndVerticalRunners {
             module.createCheckout(params, controllerId, fixture.map("client"), false, promise)
           }
         } else {
-          BridgeRunners.moduleResult { module, promise ->
-            module.createCheckout(params, controllerId, promise)
+          BridgeRunners.paymentsModuleResult { module, promise ->
+            module.createCheckout(params, controllerId, null, false, promise)
           }
         }
       }

@@ -1,11 +1,18 @@
-import { addListener } from '../events';
-import NativeStripeSdk from '../specs/NativeStripeSdkModule';
+import { addPaymentsListener } from '../events';
+import NativeStripePayments from '../nativeStripePayments';
 import { useEmbeddedPaymentElement } from '../types/EmbeddedPaymentElement';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
-jest.mock('../events', () => ({ addListener: jest.fn() }));
-jest.mock('../specs/NativeStripeSdkModule', () => ({
+jest.mock('../events', () => ({
+  addPaymentsListener: jest.fn(),
+  isPaymentsPackageSheetId: (sheetId?: string | null) =>
+    typeof sheetId === 'string' && sheetId.startsWith('payment-sheet-'),
+  isPaymentsPackageEmbeddedId: (id?: string | null) =>
+    typeof id === 'string' && id.startsWith('embedded-'),
+  LEGACY_PAYMENT_SHEET_ID: 'legacy-root-payment-sheet',
+}));
+jest.mock('../nativeStripePayments', () => ({
   __esModule: true,
   default: {
     getConstants: jest.fn(() => ({})),
@@ -20,7 +27,7 @@ jest.mock('@stripe/react-native-payments', () => ({
   NativeEmbeddedPaymentElementCommands: {},
 }));
 
-const native = jest.mocked(NativeStripeSdk);
+const native = jest.mocked(NativeStripePayments);
 const listeners = new Map<string, Array<(event: any) => void>>();
 const intentConfig = { mode: { amount: 100, currencyCode: 'USD' } } as any;
 const configuration = { merchantDisplayName: 'Test' };
@@ -51,7 +58,7 @@ beforeEach(() => {
     status: 'completed',
   });
   native.clearEmbeddedPaymentOption.mockResolvedValue(undefined);
-  jest.mocked(addListener).mockImplementation((event, handler) => {
+  jest.mocked(addPaymentsListener).mockImplementation((event, handler) => {
     const registered = listeners.get(event) ?? [];
     registered.push(handler as (payload: any) => void);
     listeners.set(event, registered);
@@ -117,11 +124,11 @@ it('ignores Embedded events that carry another confirmSurfaceId', async () => {
   const confirmSurfaceId = createdSurfaceId();
 
   act(() => {
-    emit('embeddedPaymentElementDidUpdatePaymentOption', {
+    emit('onEmbeddedPaymentElementDidUpdatePaymentOption', {
       paymentOption: { label: 'Visa', paymentMethodType: 'card' },
       confirmSurfaceId: 'other-screen',
     });
-    emit('embeddedPaymentElementDidUpdateHeight', {
+    emit('onEmbeddedPaymentElementDidUpdateHeight', {
       height: 120,
       confirmSurfaceId: 'other-screen',
     });
@@ -130,11 +137,11 @@ it('ignores Embedded events that carry another confirmSurfaceId', async () => {
   expect(result.current.isLoaded).toBe(false);
 
   act(() => {
-    emit('embeddedPaymentElementDidUpdatePaymentOption', {
+    emit('onEmbeddedPaymentElementDidUpdatePaymentOption', {
       paymentOption: { label: 'Visa', paymentMethodType: 'card' },
       confirmSurfaceId,
     });
-    emit('embeddedPaymentElementDidUpdateHeight', {
+    emit('onEmbeddedPaymentElementDidUpdateHeight', {
       height: 120,
       confirmSurfaceId,
     });
@@ -152,14 +159,14 @@ it('loads the element again when its view reports that it was replaced', async (
   native.createEmbeddedPaymentElement.mockClear();
 
   await act(async () => {
-    emit('embeddedPaymentElementDidUpdateHeight', {
+    emit('onEmbeddedPaymentElementDidUpdateHeight', {
       height: 120,
       confirmSurfaceId,
     });
   });
 
   await act(async () => {
-    emit('embeddedPaymentElementLoadingFailed', {
+    emit('onEmbeddedPaymentElementLoadingFailed', {
       message:
         'This Embedded Payment Element is no longer loaded. Load it again.',
       confirmSurfaceId,
@@ -180,7 +187,7 @@ it('reloads with the last successful update amount', async () => {
   const confirmSurfaceId = createdSurfaceId();
 
   await act(async () => {
-    emit('embeddedPaymentElementDidUpdateHeight', {
+    emit('onEmbeddedPaymentElementDidUpdateHeight', {
       height: 120,
       confirmSurfaceId,
     });
@@ -194,7 +201,7 @@ it('reloads with the last successful update amount', async () => {
 
   native.createEmbeddedPaymentElement.mockClear();
   await act(async () => {
-    emit('embeddedPaymentElementLoadingFailed', {
+    emit('onEmbeddedPaymentElementLoadingFailed', {
       message:
         'This Embedded Payment Element is no longer loaded. Load it again.',
       confirmSurfaceId,
@@ -206,6 +213,17 @@ it('reloads with the last successful update amount', async () => {
   );
   expect(native.createEmbeddedPaymentElement.mock.calls[0][0]).toEqual(
     expect.objectContaining({ mode: { amount: 200, currencyCode: 'USD' } })
+  );
+});
+
+it('asks Android native to emit typed Embedded events', async () => {
+  Platform.OS = 'android';
+  await mountEmbedded();
+  expect(native.createEmbeddedPaymentElement).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({
+      paymentsTypedEvents: true,
+    })
   );
 });
 

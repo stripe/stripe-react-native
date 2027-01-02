@@ -98,11 +98,6 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         StripeReactNativePayments.StripeSdkImpl.shared.invalidatePaymentSheetIntentCreationResults()
     }
 
-    @objc(openApplePaySetup:rejecter:)
-    public func openApplePaySetup(resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-        StripeReactNativePayments.StripeSdkImpl.shared.openApplePaySetup(resolver: resolve, rejecter: reject)
-    }
-
     @objc(handleURLCallback:resolver:rejecter:)
     public func handleURLCallback(url: String?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         guard let url = url else {
@@ -447,25 +442,6 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
             preCollectedConsent: preCollectedConsent,
             onEvent: onEvent,
             resolve: wrappedResolve
-        )
-    }
-
-    @objc(configureOrderTracking:orderIdentifier:webServiceUrl:authenticationToken:resolver:rejecter:)
-    public func configureOrderTracking(
-        orderTypeIdentifier: String,
-        orderIdentifier: String,
-        webServiceUrl: String,
-        authenticationToken: String,
-        resolver resolve: @escaping RCTPromiseResolveBlock,
-        rejecter reject: @escaping RCTPromiseRejectBlock
-    ) {
-        StripeReactNativePayments.StripeSdkImpl.shared.configureOrderTracking(
-            orderTypeIdentifier: orderTypeIdentifier,
-            orderIdentifier: orderIdentifier,
-            webServiceUrl: webServiceUrl,
-            authenticationToken: authenticationToken,
-            resolver: resolve,
-            rejecter: reject
         )
     }
 

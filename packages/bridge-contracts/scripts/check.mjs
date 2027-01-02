@@ -685,7 +685,7 @@ function checkFixtureShapeCanary(fail) {
   );
   run(
     item('payments-confirm/createPaymentMethod.unknown-key.json', {
-      method: 'StripeSdk.createPaymentMethod',
+      method: 'StripePayments.createPaymentMethod',
       covers: {},
       input: { params: {}, options: {} },
       expect: { shared: { result: true } },
@@ -700,7 +700,7 @@ function checkFixtureShapeCanary(fail) {
   );
   run(
     item('payments-confirm/wrong-name.json', {
-      method: 'StripeSdk.createPaymentMethod',
+      method: 'StripePayments.createPaymentMethod',
       input: { params: {}, options: {} },
       expect: { shared: { result: true } },
     })
@@ -714,35 +714,35 @@ function checkFixtureShapeCanary(fail) {
   );
   run(
     item('core/createPaymentMethod.wrong-family.json', {
-      method: 'StripeSdk.createPaymentMethod',
+      method: 'StripePayments.createPaymentMethod',
       input: { params: {}, options: {} },
       expect: { shared: { result: true } },
     })
   );
   run(
     item('payments-confirm/createPaymentMethod.bad-input.json', {
-      method: 'StripeSdk.createPaymentMethod',
+      method: 'StripePayments.createPaymentMethod',
       input: [],
       expect: { shared: { result: true } },
     })
   );
   run(
     item('payments-confirm/createPaymentMethod.extra-param.json', {
-      method: 'StripeSdk.createPaymentMethod',
+      method: 'StripePayments.createPaymentMethod',
       input: { params: {}, options: {}, extra: true },
       expect: { shared: { result: true } },
     })
   );
   run(
     item('payments-confirm/createPaymentMethod.bad-order.json', {
-      method: 'StripeSdk.createPaymentMethod',
+      method: 'StripePayments.createPaymentMethod',
       input: { options: {}, params: {} },
       expect: { shared: { result: true } },
     })
   );
   run(
     item('payments-confirm/createPaymentMethod.bad-platforms.json', {
-      method: 'StripeSdk.createPaymentMethod',
+      method: 'StripePayments.createPaymentMethod',
       platforms: ['web'],
       input: { params: {}, options: {} },
       expect: { shared: { result: true } },
@@ -750,14 +750,14 @@ function checkFixtureShapeCanary(fail) {
   );
   run(
     item('payments-confirm/createPaymentMethod.bad-expect.json', {
-      method: 'StripeSdk.createPaymentMethod',
+      method: 'StripePayments.createPaymentMethod',
       input: { params: {}, options: {} },
       expect: null,
     })
   );
   run(
     item('payments-confirm/createPaymentMethod.unknown-expect.json', {
-      method: 'StripeSdk.createPaymentMethod',
+      method: 'StripePayments.createPaymentMethod',
       input: { params: {}, options: {} },
       expect: { shared: { result: true }, web: { result: true } },
     })
@@ -782,7 +782,7 @@ function checkFixtureShapeCanary(fail) {
   );
   run(
     item('payments-confirm/createPaymentMethod.undocumented-ios.json', {
-      method: 'StripeSdk.createPaymentMethod',
+      method: 'StripePayments.createPaymentMethod',
       description: 'iOS-only pin without a parityGaps row.',
       platforms: ['ios'],
       input: { params: {}, options: {} },
@@ -791,7 +791,7 @@ function checkFixtureShapeCanary(fail) {
   );
   run(
     item('payments-confirm/createPaymentMethod.extra-gap.json', {
-      method: 'StripeSdk.createPaymentMethod',
+      method: 'StripePayments.createPaymentMethod',
       description: 'parityGaps names a key the fixture does not assert.',
       platforms: ['ios'],
       input: { params: {}, options: {} },
@@ -804,28 +804,28 @@ function checkFixtureShapeCanary(fail) {
   );
   run(
     item('payments-confirm/createPaymentMethod.empty-expect.json', {
-      method: 'StripeSdk.createPaymentMethod',
+      method: 'StripePayments.createPaymentMethod',
       input: { params: {}, options: {} },
       expect: { shared: {} },
     })
   );
   run(
     item('payments-confirm/createPaymentMethod.shared-and-ios.json', {
-      method: 'StripeSdk.createPaymentMethod',
+      method: 'StripePayments.createPaymentMethod',
       input: { params: {}, options: {} },
       expect: { shared: { result: true }, ios: { result: true } },
     })
   );
   run(
     item('payments-confirm/createPaymentMethod.platform-diff.json', {
-      method: 'StripeSdk.createPaymentMethod',
+      method: 'StripePayments.createPaymentMethod',
       input: { params: {}, options: {} },
       expect: { ios: { result: true }, android: { result: false } },
     })
   );
   run(
     item('payments-confirm/createPaymentMethod.ios-only-key.json', {
-      method: 'StripeSdk.createPaymentMethod',
+      method: 'StripePayments.createPaymentMethod',
       input: { params: {}, options: {} },
       expect: {
         shared: { 'result.id': 'pm' },
@@ -845,7 +845,7 @@ function checkFixtureShapeCanary(fail) {
   );
   run(
     item('payments-confirm/createPaymentMethod.short-reason.json', {
-      method: 'StripeSdk.createPaymentMethod',
+      method: 'StripePayments.createPaymentMethod',
       input: { params: {}, options: {} },
       expect: { ios: { result: true }, android: { result: false } },
       parityGaps: { result: 'short' },
@@ -853,7 +853,7 @@ function checkFixtureShapeCanary(fail) {
   );
   run(
     item('payments-confirm/createPaymentMethod.unused-only.json', {
-      method: 'StripeSdk.createPaymentMethod',
+      method: 'StripePayments.createPaymentMethod',
       input: { params: {}, options: {} },
       expect: { shared: { result: true } },
       platformOnly: {
@@ -874,18 +874,18 @@ function checkFixtureShapeCanary(fail) {
     'invalid JSON: Unexpected token',
     'unknown top-level key "covers"',
     '"method" must be a string',
-    'file name must be <method>.<case>.json for StripeSdk.createPaymentMethod',
+    'file name must be <method>.<case>.json for StripePayments.createPaymentMethod',
     'unknown method StripeSdk.notARealMethod',
-    'StripeSdk.createPaymentMethod belongs to family "payments-confirm", not "core"',
+    'StripePayments.createPaymentMethod belongs to family "payments-confirm", not "core"',
     '"input" must be an object keyed by parameter name',
-    'input "extra" is not a parameter of StripeSdk.createPaymentMethod',
-    'input keys must follow the spec order (params, options)',
+    'input "extra" is not a parameter of StripePayments.createPaymentMethod',
+    'input keys must follow the spec order (params, options, client)',
     '"platforms" must be a non-empty subset of ["ios", "android"]',
     '"expect" must be an object with ios, android, and shared',
     'unknown expect block "web"',
     'expect.ios is set but the fixture skips ios',
     'OnrampSdk.initialise exists only on android',
-    '"result" is pinned only on ios, but StripeSdk.createPaymentMethod exists on both platforms',
+    '"result" is pinned only on ios, but StripePayments.createPaymentMethod exists on both platforms',
     'parityGaps["missing"] is not an assertion key',
     'the fixture asserts nothing',
     '"result" is in shared and in a platform block',

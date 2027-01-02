@@ -14,6 +14,7 @@ import {
   Platform,
 } from 'react-native';
 import NativeStripeSdkModule from './specs/NativeStripeSdkModule';
+import NativeStripePaymentsModule from './nativeStripePayments';
 import NativeOnrampSdkModule from './specs/NativeOnrampSdkModule';
 import { PaymentMethod } from './types';
 import { UnsafeObject } from './specs/utils';
@@ -36,28 +37,18 @@ const compatEventEmitter: CompatEventEmitter =
     ? new NativeEventEmitter(NativeStripeSdkModule as any)
     : DeviceEventEmitter;
 
+const compatPaymentsEventEmitter: CompatEventEmitter =
+  Platform.OS === 'ios'
+    ? new NativeEventEmitter(NativeStripePaymentsModule as any)
+    : DeviceEventEmitter;
+
 // This is a temporary compat layer for event emitters on new arch.
 // Versions before RN 0.80 crash sometimes when setting the event emitter callback.
 // Move this back to the NativeStripeSdkModule spec once we drop support for RN < 0.80.
 type Events = {
-  checkoutExpressCheckoutDidComplete: CodegenTypes.EventEmitter<
-    UnsafeObject<{ controllerId: string; result: CheckoutElements.Result }>
-  >;
-  checkoutServerUpdateRequested: CodegenTypes.EventEmitter<{
-    controllerId: string;
-    operationId: string;
-  }>;
-  onConfirmHandlerCallback: CodegenTypes.EventEmitter<{
-    paymentMethod: UnsafeObject<PaymentMethod.Result>;
-    shouldSavePaymentMethod: boolean;
-  }>;
-  onConfirmationTokenHandlerCallback: CodegenTypes.EventEmitter<{
-    confirmationToken: UnsafeObject<ConfirmationTokenResult>;
-  }>;
   onFinancialConnectionsEvent: CodegenTypes.EventEmitter<
     UnsafeObject<FinancialConnectionsEvent>
   >;
-  onOrderTrackingCallback: CodegenTypes.EventEmitter<void>;
   onCustomerAdapterFetchPaymentMethodsCallback: CodegenTypes.EventEmitter<{
     requestId: string;
   }>;
@@ -85,34 +76,53 @@ type Events = {
   onCustomerSessionProviderCustomerSessionClientSecret: CodegenTypes.EventEmitter<{
     requestId: string;
   }>;
-  embeddedPaymentElementDidUpdateHeight: CodegenTypes.EventEmitter<
-    UnsafeObject<any>
-  >;
-  embeddedPaymentElementWillPresent: CodegenTypes.EventEmitter<
-    UnsafeObject<any>
-  >;
-  embeddedPaymentElementDidUpdatePaymentOption: CodegenTypes.EventEmitter<
-    UnsafeObject<any>
-  >;
-  embeddedPaymentElementFormSheetConfirmComplete: CodegenTypes.EventEmitter<
-    UnsafeObject<any>
-  >;
-  embeddedPaymentElementRowSelectionImmediateAction: CodegenTypes.EventEmitter<
-    UnsafeObject<any>
-  >;
-  embeddedPaymentElementLoadingFailed: CodegenTypes.EventEmitter<
-    UnsafeObject<any>
-  >;
-  embeddedPaymentElementUpdateComplete: CodegenTypes.EventEmitter<
-    UnsafeObject<any>
-  >;
-  onCustomPaymentMethodConfirmHandlerCallback: CodegenTypes.EventEmitter<
-    UnsafeObject<any>
-  >;
   paymentMethodMessagingElementDidUpdateHeight: CodegenTypes.EventEmitter<
     UnsafeObject<any>
   >;
   paymentMethodMessagingElementConfigureResult: CodegenTypes.EventEmitter<
+    UnsafeObject<any>
+  >;
+};
+
+type PaymentsEvents = {
+  checkoutExpressCheckoutDidComplete: CodegenTypes.EventEmitter<
+    UnsafeObject<{ controllerId: string; result: CheckoutElements.Result }>
+  >;
+  checkoutServerUpdateRequested: CodegenTypes.EventEmitter<{
+    controllerId: string;
+    operationId: string;
+  }>;
+  onConfirmHandlerCallback: CodegenTypes.EventEmitter<{
+    paymentMethod: UnsafeObject<PaymentMethod.Result>;
+    shouldSavePaymentMethod: boolean;
+    sheetId?: string;
+  }>;
+  onConfirmationTokenHandlerCallback: CodegenTypes.EventEmitter<{
+    confirmationToken: UnsafeObject<ConfirmationTokenResult>;
+    sheetId?: string;
+  }>;
+  onOrderTrackingCallback: CodegenTypes.EventEmitter<{
+    sheetId?: string;
+  } | void>;
+  onEmbeddedPaymentElementDidUpdateHeight: CodegenTypes.EventEmitter<
+    UnsafeObject<any>
+  >;
+  onEmbeddedPaymentElementDidUpdatePaymentOption: CodegenTypes.EventEmitter<
+    UnsafeObject<any>
+  >;
+  onEmbeddedPaymentElementConfirmComplete: CodegenTypes.EventEmitter<
+    UnsafeObject<any>
+  >;
+  onEmbeddedPaymentElementRowSelectionImmediateAction: CodegenTypes.EventEmitter<
+    UnsafeObject<any>
+  >;
+  onEmbeddedPaymentElementLoadingFailed: CodegenTypes.EventEmitter<
+    UnsafeObject<any>
+  >;
+  onEmbeddedPaymentElementUpdateComplete: CodegenTypes.EventEmitter<
+    UnsafeObject<any>
+  >;
+  onCustomPaymentMethodConfirmHandlerCallback: CodegenTypes.EventEmitter<
     UnsafeObject<any>
   >;
   checkoutControllerDidUpdate: CodegenTypes.EventEmitter<
@@ -128,6 +138,29 @@ export function addListener<EventT extends keyof Events>(
   handler: Parameters<Events[EventT]>[0]
 ): EventSubscription {
   return compatEventEmitter.addListener(event, handler);
+}
+
+export function addPaymentsListener<EventT extends keyof PaymentsEvents>(
+  event: EventT,
+  handler: Parameters<PaymentsEvents[EventT]>[0]
+): EventSubscription {
+  // The web stand-in throws for every property, including typed event methods.
+  if (Platform.OS !== 'web') {
+    const subscribe = (
+      NativeStripePaymentsModule as unknown as Record<
+        string,
+        | ((
+            listener: Parameters<PaymentsEvents[EventT]>[0]
+          ) => EventSubscription)
+        | undefined
+      >
+    )[event];
+    if (typeof subscribe === 'function') {
+      return subscribe(handler);
+    }
+  }
+  // Web, or a native module without this typed event method.
+  return compatPaymentsEventEmitter.addListener(event, handler);
 }
 
 const compatOnrampEventEmitter: CompatEventEmitter | null =
@@ -152,4 +185,16 @@ export function addOnrampListener<EventT extends OnrampEvents>(
     return { remove: () => {} } as EventSubscription;
   }
   return compatOnrampEventEmitter.addListener(event, handler);
+}
+
+/** Internal Payment Sheet id so native emits on the payments typed emitter. */
+export const LEGACY_PAYMENT_SHEET_ID = 'legacy-root-payment-sheet';
+
+export function isPaymentsPackageSheetId(sheetId?: string | null): boolean {
+  return typeof sheetId === 'string' && sheetId.startsWith('payment-sheet-');
+}
+
+/** Payments Embedded ids are `embedded-N`. Root uses `legacy-root-embedded-`. */
+export function isPaymentsPackageEmbeddedId(id?: string | null): boolean {
+  return typeof id === 'string' && id.startsWith('embedded-');
 }

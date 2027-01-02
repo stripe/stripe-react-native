@@ -963,6 +963,11 @@ class StripePaymentsModule(
     promise: Promise,
   ) {
     val call = confirmCall(client, promise) ?: return
+    // Root calls pass a null client and still dismiss a loaded Payment Sheet,
+    // matching the previous root handleNextAction path.
+    if (client == null) {
+      destroyPaymentSheetManager()
+    }
     if (!replacePaymentLauncher(promise)) {
       return
     }
@@ -1292,10 +1297,14 @@ class StripePaymentsModule(
     controllerId: String,
     usesTypedEvents: Boolean,
   ) {
-    if (!usesTypedEvents && checkoutControllers[controllerId] != null) {
-      eventEmitter.emitCheckoutControllerDidSelectPaymentOption(
-        Arguments.createMap().apply { putString("controllerId", controllerId) },
-      )
+    if (checkoutControllers[controllerId] != null) {
+      val payload =
+        Arguments.createMap().apply { putString("controllerId", controllerId) }
+      if (usesTypedEvents) {
+        emitCheckoutControllerDidSelectPaymentOption(payload)
+      } else {
+        eventEmitter.emitCheckoutControllerDidSelectPaymentOption(payload)
+      }
     }
   }
 
