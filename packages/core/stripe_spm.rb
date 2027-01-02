@@ -228,7 +228,9 @@ module StripeSPM
   #   - Keeps one framework per CFBundleIdentifier. For StripePayments,
   #     prefers StripePayments.framework when that module is dynamic,
   #     because StripePaymentsUI and StripePaymentSheet load that install
-  #     name. Otherwise prefers *_PackageProduct.framework when both
+  #     name. For the other products, embeds the name
+  #     StripeReactNativePayments already asks for when that pod is in
+  #     the app; otherwise prefers *_PackageProduct.framework when both
   #     images exist.
   #   - Strips Headers/PrivateHeaders/Modules, which don't belong in a shipped
   #     app bundle.
@@ -295,6 +297,7 @@ module StripeSPM
       esac
     done < "$work/rows"
     sort -u "$work/product_ids" -o "$work/product_ids"
+    linked="$(otool -L "$DEST/StripeReactNativePayments.framework/StripeReactNativePayments" 2>/dev/null || true)"
     : > "$work/chosen"
     : > "$work/chosen_ids"
     while IFS="$(printf '\t')" read -r ID NAME FRAMEWORK; do
@@ -305,9 +308,11 @@ module StripeSPM
           *) continue ;;
         esac
       elif grep -Fxq "$ID" "$work/product_ids"; then
-        case "$NAME" in
-          *_PackageProduct) ;;
-          *) continue ;;
+        case "$linked" in
+          *"@rpath/${NAME%%_-*}.framework/"*)
+            [ "$NAME" = "${NAME%%_-*}" ] || continue ;;
+          *)
+            case "$NAME" in *_PackageProduct) ;; *) continue ;; esac ;;
         esac
       fi
       if grep -Fxq "$ID" "$work/chosen_ids"; then
