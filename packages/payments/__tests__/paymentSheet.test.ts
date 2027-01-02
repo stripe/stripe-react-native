@@ -526,6 +526,19 @@ describe('createPaymentSheet', () => {
     });
   });
 
+  it('throws when createFlowController fails to load', async () => {
+    native.initPaymentSheet.mockResolvedValueOnce({
+      error: { code: 'Failed', message: 'load failed' },
+    });
+
+    await expect(
+      createFlowController(client(), paymentIntentOptions)
+    ).rejects.toMatchObject({
+      code: 'Failed',
+      message: 'load failed',
+    });
+  });
+
   it('throws when update is called without intent', async () => {
     const sheet = await createPaymentSheet(client(), paymentIntentOptions);
     await expect(sheet.update({})).rejects.toMatchObject({

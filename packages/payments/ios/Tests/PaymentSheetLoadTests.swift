@@ -45,6 +45,130 @@ final class PaymentSheetLoadTests: XCTestCase {
         XCTAssertTrue(sdk.paymentSheetFlowController === loaded)
     }
 
+    func test_aLoadWithAnotherSheetIdAnswersTheWaitingLoadAtOnce() {
+        let sdk = StripeSdkImpl()
+        let loads = FlowControllerLoads(sdk)
+        loads.start(1, sheetId: "sheet-a")
+        loads.start(1, sheetId: "sheet-b")
+
+        XCTAssertEqual(loads.answers.map(\.count), [1, 0])
+        XCTAssertEqual(
+            errorMessage(loads.answers[0].first),
+            "The Payment Sheet load was canceled. Load the sheet again."
+        )
+
+        let newer = FakeFlowController()
+        loads.completions[1](.success(newer))
+        XCTAssertEqual(loads.answers.map(\.count), [1, 1])
+        XCTAssertNil(errorMessage(loads.answers[1].first))
+        XCTAssertEqual(sdk.loadedPaymentSheet.sheetId, "sheet-b")
+        XCTAssertTrue(sdk.paymentSheetFlowController === newer)
+
+        loads.completions[0](.success(FakeFlowController()))
+        XCTAssertEqual(loads.answers.map(\.count), [1, 1])
+        XCTAssertTrue(sdk.paymentSheetFlowController === newer)
+    }
+
+    func test_aRootLoadAndALoadWithASheetIdAnswerEachOtherAtOnce() {
+        let sdk = StripeSdkImpl()
+        let loads = FlowControllerLoads(sdk)
+        loads.start(1)
+        loads.start(1, sheetId: "sheet-a")
+
+        XCTAssertEqual(loads.answers.map(\.count), [1, 0])
+        XCTAssertEqual(
+            errorMessage(loads.answers[0].first),
+            "The Payment Sheet load was canceled. Load the sheet again."
+        )
+
+        loads.completions[1](.success(FakeFlowController()))
+        XCTAssertEqual(loads.answers.map(\.count), [1, 1])
+        XCTAssertNil(errorMessage(loads.answers[1].first))
+        XCTAssertEqual(sdk.loadedPaymentSheet.sheetId, "sheet-a")
+
+        let again = FlowControllerLoads(sdk)
+        again.start(1, sheetId: "sheet-b")
+        again.start(1)
+        XCTAssertEqual(again.answers.map(\.count), [1, 0])
+        XCTAssertEqual(
+            errorMessage(again.answers[0].first),
+            "The Payment Sheet load was canceled. Load the sheet again."
+        )
+        again.completions[1](.success(FakeFlowController()))
+        XCTAssertEqual(again.answers.map(\.count), [1, 1])
+        XCTAssertNil(sdk.loadedPaymentSheet.sheetId)
+    }
+
+    func test_theSameSheetIdTwiceWaitsForTheNewestAnswer() {
+        let sdk = StripeSdkImpl()
+        let loads = FlowControllerLoads(sdk)
+        loads.start(2, sheetId: "sheet-a")
+        XCTAssertEqual(loads.answers.map(\.count), [0, 0])
+
+        let newer = FakeFlowController()
+        loads.completions[1](.success(newer))
+        XCTAssertEqual(loads.answers.map(\.count), [1, 1])
+        loads.answers.forEach { XCTAssertNil(errorMessage($0.first)) }
+        XCTAssertEqual(sdk.loadedPaymentSheet.sheetId, "sheet-a")
+        XCTAssertTrue(sdk.paymentSheetFlowController === newer)
+    }
+
+    func test_aNewerLoadThatFailsLeavesTheReplacedLoadWithTheCanceledError() {
+        let sdk = StripeSdkImpl()
+        let loads = FlowControllerLoads(sdk)
+        loads.start(1, sheetId: "sheet-a")
+        loads.start(1, sheetId: "sheet-b")
+        XCTAssertEqual(
+            errorMessage(loads.answers[0].first),
+            "The Payment Sheet load was canceled. Load the sheet again."
+        )
+
+        loads.completions[1](.failure(loadFailed))
+        XCTAssertEqual(loads.answers.map(\.count), [1, 1])
+        XCTAssertEqual(errorMessage(loads.answers[1].first), "load failed")
+        XCTAssertNil(sdk.paymentSheetFlowController)
+    }
+
+    func test_aPaymentSheetLoadWithAnotherSheetIdAnswersAWaitingFlowControllerLoad() {
+        let sdk = StripeSdkImpl()
+        let loads = FlowControllerLoads(sdk)
+        loads.start(1, sheetId: "sheet-a")
+        var resolved: Any?
+        sdk.initPaymentSheet(
+            params: paymentSheetParams(secret: "pi_sheet_secret_1234567890", sheetId: "sheet-b"),
+            resolver: { resolved = $0 },
+            rejecter: { _, _, _ in }
+        )
+        XCTAssertEqual(loads.answers.map(\.count), [1])
+        XCTAssertEqual(
+            errorMessage(loads.answers[0].first),
+            "The Payment Sheet load was canceled. Load the sheet again."
+        )
+        XCTAssertNil(errorMessage(resolved))
+        XCTAssertEqual(sdk.loadedPaymentSheet.sheetId, "sheet-b")
+        XCTAssertNotNil(sdk.paymentSheet)
+
+        loads.completions[0](.success(FakeFlowController()))
+        XCTAssertEqual(loads.answers.map(\.count), [1])
+        XCTAssertNotNil(sdk.paymentSheet)
+        XCTAssertNil(sdk.paymentSheetFlowController)
+    }
+
+    func test_invalidateStillSettlesAWaitingLoadAfterAnotherSheetIdReplacedOne() {
+        let sdk = StripeSdkImpl()
+        let loads = FlowControllerLoads(sdk)
+        loads.start(1, sheetId: "sheet-a")
+        loads.start(1, sheetId: "sheet-b")
+        XCTAssertEqual(loads.answers.map(\.count), [1, 0])
+
+        sdk.invalidatePaymentSheetIntentCreationResults()
+        XCTAssertEqual(loads.answers.map(\.count), [1, 1])
+        XCTAssertEqual(
+            errorMessage(loads.answers[1].first),
+            "The Payment Sheet load was canceled. Load the sheet again."
+        )
+    }
+
     func test_everyOlderFlowControllerLoadGetsTheNewestLoadsAnswer() {
         let sdk = StripeSdkImpl()
         let loads = FlowControllerLoads(sdk)
@@ -1163,16 +1287,20 @@ private final class FlowControllerLoads {
         }
     }
 
-    func start(_ count: Int, secret: String = "pi_flow_secret_1234567890") {
+    func start(_ count: Int, secret: String = "pi_flow_secret_1234567890", sheetId: String? = nil) {
         for _ in 0..<count {
             let index = answers.count
             answers.append([])
+            var params: [String: Any] = [
+                "merchantDisplayName": "Example, Inc.",
+                "paymentIntentClientSecret": secret,
+                "customFlow": true,
+            ]
+            if let sheetId {
+                params["sheetId"] = sheetId
+            }
             sdk?.initPaymentSheet(
-                params: [
-                    "merchantDisplayName": "Example, Inc.",
-                    "paymentIntentClientSecret": secret,
-                    "customFlow": true,
-                ],
+                params: params as NSDictionary,
                 resolver: { self.answers[index].append($0) },
                 rejecter: { _, _, _ in }
             )

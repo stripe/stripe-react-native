@@ -85,8 +85,8 @@ class PaymentSheetManager(
   private var flowControllerCallbackKind: CallbackKind? = null
   internal var loadedSheetId: String? = null
 
-  // Loads that are still waiting, newest last. They all get the newest load's answer.
-  private val waitingFlowControllerLoads = mutableListOf<Promise>()
+  // Loads that are still waiting, newest last. Same-id loads get the newest load's answer.
+  private val waitingFlowControllerLoads = mutableListOf<Pair<Promise, String?>>()
   private var presentSettled = false
   private var presentViewModel: PromiseViewModel? = null
 
@@ -237,6 +237,7 @@ class PaymentSheetManager(
       }
       initPaymentSheet(callbackKind, activity)
     }
+    answerReplacedLoads(args.getString("sheetId"))
     commitConfigure(
       customFlow = false,
       paymentIntentClientSecret = nextPaymentIntentClientSecret,
@@ -516,7 +517,8 @@ class PaymentSheetManager(
     nextPaymentSheetConfiguration: PaymentSheet.Configuration,
     sheetId: String?,
   ) {
-    waitingFlowControllerLoads.add(promise)
+    answerReplacedLoads(sheetId)
+    waitingFlowControllerLoads.add(promise to sheetId)
     if (controller == null) {
       takeWaitingFlowControllerLoads().forEach { it.resolve(createMissingInitError()) }
       return
@@ -570,7 +572,7 @@ class PaymentSheetManager(
     nextPaymentSheetConfiguration: PaymentSheet.Configuration,
     sheetId: String?,
   ) {
-    if (waitingFlowControllerLoads.lastOrNull() !== promise) {
+    if (waitingFlowControllerLoads.lastOrNull()?.first !== promise) {
       return
     }
     val promises = takeWaitingFlowControllerLoads()
@@ -672,8 +674,14 @@ class PaymentSheetManager(
     }
   }
 
+  private fun answerReplacedLoads(sheetId: String?) {
+    val replaced = waitingFlowControllerLoads.filter { it.second != sheetId }
+    waitingFlowControllerLoads.removeAll { it.second != sheetId }
+    replaced.forEach { it.first.resolve(createLoadAgainError()) }
+  }
+
   private fun takeWaitingFlowControllerLoads(): List<Promise> =
-    waitingFlowControllerLoads.toList().also { waitingFlowControllerLoads.clear() }
+    waitingFlowControllerLoads.map { it.first }.also { waitingFlowControllerLoads.clear() }
 
   override fun onConfirmCustomPaymentMethod(
     customPaymentMethod: PaymentSheet.CustomPaymentMethod,
