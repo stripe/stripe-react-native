@@ -53,7 +53,7 @@ final class LoadedPaymentSheet {
     private var currentLoad: Load?
     private var _sheet: PaymentSheet?
     private var _flowController: PaymentSheetFlowControlling?
-    private var _waiting: [RCTPromiseResolveBlock] = []
+    private var _waiting: [(resolve: RCTPromiseResolveBlock, sheetId: String?)] = []
     private var _sheetId: String?
 
     var sheet: PaymentSheet? {
@@ -78,14 +78,16 @@ final class LoadedPaymentSheet {
         self.sheetId == sheetId
     }
 
-    /// Starts a load. Its promise waits, with any older ones, for the newest load's answer.
-    func beginLoad(_ resolve: @escaping RCTPromiseResolveBlock) -> Load {
+    /// Starts a load. Same-id promises wait for the newest answer. Other ids are returned to answer now.
+    func beginLoad(_ resolve: @escaping RCTPromiseResolveBlock, sheetId: String?) -> (Load, [RCTPromiseResolveBlock]) {
         lock.lock()
         defer { lock.unlock() }
+        let replaced = _waiting.filter { $0.sheetId != sheetId }.map(\.resolve)
+        _waiting.removeAll { $0.sheetId != sheetId }
         let load = Load()
         currentLoad = load
-        _waiting.append(resolve)
-        return load
+        _waiting.append((resolve, sheetId))
+        return (load, replaced)
     }
 
     /// Ends a failed load and keeps the loaded sheet. Returns the promises to answer: none if a newer load started.
@@ -127,7 +129,7 @@ final class LoadedPaymentSheet {
     private func takeWaiting() -> [RCTPromiseResolveBlock] {
         currentLoad = nil
         defer { _waiting = [] }
-        return _waiting
+        return _waiting.map(\.resolve)
     }
 
     func clearSheet(ifCurrent sheet: PaymentSheet) {

@@ -188,7 +188,8 @@ extension StripeSdkImpl {
                 return
             }
 
-            let load = loadedPaymentSheet.beginLoad(resolve)
+            let (load, replaced) = loadedPaymentSheet.beginLoad(resolve, sheetId: sheetId)
+            replaced.forEach { $0(Errors.createError(ErrorType.Failed, StripeSdkImpl.canceledPaymentSheetLoadMessage)) }
             if params["customFlow"] as? Bool == true {
                 loadFlowController(.paymentIntent(paymentIntentClientSecret, configuration), load: load, sheetId: sheetId)
             } else {
@@ -203,7 +204,8 @@ extension StripeSdkImpl {
                 return
             }
 
-            let load = loadedPaymentSheet.beginLoad(resolve)
+            let (load, replaced) = loadedPaymentSheet.beginLoad(resolve, sheetId: sheetId)
+            replaced.forEach { $0(Errors.createError(ErrorType.Failed, StripeSdkImpl.canceledPaymentSheetLoadMessage)) }
             if params["customFlow"] as? Bool == true {
                 loadFlowController(.setupIntent(setupIntentClientSecret, configuration), load: load, sheetId: sheetId)
             } else {
@@ -230,7 +232,8 @@ extension StripeSdkImpl {
                 return
             }
 
-            let load = loadedPaymentSheet.beginLoad(resolve)
+            let (load, replaced) = loadedPaymentSheet.beginLoad(resolve, sheetId: sheetId)
+            replaced.forEach { $0(Errors.createError(ErrorType.Failed, StripeSdkImpl.canceledPaymentSheetLoadMessage)) }
             if params["customFlow"] as? Bool == true {
                 loadFlowController(.intentConfiguration(intentConfig, configuration), load: load, sheetId: sheetId)
             } else {

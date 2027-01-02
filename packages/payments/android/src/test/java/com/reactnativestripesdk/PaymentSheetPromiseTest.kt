@@ -280,6 +280,111 @@ class PaymentSheetPromiseTest {
   }
 
   @Test
+  fun aLoadWithAnotherSheetIdAnswersTheWaitingLoadAtOnce() = runFlowLoads { manager, callbacks, _ ->
+    val first = FakePromise()
+    val second = FakePromise()
+    manager.configure(flowArguments("pi_first_secret_first", "sheet-a"), first)
+    manager.configure(flowArguments("pi_second_secret_second", "sheet-b"), second)
+
+    assertThat(errorMessage(first))
+      .isEqualTo("The Payment Sheet load was canceled. Load the sheet again.")
+    second.ensureAllEventsConsumed()
+
+    callbacks[1].onConfigured(true, null)
+    assertThat((second.resolveCalls.awaitItem().value as ReadableMap).hasKey("error")).isFalse()
+    first.ensureAllEventsConsumed()
+    second.ensureAllEventsConsumed()
+    assertThat(manager.loadedSheetId).isEqualTo("sheet-b")
+
+    callbacks[0].onConfigured(true, null)
+    first.ensureAllEventsConsumed()
+    second.ensureAllEventsConsumed()
+    assertThat(manager.loadedSheetId).isEqualTo("sheet-b")
+  }
+
+  @Test
+  fun aRootLoadAndALoadWithASheetIdAnswerEachOtherAtOnce() = runFlowLoads { manager, callbacks, _ ->
+    val root = FakePromise()
+    val named = FakePromise()
+    manager.configure(flowArguments("pi_root_secret_root"), root)
+    manager.configure(flowArguments("pi_named_secret_named", "sheet-a"), named)
+
+    assertThat(errorMessage(root))
+      .isEqualTo("The Payment Sheet load was canceled. Load the sheet again.")
+    named.ensureAllEventsConsumed()
+    callbacks[1].onConfigured(true, null)
+    assertThat((named.resolveCalls.awaitItem().value as ReadableMap).hasKey("error")).isFalse()
+    assertThat(manager.loadedSheetId).isEqualTo("sheet-a")
+
+    val namedAgain = FakePromise()
+    val rootAgain = FakePromise()
+    manager.configure(flowArguments("pi_named_secret_again", "sheet-b"), namedAgain)
+    manager.configure(flowArguments("pi_root_secret_again"), rootAgain)
+    assertThat(errorMessage(namedAgain))
+      .isEqualTo("The Payment Sheet load was canceled. Load the sheet again.")
+    callbacks[3].onConfigured(true, null)
+    assertThat((rootAgain.resolveCalls.awaitItem().value as ReadableMap).hasKey("error")).isFalse()
+    assertThat(manager.loadedSheetId).isNull()
+  }
+
+  @Test
+  fun theSameSheetIdTwiceWaitsForTheNewestAnswer() = runFlowLoads { manager, callbacks, _ ->
+    val first = FakePromise()
+    val second = FakePromise()
+    manager.configure(flowArguments("pi_first_secret_first", "sheet-a"), first)
+    manager.configure(flowArguments("pi_second_secret_second", "sheet-a"), second)
+    first.ensureAllEventsConsumed()
+    second.ensureAllEventsConsumed()
+
+    callbacks[1].onConfigured(true, null)
+    listOf(first, second).forEach {
+      assertThat((it.resolveCalls.awaitItem().value as ReadableMap).hasKey("error")).isFalse()
+      it.ensureAllEventsConsumed()
+    }
+    assertThat(manager.loadedSheetId).isEqualTo("sheet-a")
+    assertThat(loadedSecret(manager)).isEqualTo("pi_second_secret_second")
+  }
+
+  @Test
+  fun aNewerLoadThatFailsLeavesTheReplacedLoadWithTheCanceledError() = runFlowLoads { manager, callbacks, _ ->
+    val first = FakePromise()
+    val second = FakePromise()
+    manager.configure(flowArguments("pi_first_secret_first", "sheet-a"), first)
+    manager.configure(flowArguments("pi_second_secret_second", "sheet-b"), second)
+    assertThat(errorMessage(first))
+      .isEqualTo("The Payment Sheet load was canceled. Load the sheet again.")
+
+    callbacks[1].onConfigured(false, IllegalStateException("configure failed"))
+    assertThat(errorMessage(second)).isEqualTo("configure failed")
+    first.ensureAllEventsConsumed()
+    second.ensureAllEventsConsumed()
+  }
+
+  @Test
+  fun aPaymentSheetLoadWithAnotherSheetIdAnswersAWaitingFlowControllerLoad() = runFlowLoads { manager, callbacks, _ ->
+    val flow = FakePromise()
+    val sheet = FakePromise()
+    manager.configure(flowArguments("pi_flow_secret_flow", "sheet-a"), flow)
+    manager.configure(
+      JavaOnlyMap.of(
+        "merchantDisplayName", "Promise test",
+        "paymentIntentClientSecret", "pi_test_secret_test",
+        "sheetId", "sheet-b",
+      ),
+      sheet,
+    )
+    assertThat(errorMessage(flow))
+      .isEqualTo("The Payment Sheet load was canceled. Load the sheet again.")
+    assertThat((sheet.resolveCalls.awaitItem().value as ReadableMap).hasKey("error")).isFalse()
+
+    callbacks.single().onConfigured(true, null)
+    flow.ensureAllEventsConsumed()
+    sheet.ensureAllEventsConsumed()
+    assertThat(manager.loadedSheetId).isEqualTo("sheet-b")
+    assertThat(ReflectionHelpers.getField<PaymentSheet?>(manager, "paymentSheet")).isNotNull()
+  }
+
+  @Test
   fun everyOlderFlowControllerLoadGetsTheNewestLoadsAnswer() = runFlowLoads { manager, callbacks, _ ->
     val loads = List(3) { FakePromise() }
     loads.forEachIndexed { index, load -> manager.configure(flowArguments("pi_${index}_secret_$index"), load) }
@@ -843,12 +948,18 @@ class PaymentSheetPromiseTest {
       "paymentIntentClientSecret", "pi_test_secret_test",
     )
 
-  private fun flowArguments(secret: String) =
-    JavaOnlyMap.of(
-      "merchantDisplayName", "Promise test",
-      "customFlow", true,
-      "paymentIntentClientSecret", secret,
-    )
+  private fun flowArguments(
+    secret: String,
+    sheetId: String? = null,
+  ) = JavaOnlyMap.of(
+    "merchantDisplayName", "Promise test",
+    "customFlow", true,
+    "paymentIntentClientSecret", secret,
+  ).also { args ->
+    if (sheetId != null) {
+      args.putString("sheetId", sheetId)
+    }
+  }
 
   private class ModuleHarness(
     val context: BridgeReactContext,
