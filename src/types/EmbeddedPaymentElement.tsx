@@ -591,6 +591,14 @@ export function useEmbeddedPaymentElement(
   // Create embedded payment element
   useEffect(() => {
     let active = true;
+    const missing = intentConfig == null || configuration == null;
+    // Android loads in the native view, which clears the error when it succeeds.
+    if (!isAndroid || missing) {
+      setLoadingError(null);
+    }
+    if (missing) {
+      return;
+    }
     (async () => {
       try {
         const el = await createEmbeddedPaymentElement(
@@ -651,6 +659,10 @@ export function useEmbeddedPaymentElement(
           setHeight(h);
           if (h > 1) {
             didLoad.current = true;
+          }
+          // Android sends exactly 1 when a load succeeds.
+          if (isAndroid && h === 1) {
+            setLoadingError(null);
           }
         }
       }
