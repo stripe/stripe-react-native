@@ -120,8 +120,7 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     @objc(openApplePaySetup:rejecter:)
     public func openApplePaySetup(resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-        PKPassLibrary.init().openPaymentSetup()
-        resolve([])
+        StripeReactNativePayments.StripeSdkImpl.shared.openApplePaySetup(resolver: resolve, rejecter: reject)
     }
 
     @objc(handleURLCallback:resolver:rejecter:)

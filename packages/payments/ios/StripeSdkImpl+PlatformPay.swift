@@ -83,6 +83,57 @@ extension StripeSdkImpl {
             || confirmApplePayResolver != nil
     }
 
+    func applyPlatformPayApiFlags(_ params: NSDictionary) {
+        let fromPaymentsApi = params["fromPaymentsApi"] as? Bool == true
+        let applePay = params["applePay"] as? NSDictionary
+        platformPaySheet = PlatformPaySheet(
+            context: nil,
+            isPaymentIntent: true,
+            deferredIntent: false,
+            typedHandlers: fromPaymentsApi,
+            hasShippingContactCallback: applePay?["hasShippingContactCallback"] as? Bool == true,
+            hasShippingMethodCallback: applePay?["hasShippingMethodCallback"] as? Bool == true,
+            hasCouponCodeCallback: applePay?["hasCouponCodeCallback"] as? Bool == true,
+            hasOrderTrackingCallback: applePay?["hasOrderTrackingCallback"] as? Bool == true
+        )
+    }
+
+    func presentApplePayAfterTransition(_ present: @escaping () -> Void) {
+        let vc = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
+        // On a screen that is still opening or closing, UIKit opens the sheet later or never,
+        // and a dismiss before then does nothing. Wait for that screen first.
+        if vc.isBeingPresented || vc.isBeingDismissed, let transition = vc.transitionCoordinator {
+            transition.animate(alongsideTransition: nil) { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.presentApplePayAfterTransition(present)
+                }
+            }
+            return
+        }
+        present()
+    }
+
+    private func presentCreatePlatformPaySheet(_ controller: PKPaymentAuthorizationViewController) {
+        guard applePaymentAuthorizationController === controller else { return }
+        presentApplePayAfterTransition { [weak self] in
+            guard let self,
+                  self.applePaymentAuthorizationController === controller else {
+                return
+            }
+            let vc = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
+            vc.present(
+                controller,
+                animated: true,
+                completion: { [weak self] in
+                    self?.settleCreatePlatformPayPaymentMethodIfPresentationFailed(controller)
+                }
+            )
+            DispatchQueue.main.async { [weak self] in
+                self?.settleCreatePlatformPayPaymentMethodIfPresentationFailed(controller)
+            }
+        }
+    }
+
     @objc(createPlatformPayPaymentMethod:usesDeprecatedTokenFlow:client:resolver:rejecter:)
     public func createPlatformPayPaymentMethod(params: NSDictionary,
                                                usesDeprecatedTokenFlow: Bool,
@@ -119,6 +170,7 @@ extension StripeSdkImpl {
             self.applePayShippingMethods = paymentRequest.shippingMethods ?? []
             self.applePayShippingAddressErrors = nil
             self.applePayCouponCodeErrors = nil
+            self.applyPlatformPayApiFlags(params)
             self.platformPayUsesDeprecatedTokenFlow = usesDeprecatedTokenFlow
             self.applePaymentMethodFlowCanBeCanceled = true
             self.createPlatformPayPaymentMethodResolver = resolve
@@ -133,33 +185,9 @@ extension StripeSdkImpl {
                 self.createPlatformPayPaymentMethodResolver = nil
                 self.createPlatformPayPaymentMethodApiClient = nil
                 self.applePaymentMethodFlowCanBeCanceled = false
+                self.platformPaySheet = nil
                 resolve(Errors.createError(ErrorType.Failed, "Invalid in-app payment request. Search the iOS logs for `NSUnderlyingError` to get more information."))
             }
-        }
-    }
-
-    private func presentCreatePlatformPaySheet(_ controller: PKPaymentAuthorizationViewController) {
-        guard applePaymentAuthorizationController === controller else { return }
-        let vc = findViewControllerPresenter(from: RCTKeyWindow()?.rootViewController ?? UIViewController())
-        // On a screen that is still opening or closing, UIKit opens the sheet later or never,
-        // and a dismiss before then does nothing. Wait for that screen first.
-        if vc.isBeingPresented || vc.isBeingDismissed, let transition = vc.transitionCoordinator {
-            transition.animate(alongsideTransition: nil) { [weak self] _ in
-                DispatchQueue.main.async {
-                    self?.presentCreatePlatformPaySheet(controller)
-                }
-            }
-            return
-        }
-        vc.present(
-            controller,
-            animated: true,
-            completion: { [weak self] in
-                self?.settleCreatePlatformPayPaymentMethodIfPresentationFailed(controller)
-            }
-        )
-        DispatchQueue.main.async { [weak self] in
-            self?.settleCreatePlatformPayPaymentMethodIfPresentationFailed(controller)
         }
     }
 
@@ -218,22 +246,147 @@ extension StripeSdkImpl {
             self.applePayShippingAddressErrors = nil
             self.applePayCouponCodeErrors = nil
             self.orderTrackingHandler = nil
+            self.applyPlatformPayApiFlags(params)
             self.confirmApplePayResolver = resolve
+            self.platformPaySheet?.deferredIntent = false
+            self.platformPaySheet?.isPaymentIntent = isPaymentIntent
             if isPaymentIntent {
                 self.confirmApplePayPaymentClientSecret = clientSecret
             } else {
                 self.confirmApplePaySetupClientSecret = clientSecret
             }
             if let applePayContext = STPApplePayContext(paymentRequest: paymentRequest, delegate: self.applePayContextHandler) {
-                DispatchQueue.main.async {
-                    applePayContext.presentApplePay(completion: nil)
+                self.platformPaySheet?.context = applePayContext
+                DispatchQueue.main.async { [weak self] in
+                    self?.presentApplePayAfterTransition {
+                        guard self?.platformPaySheet?.context === applePayContext else {
+                            return
+                        }
+                        applePayContext.presentApplePay(completion: nil)
+                    }
                 }
             } else {
                 self.confirmApplePayResolver = nil
                 self.confirmApplePayPaymentClientSecret = nil
                 self.confirmApplePaySetupClientSecret = nil
+                self.platformPaySheet = nil
                 resolve(Errors.createError(ErrorType.Failed, "Payment not completed"))
             }
         }
+    }
+
+    @objc(presentPlatformPay:client:resolver:rejecter:)
+    public func presentPlatformPay(
+        params: NSDictionary,
+        client: NSDictionary?,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        runPlatformPayOnMain { [weak self] in
+            guard let self else { return }
+            guard let applePayPatams = params["applePay"] as? NSDictionary else {
+                resolve(Errors.createError(ErrorType.Failed, "You must provide the `applePay` parameter."))
+                return
+            }
+            if self.applePayIsInProgress() {
+                resolve(Errors.createError(ErrorType.Failed, "Apple Pay is already in progress"))
+                return
+            }
+            let apiClient: STPAPIClient
+            if client != nil {
+                guard let callClient = self.apiClientForCall(client, resolve: resolve) else {
+                    return
+                }
+                apiClient = callClient
+            } else {
+                apiClient = .shared
+            }
+            let merchantIdentifier = merchantIdentifierForPlatformPayCreate(client)
+            let (error, paymentRequest) = ApplePayUtils.createPaymentRequest(
+                merchantIdentifier: merchantIdentifier,
+                params: applePayPatams
+            )
+            guard let paymentRequest = paymentRequest else {
+                resolve(error)
+                return
+            }
+
+            self.applePaySummaryItems = paymentRequest.paymentSummaryItems
+            self.applePayShippingMethods = paymentRequest.shippingMethods ?? []
+            self.applePayShippingAddressErrors = nil
+            self.applePayCouponCodeErrors = nil
+            self.orderTrackingHandler = nil
+            self.applyPlatformPayApiFlags(params)
+            self.confirmApplePayResolver = resolve
+            self.platformPaySheet?.deferredIntent = true
+            self.platformPaySheet?.isPaymentIntent = params["isPaymentIntent"] as? Bool ?? true
+            self.confirmApplePayPaymentClientSecret = nil
+            self.confirmApplePaySetupClientSecret = nil
+            if let applePayContext = STPApplePayContext(paymentRequest: paymentRequest, delegate: self.applePayContextHandler) {
+                applePayContext.apiClient = apiClient
+                self.platformPaySheet?.context = applePayContext
+                DispatchQueue.main.async { [weak self] in
+                    self?.presentApplePayAfterTransition {
+                        guard self?.platformPaySheet?.context === applePayContext else {
+                            return
+                        }
+                        applePayContext.presentApplePay(completion: nil)
+                    }
+                }
+            } else {
+                self.resetPresentPlatformPayState()
+                resolve(Errors.createError(ErrorType.Failed, "Payment not completed"))
+            }
+        }
+    }
+
+    func resetPresentPlatformPayState() {
+        confirmApplePayResolver = nil
+        confirmApplePayPaymentClientSecret = nil
+        confirmApplePaySetupClientSecret = nil
+        platformPaySheet = nil
+    }
+
+    @objc(platformPayIntentCreationCallback:resolver:rejecter:)
+    public func platformPayIntentCreationCallback(
+        result: NSDictionary,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        guard let requestId = result["requestId"] as? String, !requestId.isEmpty else {
+            resolve(Errors.createError(ErrorType.Failed, "No Platform Pay intent creation callback was set"))
+            return
+        }
+        if let clientSecret = result["clientSecret"] as? String {
+            _ = platformPayIntentCreationResults.resolve(requestId, clientSecret)
+        } else {
+            let errorParams = result["error"] as? NSDictionary
+            let message = errorParams?["localizedMessage"] as? String ?? "An unknown error occurred."
+            _ = platformPayIntentCreationResults.fail(requestId, message)
+        }
+        resolve(nil)
+    }
+
+    @objc(platformPaySheetUpdateCallback:resolver:rejecter:)
+    public func platformPaySheetUpdateCallback(
+        result: NSDictionary,
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        guard let requestId = result["requestId"] as? String, !requestId.isEmpty else {
+            resolve(Errors.createError(ErrorType.Failed, "No Platform Pay sheet update was waiting"))
+            return
+        }
+        _ = platformPaySheetUpdateResults.resolve(requestId, result)
+        resolve(nil)
+    }
+
+    @objc(openApplePaySetup:rejecter:)
+    public func openApplePaySetup(
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        PKPassLibrary.init().openPaymentSetup()
+        resolve([])
     }
 }

@@ -1,6 +1,7 @@
 import Foundation
 import PassKit
 import React
+import StripeApplePay
 @_spi(ReactNativeSDK) import StripeCore
 @_spi(ReactNativeSDK) import StripePayments
 @_spi(LinkControllerPreview) @_spi(ReactNativeSDK) @_spi(CardFundingFilteringPrivatePreview) import StripePaymentSheet
@@ -50,6 +51,8 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     let intentCreationResults = CallbackRegistry<String>()
     let confirmationTokenCreationResults = CallbackRegistry<String>()
     let customPaymentMethodResults = CallbackRegistry<PaymentSheetResult>()
+    let platformPayIntentCreationResults = CallbackRegistry<String>()
+    let platformPaySheetUpdateResults = CallbackRegistry<NSDictionary>()
     var createPaymentSheetFlowController: (
         PaymentSheetFlowControllerCreateInput,
         @escaping (Result<PaymentSheetFlowControlling, Error>) -> Void
@@ -91,6 +94,8 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
     var confirmApplePayPaymentClientSecret: String?
     var confirmApplePaySetupClientSecret: String?
     var confirmApplePayPaymentMethod: STPPaymentMethod?
+    /// The one open Apple Pay sheet. Nil when none is open.
+    var platformPaySheet: PlatformPaySheet?
 
     var applePaymentAuthorizationController: PKPaymentAuthorizationViewController?
     lazy var applePayContextHandler = ApplePayContextHandler(sdk: self)
@@ -213,6 +218,11 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
 
     @objc public func invalidateCustomPaymentMethodResults() {
         customPaymentMethodResults.failAll("Stripe SDK was invalidated.")
+    }
+
+    @objc public func invalidatePlatformPayResults() {
+        platformPayIntentCreationResults.failAll("Stripe SDK was invalidated.")
+        platformPaySheetUpdateResults.failAll("Stripe SDK was invalidated.")
     }
 
     @objc public func invalidatePaymentSheetIntentCreationResults() {
@@ -412,9 +422,9 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        #if compiler(>=5.7)
-        if #available(iOS 16.0, *) {
-            if let orderTrackingHandler = self.orderTrackingHandler {
+        if let orderTrackingHandler = self.orderTrackingHandler {
+            #if compiler(>=5.7)
+            if #available(iOS 16.0, *) {
                 if let url = URL(string: webServiceUrl) {
                     orderTrackingHandler.result.orderDetails = PKPaymentOrderDetails(
                         orderTypeIdentifier: orderTypeIdentifier,
@@ -422,11 +432,11 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
                         webServiceURL: url,
                         authenticationToken: authenticationToken)
                 }
-                orderTrackingHandler.handler(orderTrackingHandler.result)
-                self.orderTrackingHandler = nil
             }
+            #endif
+            orderTrackingHandler.handler(orderTrackingHandler.result)
+            self.orderTrackingHandler = nil
         }
-        #endif
         resolve(nil)
     }
 
@@ -1277,6 +1287,18 @@ public class StripeSdkImpl: NSObject, UIAdaptivePresentationControllerDelegate {
         }
         settleConfirmPayment(value)
     }
+}
+
+/// Fields for the one open Apple Pay sheet.
+struct PlatformPaySheet {
+    var context: STPApplePayContext?
+    var isPaymentIntent: Bool
+    var deferredIntent: Bool
+    var typedHandlers: Bool
+    var hasShippingContactCallback: Bool
+    var hasShippingMethodCallback: Bool
+    var hasCouponCodeCallback: Bool
+    var hasOrderTrackingCallback: Bool
 }
 
 private final class StripePaymentsAuthenticationContext: NSObject, STPAuthenticationContext {

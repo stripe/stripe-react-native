@@ -70,6 +70,7 @@ import RegisterCryptoUserScreen from './screens/Onramp/RegisterCryptoUserScreen'
 import PaymentMethodMessagingElementScreen from './screens/PaymentMethodMessagingElementScreen';
 import PaymentsMessagingElementScreen from './screens/PaymentsMessagingElementScreen';
 import PaymentsPlatformPayScreen from './screens/PaymentsPlatformPayScreen';
+import PaymentsCreatePlatformPayScreen from './screens/PaymentsCreatePlatformPayScreen';
 import PaymentsCheckoutScreen from './screens/PaymentsCheckoutScreen';
 import PaymentsLinkControllerScreen from './screens/PaymentsLinkControllerScreen';
 import LinkControllerScreen from './screens/LinkControllerScreen';
@@ -142,6 +143,7 @@ export type RootStackParamList = {
   PaymentMethodMessagingElementScreen: undefined;
   PaymentsMessagingElementScreen: undefined;
   PaymentsPlatformPayScreen: undefined;
+  PaymentsCreatePlatformPayScreen: undefined;
   PaymentsCheckoutScreen: undefined;
   PaymentsLinkControllerScreen: undefined;
   LinkControllerScreen: undefined;
@@ -392,6 +394,10 @@ export default function App() {
           <Stack.Screen
             name="PaymentsPlatformPayScreen"
             component={PaymentsPlatformPayScreen}
+          />
+          <Stack.Screen
+            name="PaymentsCreatePlatformPayScreen"
+            component={PaymentsCreatePlatformPayScreen}
           />
           <Stack.Screen
             name="PaymentsCheckoutScreen"

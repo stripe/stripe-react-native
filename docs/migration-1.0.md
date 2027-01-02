@@ -182,7 +182,13 @@ New: `createCustomerSheet(client, options)` and `useCustomerSheet({ client?, ena
 
 Old: `createPlatformPayPaymentMethod(params)` from `@stripe/stripe-react-native` resolves `{ paymentMethod, shippingContact }` or `{ error }`.
 
-New: `createPlatformPayPaymentMethod(client, params)` and `useCreatePlatformPayPaymentMethod({ client? })` from `@stripe/react-native-payments`. Each call runs on the client passed in and does not install that client. Success returns `{ paymentMethod, shippingContact? }`. A cancel throws `CanceledError`. Other failures throw `StripeError`. The hook `status` is `idle`, `loading`, or `error`, returns to `idle` after success, and returns to `idle` after a cancel. Calls that use `supportsCouponCode` or `couponCode` stay on the root package for now.
+New: `createPlatformPayPaymentMethod(client, params)` and `useCreatePlatformPayPaymentMethod({ client? })` from `@stripe/react-native-payments`. Each call runs on the client passed in and does not install that client. Success returns `{ paymentMethod, shippingContact? }`. A cancel throws `CanceledError`. Other failures throw `StripeError`. The hook `status` is `idle`, `loading`, or `error`, returns to `idle` after success, and returns to `idle` after a cancel. Shipping and coupon callbacks live on `applePay` and return the sheet update.
+
+### Platform Pay
+
+Old: `confirmPlatformPayPayment` and `confirmPlatformPaySetupIntent` from `@stripe/stripe-react-native`, with shipping callbacks on `PlatformPayButton` that must call `updatePlatformPaySheet`.
+
+New: `createPlatformPay(client, options)`, `usePlatformPay({ getConfiguration, client? })`, and `PlatformPayButton` with `onComplete` from `@stripe/react-native-payments`. `options.intent.onConfirm` receives a payment method and returns `{ clientSecret }`. There is no `confirmWith` and no `update()`. On iOS the Apple Pay sheet stays open until the payment is confirmed. On Android the call creates a PaymentMethod, asks `onConfirm`, then retrieves the intent and confirms on the same client if it is not already complete. Shipping callbacks live on `applePay`. Coupon callbacks live on `createPlatformPayPaymentMethod`. `setOrderTracking` returns `{ orderTypeIdentifier, orderIdentifier, webServiceUrl, authenticationToken }`.
 
 ### Link Controller
 

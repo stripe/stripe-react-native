@@ -366,6 +366,27 @@ export interface Spec extends TurboModule {
     usesDeprecatedTokenFlow: boolean,
     client?: UnsafeObject<NativeCallClient> | null
   ): Promise<PlatformPay.PaymentMethodResult | PlatformPay.TokenResult>;
+  presentPlatformPay(
+    params: UnsafeObject<Object>,
+    client?: UnsafeObject<NativeCallClient> | null
+  ): Promise<UnsafeObject<{ error?: Object }>>;
+  platformPayIntentCreationCallback(
+    result: UnsafeObject<{
+      requestId: string;
+      clientSecret?: string;
+      error?: { code: string; message: string; localizedMessage: string };
+    }>
+  ): Promise<void>;
+  platformPaySheetUpdateCallback(
+    result: UnsafeObject<{
+      requestId: string;
+      cartItems?: ReadonlyArray<Object>;
+      shippingMethods?: ReadonlyArray<Object>;
+      errors?: ReadonlyArray<Object>;
+      failed?: boolean;
+    }>
+  ): Promise<void>;
+  openApplePaySetup(): Promise<void>;
   dismissPlatformPay(): Promise<boolean>;
   updatePlatformPaySheet(
     summaryItems: ReadonlyArray<UnsafeObject<PlatformPay.CartSummaryItem>>,
@@ -379,6 +400,24 @@ export interface Spec extends TurboModule {
   ): Promise<
     PlatformPay.ConfirmPaymentResult | PlatformPay.ConfirmSetupIntentResult
   >;
+
+  readonly onPlatformPayConfirmHandlerCallback: CodegenTypes.EventEmitter<{
+    requestId: string;
+    paymentMethod: UnsafeObject<PaymentMethod.Result>;
+  }>;
+  readonly onPlatformPayShippingContactSelected: CodegenTypes.EventEmitter<{
+    requestId: string;
+    shippingContact: Object;
+  }>;
+  readonly onPlatformPayShippingMethodSelected: CodegenTypes.EventEmitter<{
+    requestId: string;
+    shippingMethod: Object;
+  }>;
+  readonly onPlatformPayCouponCodeEntered: CodegenTypes.EventEmitter<{
+    requestId: string;
+    couponCode: string;
+  }>;
+  readonly onPlatformPayOrderTracking: CodegenTypes.EventEmitter<void>;
 
   /** @PrivatePreview */
   addListener: (eventType: string) => void;

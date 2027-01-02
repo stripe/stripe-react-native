@@ -747,6 +747,12 @@ export default function HomeScreen() {
                   navigation.navigate('PaymentsPlatformPayScreen');
                 }}
               />
+              <Button
+                title="Pay with wallet"
+                onPress={() => {
+                  navigation.navigate('PaymentsCreatePlatformPayScreen');
+                }}
+              />
             </View>
           </>
         </Collapse>

@@ -49,4 +49,9 @@ import Foundation
     func emitOnEmbeddedPaymentElementLoadingFailed(_ value: [String: Any])
     func emitOnEmbeddedPaymentElementConfirmComplete(_ value: [String: Any])
     func emitOnEmbeddedPaymentElementRowSelectionImmediateAction(_ value: [String: Any])
+    func emitOnPlatformPayConfirmHandlerCallback(_ value: [String: Any])
+    func emitOnPlatformPayShippingContactSelected(_ value: [String: Any])
+    func emitOnPlatformPayShippingMethodSelected(_ value: [String: Any])
+    func emitOnPlatformPayCouponCodeEntered(_ value: [String: Any])
+    func emitOnPlatformPayOrderTracking(_ value: [String: Any])
 }

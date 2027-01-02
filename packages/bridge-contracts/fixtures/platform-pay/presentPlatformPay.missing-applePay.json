@@ -1,0 +1,17 @@
+{
+  "method": "StripePayments.presentPlatformPay",
+  "platforms": ["ios"],
+  "description": "presentPlatformPay without applePay resolves Failed. iOS only.",
+  "input": {
+    "params": {
+      "fromPaymentsApi": true,
+      "isPaymentIntent": true
+    }
+  },
+  "expect": {
+    "ios": {
+      "result.error.code": "Failed",
+      "result.error.message": "You must provide the `applePay` parameter."
+    }
+  }
+}

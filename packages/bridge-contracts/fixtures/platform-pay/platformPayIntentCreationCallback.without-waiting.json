@@ -1,0 +1,16 @@
+{
+  "method": "StripePayments.platformPayIntentCreationCallback",
+  "platforms": ["ios"],
+  "description": "platformPayIntentCreationCallback with no Platform Pay confirm waiting still resolves. iOS only.",
+  "input": {
+    "result": {
+      "requestId": "req_bridge_missing",
+      "clientSecret": "pi_bridge_secret_contracts"
+    }
+  },
+  "expect": {
+    "ios": {
+      "result": null
+    }
+  }
+}

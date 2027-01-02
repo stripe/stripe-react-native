@@ -1286,7 +1286,7 @@ class StripeSdkModule(
   }
 
   override fun openApplePaySetup(promise: Promise) {
-    // noop, iOS only.
+    paymentsOrResolveMissing(promise)?.openApplePaySetup(promise)
   }
 
   override fun configureOrderTracking(

@@ -567,6 +567,11 @@ private final class RecordingTypedEmitter: NSObject, StripePaymentsTypedEmitter,
     func emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback(_ value: [String: Any]) { record("onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback", value) }
     func emitOnCustomerSessionProviderSetupIntentClientSecret(_ value: [String: Any]) { record("onCustomerSessionProviderSetupIntentClientSecret", value) }
     func emitOnCustomerSessionProviderCustomerSessionClientSecret(_ value: [String: Any]) { record("onCustomerSessionProviderCustomerSessionClientSecret", value) }
+    func emitOnPlatformPayConfirmHandlerCallback(_ value: [String: Any]) {}
+    func emitOnPlatformPayShippingContactSelected(_ value: [String: Any]) {}
+    func emitOnPlatformPayShippingMethodSelected(_ value: [String: Any]) {}
+    func emitOnPlatformPayCouponCodeEntered(_ value: [String: Any]) {}
+    func emitOnPlatformPayOrderTracking(_ value: [String: Any]) {}
 }
 
 private final class PaymentsOwnEventsCheckoutURLProtocol: URLProtocol {

@@ -38,6 +38,11 @@ Module._load = function (request, parent, isMain) {
       },
       NativeModules: {},
       Platform: { OS: 'ios' },
+      StyleSheet: {
+        create(styles) {
+          return styles;
+        },
+      },
       TurboModuleRegistry: {
         getEnforcing() {
           return {};
@@ -171,6 +176,9 @@ for (const name of [
   'createPaymentMethod',
   'createTokenForCVCUpdate',
   'createPlatformPayPaymentMethod',
+  'createPlatformPay',
+  'usePlatformPay',
+  'PlatformPayButton',
   'createLinkController',
   'useLinkController',
   'useConfirmPayment',

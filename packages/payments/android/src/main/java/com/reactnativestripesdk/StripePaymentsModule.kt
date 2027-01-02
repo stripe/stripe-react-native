@@ -1773,6 +1773,33 @@ class StripePaymentsModule(
     createPlatformPayPaymentMethodPromise = null
   }
 
+  override fun presentPlatformPay(
+    params: ReadableMap,
+    client: ReadableMap?,
+    promise: Promise,
+  ) {
+    promise.resolve(createError("Failed", "presentPlatformPay is only available on iOS."))
+  }
+
+  override fun platformPayIntentCreationCallback(
+    params: ReadableMap,
+    promise: Promise,
+  ) {
+    promise.resolve(null)
+  }
+
+  override fun platformPaySheetUpdateCallback(
+    params: ReadableMap,
+    promise: Promise,
+  ) {
+    promise.resolve(null)
+  }
+
+  override fun openApplePaySetup(promise: Promise) {
+    // noop, iOS only.
+    promise.resolve(null)
+  }
+
   override fun dismissPlatformPay(promise: Promise?) {
     // noop, iOS only.
     promise?.resolve(false)

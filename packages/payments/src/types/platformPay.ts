@@ -1,3 +1,5 @@
+import type { OrderTrackingDetails } from './paymentSheet';
+
 export enum ContactField {
   EmailAddress = 'emailAddress',
   Name = 'name',
@@ -104,11 +106,133 @@ export enum BillingAddressFormat {
   Min = 'MIN',
 }
 
+export type ApplePaySheetError =
+  | {
+      errorType: ApplePaySheetErrorType.InvalidShippingAddress;
+      field: InvalidShippingField;
+      message?: string;
+    }
+  | {
+      errorType:
+        | ApplePaySheetErrorType.UnserviceableShippingAddress
+        | ApplePaySheetErrorType.InvalidCouponCode
+        | ApplePaySheetErrorType.ExpiredCouponCode;
+      message?: string;
+    };
+
+export enum ApplePaySheetErrorType {
+  InvalidShippingAddress = 'InvalidShippingAddress',
+  UnserviceableShippingAddress = 'UnserviceableShippingAddress',
+  InvalidCouponCode = 'InvalidCouponCode',
+  ExpiredCouponCode = 'ExpiredCouponCode',
+}
+
+export enum InvalidShippingField {
+  Street = 'street',
+  City = 'city',
+  SubAdministrativeArea = 'subAdministrativeArea',
+  State = 'state',
+  PostalCode = 'postalCode',
+  Country = 'country',
+  CountryCode = 'countryCode',
+  SubLocality = 'subLocality',
+}
+
+export type ApplePayConfirmParams = {
+  /** A typical request is for a one-time payment. To support different types of payment requests, include a PaymentRequestType. Only supported on iOS 16 and up. */
+  request?:
+    | RecurringPaymentRequest
+    | AutomaticReloadPaymentRequest
+    | MultiMerchantRequest;
+};
+
+export enum PaymentRequestType {
+  Recurring = 'Recurring',
+  AutomaticReload = 'AutomaticReload',
+  MultiMerchant = 'MultiMerchant',
+}
+
+/** Use this for a recurring payment, typically a subscription. */
+export type RecurringPaymentRequest = {
+  type: PaymentRequestType.Recurring;
+  description: string;
+  managementUrl: string;
+  billing: RecurringCartSummaryItem;
+  trialBilling?: RecurringCartSummaryItem;
+  billingAgreement?: string;
+  tokenNotificationURL?: string;
+};
+
+/** Use this for an automatic reload or refill payment, such as a store card top-up. */
+export type AutomaticReloadPaymentRequest = {
+  type: PaymentRequestType.AutomaticReload;
+  description: string;
+  managementUrl: string;
+  label: string;
+  reloadAmount: string;
+  thresholdAmount: string;
+  billingAgreement?: string;
+  tokenNotificationURL?: string;
+};
+
+/** Use this to indicate payments for multiple merchants. */
+export type MultiMerchantRequest = {
+  type: PaymentRequestType.MultiMerchant;
+  merchants: Array<{
+    merchantIdentifier: string;
+    externalIdentifier: string;
+    merchantName: string;
+    merchantDomain?: string;
+    amount: string;
+  }>;
+};
+
+export type ApplePayPaymentMethodParams = {
+  /** Set this value to true to display the coupon code field, or pass the `couponCode` field to autofill with a coupon code. Defaults to false. */
+  supportsCouponCode?: boolean;
+  /** Set this value to autofill with a coupon code. */
+  couponCode?: string;
+};
+
+type Answer<T> = T | Promise<T>;
+
+export type PlatformPayUpdateOptions = {
+  cartItems?: Array<CartSummaryItem>;
+  shippingMethods?: Array<ShippingMethod>;
+  errors?: Array<ApplePaySheetError>;
+};
+
+export type ApplePayShippingHandlers = {
+  onShippingContactSelected?: (event: {
+    shippingContact: ShippingContact;
+  }) => Answer<PlatformPayUpdateOptions>;
+  onShippingMethodSelected?: (event: {
+    shippingMethod: ShippingMethod;
+  }) => Answer<Omit<PlatformPayUpdateOptions, 'errors'>>;
+};
+
+export type ApplePayCouponHandler = {
+  onCouponCodeEntered?: (event: {
+    couponCode: string;
+  }) => Answer<PlatformPayUpdateOptions>;
+};
+
+export type ApplePayOrderTrackingHandler = {
+  /**
+   * Called after payment, before iOS dismisses the Apple Pay sheet.
+   * Return the named order-tracking fields.
+   */
+  setOrderTracking?: () => Answer<OrderTrackingDetails>;
+};
+
 export type PaymentMethodParams = {
   /** Defines Google Pay behavior. Android only. */
   googlePay?: GooglePayBaseParams & GooglePayPaymentMethodParams;
   /** Defines Apple Pay behavior. iOS only. */
-  applePay?: ApplePayBaseParams;
+  applePay?: ApplePayBaseParams &
+    ApplePayPaymentMethodParams &
+    ApplePayShippingHandlers &
+    ApplePayCouponHandler;
 };
 
 /** iOS only. */

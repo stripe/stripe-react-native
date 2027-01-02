@@ -1,0 +1,18 @@
+{
+  "method": "StripePayments.platformPaySheetUpdateCallback",
+  "platforms": ["ios"],
+  "description": "platformPaySheetUpdateCallback with no shipping or coupon question waiting still resolves. iOS only.",
+  "input": {
+    "result": {
+      "requestId": "req_bridge_update",
+      "cartItems": [],
+      "shippingMethods": [],
+      "errors": []
+    }
+  },
+  "expect": {
+    "ios": {
+      "result": null
+    }
+  }
+}
