@@ -10,12 +10,13 @@ import React
 @_spi(ReactNativeSDK) import StripePaymentSheet
 extension StripeSdkImpl {
     @MainActor
-    @objc(initCustomerSheet:customerAdapterOverrides:resolver:rejecter:)
+    @objc(initCustomerSheet:customerAdapterOverrides:client:resolver:rejecter:)
     public func initCustomerSheet(params: NSDictionary,
                                   customerAdapterOverrides: NSDictionary,
+                                  client: NSDictionary?,
                                   resolver resolve: @escaping RCTPromiseResolveBlock,
                                   rejecter reject: @escaping RCTPromiseRejectBlock) {
-        let configuration: CustomerSheet.Configuration
+        var configuration: CustomerSheet.Configuration
         do {
             configuration = CustomerSheetUtils.buildCustomerSheetConfiguration(
                 appearance: try PaymentSheetAppearance.buildAppearanceFromParams(userParams: params["appearance"] as? NSDictionary),
@@ -46,6 +47,17 @@ extension StripeSdkImpl {
             resolve(Errors.createError(ErrorType.Failed, "You must provide either `intentConfiguration` or `customerEphemeralKeySecret`, but not both"))
             return
         }
+
+        let apiClient: STPAPIClient
+        if client != nil {
+            guard let callClient = apiClientForCall(client, resolve: resolve) else {
+                return
+            }
+            apiClient = callClient
+        } else {
+            apiClient = .shared
+        }
+        configuration.apiClient = apiClient
 
         let requests = CustomerSheetJsRequests()
         let newSheet: CustomerSheet
@@ -95,7 +107,8 @@ extension StripeSdkImpl {
                 setupIntentClientSecret: params["setupIntentClientSecret"] as? String,
                 customerAdapter: customerAdapterOverrides,
                 stripeSdk: self,
-                requests: requests
+                requests: requests,
+                apiClient: apiClient
             )
             newSheet = CustomerSheet(configuration: configuration, customer: newAdapter!)
         } else {
@@ -118,7 +131,7 @@ extension StripeSdkImpl {
     public func presentCustomerSheet(params: NSDictionary,
                                      resolver resolve: @escaping RCTPromiseResolveBlock,
                                      rejecter reject: @escaping RCTPromiseRejectBlock) {
-        if STPAPIClient.shared.publishableKey == nil {
+        if customerSheetConfiguration.apiClient.publishableKey == nil {
             resolve(
                 Errors.createError(ErrorType.Failed, "No publishable key set. Stripe has not been initialized. Mount a StripeClientProvider or call installStripeClient before this call.")
             )

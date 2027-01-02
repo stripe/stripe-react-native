@@ -1,4 +1,5 @@
 import Foundation
+import StripePayments
 @_spi(ReactNativeSDK) import StripePaymentSheet
 @testable import StripeReactNativePayments
 import XCTest
@@ -20,7 +21,8 @@ final class ReactNativeCustomerAdapterTests: XCTestCase {
             ephemeralKeySecret: "ek_test",
             setupIntentClientSecret: nil,
             stripeSdk: sdk,
-            requests: sdk.customerSheetRequests
+            requests: sdk.customerSheetRequests,
+            apiClient: .shared
         )
 
         let task = Task { try await adapter.fetchPaymentMethods() }
@@ -63,7 +65,8 @@ final class ReactNativeCustomerAdapterTests: XCTestCase {
             ephemeralKeySecret: "ek_test",
             setupIntentClientSecret: nil,
             stripeSdk: sdk,
-            requests: sdk.customerSheetRequests
+            requests: sdk.customerSheetRequests,
+            apiClient: .shared
         )
 
         let task = Task { try await adapter.fetchPaymentMethods() }

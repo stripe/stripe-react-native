@@ -67,6 +67,7 @@ final class CustomerSheetRequestRegistryTests: XCTestCase {
                         "customerEphemeralKeySecret": "ek_test",
                     ],
                     customerAdapterOverrides: [:],
+                    client: nil,
                     resolver: { _ in },
                     rejecter: { _, _, _ in }
                 )
@@ -87,6 +88,7 @@ final class CustomerSheetRequestRegistryTests: XCTestCase {
                         "customerEphemeralKeySecret": "ek_test",
                     ],
                     customerAdapterOverrides: [:],
+                    client: nil,
                     resolver: { _ in },
                     rejecter: { _, _, _ in }
                 )
@@ -110,6 +112,7 @@ final class CustomerSheetRequestRegistryTests: XCTestCase {
                 "customerEphemeralKeySecret": "ek_test",
             ],
             customerAdapterOverrides: [:],
+            client: nil,
             resolver: { _ in },
             rejecter: { _, _, _ in }
         )
@@ -118,6 +121,7 @@ final class CustomerSheetRequestRegistryTests: XCTestCase {
         sdk.initCustomerSheet(
             params: [:],
             customerAdapterOverrides: [:],
+            client: nil,
             resolver: { initError = ($0 as? NSDictionary)?["error"] as? NSDictionary },
             rejecter: { _, _, _ in }
         )

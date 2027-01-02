@@ -297,12 +297,14 @@ RCT_EXPORT_METHOD(completeCheckoutServerUpdate:(nonnull NSString *)controllerId
 
 RCT_EXPORT_METHOD(initCustomerSheet:(nonnull NSDictionary *)params
           customerAdapterOverrides:(nonnull NSDictionary *)customerAdapterOverrides
+                            client:(nullable NSDictionary *)client
                            resolve:(nonnull RCTPromiseResolveBlock)resolve
                             reject:(nonnull RCTPromiseRejectBlock)reject)
 {
   dispatch_async(dispatch_get_main_queue(), ^{
     [StripePaymentsSdkImpl.shared initCustomerSheet:params
                    customerAdapterOverrides:customerAdapterOverrides
+                                     client:client
                                    resolver:resolve
                                    rejecter:reject];
   });

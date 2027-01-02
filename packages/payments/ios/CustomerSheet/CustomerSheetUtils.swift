@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import StripePayments
 @_spi(ReactNativeSDK) import StripePaymentSheet
 
 class CustomerSheetUtils {
@@ -73,7 +74,8 @@ class CustomerSheetUtils {
         setupIntentClientSecret: String?,
         customerAdapter: NSDictionary,
         stripeSdk: StripeSdkImpl,
-        requests: CustomerSheetJsRequests
+        requests: CustomerSheetJsRequests,
+        apiClient: STPAPIClient
     ) -> StripeCustomerAdapter {
         if customerAdapter.count > 0 {
             return buildCustomerAdapterOverride(
@@ -82,7 +84,8 @@ class CustomerSheetUtils {
                 ephemeralKeySecret: ephemeralKeySecret,
                 setupIntentClientSecret: setupIntentClientSecret,
                 stripeSdk: stripeSdk,
-                requests: requests
+                requests: requests,
+                apiClient: apiClient
             )
         }
 
@@ -93,14 +96,16 @@ class CustomerSheetUtils {
                 },
                 setupIntentClientSecretProvider: {
                     return setupIntentClientSecret
-                }
+                },
+                apiClient: apiClient
             )
         }
 
         return StripeCustomerAdapter(
             customerEphemeralKeyProvider: {
                 return CustomerEphemeralKey(customerId: customerId, ephemeralKeySecret: ephemeralKeySecret)
-            }
+            },
+            apiClient: apiClient
         )
     }
 
@@ -110,7 +115,8 @@ class CustomerSheetUtils {
         ephemeralKeySecret: String,
         setupIntentClientSecret: String?,
         stripeSdk: StripeSdkImpl,
-        requests: CustomerSheetJsRequests
+        requests: CustomerSheetJsRequests,
+        apiClient: STPAPIClient
     ) -> StripeCustomerAdapter {
         return ReactNativeCustomerAdapter(
             fetchPaymentMethods: customerAdapter["fetchPaymentMethods"] as? Bool ?? false,
@@ -123,7 +129,8 @@ class CustomerSheetUtils {
             ephemeralKeySecret: ephemeralKeySecret,
             setupIntentClientSecret: setupIntentClientSecret,
             stripeSdk: stripeSdk,
-            requests: requests
+            requests: requests,
+            apiClient: apiClient
         )
     }
 

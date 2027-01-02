@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import StripePayments
 @_spi(ReactNativeSDK) import StripePaymentSheet
 
 class ReactNativeCustomerAdapter: StripeCustomerAdapter {
@@ -29,7 +30,8 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
         ephemeralKeySecret: String,
         setupIntentClientSecret: String?,
         stripeSdk: StripeSdkImpl,
-        requests: CustomerSheetJsRequests
+        requests: CustomerSheetJsRequests,
+        apiClient: STPAPIClient
     ) {
         self.overridesFetchPaymentMethods = fetchPaymentMethods
         self.overridesAttachPaymentMethod = attachPaymentMethod
@@ -47,13 +49,15 @@ class ReactNativeCustomerAdapter: StripeCustomerAdapter {
                 },
                 setupIntentClientSecretProvider: {
                     return setupIntentClientSecret
-                }
+                },
+                apiClient: apiClient
             )
         } else {
             super.init(
                 customerEphemeralKeyProvider: {
                     return CustomerEphemeralKey(customerId: customerId, ephemeralKeySecret: ephemeralKeySecret)
-                }
+                },
+                apiClient: apiClient
             )
         }
     }

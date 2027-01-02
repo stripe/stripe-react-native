@@ -95,7 +95,7 @@ class StripePaymentsModuleCustomerSheetTest {
   fun failedInitAfterAGoodOneKeepsTheOldSheetAndItsRequests() = runTest {
     runWithInstalledClient { module, _, _ ->
       val first = FakePromise()
-      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), first)
+      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), null, first)
       shadowOf(Looper.getMainLooper()).idle()
       val firstResult = first.resolveCalls.awaitItem().value as ReadableMap
       assertThat(firstResult.hasKey("error")).isFalse()
@@ -116,6 +116,7 @@ class StripePaymentsModuleCustomerSheetTest {
           JavaOnlyMap.of("paymentMethodTypes", readableArrayOf("card")),
         ),
         JavaOnlyMap(),
+        null,
         failed,
       )
       shadowOf(Looper.getMainLooper()).idle()
@@ -149,10 +150,27 @@ class StripePaymentsModuleCustomerSheetTest {
   }
 
   @Test
+  fun anotherClientOnTheEphemeralKeyPathResolvesClientMismatchAndKeepsTheOldSheet() = runTest {
+    assertMismatchKeepsTheOldSheet(goodInitParams())
+  }
+
+  @Test
+  fun anotherClientOnTheCustomerSessionPathResolvesClientMismatchAndKeepsTheOldSheet() = runTest {
+    assertMismatchKeepsTheOldSheet(
+      JavaOnlyMap.of(
+        "merchantDisplayName",
+        "Customer Sheet present test",
+        "intentConfiguration",
+        JavaOnlyMap.of("paymentMethodTypes", readableArrayOf("card")),
+      ),
+    )
+  }
+
+  @Test
   fun successfulReinitFailsTheOldSheetsOpenRequests() = runTest {
     runWithInstalledClient { module, _, _ ->
       val first = FakePromise()
-      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), first)
+      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), null, first)
       shadowOf(Looper.getMainLooper()).idle()
       first.resolveCalls.awaitItem()
       first.ensureAllEventsConsumed()
@@ -162,7 +180,7 @@ class StripePaymentsModuleCustomerSheetTest {
       val waiter = manager.customerSheetRequests.begin("req_old")
 
       val second = FakePromise()
-      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), second)
+      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), null, second)
       shadowOf(Looper.getMainLooper()).idle()
       val secondResult = second.resolveCalls.awaitItem().value as ReadableMap
       assertThat(secondResult.hasKey("error")).isFalse()
@@ -179,7 +197,7 @@ class StripePaymentsModuleCustomerSheetTest {
   fun invalidateBeforePostedPresentSettlesDestroyed() = runTest {
     runWithInstalledClient { module, _, _ ->
       val init = FakePromise()
-      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), init)
+      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), null, init)
       shadowOf(Looper.getMainLooper()).idle()
       init.resolveCalls.awaitItem()
       init.ensureAllEventsConsumed()
@@ -290,7 +308,7 @@ class StripePaymentsModuleCustomerSheetTest {
   fun presentRightAfterInitializeUsesTheNewManager() = runTest {
     runWithInstalledClient { module, _, _ ->
       val init = FakePromise()
-      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), init)
+      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), null, init)
       assertThat(ReflectionHelpers.getField<CustomerSheetManager?>(module, "customerSheetManager"))
         .isNull()
 
@@ -377,6 +395,56 @@ class StripePaymentsModuleCustomerSheetTest {
       )
     constructor.isAccessible = true
     return constructor.newInstance(null)
+  }
+
+  private suspend fun assertMismatchKeepsTheOldSheet(params: ReadableMap) {
+    runWithInstalledClient { module, _, _ ->
+      val first = FakePromise()
+      module.initCustomerSheet(params, JavaOnlyMap(), null, first)
+      shadowOf(Looper.getMainLooper()).idle()
+      val firstResult = first.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(firstResult.hasKey("error")).isFalse()
+      first.ensureAllEventsConsumed()
+
+      val manager =
+        checkNotNull(ReflectionHelpers.getField<CustomerSheetManager?>(module, "customerSheetManager"))
+      val waiter = manager.customerSheetRequests.begin("req_mismatch")
+
+      val failed = FakePromise()
+      module.initCustomerSheet(
+        params,
+        JavaOnlyMap(),
+        JavaOnlyMap.of("publishableKey", "pk_test_customer_sheet_other"),
+        failed,
+      )
+      shadowOf(Looper.getMainLooper()).idle()
+      val failedResult = failed.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(failedResult.getMap("error")?.getString("code")).isEqualTo("Failed")
+      assertThat(failedResult.getMap("error")?.getString("stripeErrorCode")).isEqualTo("client_mismatch")
+      failed.ensureAllEventsConsumed()
+
+      assertThat(ReflectionHelpers.getField<CustomerSheetManager?>(module, "customerSheetManager"))
+        .isSameInstanceAs(manager)
+      assertThat(waiter.isCompleted).isFalse()
+
+      val answer = FakePromise()
+      module.customerSheetRequestCallback(
+        JavaOnlyMap.of("requestId", "req_mismatch", "clientSecret", "seti_kept"),
+        answer,
+      )
+      val answerResult = answer.resolveCalls.awaitItem().value as ReadableMap
+      assertThat(answerResult.hasKey("error")).isFalse()
+      answer.ensureAllEventsConsumed()
+      assertThat(waiter.isCompleted).isTrue()
+
+      val sheet = mock(CustomerSheet::class.java)
+      ReflectionHelpers.setField(manager, "customerSheet", sheet)
+      val present = FakePromise()
+      module.presentCustomerSheet(JavaOnlyMap(), present)
+      shadowOf(Looper.getMainLooper()).idle()
+      present.ensureAllEventsConsumed()
+      org.mockito.Mockito.verify(sheet).present()
+    }
   }
 
   private fun goodInitParams() =

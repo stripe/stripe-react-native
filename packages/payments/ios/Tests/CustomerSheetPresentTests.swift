@@ -205,6 +205,7 @@ final class CustomerSheetPresentTests: XCTestCase {
         sdk.initCustomerSheet(
             params: [:],
             customerAdapterOverrides: [:],
+            client: nil,
             resolver: { initError = ($0 as? NSDictionary)?["error"] as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -233,6 +234,7 @@ final class CustomerSheetPresentTests: XCTestCase {
                 "customerEphemeralKeySecret": "ek_test",
             ],
             customerAdapterOverrides: [:],
+            client: nil,
             resolver: { initError = ($0 as? NSDictionary)?["error"] as? NSDictionary },
             rejecter: { _, _, _ in }
         )

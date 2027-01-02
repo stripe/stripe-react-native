@@ -133,7 +133,8 @@ extension BridgeRunners {
             ephemeralKeySecret: "ek_test_bridge_contracts",
             setupIntentClientSecret: nil,
             stripeSdk: sdk,
-            requests: sdk.customerSheetRequests
+            requests: sdk.customerSheetRequests,
+            apiClient: .shared
         )
         let calls: [(name: String, run: () async throws -> Void)] = [
             ("attach", { try await adapter.attachPaymentMethod("pm_bridge_contracts") }),
@@ -248,11 +249,18 @@ extension BridgeRunners {
     ]
 
     private static func initCustomerSheet(_ fixture: BridgeFixture) throws -> BridgeObservation {
+        try withFailingStripeAPI {
+            try initCustomerSheetWithFailingAPI(fixture)
+        }
+    }
+
+    private static func initCustomerSheetWithFailingAPI(_ fixture: BridgeFixture) throws -> BridgeObservation {
         let sdk = StripeReactNativePayments.StripeSdkImpl()
         let resolution = Resolution()
         sdk.initCustomerSheet(
             params: try require(fixture.dictionary("params"), "params"),
             customerAdapterOverrides: try require(fixture.dictionary("customerAdapterOverrides"), "customerAdapterOverrides"),
+            client: fixture.dictionary("client"),
             resolver: resolution.resolve,
             rejecter: resolution.reject
         )

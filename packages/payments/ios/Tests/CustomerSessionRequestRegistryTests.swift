@@ -234,6 +234,7 @@ final class CustomerSessionRequestRegistryTests: XCTestCase {
         var calls = 0
         sdk.initCustomerSheet(
             params: ["intentConfiguration": [:]], customerAdapterOverrides: [:],
+            client: nil,
             resolver: { value in
                 calls += 1
                 XCTAssertNil((value as? NSDictionary)?["error"])
