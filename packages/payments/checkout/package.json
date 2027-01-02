@@ -1,0 +1,6 @@
+{
+  "main": "../lib/commonjs/checkout/index.js",
+  "module": "../lib/module/checkout/index.js",
+  "types": "../checkout.d.ts",
+  "react-native": "../src/checkout/index.ts"
+}

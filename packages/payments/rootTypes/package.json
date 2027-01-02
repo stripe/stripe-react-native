@@ -1,0 +1,6 @@
+{
+  "main": "../lib/commonjs/rootTypes.js",
+  "module": "../lib/module/rootTypes.js",
+  "types": "../rootTypes.d.ts",
+  "react-native": "../src/rootTypes.ts"
+}
