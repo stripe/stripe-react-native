@@ -189,6 +189,9 @@ describe('EmbeddedComponent inline', () => {
       '#component=notification-banner'
     );
     expect(mockWebViewProps.source.uri).toContain('&mobileInline=true');
+    expect(mockHostProps.injectedObjectScript).toBe(
+      mockWebViewProps.injectedJavaScriptBeforeContentLoaded
+    );
   });
 
   it('passes sheetChanged to the native host, dismissible unless it says otherwise', async () => {

@@ -46,6 +46,24 @@ jest.mock('react-native-webview', () => {
   };
 });
 
+let mockHoldDocumentStart = false;
+
+jest.mock('../../specs/NativeConnectContentInsetView', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: function NativeConnectContentInsetView(props: any) {
+      React.useEffect(() => {
+        if (!mockHoldDocumentStart) {
+          props.onDocumentStartReady?.({ nativeEvent: { ready: true } });
+        }
+      });
+      return React.createElement(View, props, props.children);
+    },
+  };
+});
+
 jest.mock('../../specs/NativeStripeSdkModule', () =>
   mockCreateNativeStripeSdkMock({
     collectBankAccountToken: jest.fn(),
@@ -98,6 +116,7 @@ describe('EmbeddedComponent', () => {
     mockWebViewProps = undefined;
     mockLoadWebView = false;
     mockWebViewProps = undefined;
+    mockHoldDocumentStart = false;
     connectInstance = loadConnectAndInitialize(mockInitParams);
   });
 
@@ -1259,6 +1278,39 @@ describe('EmbeddedComponent', () => {
         mockWebViewVersion = undefined;
       }
     };
+
+    it('holds the Android Connect page until the native view can inject the init script', async () => {
+      const previousPlatform = Platform.OS;
+      Platform.OS = 'android' as any;
+      mockLoadWebView = true;
+      mockHoldDocumentStart = true;
+      try {
+        const { UNSAFE_root } = renderComponent();
+        await waitFor(() => expect(mockWebViewProps).toBeDefined());
+
+        expect(mockWebViewProps.source).toEqual({ html: '' });
+
+        const inset = UNSAFE_root.findAll(
+          (node: any) => node.props.onDocumentStartReady
+        )[0];
+        expect(inset.props.injectedObjectScript).toBe(
+          mockWebViewProps.injectedJavaScriptBeforeContentLoaded
+        );
+        expect(inset.props.connectJsOrigin).toBe(
+          'https://connect-js.stripe.com'
+        );
+
+        await act(async () => {
+          inset.props.onDocumentStartReady({ nativeEvent: { ready: true } });
+        });
+
+        expect(mockWebViewProps.source.uri).toContain(
+          '/v1.0/react_native_webview.html'
+        );
+      } finally {
+        Platform.OS = previousPlatform;
+      }
+    });
 
     it('defines injectedObjectJson in a script', async () => {
       // A value that react-native-webview's injectedJavaScriptObject corrupts.

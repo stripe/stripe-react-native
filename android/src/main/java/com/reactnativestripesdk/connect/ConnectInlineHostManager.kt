@@ -38,6 +38,14 @@ class ConnectInlineHostManager :
     view.connectJsOrigin = value
   }
 
+  @ReactProp(name = "injectedObjectScript")
+  override fun setInjectedObjectScript(
+    view: ConnectInlineHostView,
+    value: String?,
+  ) {
+    view.injectedObjectScript = value
+  }
+
   // Only iOS reinstalls its message filter when react-native-webview resets its scripts.
   @ReactProp(name = "scriptsRevision")
   override fun setScriptsRevision(

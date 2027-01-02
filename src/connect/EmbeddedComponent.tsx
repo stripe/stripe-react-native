@@ -499,7 +499,14 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
   const hostRef =
     useRef<React.ElementRef<typeof NativeConnectInlineHost>>(null);
   // Inline components load only once the native host has attached, so it sees their first window.
-  const loadsComponentPage = !inline || inlineHostState === 'attached';
+  // Android full-screen pages wait until the content inset view has registered the init script:
+  // Fabric applies the web view source before inserting it, so loading immediately would race.
+  const [androidDocumentStartReady, setAndroidDocumentStartReady] = useState(
+    Platform.OS !== 'android'
+  );
+  const loadsComponentPage =
+    (!inline || inlineHostState === 'attached') &&
+    (inline || androidDocumentStartReady);
 
   const source = useMemo(
     () => (loadsComponentPage ? { uri: connectURL } : { html: '' }),
@@ -1209,13 +1216,22 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       setContentInsetTop(event.nativeEvent.top),
     []
   );
+  const onDocumentStartReady = useCallback(
+    (event: { nativeEvent: { ready: boolean } }) => {
+      if (event.nativeEvent.ready) setAndroidDocumentStartReady(true);
+    },
+    []
+  );
 
   // The same container in both states, so the spinner isn't remounted when the web view arrives.
   if (!inline && !WebViewComponent) {
     return (
       <NativeConnectContentInsetView
         style={[styles.fill, { backgroundColor }]}
+        connectJsOrigin={BASE_URL}
+        injectedObjectScript={injectedObjectScript}
         onContentInsetChange={onContentInsetChange}
+        onDocumentStartReady={onDocumentStartReady}
       >
         {null}
         {loadingIndicator}
@@ -1279,7 +1295,10 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
     return (
       <NativeConnectContentInsetView
         style={[styles.fill, { backgroundColor }]}
+        connectJsOrigin={BASE_URL}
+        injectedObjectScript={injectedObjectScript}
         onContentInsetChange={onContentInsetChange}
+        onDocumentStartReady={onDocumentStartReady}
       >
         {webView}
         {loadingIndicator}
@@ -1292,6 +1311,7 @@ export function EmbeddedComponent(props: EmbeddedComponentProps) {
       ref={hostRef}
       style={inlineContainerStyle}
       connectJsOrigin={BASE_URL}
+      injectedObjectScript={injectedObjectScript}
       scriptsRevision={scriptsRevision(injectedObjectScript)}
       sheetBackgroundColor={backgroundColor}
       onAttach={onInlineHostAttach}

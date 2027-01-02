@@ -126,6 +126,21 @@ describe('buildInjectedObjectScript', () => {
     ).toMatchObject({ writable: false, configurable: false });
   });
 
+  it('is harmless when a document-start copy and the later fallback both run', () => {
+    const injected = initObject({ fontFamily: '"Courier New", monospace' });
+    const script = buildInjectedObjectScript(injected, AUTH);
+    const { page, errors } = runInPage([
+      script,
+      androidBeforeContentLoaded(script),
+    ]);
+
+    expect(errors).toEqual([]);
+    expect(readInjectedObject(page)).toEqual(injected);
+    expect(
+      Object.getOwnPropertyDescriptor(page[BRIDGE], 'injectedObjectJson')
+    ).toMatchObject({ writable: false, configurable: false });
+  });
+
   it('keeps the first definition when it runs twice in one page', () => {
     const first = initObject({ fontFamily: '"First", serif' });
     const second = initObject({ fontFamily: '"Second", serif' });

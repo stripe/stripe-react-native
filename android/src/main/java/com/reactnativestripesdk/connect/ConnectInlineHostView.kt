@@ -28,6 +28,11 @@ class ConnectInlineHostView(
   private val reactContext: ThemedReactContext,
 ) : ReactViewGroup(reactContext) {
   var connectJsOrigin: String? = null
+  var injectedObjectScript: String? = null
+    set(value) {
+      field = value
+      webView?.let { installDocumentStartScript(it) }
+    }
   var sheetBackgroundColor: Int? = null
 
   private class Sheet(
@@ -36,6 +41,8 @@ class ConnectInlineHostView(
   )
 
   private var webView: WebView? = null
+  private var documentStartHandler: Any? = null
+  private var installedScript: String? = null
   private var chromeClient: ConnectInlineChromeClient? = null
   private var didReportAttach = false
   private var didFailToAttach = false
@@ -63,11 +70,17 @@ class ConnectInlineHostView(
 
   override fun onViewAdded(child: View) {
     super.onViewAdded(child)
+    // Inline pages stay on about:blank until attach, so a posted attach is still before the Connect URL loads.
+    // Register the init script as soon as the web view is here, including if attach already ran.
+    findWebView(this)?.let { installDocumentStartScript(it) }
     post { ensureAttached() }
   }
 
-  fun detach() {
+  internal fun detach() {
     isDetached = true
+    ConnectDocumentStartScript.remove(documentStartHandler)
+    documentStartHandler = null
+    installedScript = null
     resetSheets()
   }
 
@@ -94,9 +107,19 @@ class ConnectInlineHostView(
       webView = found
       chromeClient = null
     }
+    installDocumentStartScript(found)
     // react-native-webview replaces its client when some props change, so this runs before every draw.
     if (!isChromeClientWrapped(found) && !wrapChromeClient(found)) return failToAttach()
     reportAttach(true)
+  }
+
+  private fun installDocumentStartScript(target: WebView) {
+    val origin = connectJsOrigin ?: return
+    val script = injectedObjectScript ?: return
+    if (target === webView && script == installedScript && documentStartHandler != null) return
+    documentStartHandler?.let { ConnectDocumentStartScript.remove(it) }
+    documentStartHandler = ConnectDocumentStartScript.install(target, script, origin)
+    installedScript = script
   }
 
   private fun failToAttach() {
