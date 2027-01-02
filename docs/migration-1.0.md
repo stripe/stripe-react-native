@@ -382,6 +382,108 @@ if (selected.status === 'selected') {
 await controller.destroy();
 ```
 
+### Headless calls
+
+Old: `confirmPayment`, `confirmSetupIntent`, `handleNextAction`, `handleNextActionForSetup`, `retrievePaymentIntent`, `retrieveSetupIntent`, `createPaymentMethod`, and `createTokenForCVCUpdate` from `@stripe/stripe-react-native`. A failed call resolves `{ error }`. The matching hooks are `useConfirmPayment` and `useConfirmSetupIntent`. `useStripe()` also returns these functions.
+
+New: the same names from `@stripe/react-native-payments`. Each function takes a `StripeClient` first. A failure throws `StripeError`. `retrievePaymentIntent`, `retrieveSetupIntent`, `createPaymentMethod`, and `createTokenForCVCUpdate` run on the client passed in. On Android, `confirmPayment`, `confirmSetupIntent`, `handleNextAction`, and `handleNextActionForSetup` also run on the client passed in. On iOS those four calls use the installed client; a client that differs from the installed one fails with `stripeErrorCode: 'client_mismatch'`. Matching hooks are `useConfirmPayment`, `useConfirmSetupIntent`, `useHandleNextAction`, `useHandleNextActionForSetup`, `useCreatePaymentMethod`, and `useCreateTokenForCVCUpdate`. Each hook takes `{ client }` or uses `StripeClientProvider`, and returns `status` (`idle`, `loading`, or `error`) and `error`. Apps that used `useStripe()` import these functions, or the hooks, instead.
+
+```tsx
+import {
+  createStripeClient,
+  installStripeClient,
+} from '@stripe/react-native-core';
+import { confirmPayment } from '@stripe/react-native-payments';
+
+const client = createStripeClient({ publishableKey: 'pk_...' });
+await installStripeClient(client);
+
+const paymentIntent = await confirmPayment(client, 'pi_..._secret_...', {
+  paymentMethodType: 'Card',
+});
+```
+
+`@stripe/stripe-react-native` still exposes the old functions, which resolve `{ error }`, until an app switches imports.
+
+### Card entry
+
+Old: `CardField`, `CardForm`, and `AuBECSDebitForm` from `@stripe/stripe-react-native`. They use the installed client after `initStripe` or `StripeProvider`.
+
+New: the same components from `@stripe/react-native-payments`. They take no `client` prop. `CardField` and `CardForm` look up the card number and check whether to offer a choice of card network on the installed client, so pay with that same client. Install a client before you mount them: on Android the app crashes if no client was ever installed. `AuBECSDebitForm` makes no network request. After `CardField` or `CardForm` is complete, call `createPaymentMethod` or `confirmPayment` with `paymentMethodType: 'Card'`. After `AuBECSDebitForm` is complete, pass the `onComplete` value as `paymentMethodData.formDetails` with `paymentMethodType: 'AuBecsDebit'`. Check that every field is non-empty first: on iOS `onComplete` also fires when the form becomes incomplete.
+
+```tsx
+import { CardField } from '@stripe/react-native-payments';
+
+function CardEntry() {
+  return (
+    <CardField
+      postalCodeEnabled={false}
+      style={{ height: 50 }}
+    />
+  );
+}
+```
+
+`@stripe/stripe-react-native` still exports `CardField`, `CardForm`, and `AuBECSDebitForm` until an app switches imports.
+
+### Address Sheet
+
+Old: `AddressSheet` from `@stripe/stripe-react-native`. It uses the installed client. `onError` receives the root package error shape.
+
+New: `AddressSheet` from `@stripe/react-native-payments`, with the same props plus optional `client`. Without `client`, the sheet uses the client from `StripeClientProvider`. Without either, it uses the installed client. On iOS the sheet runs on that client. On Android it uses that client's publishable key and ignores `stripeAccountId`. `onError` receives `StripeError`. Set `visible` back to `false` in both `onSubmit` and `onError`.
+
+```tsx
+import { useState } from 'react';
+import { AddressSheet } from '@stripe/react-native-payments';
+
+function AddressForm() {
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <AddressSheet
+      visible={visible}
+      onSubmit={() => {
+        setVisible(false);
+      }}
+      onError={(error) => {
+        setVisible(false);
+        if (error.code !== 'Canceled') {
+          console.error(error.message);
+        }
+      }}
+    />
+  );
+}
+```
+
+`@stripe/stripe-react-native` still exports `AddressSheet` until an app switches imports.
+
+### Payment Method Messaging
+
+Old: `PaymentMethodMessagingElement` from `@stripe/stripe-react-native`, with `configuration` and `onStateChange`. This API is Preview.
+
+New: `createPaymentMethodMessaging(client, options)`, `usePaymentMethodMessaging({ client?, enabled?, getConfiguration })`, and `PaymentMethodMessagingElement` from `@stripe/react-native-payments`. The view takes `element` and optional `appearance`. Creating a controller does not install the client. On iOS the element runs on the client passed in, even when nothing is installed. On Android, install that client first; a client that differs from the installed one fails with `stripeErrorCode: 'client_mismatch'`. Mount `PaymentMethodMessagingElement` with the controller or the hook result: native loads messaging only while that element is mounted. `usePaymentMethodMessaging` reports `status` of `idle`, `loading`, `loaded`, `no_content`, or `error`. It has no `configurationKey`. Call `reload` after the amount or currency changes. This API is Preview.
+
+```tsx
+import {
+  PaymentMethodMessagingElement,
+  usePaymentMethodMessaging,
+} from '@stripe/react-native-payments';
+
+function Messaging() {
+  const messaging = usePaymentMethodMessaging({
+    getConfiguration: async () => ({
+      amount: 1099,
+      currency: 'usd',
+    }),
+  });
+
+  return <PaymentMethodMessagingElement element={messaging} />;
+}
+```
+
+`@stripe/stripe-react-native` still exports `PaymentMethodMessagingElement` with `configuration` until an app switches imports.
+
 ### `setReturnUrlSchemeOnAndroid`
 
 Old: `setReturnUrlSchemeOnAndroid: true` with `urlScheme` on `initStripe`. In 0.88 that made Android confirm send `urlScheme://safepay`.
