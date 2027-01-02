@@ -114,8 +114,6 @@ repositories {
 
 def coreProject = rootProject.subprojects.find { it.path == ':stripe_react-native-core' }
 def paymentsProject = rootProject.subprojects.find { it.path == ':stripe_react-native-payments' }
-def stripeProject = rootProject.subprojects.find { it.path == ':stripe_stripe-react-native' }
-
 dependencies {
   implementation "com.facebook.react:react-native:+"
   if (coreProject != null) {
@@ -123,11 +121,6 @@ dependencies {
   }
   if (paymentsProject != null) {
     implementation paymentsProject
-  }
-  // bindInstalledClient still lives on root StripeSdk. compileOnly keeps the
-  // crypto SDK out of apps that do not install this package.
-  if (stripeProject != null) {
-    compileOnly stripeProject
   }
   api "com.stripe:crypto-onramp:$stripeVersion"
   implementation "com.stripe:stripe-android:${stripeVersion}"

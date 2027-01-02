@@ -643,11 +643,15 @@ function checkoutAndVerticalAdapters(): typeof adapters {
       await stripe.isCardInWallet(toJs(params));
       return { mock: native.isCardInWallet, args: [params] };
     },
-    'OnrampSdk.configureOnramp': onrampCall(
-      (hook, { config }) => hook.configure(toJs(config)),
-      'configureOnramp',
-      ['config']
-    ),
+    'OnrampSdk.configureOnramp': async ({ config, client }) => {
+      if (client !== undefined) {
+        await NativeOnrampSdk!.configureOnramp(toJs(config), client);
+        return { mock: onramp.configureOnramp, args: [config, client] };
+      }
+      const { result } = renderHook(() => useOnramp());
+      await result.current.configure(toJs(config));
+      return { mock: onramp.configureOnramp, args: [config, null] };
+    },
     'OnrampSdk.registerLinkUser': onrampCall(
       (hook, { info }) => hook.registerLinkUser(toJs(info)),
       'registerLinkUser',
@@ -971,7 +975,7 @@ it('reports a native call whose argument count differs from the spec', () => {
   const createToken = jest.fn();
   createToken();
   const configureOnramp = jest.fn();
-  configureOnramp({});
+  configureOnramp({}, null);
   expect(arityMismatches('StripeSdk', { createToken })).toEqual([
     'StripeSdk.createToken called with 0 arguments; the spec declares 1',
   ]);

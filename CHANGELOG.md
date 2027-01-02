@@ -10,7 +10,8 @@
 * [Removed] `initStripe` and `StripeProvider` are removed; create a client with `createStripeClient` and mount `StripeClientProvider` from `@stripe/react-native-core`, and set `threeDSecure` and `advancedFraudSignalsEnabled` on the root provider or with `configureStripe`.
 * [Removed] `InitStripeParams` and `InitialiseParams` are no longer exported from `@stripe/stripe-react-native`.
 * [Removed] `setReturnUrlSchemeOnAndroid` is removed, so Android confirm no longer sends `urlScheme://safepay` and, unless the app passes `returnURL`, sends no return URL and opens the payment page in the browser instead of inside the app.
-* [Changed] `OnrampSdk.configureOnramp` on Android fails with `stripeErrorCode: 'client_mismatch'` when the installed client has a `stripeAccountId`.
+* [Added] `@stripe/react-native-onramp` exports `createOnramp`, `StripeOnrampProvider`, `useOnramp`, and the Link sign-in and account calls. `createOnramp` runs on the client you pass. On iOS, `authenticateUserWithToken` uses the installed client.
+* [Changed] `OnrampSdk.configureOnramp` on Android uses the client passed in. It fails with `stripeErrorCode: 'client_mismatch'` when that client has a `stripeAccountId`, because the native configuration takes a publishable key and no account.
 * [Changed] `@stripe/stripe-react-native` and `@stripe/react-native-payments` allow only one Payment Sheet, Flow Controller, Customer Sheet, or Embedded Payment Element to be live at a time, and a second one fails until the first is dismissed or unmounted.
 
 **Changes**

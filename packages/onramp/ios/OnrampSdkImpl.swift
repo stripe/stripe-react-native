@@ -24,6 +24,8 @@ public class OnrampSdkImpl: NSObject {
 
     var cryptoOnrampCoordinator: CryptoOnrampCoordinating?
     var cryptoOnrampCheckoutClientSecretContinuation: CheckedContinuation<String, Error>?
+    var sessionPublishableKey: String?
+    var sessionStripeAccountId: String?
 
     private var onrampAdditionalSDKVersions: [SDKVersion] {
         guard let version = STPAPIClient.shared.appInfo?.version, !version.isEmpty else {
@@ -33,13 +35,14 @@ public class OnrampSdkImpl: NSObject {
         return [SDKVersion(name: "stripe-react-native", version: version)]
     }
 
-    @objc(configureOnramp:resolver:rejecter:)
+    @objc(configureOnramp:client:resolver:rejecter:)
     public func configureOnramp(
         config: NSDictionary,
+        client: NSDictionary?,
         resolver resolve: @escaping RCTPromiseResolveBlock,
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
-        guard isPublishableKeyAvailable(resolve) else {
+        guard let apiClient = apiClientForOnramp(client, resolve: resolve) else {
             return
         }
 
@@ -48,6 +51,7 @@ public class OnrampSdkImpl: NSObject {
         Task {
             do {
                 cryptoOnrampCoordinator = try await CryptoOnrampCoordinator.create(
+                    apiClient: apiClient,
                     appearance: configuration.appearance,
                     cryptoCustomerID: configuration.cryptoCustomerId,
                     additionalSDKVersions: onrampAdditionalSDKVersions,
@@ -60,6 +64,17 @@ public class OnrampSdkImpl: NSObject {
                 resolve(["error": errorResult["error"]!])
             }
         }
+    }
+
+    @objc(destroyOnramp:rejecter:)
+    public func destroyOnramp(
+        resolver resolve: @escaping RCTPromiseResolveBlock,
+        rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        cryptoOnrampCoordinator = nil
+        sessionPublishableKey = nil
+        sessionStripeAccountId = nil
+        resolve([:])
     }
 
     @objc(hasLinkAccount:resolver:rejecter:)
@@ -116,6 +131,11 @@ public class OnrampSdkImpl: NSObject {
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
         guard isPublishableKeyAvailable(resolve), let coordinator = requireOnrampCoordinator(resolve) else {
+            return
+        }
+
+        if let mismatch = authenticateUserWithTokenMismatch() {
+            resolve(Errors.createClientMismatchError(mismatch))
             return
         }
 
@@ -752,12 +772,62 @@ public class OnrampSdkImpl: NSObject {
     /// - Parameter resolve: The resolve block that is called with an error if no `publishableKey` is found.
     /// - Returns: `true` if a `publishableKey` was found. `false` otherwise.
     private func isPublishableKeyAvailable(_ resolve: @escaping RCTPromiseResolveBlock) -> Bool {
+        if cryptoOnrampCoordinator != nil {
+            return true
+        }
         if STPAPIClient.shared.publishableKey == nil {
             resolve(["error": Errors.MISSING_INIT_ERROR["error"]!])
             return false
         } else {
             return true
         }
+    }
+
+    /// A passed client gets its own `STPAPIClient`. No client uses the installed one.
+    private func apiClientForOnramp(
+        _ client: NSDictionary?,
+        resolve: @escaping RCTPromiseResolveBlock
+    ) -> STPAPIClient? {
+        if let client {
+            guard let publishableKey = client["publishableKey"] as? String, !publishableKey.isEmpty else {
+                resolve(Errors.createError(ErrorType.Failed, "You must provide publishableKey"))
+                return nil
+            }
+            let stripeAccountId = (client["stripeAccountId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let apiClient = STPAPIClient(publishableKey: publishableKey)
+            apiClient.stripeAccount = stripeAccountId
+            apiClient.appInfo = STPAPIClient.shared.appInfo
+            sessionPublishableKey = publishableKey
+            sessionStripeAccountId = stripeAccountId
+            return apiClient
+        }
+        guard isPublishableKeyAvailable(resolve) else {
+            return nil
+        }
+        sessionPublishableKey = STPAPIClient.shared.publishableKey
+        sessionStripeAccountId = STPAPIClient.shared.stripeAccount
+        return .shared
+    }
+
+    /// `LinkAccountService.lookupLinkAuthToken` still uses the installed client.
+    private func authenticateUserWithTokenMismatch() -> ProcessClientGuard.ClientMismatch? {
+        guard let sessionKey = sessionPublishableKey else {
+            return nil
+        }
+        guard let process = StripeClientHolder.process else {
+            return ProcessClientGuard.ClientMismatch(
+                message: "authenticateUserWithToken on iOS can only use the installed Stripe client. "
+                    + "Nothing is installed. Use the root StripeClientProvider client for this call."
+            )
+        }
+        return ProcessClientGuard.mismatch(
+            surface: "authenticateUserWithToken",
+            call: ProcessClientGuard.CallClient(
+                publishableKey: sessionKey,
+                stripeAccountId: sessionStripeAccountId
+            ),
+            against: process
+        )
     }
 
     /// Returns the shared `CryptoOnrampCoordinating`, calling the resolve block with an error if CryptoOnramp has not yet been configured.

@@ -23,8 +23,8 @@ import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.bridge.WritableNativeMap
 import com.facebook.react.module.annotations.ReactModule
+import com.reactnativestripe.core.StripeClientHolder
 import com.reactnativestripe.onramp.NativeOnrampSdkModuleSpec
-import com.reactnativestripesdk.StripeSdkModule
 import com.reactnativestripesdk.utils.ErrorType
 import com.reactnativestripesdk.utils.createCanceledError
 import com.reactnativestripesdk.utils.createEmptyResult
@@ -128,7 +128,7 @@ class OnrampSdkModule(
     params: ReadableMap,
     promise: Promise,
   ) {
-    // Note: This method depends on `StripeSdkModule#initialise()` being called as well.
+    // Root `useOnramp` still initialises this module with the installed client.
     val publishableKey = getValOr(params, "publishableKey", null) as String
     reactNativeSdkVersion =
       params.getMap("appInfo")
@@ -148,9 +148,11 @@ class OnrampSdkModule(
     super.invalidate()
     reactApplicationContext.removeLifecycleEventListener(this)
     rnScope.cancel()
+    onrampCoordinator = null
+    onrampCallbacks = null
+    isOnrampConfigured = false
     UiThreadUtil.runOnUiThread {
       clearOnrampPresenter()
-      isOnrampConfigured = false
     }
   }
 
@@ -176,29 +178,10 @@ class OnrampSdkModule(
   @ReactMethod
   override fun configureOnramp(
     config: ReadableMap,
+    client: ReadableMap?,
     promise: Promise,
   ) {
-    if (!::publishableKey.isInitialized) {
-      promise.resolve(createMissingInitError())
-      return
-    }
-    // Onramp configure rewrites PaymentConfiguration without the installed account.
-    // Reject before that rewrite; this call does not compare per-call clients.
-    val installedAccount =
-      com.reactnativestripe.core.StripeClientHolder.installed().stripeAccountId
-    if (!installedAccount.isNullOrEmpty()) {
-      promise.resolve(
-        com.reactnativestripesdk.utils.mapError(
-          "Failed",
-          "Onramp on Android can only use the installed Stripe client. The installed client has stripeAccountId $installedAccount, and Onramp configure would replace it with a client that has none. Use a root StripeClientProvider client without a stripeAccountId.",
-          null,
-          null,
-          null,
-          "client_mismatch",
-        ),
-      )
-      return
-    }
+    val sessionKey = bindConfigureClient(client, promise) ?: return
 
     samsungPayAvailability =
       if (mapSamsungPayConfig(config.getMap("samsungPay")) == null) {
@@ -225,7 +208,12 @@ class OnrampSdkModule(
         .also { this.onrampCoordinator = it }
 
     launchOnramp(promise) { promise ->
-      val configuration = mapConfig(config, publishableKey, onrampAdditionalSdkVersions())
+      val configuration =
+        mapConfig(
+          config,
+          sessionKey,
+          onrampAdditionalSdkVersions(),
+        )
       val configureResult = coordinator.configure(configuration)
 
       withContext(Dispatchers.Main.immediate) {
@@ -239,6 +227,60 @@ class OnrampSdkModule(
         }
       }
     }
+  }
+
+  /** crypto-onramp 24.3.0 takes a publishable key and no account. */
+  private fun bindConfigureClient(
+    client: ReadableMap?,
+    promise: Promise,
+  ): String? {
+    if (client != null) {
+      val key = client.getString("publishableKey")
+      if (key.isNullOrEmpty()) {
+        promise.resolve(
+          com.reactnativestripesdk.utils.createError(
+            "Failed",
+            "You must provide publishableKey",
+          ),
+        )
+        return null
+      }
+    }
+    val passedKey = client?.getString("publishableKey")
+    val passedAccount =
+      client?.getString("stripeAccountId")?.takeIf { it.isNotEmpty() }
+    val sessionKey =
+      passedKey
+        ?: if (::publishableKey.isInitialized) {
+          publishableKey
+        } else {
+          StripeClientHolder.installed().publishableKey
+        }
+    if (sessionKey.isNullOrEmpty()) {
+      promise.resolve(createMissingInitError())
+      return null
+    }
+    val sessionAccount =
+      if (client != null) {
+        passedAccount
+      } else {
+        stripeAccountId ?: StripeClientHolder.installed().stripeAccountId
+      }
+    if (!sessionAccount.isNullOrEmpty()) {
+      promise.resolve(
+        com.reactnativestripesdk.utils.mapError(
+          "Failed",
+          "Onramp on Android uses a publishable key and cannot take a Stripe account. " +
+            "This client has stripeAccountId $sessionAccount. Use a client without a stripeAccountId.",
+          null,
+          null,
+          null,
+          "client_mismatch",
+        ),
+      )
+      return null
+    }
+    return sessionKey
   }
 
   private fun createOnrampCallbacks(): OnrampCallbacks =
@@ -291,6 +333,10 @@ class OnrampSdkModule(
   }
 
   private fun createOnrampPresenter(promise: Promise) {
+    if (onrampCoordinator == null) {
+      promise.resolve(createOnrampNotConfiguredError())
+      return
+    }
     isOnrampConfigured = true
     if (getOnrampPresenter(promise) != null) promise.resolveVoid()
   }
@@ -371,13 +417,25 @@ class OnrampSdkModule(
     }
   }
 
+  private val application: Application
+    get() = reactApplicationContext.applicationContext as Application
+
+  private fun paymentsModuleOrNull(): StripePaymentsModule? =
+    try {
+      reactApplicationContext.getNativeModule(StripePaymentsModule::class.java)
+    } catch (_: IllegalStateException) {
+      null
+    }
+
+  private fun preventActivityRecreation() {
+    paymentsModuleOrNull()?.resetActivityRecreationGuard()
+  }
+
   private fun withOnrampPresenter(
     promise: Promise,
     present: (OnrampCoordinator.Presenter) -> Unit,
   ) {
-    if (reactApplicationContext.hasActiveReactInstance()) {
-      reactApplicationContext.getNativeModule(StripeSdkModule::class.java)?.bindInstalledClient()
-    }
+    preventActivityRecreation()
     rnScope.launch {
       val presenter = getOnrampPresenter(promise) ?: return@launch
       if (presenterActivity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != true) {
@@ -916,6 +974,17 @@ class OnrampSdkModule(
       withContext(Dispatchers.Main) {
         handleAuthenticateUserWithTokenResult(result, promise)
       }
+    }
+  }
+
+  @ReactMethod
+  override fun destroyOnramp(promise: Promise) {
+    onrampCoordinator = null
+    onrampCallbacks = null
+    isOnrampConfigured = false
+    UiThreadUtil.runOnUiThread {
+      clearOnrampPresenter()
+      promise.resolve(null)
     }
   }
 

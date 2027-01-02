@@ -3,7 +3,11 @@ import type { UnsafeObject } from './utils';
 
 export interface Spec extends TurboModule {
   initialise(params: UnsafeObject<Object>): Promise<void>;
-  configureOnramp(config: UnsafeObject<Object>): Promise<Object>;
+  configureOnramp(
+    config: UnsafeObject<Object>,
+    client?: UnsafeObject<Object> | null
+  ): Promise<Object>;
+  destroyOnramp(): Promise<void>;
   isSamsungPaySupported(): Promise<boolean>;
   hasLinkAccount(email: string): Promise<Object>;
   registerLinkUser(info: UnsafeObject<Object>): Promise<Object>;

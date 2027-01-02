@@ -23,11 +23,17 @@ RCT_EXPORT_MODULE(OnrampSdk)
 }
 
 RCT_EXPORT_METHOD(configureOnramp:(nonnull NSDictionary *)config
+                          client:(NSDictionary *)client
                           resolve:(nonnull RCTPromiseResolveBlock)resolve
                            reject:(nonnull RCTPromiseRejectBlock)reject)
 {
-  NSLog(@"[OnrampSdk] configureOnramp called with config: %@", config);
-  [OnrampSdkImpl.shared configureOnramp:config resolver:resolve rejecter:reject];
+  [OnrampSdkImpl.shared configureOnramp:config client:client resolver:resolve rejecter:reject];
+}
+
+RCT_EXPORT_METHOD(destroyOnramp:(nonnull RCTPromiseResolveBlock)resolve
+                         reject:(nonnull RCTPromiseRejectBlock)reject)
+{
+  [OnrampSdkImpl.shared destroyOnramp:resolve rejecter:reject];
 }
 
 RCT_EXPORT_METHOD(isSamsungPaySupported:(nonnull RCTPromiseResolveBlock)resolve

@@ -163,10 +163,17 @@ class StripePaymentsModule(
     promise.resolve(false)
   }
 
-  // Root StripeSdkModule reads and writes these so Address Sheet and the
-  // remaining root payment calls share one recreation flag and web-view guard.
+  // Root StripeSdkModule and Onramp read and write these so Address Sheet,
+  // Onramp, and the remaining root payment calls share one recreation flag
+  // and web-view guard.
   var isRecreatingReactActivity = false
   var isAuthWebViewActive = false
+
+  fun resetActivityRecreationGuard() {
+    isRecreatingReactActivity = false
+    preventActivityRecreation()
+  }
+
   private val activityLifecycleCallbacks =
     object : DefaultActivityLifecycleCallbacks() {
       override fun onActivityCreated(

@@ -32,7 +32,7 @@ export function useOnramp() {
     async (
       config: Onramp.Configuration
     ): Promise<{ error?: Onramp.CryptoOnrampError }> => {
-      return requireOnrampModule().configureOnramp(config);
+      return requireOnrampModule().configureOnramp(config, null);
     },
     []
   );

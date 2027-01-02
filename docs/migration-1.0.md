@@ -137,7 +137,7 @@ Do not call `installStripeClient` for a single call. That changes the process cl
 
 Calls from `@stripe/stripe-react-native` use the process client. `client.createRadarSession()` runs on the client it is called on. It does not install that client.
 
-`OnrampSdk.configureOnramp` on Android fails with `stripeErrorCode: 'client_mismatch'` when the installed client has a `stripeAccountId`. Configure would replace the installed client with a client that has no `stripeAccountId`. Use a root client without a `stripeAccountId`.
+`createOnramp` from `@stripe/react-native-onramp` runs on the client passed in and does not install that client. Root `useOnramp` still uses the installed client. On Android, Onramp uses that client's publishable key and fails with `stripeErrorCode: 'client_mismatch'` when the client has a `stripeAccountId`. On iOS, `authenticateUserWithToken` still uses the installed client.
 
 ### Which client each API uses
 
@@ -163,6 +163,8 @@ Native Stripe has one process client. `@stripe/stripe-react-native` APIs run on 
 | `@stripe/react-native-payments` `createEmbeddedPaymentElement` | android | Runs on the client you pass. The element loads when `EmbeddedPaymentElementView` mounts. The passed client is not installed. |
 | `@stripe/react-native-payments` `createFlowController` | ios | Runs on the client you pass. The passed client is not installed. |
 | `@stripe/react-native-payments` `createFlowController` | android | Runs on the client you pass. The passed client is not installed. |
+| `@stripe/react-native-onramp` `createOnramp` | ios | Runs on the client you pass. `authenticateUserWithToken` uses the installed client. |
+| `@stripe/react-native-onramp` `createOnramp` | android | Uses the passed client's publishable key. A client with a `stripeAccountId` fails with `stripeErrorCode: 'client_mismatch'`. |
 
 `CardField`, `CardForm` and `AuBECSDebitForm` take no `client` prop. `CardField` and `CardForm` use the process client to look up the card number and to check whether to offer a choice of card network, so pay with that same client. Install a client before you mount them: on Android the app crashes if no client was ever installed. `AuBECSDebitForm` makes no network request.
 
