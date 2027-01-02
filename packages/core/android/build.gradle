@@ -75,9 +75,33 @@ android {
     targetCompatibility JavaVersion.VERSION_1_8
   }
 
+  buildTypes {
+    debug {
+      enableUnitTestCoverage = true
+    }
+  }
+
+  testOptions {
+    unitTests.includeAndroidResources = true
+    unitTests.all { Test test ->
+      def outputRoot = rootProject.layout.buildDirectory.get().asFile
+      test.reports.junitXml.outputLocation.set(new File(outputRoot, "test-results/core-${test.name}"))
+      test.reports.html.outputLocation.set(new File(outputRoot, "reports/tests/core-${test.name}"))
+      test.jacoco.includeNoLocationClasses = true
+      test.jacoco.excludes = ['jdk.internal.*']
+    }
+  }
+
   sourceSets.main {
     java.srcDirs = ["src/main/java"]
     kotlin.srcDirs = ["src/main/java"]
+  }
+
+  sourceSets.test {
+    // robolectric.properties in the shared test resources names this shadow.
+    java.srcDir "${projectDir}/../../../android/src/test/java/com/facebook/testutils"
+    resources.srcDir "${projectDir}/../../../android/src/test/resources"
+    res.srcDir "${projectDir}/../../../android/src/test/res"
   }
 }
 
@@ -88,5 +112,9 @@ repositories {
 
 dependencies {
   implementation "com.facebook.react:react-native:+"
-  implementation "com.stripe:payments-core:${stripeVersion}"
+  api "com.stripe:payments-core:${stripeVersion}"
+  implementation "androidx.appcompat:appcompat:1.4.1"
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "com.google.truth:truth:1.4.5"
+  testImplementation "org.robolectric:robolectric:4.10"
 }
