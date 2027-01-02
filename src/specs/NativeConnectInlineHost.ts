@@ -17,6 +17,7 @@ export type OpenUrlEvent = Readonly<{
 
 export interface NativeProps extends ViewProps {
   connectJsOrigin: string;
+  injectedObjectScript?: string;
   scriptsRevision?: CodegenTypes.Int32;
   sheetBackgroundColor?: ColorValue;
   onAttach?: CodegenTypes.DirectEventHandler<AttachEvent>;

@@ -24,4 +24,8 @@ public class EventDispatcherBridgeReactContext extends BridgeReactContext
   public EventDispatcher getEventDispatcher() {
     return eventDispatcher;
   }
+
+  public EventDispatcher dispatcher() {
+    return eventDispatcher;
+  }
 }

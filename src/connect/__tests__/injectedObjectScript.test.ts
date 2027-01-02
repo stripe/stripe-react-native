@@ -131,7 +131,7 @@ describe('buildInjectedObjectScript', () => {
     const second = initObject({ fontFamily: '"Second", serif' });
     const { page, errors } = runInPage([
       buildInjectedObjectScript(first, AUTH),
-      buildInjectedObjectScript(second, AUTH),
+      androidBeforeContentLoaded(buildInjectedObjectScript(second, AUTH)),
     ]);
 
     expect(errors).toEqual([]);

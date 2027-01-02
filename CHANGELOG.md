@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Unreleased
+
+**Fixes**
+
+* [Fixed] Android: Connect embedded components such as Payments and Payouts no longer stay on the loading spinner when the hosted page starts before the SDK's initialization script, on WebViews that support document-start scripts. Other WebViews keep the previous injection.
+
 ## 0.88.1 - 2026-12-22
 
 **Fixes**
