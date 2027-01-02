@@ -21,15 +21,14 @@ class ReactNativeCustomerAdapter(
   private val overridesFetchSelectedPaymentOption: Boolean,
   private val overridesSetupIntentClientSecretForCustomerAttach: Boolean,
   private val requests: CustomerSheetRequestStore,
+  private val usesTypedEvents: Boolean = false,
 ) : CustomerAdapter by adapter {
   private val stripePaymentsModule = context.getNativeModule(StripePaymentsModule::class.java)
 
   override suspend fun retrievePaymentMethods(): CustomerAdapter.Result<List<PaymentMethod>> {
     if (overridesFetchPaymentMethods) {
       return askJs({ requestId ->
-        stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterFetchPaymentMethodsCallback(
-          CustomerSheetRequests.payload(requestId),
-        )
+        emitFetchPaymentMethods(CustomerSheetRequests.payload(requestId))
       }) { response ->
         decodePaymentMethods(response.getArray("paymentMethods"))
       }
@@ -45,7 +44,7 @@ class ReactNativeCustomerAdapter(
           CustomerSheetRequests.payload(requestId).also {
             it.putString("paymentMethodId", paymentMethodId)
           }
-        stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterAttachPaymentMethodCallback(params)
+        emitAttachPaymentMethod(params)
       }) { response ->
         decodePaymentMethod(response.getMap("paymentMethod"))
       }
@@ -61,7 +60,7 @@ class ReactNativeCustomerAdapter(
           CustomerSheetRequests.payload(requestId).also {
             it.putString("paymentMethodId", paymentMethodId)
           }
-        stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterDetachPaymentMethodCallback(params)
+        emitDetachPaymentMethod(params)
       }) { response ->
         decodePaymentMethod(response.getMap("paymentMethod"))
       }
@@ -79,7 +78,7 @@ class ReactNativeCustomerAdapter(
           CustomerSheetRequests.payload(requestId).also {
             it.putString("paymentOption", paymentOption?.id)
           }
-        stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterSetSelectedPaymentOptionCallback(params)
+        emitSetSelectedPaymentOption(params)
       }) {
         Unit
       }
@@ -91,9 +90,7 @@ class ReactNativeCustomerAdapter(
   override suspend fun retrieveSelectedPaymentOption(): CustomerAdapter.Result<CustomerAdapter.PaymentOption?> {
     if (overridesFetchSelectedPaymentOption) {
       return askJs({ requestId ->
-        stripePaymentsModule?.eventEmitter?.emitOnCustomerAdapterFetchSelectedPaymentOptionCallback(
-          CustomerSheetRequests.payload(requestId),
-        )
+        emitFetchSelectedPaymentOption(CustomerSheetRequests.payload(requestId))
       }) { response ->
         val paymentOption =
           if (response.hasKey("paymentOption") && !response.isNull("paymentOption")) {
@@ -115,10 +112,7 @@ class ReactNativeCustomerAdapter(
   override suspend fun setupIntentClientSecretForCustomerAttach(): CustomerAdapter.Result<String> {
     if (overridesSetupIntentClientSecretForCustomerAttach) {
       return askJs({ requestId ->
-        stripePaymentsModule?.eventEmitter
-          ?.emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback(
-            CustomerSheetRequests.payload(requestId),
-          )
+        emitSetupIntentClientSecretForCustomerAttach(CustomerSheetRequests.payload(requestId))
       }) { response ->
         response.getString("clientSecret")
           ?: throw IllegalArgumentException("Missing SetupIntent client secret")
@@ -126,6 +120,60 @@ class ReactNativeCustomerAdapter(
     }
 
     return adapter.setupIntentClientSecretForCustomerAttach()
+  }
+
+  private fun emitFetchPaymentMethods(payload: ReadableMap) {
+    val module = stripePaymentsModule ?: return
+    if (usesTypedEvents) {
+      module.emitTypedCustomerAdapterFetchPaymentMethods(payload)
+    } else {
+      module.eventEmitter.emitOnCustomerAdapterFetchPaymentMethodsCallback(payload)
+    }
+  }
+
+  private fun emitAttachPaymentMethod(payload: ReadableMap) {
+    val module = stripePaymentsModule ?: return
+    if (usesTypedEvents) {
+      module.emitTypedCustomerAdapterAttachPaymentMethod(payload)
+    } else {
+      module.eventEmitter.emitOnCustomerAdapterAttachPaymentMethodCallback(payload)
+    }
+  }
+
+  private fun emitDetachPaymentMethod(payload: ReadableMap) {
+    val module = stripePaymentsModule ?: return
+    if (usesTypedEvents) {
+      module.emitTypedCustomerAdapterDetachPaymentMethod(payload)
+    } else {
+      module.eventEmitter.emitOnCustomerAdapterDetachPaymentMethodCallback(payload)
+    }
+  }
+
+  private fun emitSetSelectedPaymentOption(payload: ReadableMap) {
+    val module = stripePaymentsModule ?: return
+    if (usesTypedEvents) {
+      module.emitTypedCustomerAdapterSetSelectedPaymentOption(payload)
+    } else {
+      module.eventEmitter.emitOnCustomerAdapterSetSelectedPaymentOptionCallback(payload)
+    }
+  }
+
+  private fun emitFetchSelectedPaymentOption(payload: ReadableMap) {
+    val module = stripePaymentsModule ?: return
+    if (usesTypedEvents) {
+      module.emitTypedCustomerAdapterFetchSelectedPaymentOption(payload)
+    } else {
+      module.eventEmitter.emitOnCustomerAdapterFetchSelectedPaymentOptionCallback(payload)
+    }
+  }
+
+  private fun emitSetupIntentClientSecretForCustomerAttach(payload: ReadableMap) {
+    val module = stripePaymentsModule ?: return
+    if (usesTypedEvents) {
+      module.emitTypedCustomerAdapterSetupIntentClientSecretForCustomerAttach(payload)
+    } else {
+      module.eventEmitter.emitOnCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback(payload)
+    }
   }
 
   private suspend fun <T> askJs(

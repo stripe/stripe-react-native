@@ -1,4 +1,4 @@
-import { NativeEventEmitter, TurboModuleRegistry } from 'react-native';
+import { TurboModuleRegistry } from 'react-native';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import {
   FailedError,
@@ -23,6 +23,19 @@ const contextClient = useStripeClient as jest.MockedFunction<
 
 const getEnforcing = TurboModuleRegistry.getEnforcing.bind(TurboModuleRegistry);
 
+const listeners = new Map<string, Set<(event: unknown) => void>>();
+
+function emitter(name: string) {
+  return (listener: (event: unknown) => void) => {
+    const callbacks = listeners.get(name) ?? new Set();
+    listeners.set(name, callbacks);
+    callbacks.add(listener);
+    return {
+      remove: () => callbacks.delete(listener),
+    };
+  };
+}
+
 const native = {
   createCheckout: jest.fn(),
   destroyCheckout: jest.fn(),
@@ -35,12 +48,11 @@ const native = {
   confirmCheckout: jest.fn(),
   runCheckoutServerUpdate: jest.fn(),
   completeCheckoutServerUpdate: jest.fn(),
-};
-
-const listeners = new Map<string, Set<(event: unknown) => void>>();
-const rootEmitter = {
-  addListener: jest.fn(),
-  removeListeners: jest.fn(),
+  checkoutControllerDidUpdate: emitter('checkoutControllerDidUpdate'),
+  checkoutServerUpdateRequested: emitter('checkoutServerUpdateRequested'),
+  checkoutExpressCheckoutDidComplete: emitter(
+    'checkoutExpressCheckoutDidComplete'
+  ),
 };
 
 const session: CheckoutSession = {
@@ -122,17 +134,6 @@ beforeEach(() => {
   listeners.clear();
   contextClient.mockReset();
   contextClient.mockReturnValue(null);
-  jest
-    .spyOn(NativeEventEmitter.prototype, 'addListener')
-    .mockImplementation((name, listener) => {
-      const eventName = String(name);
-      const callbacks = listeners.get(eventName) ?? new Set();
-      listeners.set(eventName, callbacks);
-      callbacks.add(listener as (event: unknown) => void);
-      return {
-        remove: () => callbacks.delete(listener as (event: unknown) => void),
-      } as never;
-    });
   native.createCheckout.mockReset().mockResolvedValue({
     session,
     isCurrencySelectorAvailable: true,
@@ -148,9 +149,6 @@ beforeEach(() => {
   ) => {
     if (name === 'StripePayments') {
       return native;
-    }
-    if (name === 'StripeSdk') {
-      return rootEmitter;
     }
     return getEnforcing(name);
   }) as typeof TurboModuleRegistry.getEnforcing);

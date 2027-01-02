@@ -7,7 +7,6 @@ import {
   type StripeError,
 } from '@stripe/react-native-core';
 import type { Spec as NativeStripePaymentsSpec } from './specs/NativeStripePaymentsModule';
-import { addCustomerSheetListener } from './customerSheetEvents';
 import type {
   CreateCustomerSheetOptions,
   CustomerAdapter,
@@ -22,21 +21,7 @@ const DESTROYED = 'This Customer Sheet controller was destroyed.';
 const MISSING_CLIENT = 'A StripeClient is required.';
 const PRESENTING = 'A Customer Sheet presentation is already in progress.';
 
-type NativeCustomerSheet = {
-  initCustomerSheet(
-    params: Record<string, unknown>,
-    customerAdapterOverrides: Record<string, boolean>,
-    client?: ReturnType<typeof resolveClientArgs> | null
-  ): Promise<unknown>;
-  presentCustomerSheet(params: Record<string, unknown>): Promise<unknown>;
-  retrieveCustomerSheetPaymentOptionSelection(): Promise<unknown>;
-  customerSheetRequestCallback(
-    response: Record<string, unknown>
-  ): Promise<void>;
-  clientSecretProviderCustomerSessionClientSecretCallback(
-    response: Record<string, unknown>
-  ): Promise<void>;
-};
+type NativeCustomerSheet = NativeStripePaymentsSpec;
 
 export type CustomerSheetController = {
   readonly status: CustomerSheetControllerStatus;
@@ -56,7 +41,7 @@ let live: LiveController | null = null;
 function nativeSdk(): NativeCustomerSheet {
   return TurboModuleRegistry.getEnforcing<NativeStripePaymentsSpec>(
     'StripePayments'
-  ) as unknown as NativeCustomerSheet;
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -162,19 +147,19 @@ async function answerRequest(
   } catch (error) {
     response = { requestId, error: requestError(error) };
   }
-  await nativeSdk().customerSheetRequestCallback(response);
+  await nativeSdk().customerSheetRequestCallback(response as never);
 }
 
 function attachListeners(
   options: CreateCustomerSheetOptions
 ): EventSubscription[] {
   const subscriptions: EventSubscription[] = [];
+  const sdk = nativeSdk();
   const adapter = options.customerAdapter;
   if (adapter) {
     if (adapter.fetchPaymentMethods) {
       subscriptions.push(
-        addCustomerSheetListener(
-          'onCustomerAdapterFetchPaymentMethodsCallback',
+        sdk.onCustomerAdapterFetchPaymentMethodsCallback(
           async ({ requestId }) => {
             await answerRequest(String(requestId), async () => {
               if (adapter.fetchPaymentMethods) {
@@ -192,8 +177,7 @@ function attachListeners(
     }
     if (adapter.attachPaymentMethod) {
       subscriptions.push(
-        addCustomerSheetListener(
-          'onCustomerAdapterAttachPaymentMethodCallback',
+        sdk.onCustomerAdapterAttachPaymentMethodCallback(
           async ({ requestId, paymentMethodId }) => {
             await answerRequest(String(requestId), async () => {
               if (adapter.attachPaymentMethod) {
@@ -213,8 +197,7 @@ function attachListeners(
     }
     if (adapter.detachPaymentMethod) {
       subscriptions.push(
-        addCustomerSheetListener(
-          'onCustomerAdapterDetachPaymentMethodCallback',
+        sdk.onCustomerAdapterDetachPaymentMethodCallback(
           async ({ requestId, paymentMethodId }) => {
             await answerRequest(String(requestId), async () => {
               if (adapter.detachPaymentMethod) {
@@ -234,8 +217,7 @@ function attachListeners(
     }
     if (adapter.setSelectedPaymentOption) {
       subscriptions.push(
-        addCustomerSheetListener(
-          'onCustomerAdapterSetSelectedPaymentOptionCallback',
+        sdk.onCustomerAdapterSetSelectedPaymentOptionCallback(
           async ({ requestId, paymentOption }) => {
             await answerRequest(String(requestId), async () => {
               if (adapter.setSelectedPaymentOption) {
@@ -254,8 +236,7 @@ function attachListeners(
     }
     if (adapter.fetchSelectedPaymentOption) {
       subscriptions.push(
-        addCustomerSheetListener(
-          'onCustomerAdapterFetchSelectedPaymentOptionCallback',
+        sdk.onCustomerAdapterFetchSelectedPaymentOptionCallback(
           async ({ requestId }) => {
             await answerRequest(String(requestId), async () => {
               if (adapter.fetchSelectedPaymentOption) {
@@ -273,8 +254,7 @@ function attachListeners(
     }
     if (adapter.setupIntentClientSecretForCustomerAttach) {
       subscriptions.push(
-        addCustomerSheetListener(
-          'onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback',
+        sdk.onCustomerAdapterSetupIntentClientSecretForCustomerAttachCallback(
           async ({ requestId }) => {
             await answerRequest(String(requestId), async () => {
               if (adapter.setupIntentClientSecretForCustomerAttach) {
@@ -296,8 +276,7 @@ function attachListeners(
   const provider = options.clientSecretProvider;
   if (provider) {
     subscriptions.push(
-      addCustomerSheetListener(
-        'onCustomerSessionProviderSetupIntentClientSecret',
+      sdk.onCustomerSessionProviderSetupIntentClientSecret(
         async ({ requestId }) => {
           await answerRequest(String(requestId), async () => ({
             clientSecret: await provider.provideSetupIntentClientSecret(),
@@ -306,8 +285,7 @@ function attachListeners(
       )
     );
     subscriptions.push(
-      addCustomerSheetListener(
-        'onCustomerSessionProviderCustomerSessionClientSecret',
+      sdk.onCustomerSessionProviderCustomerSessionClientSecret(
         async ({ requestId }) => {
           let response: Record<string, unknown>;
           try {
@@ -318,7 +296,7 @@ function attachListeners(
             response = { requestId, error: requestError(error) };
           }
           await nativeSdk().clientSecretProviderCustomerSessionClientSecretCallback(
-            response
+            response as never
           );
         }
       )
@@ -372,9 +350,10 @@ export async function createCustomerSheet(
   let result: unknown;
   try {
     result = await nativeSdk().initCustomerSheet(
-      nativeInitParams(options),
+      nativeInitParams(options) as never,
       adapterOverrides(options.customerAdapter),
-      resolveClientArgs(client)
+      resolveClientArgs(client),
+      true
     );
   } catch (error) {
     throw stripeErrorFromNative(error);

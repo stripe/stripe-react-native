@@ -338,7 +338,7 @@ describe('core entry guard', () => {
         path.join(root, 'packages/payments/__tests__/customerSheet.test.ts'),
         path.join(
           root,
-          'packages/payments/__tests__/customerSheetEvents.test.ts'
+          'packages/payments/__tests__/paymentsDoesNotNameStripeSdk.test.ts'
         ),
         path.join(
           root,

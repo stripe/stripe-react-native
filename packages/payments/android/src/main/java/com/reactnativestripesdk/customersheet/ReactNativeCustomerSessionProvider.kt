@@ -16,6 +16,7 @@ class ReactNativeCustomerSessionProvider(
   val context: ReactApplicationContext,
   val intentConfiguration: CustomerSheet.IntentConfiguration,
   private val requests: CustomerSheetRequestStore,
+  private val usesTypedEvents: Boolean = false,
 ) : CustomerSheet.CustomerSessionProvider() {
   private val stripePaymentsModule = context.getNativeModule(StripePaymentsModule::class.java)
 
@@ -30,9 +31,7 @@ class ReactNativeCustomerSessionProvider(
     try {
       val response =
         CustomerSheetRequests.ask(requests) { requestId ->
-          stripePaymentsModule?.eventEmitter?.emitOnCustomerSessionProviderSetupIntentClientSecret(
-            Arguments.createMap().apply { putString("requestId", requestId) },
-          )
+          emitSetupIntentClientSecret(requestId)
         }
       response.getString("error")?.let { return Result.failure(IllegalStateException(it)) }
       val clientSecret = response.getString("clientSecret")
@@ -60,16 +59,33 @@ class ReactNativeCustomerSessionProvider(
         synchronized(pendingCustomerSessions) {
           if (isInvalidated) throw CancellationException("CustomerSheet was destroyed")
           pendingCustomerSessions[requestId] = deferred
-          val emitter = checkNotNull(stripePaymentsModule?.eventEmitter) { "StripePayments module is unavailable" }
-          emitter.emitOnCustomerSessionProviderCustomerSessionClientSecret(
-            Arguments.createMap().apply { putString("requestId", requestId) },
-          )
+          emitCustomerSessionClientSecret(requestId)
         }
         deferred.await()
       }
     } finally {
       pendingCustomerSessions.remove(requestId)
       deferred.cancel()
+    }
+  }
+
+  private fun emitSetupIntentClientSecret(requestId: String) {
+    val module = stripePaymentsModule ?: return
+    val payload = Arguments.createMap().apply { putString("requestId", requestId) }
+    if (usesTypedEvents) {
+      module.emitTypedCustomerSessionProviderSetupIntentClientSecret(payload)
+    } else {
+      module.eventEmitter.emitOnCustomerSessionProviderSetupIntentClientSecret(payload)
+    }
+  }
+
+  private fun emitCustomerSessionClientSecret(requestId: String) {
+    val module = checkNotNull(stripePaymentsModule) { "StripePayments module is unavailable" }
+    val payload = Arguments.createMap().apply { putString("requestId", requestId) }
+    if (usesTypedEvents) {
+      module.emitTypedCustomerSessionProviderCustomerSessionClientSecret(payload)
+    } else {
+      module.eventEmitter.emitOnCustomerSessionProviderCustomerSessionClientSecret(payload)
     }
   }
 

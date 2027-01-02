@@ -1,9 +1,4 @@
-import {
-  DeviceEventEmitter,
-  NativeEventEmitter,
-  Platform,
-  TurboModuleRegistry,
-} from 'react-native';
+import { TurboModuleRegistry } from 'react-native';
 import {
   FailedError,
   StripeError,
@@ -18,6 +13,19 @@ import type { CheckoutSession, CreateCheckoutOptions } from '../src/checkout';
 
 const getEnforcing = TurboModuleRegistry.getEnforcing.bind(TurboModuleRegistry);
 
+const listeners = new Map<string, Set<(event: unknown) => void>>();
+
+function emitter(name: string) {
+  return (listener: (event: unknown) => void) => {
+    const callbacks = listeners.get(name) ?? new Set();
+    listeners.set(name, callbacks);
+    callbacks.add(listener);
+    return {
+      remove: () => callbacks.delete(listener),
+    };
+  };
+}
+
 const native = {
   createCheckout: jest.fn(),
   destroyCheckout: jest.fn(),
@@ -30,12 +38,11 @@ const native = {
   confirmCheckout: jest.fn(),
   runCheckoutServerUpdate: jest.fn(),
   completeCheckoutServerUpdate: jest.fn(),
-};
-
-const listeners = new Map<string, Set<(event: unknown) => void>>();
-const rootEmitter = {
-  addListener: jest.fn(),
-  removeListeners: jest.fn(),
+  checkoutControllerDidUpdate: emitter('checkoutControllerDidUpdate'),
+  checkoutServerUpdateRequested: emitter('checkoutServerUpdateRequested'),
+  checkoutExpressCheckoutDidComplete: emitter(
+    'checkoutExpressCheckoutDidComplete'
+  ),
 };
 
 const session: CheckoutSession = {
@@ -75,17 +82,6 @@ function emit(name: string, event: unknown) {
 
 beforeEach(() => {
   listeners.clear();
-  jest
-    .spyOn(NativeEventEmitter.prototype, 'addListener')
-    .mockImplementation((name, listener) => {
-      const eventName = String(name);
-      const callbacks = listeners.get(eventName) ?? new Set();
-      listeners.set(eventName, callbacks);
-      callbacks.add(listener as (event: unknown) => void);
-      return {
-        remove: () => callbacks.delete(listener as (event: unknown) => void),
-      } as never;
-    });
   native.createCheckout.mockReset().mockResolvedValue({ session });
   native.destroyCheckout.mockReset().mockResolvedValue(undefined);
   native.updateCheckoutEmail.mockReset().mockResolvedValue(undefined);
@@ -97,15 +93,11 @@ beforeEach(() => {
   native.confirmCheckout.mockReset().mockResolvedValue(undefined);
   native.runCheckoutServerUpdate.mockReset().mockResolvedValue(undefined);
   native.completeCheckoutServerUpdate.mockReset().mockResolvedValue(undefined);
-  rootEmitter.addListener.mockClear();
   jest.spyOn(TurboModuleRegistry, 'getEnforcing').mockImplementation(((
     name: string
   ) => {
     if (name === 'StripePayments') {
       return native;
-    }
-    if (name === 'StripeSdk') {
-      return rootEmitter;
     }
     return getEnforcing(name);
   }) as typeof TurboModuleRegistry.getEnforcing);
@@ -116,17 +108,12 @@ afterEach(() => {
 });
 
 describe('createCheckout', () => {
-  it('listens for Checkout events on the root StripeSdk module on iOS', async () => {
+  it('listens for Checkout events on the payments module', async () => {
     const checkout = await createCheckout(client(), options);
-    if (Platform.OS === 'ios') {
-      expect(TurboModuleRegistry.getEnforcing).toHaveBeenCalledWith(
-        'StripeSdk'
-      );
-      expect(NativeEventEmitter.prototype.addListener).toHaveBeenCalledWith(
-        'checkoutControllerDidUpdate',
-        expect.any(Function)
-      );
-    }
+    expect(TurboModuleRegistry.getEnforcing).toHaveBeenCalledWith(
+      'StripePayments'
+    );
+    expect(listeners.get('checkoutControllerDidUpdate')?.size).toBe(1);
     await checkout.destroy();
   });
 
@@ -134,7 +121,8 @@ describe('createCheckout', () => {
     const stripe = client();
     const checkout = await createCheckout(stripe, options);
     expect(native.createCheckout).toHaveBeenCalledTimes(1);
-    expect(native.createCheckout.mock.calls[0]).toHaveLength(3);
+    expect(native.createCheckout.mock.calls[0]).toHaveLength(4);
+    expect(native.createCheckout.mock.calls[0][3]).toBe(true);
     expect(native.createCheckout.mock.calls[0][0]).toEqual({
       clientSecret: 'cs_test_secret',
       returnURL: 'example://checkout',
@@ -780,32 +768,20 @@ describe('createCheckout', () => {
     });
   });
 
-  it('listens for Checkout events on DeviceEventEmitter on Android', async () => {
-    const original = Platform.OS;
-    Platform.OS = 'android';
-    const addListener = jest.spyOn(DeviceEventEmitter, 'addListener');
-    try {
-      const checkout = await createCheckout(client(), options);
-      expect(addListener).toHaveBeenCalledWith(
-        'checkoutControllerDidUpdate',
-        expect.any(Function)
-      );
-      const id = native.createCheckout.mock.calls[0][1];
-      DeviceEventEmitter.emit('checkoutControllerDidUpdate', {
-        controllerId: id,
-        status: 'updating',
-        session: { ...session, email: 'android@example.com' },
-      });
-      expect(checkout.status).toBe('updating');
-      expect(checkout.session).toEqual({
-        ...session,
-        email: 'android@example.com',
-      });
-      await checkout.destroy();
-    } finally {
-      Platform.OS = original;
-      addListener.mockRestore();
-    }
+  it('applies a payments Checkout update event', async () => {
+    const checkout = await createCheckout(client(), options);
+    const id = native.createCheckout.mock.calls[0][1];
+    emit('checkoutControllerDidUpdate', {
+      controllerId: id,
+      status: 'updating',
+      session: { ...session, email: 'android@example.com' },
+    });
+    expect(checkout.status).toBe('updating');
+    expect(checkout.session).toEqual({
+      ...session,
+      email: 'android@example.com',
+    });
+    await checkout.destroy();
   });
 
   it('notifies listeners when a native session or status event arrives', async () => {

@@ -953,6 +953,9 @@ it('keeps the same argument counts on the payments spec as on the root spec for 
       if (paymentsArity === undefined || rootArity === undefined) {
         return true;
       }
+      if (name === 'createCheckout' || name === 'initCustomerSheet') {
+        return paymentsArity !== rootArity + 2;
+      }
       if (perCallClientMethods.has(name)) {
         return paymentsArity !== rootArity + 1;
       }

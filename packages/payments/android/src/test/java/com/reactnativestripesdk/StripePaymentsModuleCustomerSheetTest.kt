@@ -95,7 +95,7 @@ class StripePaymentsModuleCustomerSheetTest {
   fun failedInitAfterAGoodOneKeepsTheOldSheetAndItsRequests() = runTest {
     runWithInstalledClient { module, _, _ ->
       val first = FakePromise()
-      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), null, first)
+      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), null, false, first)
       shadowOf(Looper.getMainLooper()).idle()
       val firstResult = first.resolveCalls.awaitItem().value as ReadableMap
       assertThat(firstResult.hasKey("error")).isFalse()
@@ -117,6 +117,7 @@ class StripePaymentsModuleCustomerSheetTest {
         ),
         JavaOnlyMap(),
         null,
+        false,
         failed,
       )
       shadowOf(Looper.getMainLooper()).idle()
@@ -170,7 +171,7 @@ class StripePaymentsModuleCustomerSheetTest {
   fun successfulReinitFailsTheOldSheetsOpenRequests() = runTest {
     runWithInstalledClient { module, _, _ ->
       val first = FakePromise()
-      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), null, first)
+      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), null, false, first)
       shadowOf(Looper.getMainLooper()).idle()
       first.resolveCalls.awaitItem()
       first.ensureAllEventsConsumed()
@@ -180,7 +181,7 @@ class StripePaymentsModuleCustomerSheetTest {
       val waiter = manager.customerSheetRequests.begin("req_old")
 
       val second = FakePromise()
-      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), null, second)
+      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), null, false, second)
       shadowOf(Looper.getMainLooper()).idle()
       val secondResult = second.resolveCalls.awaitItem().value as ReadableMap
       assertThat(secondResult.hasKey("error")).isFalse()
@@ -197,7 +198,7 @@ class StripePaymentsModuleCustomerSheetTest {
   fun invalidateBeforePostedPresentSettlesDestroyed() = runTest {
     runWithInstalledClient { module, _, _ ->
       val init = FakePromise()
-      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), null, init)
+      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), null, false, init)
       shadowOf(Looper.getMainLooper()).idle()
       init.resolveCalls.awaitItem()
       init.ensureAllEventsConsumed()
@@ -308,7 +309,7 @@ class StripePaymentsModuleCustomerSheetTest {
   fun presentRightAfterInitializeUsesTheNewManager() = runTest {
     runWithInstalledClient { module, _, _ ->
       val init = FakePromise()
-      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), null, init)
+      module.initCustomerSheet(goodInitParams(), JavaOnlyMap(), null, false, init)
       assertThat(ReflectionHelpers.getField<CustomerSheetManager?>(module, "customerSheetManager"))
         .isNull()
 
@@ -400,7 +401,7 @@ class StripePaymentsModuleCustomerSheetTest {
   private suspend fun assertMismatchKeepsTheOldSheet(params: ReadableMap) {
     runWithInstalledClient { module, _, _ ->
       val first = FakePromise()
-      module.initCustomerSheet(params, JavaOnlyMap(), null, first)
+      module.initCustomerSheet(params, JavaOnlyMap(), null, false, first)
       shadowOf(Looper.getMainLooper()).idle()
       val firstResult = first.resolveCalls.awaitItem().value as ReadableMap
       assertThat(firstResult.hasKey("error")).isFalse()
@@ -415,6 +416,7 @@ class StripePaymentsModuleCustomerSheetTest {
         params,
         JavaOnlyMap(),
         JavaOnlyMap.of("publishableKey", "pk_test_customer_sheet_other"),
+        false,
         failed,
       )
       shadowOf(Looper.getMainLooper()).idle()

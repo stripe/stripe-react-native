@@ -335,7 +335,8 @@ export async function createCheckout(
     const result = await sdk.createCheckout(
       nativeOptions(options) as never,
       controllerId,
-      resolveClientArgs(client)
+      resolveClientArgs(client),
+      true
     );
     const created = asRecord(result);
     if (hasError(result)) {

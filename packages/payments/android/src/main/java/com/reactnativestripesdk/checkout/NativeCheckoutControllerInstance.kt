@@ -42,6 +42,7 @@ class NativeCheckoutControllerInstance(
   val isPaymentElementConfigured: Boolean = false,
   val isShippingAddressElementConfigured: Boolean = false,
   private val isExpressCheckoutElementConfigured: Boolean = false,
+  private val usesTypedEvents: Boolean = false,
 ) {
 
   private val serverUpdateCompletions = mutableMapOf<String, CompletableDeferred<Result<Unit>>>()
@@ -179,7 +180,7 @@ class NativeCheckoutControllerInstance(
       publishCurrentState()
       val serializedResult = CheckoutSessionSerializer.serialize(result)
       if (!destroyed) {
-        eventEmitter.emitCheckoutExpressCheckoutDidComplete(
+        emitExpressCheckoutDidComplete(
           Arguments.createMap().apply {
             putString("controllerId", controllerId)
             putMap("result", serializedResult)
@@ -306,7 +307,7 @@ class NativeCheckoutControllerInstance(
 
   private fun emit(status: String) {
     val controllerId = controllerId ?: return
-    eventEmitter.emitCheckoutControllerDidUpdate(
+    emitControllerDidUpdate(
       Arguments.createMap().apply {
         putString("controllerId", controllerId)
         putString("status", status)
@@ -315,4 +316,35 @@ class NativeCheckoutControllerInstance(
       },
     )
   }
+
+  fun emitServerUpdateRequested(controllerId: String, operationId: String) {
+    val payload =
+      Arguments.createMap().apply {
+        putString("controllerId", controllerId)
+        putString("operationId", operationId)
+      }
+    if (usesTypedEvents) {
+      paymentsModule()?.emitTypedCheckoutServerUpdateRequested(payload)
+    } else {
+      eventEmitter.emitCheckoutServerUpdateRequested(payload)
+    }
+  }
+
+  private fun emitControllerDidUpdate(payload: WritableMap) {
+    if (usesTypedEvents) {
+      paymentsModule()?.emitTypedCheckoutControllerDidUpdate(payload)
+    } else {
+      eventEmitter.emitCheckoutControllerDidUpdate(payload)
+    }
+  }
+
+  private fun emitExpressCheckoutDidComplete(payload: WritableMap) {
+    if (usesTypedEvents) {
+      paymentsModule()?.emitTypedCheckoutExpressCheckoutDidComplete(payload)
+    } else {
+      eventEmitter.emitCheckoutExpressCheckoutDidComplete(payload)
+    }
+  }
+
+  private fun paymentsModule() = context.getNativeModule(com.reactnativestripesdk.StripePaymentsModule::class.java)
 }
