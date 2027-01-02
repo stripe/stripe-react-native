@@ -175,6 +175,7 @@ RCT_EXPORT_METHOD(createPlatformPayPaymentMethod:(nonnull NSDictionary *)params
 {
   [StripePaymentsSdkImpl.shared createPlatformPayPaymentMethod:params
                                usesDeprecatedTokenFlow:usesDeprecatedTokenFlow
+                                                client:nil
                                               resolver:resolve
                                               rejecter:reject];
 }

@@ -43,7 +43,7 @@ export type HeadlessStatus = 'idle' | 'loading' | 'error';
  */
 export type HeadlessOptions = {
   /**
-   * Confirm and next-action hooks run on the client passed in on Android. On iOS they use the installed client, so mount a root `StripeClientProvider` or call `installStripeClient` first. A different client, or a drifted `STPAPIClient.shared`, fails with `stripeErrorCode: 'client_mismatch'`. `useCreatePaymentMethod` and `useCreateTokenForCVCUpdate` run on the client passed in. `useCreatePlatformPayPaymentMethod` runs on the installed client.
+   * Confirm and next-action hooks run on the client passed in on Android. On iOS they use the installed client, so mount a root `StripeClientProvider` or call `installStripeClient` first. A different client, or a drifted `STPAPIClient.shared`, fails with `stripeErrorCode: 'client_mismatch'`. `useCreatePaymentMethod`, `useCreateTokenForCVCUpdate`, and `useCreatePlatformPayPaymentMethod` run on the client passed in.
    * When omitted, the hook uses the client from `StripeClientProvider`.
    */
   client?: StripeClient;
@@ -455,11 +455,8 @@ export function useCreateTokenForCVCUpdate(options?: HeadlessOptions): {
  * Presents Apple Pay or Google Pay, creates a PaymentMethod, and reports
  * loading and error state. Does not confirm an intent.
  *
- * Pass the installed client. The native Platform Pay methods do not take a
- * per-call client yet, so this call runs on the installed client: mount a root
- * `StripeClientProvider` or call `installStripeClient` first. When `client` is
- * omitted, the hook uses `StripeClientProvider`. A cancel returns `status` to
- * `idle`.
+ * Runs on the client passed in. When `client` is omitted, the hook uses
+ * `StripeClientProvider`. A cancel returns `status` to `idle`.
  *
  * @param options Optional client. When omitted, the hook uses `StripeClientProvider`. The returned function rejects if neither is available.
  * @returns Bound `createPlatformPayPaymentMethod`, plus `status` and `error`.

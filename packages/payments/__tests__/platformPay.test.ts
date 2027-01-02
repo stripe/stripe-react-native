@@ -4,6 +4,7 @@ import {
   FailedError,
   StripeError,
   createStripeClient,
+  resolveClientArgs,
   type StripeClient,
 } from '@stripe/react-native-core';
 import { createPlatformPayPaymentMethod, PlatformPay } from '../src';
@@ -57,7 +58,7 @@ afterEach(() => {
 });
 
 describe('createPlatformPayPaymentMethod', () => {
-  it('returns the PaymentMethod and shipping contact without sending the client', async () => {
+  it('returns the PaymentMethod and shipping contact and sends the client', async () => {
     native.createPlatformPayPaymentMethod.mockResolvedValue({
       paymentMethod,
       shippingContact,
@@ -71,9 +72,10 @@ describe('createPlatformPayPaymentMethod', () => {
     ).resolves.toEqual({ paymentMethod, shippingContact });
     expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
       { applePay: apple, googlePay: google },
-      false
+      false,
+      resolveClientArgs(stripe)
     );
-    expect(native.createPlatformPayPaymentMethod.mock.calls[0]).toHaveLength(2);
+    expect(native.createPlatformPayPaymentMethod.mock.calls[0]).toHaveLength(3);
   });
 
   it('returns the PaymentMethod without a shipping contact', async () => {
@@ -147,6 +149,23 @@ describe('createPlatformPayPaymentMethod', () => {
         googlePay: google,
       })
     ).rejects.toMatchObject({ message: 'Missing PaymentMethod' });
+    native.createPlatformPayPaymentMethod.mockResolvedValueOnce({
+      paymentMethod: 'pm_not_an_object',
+    });
+    await expect(
+      createPlatformPayPaymentMethod(client('pk_missing_object'), {
+        googlePay: google,
+      })
+    ).rejects.toMatchObject({ message: 'Missing PaymentMethod' });
+    native.createPlatformPayPaymentMethod.mockResolvedValueOnce({
+      paymentMethod,
+      error: null,
+    });
+    await expect(
+      createPlatformPayPaymentMethod(client('pk_null_error'), {
+        googlePay: google,
+      })
+    ).resolves.toEqual({ paymentMethod });
     native.createPlatformPayPaymentMethod.mockRejectedValueOnce(
       new Error('bridge')
     );
@@ -168,6 +187,23 @@ describe('createPlatformPayPaymentMethod', () => {
       message: 'A StripeClient is required.',
     });
     expect(native.createPlatformPayPaymentMethod).not.toHaveBeenCalled();
+  });
+
+  it('sends the publishable key and account of the client passed in', async () => {
+    native.createPlatformPayPaymentMethod.mockResolvedValue({ paymentMethod });
+    const stripe = createStripeClient({
+      publishableKey: 'pk_payment_method_account',
+      stripeAccountId: 'acct_payment_method',
+    });
+    await createPlatformPayPaymentMethod(stripe, { googlePay: google });
+    expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
+      { googlePay: google },
+      false,
+      {
+        publishableKey: 'pk_payment_method_account',
+        stripeAccountId: 'acct_payment_method',
+      }
+    );
   });
 
   it('throws FailedError when native reports the wallet is already in progress', async () => {

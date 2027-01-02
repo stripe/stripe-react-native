@@ -70,15 +70,23 @@ extension StripeSdkImpl {
         }
     }
 
+    func merchantIdentifierForPlatformPayCreate(_ client: NSDictionary?) -> String? {
+        if let client {
+            return (client["merchantIdentifier"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        }
+        return merchantIdentifier
+    }
+
     private func applePayIsInProgress() -> Bool {
         createPlatformPayPaymentMethodResolver != nil
             || applePaymentAuthorizationController != nil
             || confirmApplePayResolver != nil
     }
 
-    @objc(createPlatformPayPaymentMethod:usesDeprecatedTokenFlow:resolver:rejecter:)
+    @objc(createPlatformPayPaymentMethod:usesDeprecatedTokenFlow:client:resolver:rejecter:)
     public func createPlatformPayPaymentMethod(params: NSDictionary,
                                                usesDeprecatedTokenFlow: Bool,
+                                               client: NSDictionary?,
                                                resolver resolve: @escaping RCTPromiseResolveBlock,
                                                rejecter reject: @escaping RCTPromiseRejectBlock) {
         runPlatformPayOnMain { [weak self] in
@@ -91,7 +99,17 @@ extension StripeSdkImpl {
                 resolve(Errors.createError(ErrorType.Failed, "Apple Pay is already in progress"))
                 return
             }
-            let (error, paymentRequest) = ApplePayUtils.createPaymentRequest(merchantIdentifier: self.merchantIdentifier, params: applePayPatams)
+            let apiClient: STPAPIClient
+            if client != nil {
+                guard let callClient = self.apiClientForCall(client, resolve: resolve) else {
+                    return
+                }
+                apiClient = callClient
+            } else {
+                apiClient = .shared
+            }
+            let merchantIdentifier = merchantIdentifierForPlatformPayCreate(client)
+            let (error, paymentRequest) = ApplePayUtils.createPaymentRequest(merchantIdentifier: merchantIdentifier, params: applePayPatams)
             guard let paymentRequest = paymentRequest else {
                 resolve(error)
                 return
@@ -104,6 +122,7 @@ extension StripeSdkImpl {
             self.platformPayUsesDeprecatedTokenFlow = usesDeprecatedTokenFlow
             self.applePaymentMethodFlowCanBeCanceled = true
             self.createPlatformPayPaymentMethodResolver = resolve
+            self.createPlatformPayPaymentMethodApiClient = apiClient
             self.applePaymentAuthorizationController = PKPaymentAuthorizationViewController(paymentRequest: paymentRequest)
             if let applePaymentAuthorizationController = self.applePaymentAuthorizationController {
                 applePaymentAuthorizationController.delegate = self.applePayContextHandler
@@ -112,6 +131,7 @@ extension StripeSdkImpl {
                 }
             } else {
                 self.createPlatformPayPaymentMethodResolver = nil
+                self.createPlatformPayPaymentMethodApiClient = nil
                 self.applePaymentMethodFlowCanBeCanceled = false
                 resolve(Errors.createError(ErrorType.Failed, "Invalid in-app payment request. Search the iOS logs for `NSUnderlyingError` to get more information."))
             }

@@ -1,0 +1,51 @@
+{
+  "method": "StripePayments.createPlatformPayPaymentMethod",
+  "description": "createPlatformPayPaymentMethod with a call client builds the wallet request from that client: the Apple Pay merchant identifier on iOS, and the Google Pay publishable key and account on Android.",
+  "input": {
+    "params": {
+      "googlePay": {
+        "testEnv": true,
+        "merchantCountryCode": "US",
+        "currencyCode": "USD",
+        "merchantName": "Bridge Contracts, Inc.",
+        "amount": 1250,
+        "label": "Total"
+      },
+      "applePay": {
+        "merchantCountryCode": "US",
+        "currencyCode": "USD",
+        "cartItems": [
+          {
+            "paymentType": "Immediate",
+            "label": "Bridge Contracts, Inc.",
+            "amount": "12.50"
+          }
+        ]
+      }
+    },
+    "usesDeprecatedTokenFlow": false,
+    "client": {
+      "publishableKey": "pk_test_bridge_call",
+      "stripeAccountId": "acct_bridge_call",
+      "merchantIdentifier": "merchant.com.stripe.bridge.call"
+    }
+  },
+  "expect": {
+    "ios": {
+      "applePayRequest.merchantIdentifier": "merchant.com.stripe.bridge.call",
+      "applePayRequest.countryCode": "US",
+      "applePayRequest.currencyCode": "USD"
+    },
+    "android": {
+      "googlePayRequest.merchantInfo.merchantName": "Bridge Contracts, Inc.",
+      "googlePayRequest.allowedPaymentMethods.0.tokenizationSpecification.parameters.stripe:publishableKey": "pk_test_bridge_call/acct_bridge_call"
+    }
+  },
+  "platformOnly": {
+    "applePayRequest.merchantIdentifier": "PaymentMethodParams.applePay is documented as iOS only.",
+    "applePayRequest.countryCode": "PaymentMethodParams.applePay is documented as iOS only.",
+    "applePayRequest.currencyCode": "PaymentMethodParams.applePay is documented as iOS only.",
+    "googlePayRequest.merchantInfo.merchantName": "PaymentMethodParams.googlePay is documented as Android only.",
+    "googlePayRequest.allowedPaymentMethods.0.tokenizationSpecification.parameters.stripe:publishableKey": "PaymentMethodParams.googlePay is documented as Android only."
+  }
+}

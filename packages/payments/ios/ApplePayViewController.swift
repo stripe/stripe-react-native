@@ -20,8 +20,10 @@ extension StripeSdkImpl {
     ) {
         applePaymentMethodFlowCanBeCanceled = false
 
+        let apiClient = createPlatformPayPaymentMethodApiClient ?? .shared
+
         if platformPayUsesDeprecatedTokenFlow {
-            STPAPIClient.shared.createToken(with: payment) { token, error in
+            apiClient.createToken(with: payment) { token, error in
                 if let error = error {
                     self.settleCreatePlatformPayPaymentMethod(Errors.createError(ErrorType.Failed, error))
                 } else {
@@ -37,7 +39,7 @@ extension StripeSdkImpl {
                 completion(PKPaymentAuthorizationResult.init(status: .success, errors: nil))
             }
         } else {
-            STPAPIClient.shared.createPaymentMethod(with: payment) { paymentMethod, error in
+            apiClient.createPaymentMethod(with: payment) { paymentMethod, error in
                 if let error = error {
                     self.settleCreatePlatformPayPaymentMethod(Errors.createError(ErrorType.Failed, error))
                 } else {
@@ -77,6 +79,7 @@ extension StripeSdkImpl {
     func settleCreatePlatformPayPaymentMethod(_ result: Any) {
         let resolver = createPlatformPayPaymentMethodResolver
         createPlatformPayPaymentMethodResolver = nil
+        createPlatformPayPaymentMethodApiClient = nil
         applePaymentMethodFlowCanBeCanceled = false
         resolver?(result)
     }

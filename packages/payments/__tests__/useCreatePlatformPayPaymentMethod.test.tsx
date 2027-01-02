@@ -4,6 +4,7 @@ import {
   CanceledError,
   FailedError,
   createStripeClient,
+  resolveClientArgs,
   useStripeClient,
   type StripeClient,
 } from '@stripe/react-native-core';
@@ -73,7 +74,8 @@ describe('useCreatePlatformPayPaymentMethod', () => {
     expect(result.current.error).toBeNull();
     expect(native.createPlatformPayPaymentMethod).toHaveBeenCalledWith(
       params,
-      false
+      false,
+      resolveClientArgs(stripe)
     );
   });
 

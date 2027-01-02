@@ -48,6 +48,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: [:],
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { resolved = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -63,6 +64,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: applePayCreateParams(),
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { firstResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -72,6 +74,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: applePayCreateParams(),
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { secondResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in
                 XCTFail("createPlatformPayPaymentMethod should resolve the in-progress error")
@@ -100,6 +103,7 @@ class ApplePayContextHandlerTests: XCTestCase {
             sdk.createPlatformPayPaymentMethod(
                 params: self.applePayCreateParams(),
                 usesDeprecatedTokenFlow: false,
+                client: nil,
                 resolver: { value in
                     firstCalls += 1
                     firstResult = value as? NSDictionary
@@ -127,6 +131,7 @@ class ApplePayContextHandlerTests: XCTestCase {
             sdk.createPlatformPayPaymentMethod(
                 params: self.applePayCreateParams(),
                 usesDeprecatedTokenFlow: false,
+                client: nil,
                 resolver: { value in
                     secondCalls += 1
                     secondResult = value as? NSDictionary
@@ -173,6 +178,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: applePayCreateParams(),
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { createResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -202,6 +208,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: applePayCreateParams(),
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { createResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -229,6 +236,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: applePayCreateParams(),
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { createResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -283,6 +291,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: applePayParams(amount: "0.00"),
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { createResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -306,6 +315,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: applePayParams(amount: "0.00"),
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { createResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -389,6 +399,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: applePayCreateParams(),
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { createResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -404,6 +415,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: applePayCreateParams(),
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { createResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -471,6 +483,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: applePayCreateParams(),
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { createResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -489,6 +502,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: applePayCreateParams(),
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { laterResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -505,6 +519,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: applePayCreateParams(),
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { value in
                 firstCalls += 1
                 firstResult = value as? NSDictionary
@@ -527,6 +542,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: applePayCreateParams(),
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { value in
                 secondCalls += 1
                 secondResult = value as? NSDictionary
@@ -555,6 +571,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: applePayCreateParams(),
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { laterResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -571,6 +588,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: applePayCreateParams(),
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { value in
                 firstCalls += 1
                 firstResult = value as? NSDictionary
@@ -585,6 +603,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: applePayCreateParams(),
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { secondResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )
@@ -603,6 +622,7 @@ class ApplePayContextHandlerTests: XCTestCase {
         sdk.createPlatformPayPaymentMethod(
             params: applePayCreateParams(),
             usesDeprecatedTokenFlow: false,
+            client: nil,
             resolver: { laterResult = $0 as? NSDictionary },
             rejecter: { _, _, _ in }
         )

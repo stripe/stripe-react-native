@@ -501,6 +501,7 @@ class StripeSdkModule(
     paymentsOrResolveMissing(promise)?.createPlatformPayPaymentMethod(
       params,
       usesDeprecatedTokenFlow,
+      null,
       promise,
     )
   }
