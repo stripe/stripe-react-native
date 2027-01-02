@@ -1,0 +1,104 @@
+buildscript {
+  def kotlinVersion = rootProject.ext.has("kotlinVersion")
+    ? rootProject.ext.get("kotlinVersion")
+    : "2.2.21"
+
+  repositories {
+    google()
+    mavenCentral()
+  }
+
+  dependencies {
+    classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion"
+  }
+}
+
+// The published connect tarball does not include the umbrella android/ tree.
+// Use the script shipped beside this file. Walking up only covers a fixture
+// that applies this build file from another project directory.
+def minSdkScript = new File(projectDir, "stripeMinSdk.gradle")
+if (!minSdkScript.exists()) {
+  minSdkScript = null
+  def minSdkSearch = projectDir
+  while (minSdkSearch != null && minSdkScript == null) {
+    def candidate = new File(minSdkSearch, "android/stripeMinSdk.gradle")
+    if (candidate.exists()) {
+      minSdkScript = candidate
+    }
+    minSdkSearch = minSdkSearch.parentFile
+  }
+}
+if (minSdkScript == null) {
+  throw new GradleException("Could not find stripeMinSdk.gradle")
+}
+apply from: minSdkScript
+
+def isNewArchitectureEnabled =
+  project.findProperty("newArchEnabled")?.toString()?.toBoolean() ||
+    project.findProperty("react.newArchEnabled")?.toString()?.toBoolean()
+
+if (!isNewArchitectureEnabled) {
+  throw new GradleException("stripe-react-native-connect requires the React Native new architecture. Set newArchEnabled=true in android/gradle.properties.")
+}
+
+apply plugin: "com.android.library"
+apply plugin: "kotlin-android"
+apply plugin: "com.facebook.react"
+
+android {
+  namespace "com.reactnativestripe.connect"
+
+  compileSdkVersion rootProject.ext.has("compileSdkVersion")
+    ? rootProject.ext.get("compileSdkVersion").toString().toInteger()
+    : 37
+
+  defaultConfig {
+    project.bindStripeMinSdk(delegate)
+    targetSdkVersion 36
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_1_8
+    targetCompatibility JavaVersion.VERSION_1_8
+  }
+
+  buildTypes {
+    debug {
+      enableUnitTestCoverage = true
+    }
+  }
+
+  testOptions {
+    unitTests.includeAndroidResources = true
+    unitTests.all { Test test ->
+      def outputRoot = rootProject.layout.buildDirectory.get().asFile
+      test.reports.junitXml.outputLocation.set(new File(outputRoot, "test-results/connect-${test.name}"))
+      test.reports.html.outputLocation.set(new File(outputRoot, "reports/tests/connect-${test.name}"))
+      test.jacoco.includeNoLocationClasses = true
+      test.jacoco.excludes = ['jdk.internal.*']
+    }
+  }
+
+  sourceSets.main {
+    java.srcDirs = ["src/main/java"]
+  }
+
+}
+
+repositories {
+  mavenCentral()
+  google()
+}
+
+def coreProject = rootProject.subprojects.find { it.path == ':stripe_react-native-core' }
+
+dependencies {
+  implementation "com.facebook.react:react-native:+"
+  if (coreProject != null) {
+    implementation coreProject
+  }
+  implementation "androidx.appcompat:appcompat:1.4.1"
+  implementation "androidx.core:core-ktx:1.13.1"
+  implementation "com.google.android.material:material:1.3.0"
+  testImplementation "junit:junit:4.13.2"
+}

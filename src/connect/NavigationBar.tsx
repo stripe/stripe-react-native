@@ -1,6 +1,6 @@
 import React, { forwardRef } from 'react';
 import type { ViewProps } from 'react-native';
-import NativeNavigationBar from '../specs/NativeNavigationBar';
+import { NativeNavigationBar } from '@stripe/react-native-connect';
 
 export interface NavigationBarProps extends ViewProps {
   title?: string;

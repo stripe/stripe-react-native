@@ -13,6 +13,10 @@ const paymentsSpecsDir = path.join(
   __dirname,
   '../../../packages/payments/src/specs'
 );
+const connectSpecsDir = path.join(
+  __dirname,
+  '../../../packages/connect/src/specs'
+);
 
 const expectWebUnsupported = (error: unknown) => {
   expect(error).toMatchObject({
@@ -41,6 +45,15 @@ const paymentsNativeSpecFiles = fs
       name !== 'NativeStripePaymentsModule.ts'
   );
 
+const connectNativeSpecFiles = fs
+  .readdirSync(connectSpecsDir)
+  .filter(
+    (name) =>
+      name.startsWith('Native') &&
+      name.endsWith('.ts') &&
+      !name.endsWith('.web.ts')
+  );
+
 describe('Native spec web siblings', () => {
   it('requires a .web.ts stub for every Native*.ts spec', () => {
     const missing = nativeSpecFiles.filter(
@@ -55,6 +68,16 @@ describe('Native spec web siblings', () => {
       (name) =>
         !fs.existsSync(
           path.join(paymentsSpecsDir, name.replace(/\.ts$/, '.web.ts'))
+        )
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it('requires a .web.ts stub for every connect Native*.ts spec', () => {
+    const missing = connectNativeSpecFiles.filter(
+      (name) =>
+        !fs.existsSync(
+          path.join(connectSpecsDir, name.replace(/\.ts$/, '.web.ts'))
         )
     );
     expect(missing).toEqual([]);
@@ -172,6 +195,34 @@ describe('Native*.web.ts entries', () => {
       it(`payments ${webFile} default export is a component stub`, () => {
         const mod = require(
           `../../../packages/payments/src/specs/${baseName}.web`
+        );
+        expect(typeof mod.default).toBe('function');
+      });
+    }
+  });
+
+  connectNativeSpecFiles.forEach((specFile) => {
+    const webFile = specFile.replace(/\.ts$/, '.web.ts');
+    const baseName = specFile.replace(/\.ts$/, '');
+
+    it(`loads connect ${webFile}`, () => {
+      const mod = require(
+        `../../../packages/connect/src/specs/${baseName}.web`
+      );
+      expect(mod).toBeDefined();
+    });
+
+    if (webFile === 'NativeConnectInlineHost.web.ts') {
+      it(`connect ${webFile} Commands throw on call`, () => {
+        const { Commands } = require(
+          `../../../packages/connect/src/specs/${baseName}.web`
+        );
+        expect(() => Commands.sheetChanged()).toThrow(/not supported on web/);
+      });
+    } else {
+      it(`connect ${webFile} default export is a component stub`, () => {
+        const mod = require(
+          `../../../packages/connect/src/specs/${baseName}.web`
         );
         expect(typeof mod.default).toBe('function');
       });

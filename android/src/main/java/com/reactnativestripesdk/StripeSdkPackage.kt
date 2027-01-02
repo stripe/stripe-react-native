@@ -7,8 +7,6 @@ import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
 import com.facebook.react.uimanager.ViewManager
-import com.reactnativestripesdk.connect.ConnectContentInsetViewManager
-import com.reactnativestripesdk.connect.ConnectInlineHostManager
 import com.reactnativestripesdk.pushprovisioning.AddToWalletButtonManager
 
 // Fool autolinking for older versions that do not support BaseReactPackage.
@@ -54,9 +52,6 @@ class StripeSdkPackage : BaseReactPackage() {
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
     listOf<ViewManager<*, *>>(
       AddToWalletButtonManager(),
-      NavigationBarManager(),
-      ConnectInlineHostManager(),
-      ConnectContentInsetViewManager(),
     )
 
   private fun getOnrampModuleClass(): Class<out NativeModule?>? {

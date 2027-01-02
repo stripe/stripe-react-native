@@ -1,4 +1,4 @@
-@testable import stripe_react_native
+@testable import StripeReactNativeConnect
 import XCTest
 
 final class ConnectInlineSheetRulesTests: XCTestCase {

@@ -41,12 +41,13 @@ import {
   wrapperDocumentCondition,
 } from './injectedObjectScript';
 import { createBridgeToken, isRecord, unwrapBridgeMessage } from './bridgeAuth';
-import NativeConnectContentInsetView from '../specs/NativeConnectContentInsetView';
-import NativeConnectInlineHost, {
-  Commands as ConnectInlineHostCommands,
+import {
+  NativeConnectContentInsetView,
+  NativeConnectInlineHost,
+  NativeConnectInlineHostCommands as ConnectInlineHostCommands,
   type AttachEvent,
   type OpenUrlEvent,
-} from '../specs/NativeConnectInlineHost';
+} from '@stripe/react-native-connect';
 import {
   parseComponentHeightChanged,
   parseSheetChanged,

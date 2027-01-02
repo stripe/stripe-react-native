@@ -36,16 +36,17 @@ jest.mock('react-native-webview', () => {
   return { WebView: mockWebViewComponent };
 });
 
-jest.mock('../../specs/NativeConnectInlineHost', () => {
+jest.mock('@stripe/react-native-connect', () => {
   const React = require('react');
+  const actual = jest.requireActual('@stripe/react-native-connect');
   return {
-    __esModule: true,
-    default: React.forwardRef((props: any, ref: any) => {
+    ...actual,
+    NativeConnectInlineHost: React.forwardRef((props: any, ref: any) => {
       mockHostProps = props;
       React.useImperativeHandle(ref, () => ({}));
       return props.children;
     }),
-    Commands: {
+    NativeConnectInlineHostCommands: {
       sheetChanged: (...args: any[]) => mockSheetChanged(...args),
       resetSheets: (...args: any[]) => mockResetSheets(...args),
     },

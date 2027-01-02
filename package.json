@@ -40,7 +40,7 @@
     "test:e2e:ios": "bash ./scripts/run-maestro-tests ios",
     "test:e2e:android": "bash ./scripts/run-maestro-tests android",
     "test:unit:ios": "xcodebuild test -workspace example/ios/example.xcworkspace -destination 'platform=iOS Simulator,name=iPhone 16 Pro Max' -scheme ReactTestApp -only-testing:ReactTestAppTests",
-    "test:unit:android": "cd example/android && ./gradlew :stripe_stripe-react-native:testDebugUnitTest :stripe_react-native-payments:testDebugUnitTest :stripe_react-native-core:testDebugUnitTest",
+    "test:unit:android": "cd example/android && ./gradlew :stripe_stripe-react-native:testDebugUnitTest :stripe_react-native-payments:testDebugUnitTest :stripe_react-native-core:testDebugUnitTest :stripe_react-native-connect:testDebugUnitTest",
     "test:ios:fixtures": "bash scripts/test/run-ios-fixtures.sh",
     "test:android:fixtures": "bash scripts/test/run-gradle-fixtures.sh",
     "test-ios": "maestro test -e APP_ID=com.stripe.react.native",
@@ -52,8 +52,8 @@
     "format:ios:write": "./scripts/format-changed-ios",
     "test:package-types": "attw --pack .",
     "prepublishOnly": "echo \"\\nPlease use ./scripts/publish instead\\n\" && exit 1",
-    "api-extractor:update": "yarn nx run @stripe/react-native-payments:build && bob build && api-extractor run --local --verbose",
-    "api-extractor:check": "yarn nx run @stripe/react-native-payments:build && bob build && api-extractor run --verbose"
+    "api-extractor:update": "yarn nx run @stripe/react-native-payments:build && yarn nx run @stripe/react-native-connect:build && bob build && api-extractor run --local --verbose",
+    "api-extractor:check": "yarn nx run @stripe/react-native-payments:build && yarn nx run @stripe/react-native-connect:build && bob build && api-extractor run --verbose"
   },
   "files": [
     "src",
@@ -92,6 +92,7 @@
   "repository": "https://github.com/stripe/stripe-react-native",
   "license": "MIT",
   "dependencies": {
+    "@stripe/react-native-connect": "0.0.0",
     "@stripe/react-native-core": "0.0.0",
     "@stripe/react-native-payments": "0.0.0"
   },
@@ -154,7 +155,7 @@
     ],
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "<rootDir>/packages/(?!(?:core|payments)/__tests__/)",
+      "<rootDir>/packages/(?!(?:core|payments|connect)/__tests__/)",
       "<rootDir>/tooling/",
       "<rootDir>/examples/"
     ],
@@ -163,6 +164,7 @@
     ],
     "moduleNameMapper": {
       "^@stripe/react-native-core$": "<rootDir>/packages/core/src/index.ts",
+      "^@stripe/react-native-connect$": "<rootDir>/packages/connect/src/index.ts",
       "^@stripe/react-native-payments$": "<rootDir>/packages/payments/src/index.ts",
       "^@stripe/react-native-payments/checkout$": "<rootDir>/packages/payments/src/checkout/index.ts",
       "^@stripe/react-native-payments/paymentSheetTypes$": "<rootDir>/packages/payments/src/types/paymentSheetTypes.ts",
@@ -320,10 +322,7 @@
     },
     "ios": {
       "componentProvider": {
-        "AddToWalletButton": "AddToWalletButtonComponentView",
-        "NavigationBar": "NavigationBarComponentView",
-        "StripeConnectInlineHost": "ConnectInlineHostComponentView",
-        "StripeConnectContentInsetView": "ConnectContentInsetComponentView"
+        "AddToWalletButton": "AddToWalletButtonComponentView"
       }
     },
     "name": "rnstripe",
@@ -346,7 +345,8 @@
         },
         "dependsOn": [
           "@stripe/react-native-core:build",
-          "@stripe/react-native-payments:build"
+          "@stripe/react-native-payments:build",
+          "@stripe/react-native-connect:build"
         ]
       },
       "lint": {

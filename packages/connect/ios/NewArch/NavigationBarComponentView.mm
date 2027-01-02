@@ -1,14 +1,14 @@
 #import "NavigationBarComponentView.h"
 
-#import <react/renderer/components/rnstripe/ComponentDescriptors.h>
-#import <react/renderer/components/rnstripe/EventEmitters.h>
-#import <react/renderer/components/rnstripe/Props.h>
-#import <react/renderer/components/rnstripe/RCTComponentViewHelpers.h>
+#import <react/renderer/components/rnstripeconnect/ComponentDescriptors.h>
+#import <react/renderer/components/rnstripeconnect/EventEmitters.h>
+#import <react/renderer/components/rnstripeconnect/Props.h>
+#import <react/renderer/components/rnstripeconnect/RCTComponentViewHelpers.h>
 
 #import <React/RCTConversions.h>
 #import <React/RCTFabricComponentsPlugins.h>
 #import "StripeNewArchConversions.h"
-#import "StripeSwiftInterop.h"
+#import "../StripeSwiftInterop.h"
 
 using namespace facebook::react;
 using namespace stripe::react;

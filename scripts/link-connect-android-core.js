@@ -16,6 +16,7 @@ if (!fs.existsSync(settingsPath)) {
 
 const coreMarker = ':stripe_react-native-core';
 const paymentsMarker = ':stripe_react-native-payments';
+const connectMarker = ':stripe_react-native-connect';
 let contents = fs.readFileSync(settingsPath, 'utf8');
 let changed = false;
 
@@ -47,12 +48,28 @@ if (settings.findProject(paymentsProjectPath) == null) {
   changed = true;
 }
 
+if (!contents.includes(connectMarker)) {
+  contents += `
+// :stripe_stripe-react-native depends on :stripe_react-native-connect. Autolinking
+// only includes @stripe/stripe-react-native, so this app adds the workspace
+// package itself.
+def connectProjectPath = ':stripe_react-native-connect'
+if (settings.findProject(connectProjectPath) == null) {
+    include connectProjectPath
+    project(connectProjectPath).projectDir = new File(settingsDir, '../../packages/connect/android')
+}
+`;
+  changed = true;
+}
+
 if (!changed) {
   console.log(
-    `${settingsPath} already includes ${coreMarker} and ${paymentsMarker}`
+    `${settingsPath} already includes ${coreMarker}, ${paymentsMarker} and ${connectMarker}`
   );
   process.exit(0);
 }
 
 fs.writeFileSync(settingsPath, contents);
-console.log(`Included ${coreMarker} and ${paymentsMarker} in ${settingsPath}`);
+console.log(
+  `Included ${coreMarker}, ${paymentsMarker} and ${connectMarker} in ${settingsPath}`
+);

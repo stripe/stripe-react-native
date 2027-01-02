@@ -34,12 +34,12 @@ If you're selling digital products or services within your app, (e.g. subscripti
 
 ## Installation
 
-Add these packages. `@stripe/stripe-react-native` depends on `@stripe/react-native-core` and `@stripe/react-native-payments`. It does not re-export `createStripeClient` or `StripeClientProvider`. Import those from `@stripe/react-native-core`, and add that package to the app's dependencies. React Native iOS codegen and autolinking read the app's direct dependencies, and `@stripe/react-native-payments` lists the payment view component providers, so add that package to the app's dependencies as well.
+Add these packages. `@stripe/stripe-react-native` depends on `@stripe/react-native-core`, `@stripe/react-native-payments`, and `@stripe/react-native-connect`. It does not re-export `createStripeClient` or `StripeClientProvider`. Import those from `@stripe/react-native-core`, and add that package to the app's dependencies. React Native iOS codegen and autolinking read the app's direct dependencies, and `@stripe/react-native-payments` lists the payment view component providers, so add that package to the app's dependencies as well. `@stripe/react-native-connect` lists the Connect view component providers, so add that package too.
 
 ```sh
-yarn add @stripe/stripe-react-native @stripe/react-native-core @stripe/react-native-payments
+yarn add @stripe/stripe-react-native @stripe/react-native-core @stripe/react-native-payments @stripe/react-native-connect
 or
-npm install @stripe/stripe-react-native @stripe/react-native-core @stripe/react-native-payments
+npm install @stripe/stripe-react-native @stripe/react-native-core @stripe/react-native-payments @stripe/react-native-connect
 ```
 
 ### Expo
@@ -49,7 +49,7 @@ npm install @stripe/stripe-react-native @stripe/react-native-core @stripe/react-
 Each Expo SDK version requires a specific `stripe-react-native` version. See the [CHANGELOG](./CHANGELOG.md) for a mapping of versions. To install the correct version for your Expo SDK version run:
 
 ```sh
-expo install @stripe/stripe-react-native @stripe/react-native-core @stripe/react-native-payments
+expo install @stripe/stripe-react-native @stripe/react-native-core @stripe/react-native-payments @stripe/react-native-connect
 ```
 
 Next, add:
