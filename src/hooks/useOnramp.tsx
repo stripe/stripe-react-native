@@ -10,11 +10,11 @@ export function requireOnrampModule() {
   if (NativeOnrampSdk == null) {
     throw new Error(
       Platform.select({
-        ios: "Onramp module is not available. Add 'stripe-react-native/Onramp' to your Podfile.",
+        ios: "Onramp module is not available. Install '@stripe/react-native-onramp'.",
         android:
-          "Onramp module is not available. Add 'StripeSdk_includeOnramp=true' to gradle.properties.",
+          "Onramp module is not available. Install '@stripe/react-native-onramp'.",
         default:
-          "Onramp module is not available. Enable the Onramp pod on iOS and set 'StripeSdk_includeOnramp=true' on Android.",
+          "Onramp module is not available. Install '@stripe/react-native-onramp'.",
       }) ?? 'Onramp module is not available.'
     );
   }

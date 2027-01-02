@@ -175,7 +175,7 @@ const specArities = {
   StripeCoreSdk: specArity(
     'packages/core/src/specs/NativeStripeCoreSdkModule.ts'
   ),
-  OnrampSdk: specArity('src/specs/NativeOnrampSdkModule.ts'),
+  OnrampSdk: specArity('packages/onramp/src/specs/NativeOnrampSdkModule.ts'),
   StripePayments: specArity(
     'packages/payments/src/specs/NativeStripePaymentsModule.ts'
   ),

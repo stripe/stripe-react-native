@@ -1,6 +1,5 @@
 import UIKit
 
-// Copies root UIColor(hexString:) until that helper leaves the root pod.
 enum StripeHexColor {
     static func make(_ hexString: String) -> UIColor {
         let hex = hexString.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)

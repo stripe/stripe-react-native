@@ -50,6 +50,16 @@ if (settings.findProject(connectProjectPath) == null) {
     project(connectProjectPath).projectDir = new File(settingsDir, '../../packages/connect/android')
 }
 
+// The example depends on @stripe/react-native-onramp so codegen emits the
+// onramp header. Autolinking includes that package and registers
+// StripeOnrampPackage. If the onramp project is missing, point it at
+// the workspace package.
+def onrampProjectPath = ':stripe_react-native-onramp'
+if (settings.findProject(onrampProjectPath) == null) {
+    include onrampProjectPath
+    project(onrampProjectPath).projectDir = new File(settingsDir, '../../packages/onramp/android')
+}
+
 // Kotlin 2.2 incremental compilation cannot see a module's own internal
 // declarations when the project path goes through a symlink
 // (https://youtrack.jetbrains.com/issue/KT-80039). KGP records the previous

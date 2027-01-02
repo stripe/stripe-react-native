@@ -147,6 +147,11 @@ CONNECT_PACK_OUTPUT="$(npm pack --pack-destination "$REPO_ROOT" ./packages/conne
 CONNECT_TARBALL_FILENAME="$(echo "$CONNECT_PACK_OUTPUT" | tail -n 1 | tr -d '\r\n')"
 CONNECT_TARBALL_PATH="$REPO_ROOT/$CONNECT_TARBALL_FILENAME"
 
+echo "Packing @stripe/react-native-onramp"
+ONRAMP_PACK_OUTPUT="$(npm pack --pack-destination "$REPO_ROOT" ./packages/onramp)"
+ONRAMP_TARBALL_FILENAME="$(echo "$ONRAMP_PACK_OUTPUT" | tail -n 1 | tr -d '\r\n')"
+ONRAMP_TARBALL_PATH="$REPO_ROOT/$ONRAMP_TARBALL_FILENAME"
+
 echo "Packing local stripe-react-native package"
 PACK_OUTPUT="$(npm pack)"
 TARBALL_FILENAME="$(echo "$PACK_OUTPUT" | tail -n 1 | tr -d '\r\n')"
@@ -164,6 +169,9 @@ cleanup() {
   fi
   if [[ -f "$CONNECT_TARBALL_PATH" ]]; then
     rm -f "$CONNECT_TARBALL_PATH"
+  fi
+  if [[ -f "$ONRAMP_TARBALL_PATH" ]]; then
+    rm -f "$ONRAMP_TARBALL_PATH"
   fi
   if [[ -f "$TARBALL_PATH" ]]; then
     rm -f "$TARBALL_PATH"
@@ -186,8 +194,8 @@ npx create-expo-app@latest "$PROJECT_NAME" --template "default@$EXPO_SDK_VERSION
 
 cd "$PROJECT_DIR"
 
-echo "Installing local core, payments, connect, and stripe-react-native tarballs"
-npm install "$CORE_TARBALL_PATH" "$PAYMENTS_TARBALL_PATH" "$CONNECT_TARBALL_PATH" "$TARBALL_PATH"
+echo "Installing local core, payments, connect, onramp, and stripe-react-native tarballs"
+npm install "$CORE_TARBALL_PATH" "$PAYMENTS_TARBALL_PATH" "$CONNECT_TARBALL_PATH" "$ONRAMP_TARBALL_PATH" "$TARBALL_PATH"
 
 APP_JSON_PATH="$PROJECT_DIR/app.json"
 
@@ -211,6 +219,12 @@ fi
 
 echo "Running expo prebuild for platform(s): $PREBUILD_TARGET"
 npx expo prebuild --clean --platform "$PREBUILD_TARGET"
+
+if [[ $RUN_ANDROID -eq 1 ]]; then
+  # Expo's template gives Gradle 2 GB. With the Onramp SDK in the app, R8 runs
+  # out of memory there. The last value in the file wins.
+  printf '\norg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g\n' >> android/gradle.properties
+fi
 
 # Verifies the state that expo prebuild's SINGLE `pod install` left behind in
 # ios/. The point is to test a fresh Continueous Native Generation project
@@ -290,12 +304,15 @@ if [[ $RUN_IOS -eq 1 ]]; then
   echo "Building iOS project"
   (
     cd ios
+    # The Onramp SDK needs StripeIdentity, whose MediaPipe binaries have no
+    # x86_64 simulator build.
     xcodebuild \
       -workspace "$PROJECT_NAME.xcworkspace" \
       -configuration Release \
       -scheme "$PROJECT_NAME" \
       -destination 'generic/platform=iOS Simulator' \
-      -derivedDataPath "$TMP_DIR/DerivedData"
+      -derivedDataPath "$TMP_DIR/DerivedData" \
+      ARCHS=arm64
   )
 fi
 

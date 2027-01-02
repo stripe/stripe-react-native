@@ -1,0 +1,71 @@
+require 'json'
+require 'open3'
+
+# stripe_spm.rb ships in @stripe/react-native-core. This package depends on
+# that pod and reads the same Swift-package helpers.
+core_package_json, core_resolve_stderr, core_resolve_status = Open3.capture3(
+  'node',
+  '-e',
+  "process.stdout.write(require.resolve('@stripe/react-native-core/package.json', { paths: [process.argv[1]] }))",
+  __dir__
+)
+unless core_resolve_status.success?
+  detail = core_resolve_stderr.strip
+  detail = " (#{detail})" unless detail.empty?
+  raise "stripe-react-native-onramp could not resolve @stripe/react-native-core. Install @stripe/react-native-core next to this package.#{detail}"
+end
+_core_dir = File.realpath(File.dirname(core_package_json.strip))
+require File.join(_core_dir, 'stripe_spm.rb')
+
+package = JSON.parse(File.read(File.join(__dir__, 'package.json')))
+# The umbrella podspec owns this pin. Reading it here keeps one stripe-ios
+# version when the onramp pod registers the same package URL.
+stripe_version = StripeSPM.umbrella_stripe_ios_version(_core_dir)
+
+if ENV['RCT_NEW_ARCH_ENABLED'] == '0'
+  raise 'stripe-react-native-onramp requires the React Native new architecture. Use RCT_NEW_ARCH_ENABLED=1 in your Podfile.'
+end
+
+Pod::Spec.new do |s|
+  s.name         = 'stripe-react-native-onramp'
+  s.module_name  = 'StripeReactNativeOnramp'
+  s.version      = package['version']
+  s.summary      = package['description']
+  s.homepage     = package['repository']
+  s.license      = 'MIT'
+  s.authors      = 'Stripe'
+  s.platforms    = { :ios => '15.0' }
+  s.source       = { :git => 'https://github.com/stripe/stripe-react-native.git', :tag => s.version.to_s }
+  s.source_files = 'ios/**/*.{h,m,mm,swift}'
+  s.exclude_files = 'ios/Tests/**'
+  s.private_header_files = 'ios/**/*.h'
+  s.dependency 'stripe-react-native-core'
+  s.dependency 'stripe-react-native-payments'
+  s.pod_target_xcconfig = {
+    'DEFINES_MODULE' => 'YES',
+    'USE_HEADERMAP' => 'YES',
+    'SWIFT_COMPILATION_MODE' => 'wholemodule',
+    'HEADER_SEARCH_PATHS' => '$(inherited) $(PODS_TARGET_SRCROOT)/ios',
+    'FRAMEWORK_SEARCH_PATHS' => '$(inherited) $(PODS_CONFIGURATION_BUILD_DIR) "${PODS_CONFIGURATION_BUILD_DIR}/PackageFrameworks" "${OBJROOT}/UninstalledProducts/${PLATFORM_NAME}" $(SYMROOT)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/PackageFrameworks',
+    'SWIFT_INCLUDE_PATHS' => '$(inherited) $(PODS_CONFIGURATION_BUILD_DIR)',
+  }
+
+  # Expo keeps a pod as a dynamic framework only if its podspec calls
+  # spm_dependency. As a static library, this pod leaves the MediaPipe symbols
+  # of StripeIdentity undefined when the app links. stripe_spm.rb enables the
+  # Identity trait that StripeCryptoOnramp needs.
+  if defined?(spm_dependency)
+    StripeSPM.verify_cocoapods_version!
+    StripeSPM.activate!(stripe_version) if stripe_spm_enabled?
+    spm_dependency(
+      s,
+      url: StripeSPM.package_url,
+      requirement: StripeSPM.requirement,
+      products: ['StripeCryptoOnramp']
+    )
+  else
+    s.dependency 'StripeCryptoOnramp', stripe_version
+  end
+
+  install_modules_dependencies(s)
+end

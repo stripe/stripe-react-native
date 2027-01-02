@@ -107,8 +107,8 @@ class << StripeSPM
     :package
   end
 
-  def link_onramp_product(*)
-    $embed_calls << :link
+  def enable_package_trait(*)
+    $embed_calls << :trait
   end
 end
 
@@ -126,16 +126,20 @@ def installer_with(*pod_names)
   )
 end
 
-# The umbrella package owns the pin. This only checks the hook when that
-# pod target is absent: Onramp is not linked.
-absent_umbrella = installer_with('stripe-react-native-core')
-StripeSPM.apply_pods_project(absent_umbrella)
-abort "absent umbrella pod linked Onramp: #{$embed_calls.inspect}" unless $embed_calls == %i[verify find]
-abort 'absent umbrella pod set LD' unless absent_umbrella.pods_project.targets[0].build_configurations[0].build_settings['LD'].nil?
+# The umbrella package owns the pin. This only checks the hook when the
+# Onramp pod is absent: the Onramp trait stays off.
+absent_onramp = installer_with('stripe-react-native-core')
+StripeSPM.apply_pods_project(absent_onramp)
+abort "absent Onramp pod enabled the Onramp trait: #{$embed_calls.inspect}" unless $embed_calls == %i[verify find]
+abort 'absent Onramp pod set LD' unless absent_onramp.pods_project.targets[0].build_configurations[0].build_settings['LD'].nil?
 $embed_calls.clear
 umbrella_install = installer_with('stripe-react-native-core', 'stripe-react-native')
 StripeSPM.apply_pods_project(umbrella_install)
-abort "umbrella install skipped Onramp linkage: #{$embed_calls.inspect}" unless $embed_calls == %i[verify find link]
+abort "umbrella install without the Onramp pod enabled the Onramp trait: #{$embed_calls.inspect}" unless $embed_calls == %i[verify find]
+$embed_calls.clear
+onramp_install = installer_with('stripe-react-native-core', 'stripe-react-native', 'stripe-react-native-onramp')
+StripeSPM.apply_pods_project(onramp_install)
+abort "Onramp pod install skipped the Onramp trait: #{$embed_calls.inspect}" unless $embed_calls == %i[verify find trait]
 link_script = File.expand_path('packages/core/stripe_spm_link.sh', root)
 settings = umbrella_install.pods_project.targets[0].build_configurations[0].build_settings
 abort "umbrella LD is #{settings['LD'].inspect}, not #{link_script}" unless settings['LD'] == link_script

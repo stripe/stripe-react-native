@@ -62,9 +62,13 @@
     },
     "@stripe/react-native-onramp": {
       "dir": "packages/onramp",
-      "status": "shell",
+      "status": "ready",
       "iosSources": ["packages/onramp/ios"],
-      "requiredFiles": [],
+      "requiredFiles": [
+        "stripe-react-native-onramp.podspec",
+        "app.plugin.js",
+        "android/build.gradle"
+      ],
       "subpaths": []
     }
   },

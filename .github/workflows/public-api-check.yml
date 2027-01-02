@@ -11,6 +11,8 @@ on:
       - 'packages/payments/rootTypes.d.ts'
       - 'packages/connect/src/**'
       - 'packages/connect/package.json'
+      - 'packages/onramp/src/**'
+      - 'packages/onramp/package.json'
       - 'tsconfig.json'
       - 'tsconfig.build.json'
       - 'tsconfig.api-extractor.json'
