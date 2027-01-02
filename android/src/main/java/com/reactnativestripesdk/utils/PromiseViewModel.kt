@@ -12,8 +12,10 @@ class PromiseViewModel : ViewModel() {
     this.promise = promise
   }
 
-  fun resolve(value: Any?) {
-    promise?.resolve(value)
+  fun takePromise(): Promise? {
+    val current = promise
+    promise = null
+    return current
   }
 
   companion object {

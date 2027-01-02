@@ -173,9 +173,11 @@ class CustomerSheetManager(
   }
 
   private fun handleResult(result: CustomerSheetResult) {
+    // Take this call's promise before the icon load, so a later present cannot replace it.
+    val promise = takePresentPromise() ?: return
     when (result) {
       is CustomerSheetResult.Failed -> {
-        resolvePresentPromise(createError(ErrorType.Failed.toString(), result.exception))
+        promise.resolve(createError(ErrorType.Failed.toString(), result.exception))
       }
 
       is CustomerSheetResult.Selected -> {
@@ -183,9 +185,9 @@ class CustomerSheetManager(
         CoroutineScope(Dispatchers.Default).launch {
           try {
             val promiseResult = createPaymentOptionResult(result.selection)
-            resolvePresentPromise(promiseResult)
+            promise.resolve(promiseResult)
           } catch (e: Exception) {
-            resolvePresentPromise(
+            promise.resolve(
               createError(
                 ErrorType.Failed.toString(),
                 "Failed to process payment option image: ${e.message}",
@@ -204,9 +206,9 @@ class CustomerSheetManager(
               "error",
               Arguments.createMap().also { it.putString("code", ErrorType.Canceled.toString()) },
             )
-            resolvePresentPromise(promiseResult)
+            promise.resolve(promiseResult)
           } catch (e: Exception) {
-            resolvePresentPromise(
+            promise.resolve(
               createError(
                 ErrorType.Failed.toString(),
                 "Failed to process payment option image: ${e.message}",
@@ -301,16 +303,21 @@ class CustomerSheetManager(
     }
   }
 
-  private fun resolvePresentPromise(value: Any?) {
-    val presentPromise =
+  private fun takePresentPromise(): Promise? {
+    val promise =
       presentPromise
         ?: run {
           Log.e("StripeReactNative", "No promise found for CustomerSheet.present")
-          return
+          return null
         }
+    presentPromise = null
     keepJsAwake?.stop()
     keepJsAwake = null
-    presentPromise.resolve(value)
+    return promise
+  }
+
+  private fun resolvePresentPromise(value: Any?) {
+    takePresentPromise()?.resolve(value)
   }
 
   companion object {

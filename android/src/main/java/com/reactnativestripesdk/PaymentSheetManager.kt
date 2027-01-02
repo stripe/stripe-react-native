@@ -390,6 +390,8 @@ class PaymentSheetManager(
   private fun buildPaymentOptionCallback(viewModel: PromiseViewModel): PaymentOptionResultCallback {
     return PaymentOptionResultCallback { paymentOptionResult ->
       paymentOptionResult.paymentOption?.let { paymentOption ->
+        // Take this call's promise before the icon load, so a later present cannot replace it.
+        val promise = takePresentPromise(viewModel) ?: return@PaymentOptionResultCallback
         // Convert drawable to bitmap asynchronously to avoid shared state issues
         CoroutineScope(Dispatchers.Default).launch {
           val imageString =
@@ -401,7 +403,7 @@ class PaymentSheetManager(
                   PaymentSheetErrorType.Failed.toString(),
                   "Failed to process payment option image: ${e.message}",
                 )
-              resolvePromise(viewModel, result)
+              promise.resolve(result)
               return@launch
             }
 
@@ -410,7 +412,7 @@ class PaymentSheetManager(
           option.putString("image", imageString)
           val additionalFields: Map<String, Any> = mapOf("didCancel" to paymentOptionResult.didCancel)
           val result = createResult("paymentOption", option, additionalFields)
-          resolvePromise(viewModel, result)
+          promise.resolve(result)
         }
       } ?: run {
         val result =
@@ -556,9 +558,13 @@ class PaymentSheetManager(
     }
   }
 
-  private fun resolvePromise(viewModel: PromiseViewModel, value: Any?) {
+  private fun takePresentPromise(viewModel: PromiseViewModel): Promise? {
     keepJsAwake?.stop()
-    viewModel.resolve(value)
+    return viewModel.takePromise()
+  }
+
+  private fun resolvePromise(viewModel: PromiseViewModel, value: Any?) {
+    takePresentPromise(viewModel)?.resolve(value)
   }
 
   private fun resolvePaymentResult(viewModel: PromiseViewModel, map: WritableMap) {
