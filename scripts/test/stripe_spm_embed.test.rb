@@ -12,6 +12,7 @@ abort 'stripe_spm.rb still says an install can omit the umbrella' if text.includ
 script = text[/EMBED_SCRIPT = <<~'SCRIPT'\.freeze\n(.*?)\n  SCRIPT/m, 1]
 abort 'EMBED_SCRIPT not found' if script.nil?
 script = script.gsub(/^    /, '')
+EMBED_SCRIPT_TEXT = script
 
 def framework(dir, name, bundle_id)
   FileUtils.mkdir_p(File.join(dir, name))
@@ -63,6 +64,99 @@ Dir.mktmpdir('stripe-spm-embed-product') do |work|
   abort err unless status.success?
   chosen = File.join(dest_root, 'Frameworks', 'StripePayments_demo_PackageProduct.framework')
   abort 'PackageProduct framework was not embedded' unless File.directory?(chosen)
+end
+
+def clang_dylib(output, install_name, *libs)
+  src = "#{output}.c"
+  File.write(src, "void stripe_embed_dummy(void) {}\n")
+  cmd = ['clang', '-dynamiclib', '-install_name', install_name, src, '-o', output, *libs]
+  _out, err, status = Open3.capture3(*cmd)
+  abort err unless status.success?
+end
+
+def framework_dylib(dir, name, bundle_id)
+  FileUtils.mkdir_p(File.join(dir, name))
+  binary = File.join(dir, name, File.basename(name, '.framework'))
+  clang_dylib(binary, "@rpath/#{name}/#{File.basename(name, '.framework')}")
+  File.write(File.join(dir, name, 'Info.plist'), <<~XML)
+    <?xml version="1.0" encoding="UTF-8"?>
+    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+    <plist version="1.0"><dict>
+      <key>CFBundleIdentifier</key><string>#{bundle_id}</string>
+    </dict></plist>
+  XML
+end
+
+def embed_payment_sheet(work, payments_install_name)
+  search = File.join(work, 'PackageFrameworks')
+  dest_root = File.join(work, 'Build')
+  dest = File.join(dest_root, 'Frameworks')
+  framework_dylib(search, 'StripePaymentSheet.framework', 'stripe-ios-spm.StripePaymentSheet')
+  framework_dylib(search, 'StripePaymentSheet_-demo_PackageProduct.framework', 'stripe-ios-spm.StripePaymentSheet')
+  framework_dylib(search, 'StripePaymentsUI.framework', 'stripe-ios-spm.StripePaymentsUI')
+  framework_dylib(search, 'StripePaymentsUI_-demo_PackageProduct.framework', 'stripe-ios-spm.StripePaymentsUI')
+  framework_dylib(search, 'StripeApplePay.framework', 'stripe-ios-spm.StripeApplePay')
+  framework_dylib(search, 'StripeApplePay_-demo_PackageProduct.framework', 'stripe-ios-spm.StripeApplePay')
+  unless payments_install_name.nil?
+    payments = File.join(dest, 'StripeReactNativePayments.framework')
+    FileUtils.mkdir_p(payments)
+    libs = payments_install_name.map do |name|
+      File.join(search, "#{name}.framework", name)
+    end
+    clang_dylib(
+      File.join(payments, 'StripeReactNativePayments'),
+      '@rpath/StripeReactNativePayments.framework/StripeReactNativePayments',
+      *libs
+    )
+  end
+  env = {
+    'TARGET_BUILD_DIR' => dest_root,
+    'FRAMEWORKS_FOLDER_PATH' => 'Frameworks',
+    'BUILT_PRODUCTS_DIR' => work,
+    'OBJROOT' => File.join(work, 'missing'),
+    'PLATFORM_NAME' => 'iphonesimulator'
+  }
+  File.write(File.join(work, 'embed.sh'), EMBED_SCRIPT_TEXT)
+  _out, err, status = Open3.capture3(env, 'bash', File.join(work, 'embed.sh'))
+  abort err unless status.success?
+  dest
+end
+
+Dir.mktmpdir('stripe-spm-embed-plain') do |work|
+  dest = embed_payment_sheet(
+    work,
+    %w[StripePaymentSheet StripePaymentsUI StripeApplePay]
+  )
+  %w[StripePaymentSheet StripePaymentsUI StripeApplePay].each do |name|
+    abort "#{name}.framework was not embedded" unless File.directory?(File.join(dest, "#{name}.framework"))
+    hashed = File.join(dest, "#{name}_-demo_PackageProduct.framework")
+    abort "#{name} hashed framework was embedded beside the plain name" if File.directory?(hashed)
+  end
+end
+
+Dir.mktmpdir('stripe-spm-embed-hashed') do |work|
+  dest = embed_payment_sheet(
+    work,
+    %w[
+      StripePaymentSheet_-demo_PackageProduct
+      StripePaymentsUI_-demo_PackageProduct
+      StripeApplePay_-demo_PackageProduct
+    ]
+  )
+  %w[StripePaymentSheet StripePaymentsUI StripeApplePay].each do |name|
+    hashed = "#{name}_-demo_PackageProduct"
+    abort "#{hashed}.framework was not embedded" unless File.directory?(File.join(dest, "#{hashed}.framework"))
+    abort "#{name}.framework was embedded beside the hashed name" if File.directory?(File.join(dest, "#{name}.framework"))
+  end
+end
+
+Dir.mktmpdir('stripe-spm-embed-no-payments') do |work|
+  dest = embed_payment_sheet(work, nil)
+  %w[StripePaymentSheet StripePaymentsUI StripeApplePay].each do |name|
+    hashed = "#{name}_-demo_PackageProduct"
+    abort "#{hashed}.framework was not embedded without the payments pod" unless File.directory?(File.join(dest, "#{hashed}.framework"))
+    abort "#{name}.framework was embedded without the payments pod" if File.directory?(File.join(dest, "#{name}.framework"))
+  end
 end
 
 load spm

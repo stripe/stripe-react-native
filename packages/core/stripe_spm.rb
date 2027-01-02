@@ -228,7 +228,9 @@ module StripeSPM
   #   - Keeps one framework per CFBundleIdentifier. For StripePayments,
   #     prefers StripePayments.framework when that module is dynamic,
   #     because StripePaymentsUI and StripePaymentSheet load that install
-  #     name. Otherwise prefers *_PackageProduct.framework when both
+  #     name. For the other products, embeds the name
+  #     StripeReactNativePayments already asks for when that pod is in
+  #     the app; otherwise prefers *_PackageProduct.framework when both
   #     images exist.
   #   - Strips Headers/PrivateHeaders/Modules, which don't belong in a shipped
   #     app bundle.
@@ -295,6 +297,7 @@ module StripeSPM
       esac
     done < "$work/rows"
     sort -u "$work/product_ids" -o "$work/product_ids"
+    linked="$(otool -L "$DEST/StripeReactNativePayments.framework/StripeReactNativePayments" 2>/dev/null || true)"
     : > "$work/chosen"
     : > "$work/chosen_ids"
     while IFS="$(printf '\t')" read -r ID NAME FRAMEWORK; do
@@ -305,9 +308,11 @@ module StripeSPM
           *) continue ;;
         esac
       elif grep -Fxq "$ID" "$work/product_ids"; then
-        case "$NAME" in
-          *_PackageProduct) ;;
-          *) continue ;;
+        case "$linked" in
+          *"@rpath/${NAME%%_-*}.framework/"*)
+            [ "$NAME" = "${NAME%%_-*}" ] || continue ;;
+          *)
+            case "$NAME" in *_PackageProduct) ;; *) continue ;; esac ;;
         esac
       fi
       if grep -Fxq "$ID" "$work/chosen_ids"; then
@@ -699,12 +704,7 @@ module StripeSPM
     # does not keep a second image. A file list with none of those objects is
     # forwarded unchanged, unless it already lists an object the wrapper
     # reexports. StripeApplePay, StripePaymentSheet, and StripePaymentsUI are
-    # automatic: the wrapper keeps -reexport_framework when Name.framework is
-    # on a -F path. When Xcode emits a hashed PackageProduct framework, it
-    # re-exports that framework and does not link Name.o. Otherwise it
-    # reexports Name.o from that directory or from the products directory
-    # that contains it, and drops that path from the link file list so the
-    # linker sees it once. The umbrella drops those objects when
+    # automatic: see stripe_spm_link.sh. The umbrella drops those objects when
     # StripeReactNativePayments.framework is on the link line.
     #
     # StripePaymentSheet, StripePaymentsUI, and StripeApplePay are static and
