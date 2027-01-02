@@ -44,6 +44,7 @@
 * [Fixed] iOS: `dismissPlatformPay` now settles an open `createPlatformPayPaymentMethod` promise as canceled.
 * [Fixed] iOS: `createPlatformPayPaymentMethod` and `createPlatformPayToken` called while another screen is closing now open Apple Pay after that screen has closed. Before, the sheet did not open and the promise never settled.
 * [Fixed] iOS: Apple Pay waits for another screen's opening or closing transition before `confirmPlatformPay` or `createPlatformPay` presents the sheet.
+* [Fixed] iOS: if Apple Pay cannot wait for another screen's transition, `createPlatformPayPaymentMethod`, `createPlatformPayToken`, `confirmPlatformPay`, and `createPlatformPay` present the sheet at once instead of waiting for a completion that may never come.
 * [Fixed] iOS: `setOrderTracking` now lets the Apple Pay sheet finish on iOS 15 after a successful payment.
 * [Fixed] iOS: Apple Pay now applies `supportedCountries` from JavaScript for `createPlatformPayPaymentMethod`, `confirmPlatformPay`, and onramp Apple Pay.
 * [Fixed] Customer Sheet now matches each adapter or SetupIntent answer to the request that asked for it, reports an error from the app instead of hanging, and fails open requests when the sheet is replaced or the module is invalidated.

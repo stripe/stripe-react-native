@@ -103,10 +103,16 @@ extension StripeSdkImpl {
         // On a screen that is still opening or closing, UIKit opens the sheet later or never,
         // and a dismiss before then does nothing. Wait for that screen first.
         if vc.isBeingPresented || vc.isBeingDismissed, let transition = vc.transitionCoordinator {
-            transition.animate(alongsideTransition: nil) { [weak self] _ in
+            // If the transition can't queue, present at once. A late completion must not present again.
+            var queued = false
+            queued = transition.animate(alongsideTransition: nil) { [weak self] _ in
                 DispatchQueue.main.async {
+                    guard queued else { return }
                     self?.presentApplePayAfterTransition(present)
                 }
+            }
+            if !queued {
+                present()
             }
             return
         }
