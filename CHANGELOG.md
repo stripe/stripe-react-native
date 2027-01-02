@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Unreleased
+
+**Fixes**
+
+* [Fixed] iOS: Archiving an app that includes Onramp no longer fails because `MediaPipeTasksVision.xcframework-ios.signature` couldn't be copied to `Signatures`.
+
 ## 0.88.1 - 2026-12-22
 
 **Fixes**
