@@ -183,6 +183,9 @@ module StripeSPM
   #     signing identity without losing their bundle identifiers/entitlements.
   #   - Synchronizes frameworks on every build and removes obsolete files
   #     within each framework so incremental builds pick up SDK updates.
+  #   - Removes a pod's copy of an xcframework signature when
+  #     BUILT_PRODUCTS_DIR has the same file. An archive fails when Xcode
+  #     copies two signatures with the same name into its Signatures folder.
   #   - TARGET_BUILD_DIR or FRAMEWORKS_FOLDER_PATH can be unset for build types
   #     with no frameworks folder (some non-app targets); treat that as
   #     "nothing to do".
@@ -213,6 +216,12 @@ module StripeSPM
           codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --preserve-metadata=identifier,entitlements "$DEST/$NAME.framework"
         fi
       done
+    done
+    for SIGNATURE in "${BUILT_PRODUCTS_DIR}"/*/*.xcframework-*.signature; do
+      [ -f "$SIGNATURE" ] || continue
+      if cmp -s "$SIGNATURE" "${BUILT_PRODUCTS_DIR}/$(basename "$SIGNATURE")"; then
+        rm -f "$SIGNATURE"
+      fi
     done
   SCRIPT
 
