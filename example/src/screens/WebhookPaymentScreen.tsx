@@ -1,25 +1,27 @@
-import type {
-  CardFieldInput,
-  BillingDetails,
-} from '@stripe/stripe-react-native';
+import { PaymentMethod } from '@stripe/react-native-payments';
+import type { CardFieldInput } from '@stripe/react-native-payments';
 import React, { useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, TextInput, View, Switch } from 'react-native';
 import {
   CardBrand,
   CardField,
   useConfirmPayment,
-} from '@stripe/stripe-react-native';
+} from '@stripe/react-native-payments';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent } from '../api/backend';
 import { colors } from '../colors';
+import { showError } from '../showError';
 
-export default function WebhookPaymentScreen() {
+type BillingDetails = PaymentMethod.BillingDetails;
+
+function WebhookPaymentScreenForm() {
   const [email, setEmail] = useState('');
   const [saveCard, setSaveCard] = useState(false);
   const [canPay, setCanPay] = useState(true);
 
-  const { confirmPayment, loading } = useConfirmPayment();
+  const { confirmPayment, status } = useConfirmPayment();
+  const loading = status === 'loading';
 
   const fetchPaymentIntentClientSecret = async () => {
     const { clientSecret } = await createPaymentIntent({
@@ -34,54 +36,60 @@ export default function WebhookPaymentScreen() {
 
   const handlePayPress = async () => {
     setCanPay(false);
-    // 1. fetch Intent Client Secret from backend
-    const clientSecret = await fetchPaymentIntentClientSecret();
+    try {
+      // 1. fetch Intent Client Secret from backend
+      const clientSecret = await fetchPaymentIntentClientSecret();
 
-    // 2. Gather customer billing information (ex. email)
-    const billingDetails: BillingDetails = {
-      email: 'email@stripe.com',
-      phone: '+48888000888',
-      address: {
-        city: 'Houston',
-        country: 'US',
-        line1: '1459  Circle Drive',
-        line2: 'Texas',
-        postalCode: '77063',
-      },
-    }; // mocked data for tests
-
-    // 3. Confirm payment with card details
-    // The rest will be done automatically using webhooks
-    const { error, paymentIntent } = await confirmPayment(
-      clientSecret,
-      {
-        paymentMethodType: 'Card',
-        paymentMethodData: {
-          billingDetails,
+      // 2. Gather customer billing information (ex. email)
+      const billingDetails: BillingDetails = {
+        email: 'email@stripe.com',
+        phone: '+48888000888',
+        address: {
+          city: 'Houston',
+          country: 'US',
+          line1: '1459  Circle Drive',
+          line2: 'Texas',
+          postalCode: '77063',
         },
-      },
-      {
-        setupFutureUsage: saveCard ? 'OffSession' : undefined,
-      }
-    );
+      }; // mocked data for tests
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Payment confirmation error', error.message);
-    } else if (paymentIntent) {
-      Alert.alert(
-        'Success',
-        `The payment was confirmed successfully! currency: ${paymentIntent.currency}`
-      );
-      console.log('Success from promise', paymentIntent);
+      // 3. Confirm payment with card details
+      // The rest will be done automatically using webhooks
+      try {
+        const paymentIntent = await confirmPayment(
+          clientSecret,
+          {
+            paymentMethodType: 'Card',
+            paymentMethodData: {
+              billingDetails,
+            },
+          },
+          {
+            setupFutureUsage: saveCard ? 'OffSession' : undefined,
+          }
+        );
+
+        Alert.alert(
+          'Success',
+          `The payment was confirmed successfully! currency: ${paymentIntent.currency}`
+        );
+        console.log('Success from promise', paymentIntent);
+      } catch (error) {
+        showError(error);
+        console.log(
+          'Payment confirmation error',
+          error instanceof Error ? error.message : String(error)
+        );
+      }
+    } finally {
+      setCanPay(true);
     }
-    setCanPay(true);
   };
 
   const ref = useRef<CardFieldInput.Methods>(null);
 
   return (
-    <PaymentScreen>
+    <>
       <TextInput
         autoCapitalize="none"
         placeholder="E-mail"
@@ -151,6 +159,14 @@ export default function WebhookPaymentScreen() {
         accessibilityLabel="Pay"
         loading={loading}
       />
+    </>
+  );
+}
+
+export default function WebhookPaymentScreen() {
+  return (
+    <PaymentScreen>
+      <WebhookPaymentScreenForm />
     </PaymentScreen>
   );
 }

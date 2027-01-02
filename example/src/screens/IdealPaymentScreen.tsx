@@ -1,17 +1,21 @@
-import type { BillingDetails } from '@stripe/stripe-react-native';
+import { PaymentMethod } from '@stripe/react-native-payments';
 import React, { useState } from 'react';
 import { Alert, StyleSheet, TextInput, View, Text, Switch } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
-import { useConfirmPayment } from '@stripe/stripe-react-native';
+import { useConfirmPayment } from '@stripe/react-native-payments';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent } from '../api/backend';
 import { colors } from '../colors';
 import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
+import { showError } from '../showError';
 
-export default function IdealPaymentScreen() {
+type BillingDetails = PaymentMethod.BillingDetails;
+
+function IdealPaymentScreenForm() {
   const [email, setEmail] = useState('');
-  const { confirmPayment, loading } = useConfirmPayment();
+  const { confirmPayment, status } = useConfirmPayment();
+  const loading = status === 'loading';
   const [bankName, setBankName] = useState<string | undefined>();
   const [saveIban, setSaveIban] = useState(false);
 
@@ -40,35 +44,38 @@ export default function IdealPaymentScreen() {
       email: 'john@example.com',
     };
 
-    const { error, paymentIntent } = await confirmPayment(
-      clientSecret,
-      {
-        paymentMethodType: 'Ideal',
-        paymentMethodData: {
-          billingDetails,
-          bankName,
+    try {
+      const paymentIntent = await confirmPayment(
+        clientSecret,
+        {
+          paymentMethodType: 'Ideal',
+          paymentMethodData: {
+            billingDetails,
+            bankName,
+          },
         },
-      },
-      {
-        setupFutureUsage: saveIban ? 'OffSession' : undefined,
-        returnURL: CONFIRM_RETURN_URL,
-      }
-    );
+        {
+          setupFutureUsage: saveIban ? 'OffSession' : undefined,
+          returnURL: CONFIRM_RETURN_URL,
+        }
+      );
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Payment confirmation error', error.message);
-    } else if (paymentIntent) {
       Alert.alert(
         'Success',
         `The payment was confirmed successfully! currency: ${paymentIntent.currency}`
       );
       console.log('Success from promise', paymentIntent);
+    } catch (error) {
+      showError(error);
+      console.log(
+        'Payment confirmation error',
+        error instanceof Error ? error.message : String(error)
+      );
     }
   };
 
   return (
-    <PaymentScreen>
+    <>
       <TextInput
         autoCapitalize="none"
         placeholder="E-mail"
@@ -109,6 +116,14 @@ export default function IdealPaymentScreen() {
         />
         <Text style={styles.text}>Save IBAN during payment</Text>
       </View>
+    </>
+  );
+}
+
+export default function IdealPaymentScreen() {
+  return (
+    <PaymentScreen>
+      <IdealPaymentScreenForm />
     </PaymentScreen>
   );
 }

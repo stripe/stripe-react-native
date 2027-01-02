@@ -1,16 +1,20 @@
-import type { BillingDetails } from '@stripe/stripe-react-native';
+import { PaymentMethod } from '@stripe/react-native-payments';
 import React, { useState } from 'react';
 import { Alert, StyleSheet, TextInput } from 'react-native';
-import { useConfirmSetupIntent } from '@stripe/stripe-react-native';
+import { useConfirmSetupIntent } from '@stripe/react-native-payments';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createSetupIntent } from '../api/backend';
 import { colors } from '../colors';
+import { showError } from '../showError';
 
-export default function SepaSetupFuturePaymentScreen() {
+type BillingDetails = PaymentMethod.BillingDetails;
+
+function SepaSetupFuturePaymentScreenForm() {
   const [email, setEmail] = useState('');
   const [iban, setIban] = useState('');
-  const { confirmSetupIntent, loading } = useConfirmSetupIntent();
+  const { confirmSetupIntent, status } = useConfirmSetupIntent();
+  const loading = status === 'loading';
 
   const createSetupIntentOnBackend = async (customerEmail: string) => {
     const { clientSecret } = await createSetupIntent({
@@ -29,27 +33,30 @@ export default function SepaSetupFuturePaymentScreen() {
       email: email,
     };
 
-    const { error, setupIntent } = await confirmSetupIntent(clientSecret, {
-      paymentMethodType: 'SepaDebit',
-      paymentMethodData: {
-        billingDetails,
-        iban,
-      },
-    });
+    try {
+      const setupIntent = await confirmSetupIntent(clientSecret, {
+        paymentMethodType: 'SepaDebit',
+        paymentMethodData: {
+          billingDetails,
+          iban,
+        },
+      });
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Setup intent confirmation error', error.message);
-    } else if (setupIntent) {
       Alert.alert(
         'Success',
         `Setup intent created. Intent status: ${setupIntent.status}`
+      );
+    } catch (error) {
+      showError(error);
+      console.log(
+        'Setup intent confirmation error',
+        error instanceof Error ? error.message : String(error)
       );
     }
   };
 
   return (
-    <PaymentScreen>
+    <>
       <TextInput
         autoCapitalize="none"
         placeholder="E-mail"
@@ -69,6 +76,14 @@ export default function SepaSetupFuturePaymentScreen() {
         title="Save IBAN"
         loading={loading}
       />
+    </>
+  );
+}
+
+export default function SepaSetupFuturePaymentScreen() {
+  return (
+    <PaymentScreen>
+      <SepaSetupFuturePaymentScreenForm />
     </PaymentScreen>
   );
 }

@@ -1,20 +1,25 @@
-import type { BillingDetails } from '@stripe/stripe-react-native';
+import { PaymentMethod } from '@stripe/react-native-payments';
 import React, { useState } from 'react';
 import { Alert, StyleSheet, TextInput } from 'react-native';
 import {
   useConfirmPayment,
   useConfirmSetupIntent,
-} from '@stripe/stripe-react-native';
+} from '@stripe/react-native-payments';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent, createSetupIntent } from '../api/backend';
 import { colors } from '../colors';
 import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
+import { showError } from '../showError';
 
-export default function PayPalScreen() {
+type BillingDetails = PaymentMethod.BillingDetails;
+
+function PayPalScreenForm() {
   const [email, setEmail] = useState('');
-  const { confirmPayment, loading: loadingPayment } = useConfirmPayment();
-  const { confirmSetupIntent, loading: loadingSetup } = useConfirmSetupIntent();
+  const { confirmPayment, status: paymentStatus } = useConfirmPayment();
+  const loadingPayment = paymentStatus === 'loading';
+  const { confirmSetupIntent, status: setupStatus } = useConfirmSetupIntent();
+  const loadingSetup = setupStatus === 'loading';
 
   const fetchClientSecret = async (intentType: 'setup' | 'payment') => {
     const { clientSecret, error } = await (
@@ -42,26 +47,29 @@ export default function PayPalScreen() {
       email,
     };
 
-    const { error, paymentIntent } = await confirmPayment(
-      clientSecret,
-      {
-        paymentMethodType: 'PayPal',
-        paymentMethodData: {
-          billingDetails,
+    try {
+      const paymentIntent = await confirmPayment(
+        clientSecret,
+        {
+          paymentMethodType: 'PayPal',
+          paymentMethodData: {
+            billingDetails,
+          },
         },
-      },
-      { returnURL: CONFIRM_RETURN_URL }
-    );
+        { returnURL: CONFIRM_RETURN_URL }
+      );
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Payment confirmation error', error.message);
-    } else if (paymentIntent) {
       Alert.alert(
         'Success',
         `The payment was confirmed successfully! currency: ${paymentIntent.currency}`
       );
       console.log('Success from promise', paymentIntent);
+    } catch (error) {
+      showError(error);
+      console.log(
+        'Payment confirmation error',
+        error instanceof Error ? error.message : String(error)
+      );
     }
   };
 
@@ -74,35 +82,38 @@ export default function PayPalScreen() {
       return;
     }
 
-    const { error, setupIntent } = await confirmSetupIntent(
-      clientSecret,
-      {
-        paymentMethodType: 'PayPal',
-        paymentMethodData: {
-          mandateData: {
-            customerAcceptance: {
-              online: {
-                ipAddress: '1.1.1.1',
-                userAgent: 'my-agent',
+    try {
+      const setupIntent = await confirmSetupIntent(
+        clientSecret,
+        {
+          paymentMethodType: 'PayPal',
+          paymentMethodData: {
+            mandateData: {
+              customerAcceptance: {
+                online: {
+                  ipAddress: '1.1.1.1',
+                  userAgent: 'my-agent',
+                },
               },
             },
           },
         },
-      },
-      { setupFutureUsage: 'OffSession', returnURL: CONFIRM_RETURN_URL }
-    );
+        { setupFutureUsage: 'OffSession', returnURL: CONFIRM_RETURN_URL }
+      );
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Setup confirmation error', error.message);
-    } else if (setupIntent) {
       Alert.alert('Success', `Status: ${setupIntent.status}`);
       console.log('Success from promise', setupIntent);
+    } catch (error) {
+      showError(error);
+      console.log(
+        'Setup confirmation error',
+        error instanceof Error ? error.message : String(error)
+      );
     }
   };
 
   return (
-    <PaymentScreen paymentMethod="paypal">
+    <>
       <TextInput
         placeholder="E-mail"
         autoCapitalize="none"
@@ -126,6 +137,14 @@ export default function PayPalScreen() {
         accessibilityLabel="Setup for later"
         loading={loadingSetup}
       />
+    </>
+  );
+}
+
+export default function PayPalScreen() {
+  return (
+    <PaymentScreen paymentMethod="paypal">
+      <PayPalScreenForm />
     </PaymentScreen>
   );
 }

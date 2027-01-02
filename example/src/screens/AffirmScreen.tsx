@@ -1,19 +1,22 @@
-import type { PaymentMethod } from '@stripe/stripe-react-native';
+import type { PaymentMethod } from '@stripe/react-native-payments';
 import React, { useState } from 'react';
 import { Alert, TextInput, StyleSheet } from 'react-native';
 import {
   useConfirmPayment,
-  createPaymentMethod,
-} from '@stripe/stripe-react-native';
+  useCreatePaymentMethod,
+} from '@stripe/react-native-payments';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent } from '../api/backend';
 import { colors } from '../colors';
 import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
+import { showError } from '../showError';
 
-export default function AffirmScreen() {
+function AffirmScreenForm() {
   const [email, setEmail] = useState('');
-  const { confirmPayment, loading } = useConfirmPayment();
+  const { confirmPayment, status } = useConfirmPayment();
+  const loading = status === 'loading';
+  const { createPaymentMethod } = useCreatePaymentMethod();
 
   const fetchPaymentIntentClientSecret = async () => {
     const { clientSecret, error } = await createPaymentIntent({
@@ -58,44 +61,45 @@ export default function AffirmScreen() {
       name: 'John Doe',
     };
 
-    const { error, paymentIntent } = await confirmPayment(
-      clientSecret,
-      {
-        paymentMethodType: 'Affirm',
-        paymentMethodData: {
-          billingDetails,
-          shippingDetails,
+    try {
+      const paymentIntent = await confirmPayment(
+        clientSecret,
+        {
+          paymentMethodType: 'Affirm',
+          paymentMethodData: {
+            billingDetails,
+            shippingDetails,
+          },
         },
-      },
-      { returnURL: CONFIRM_RETURN_URL }
-    );
+        { returnURL: CONFIRM_RETURN_URL }
+      );
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Payment confirmation error', error.message);
-    } else if (paymentIntent) {
       Alert.alert(
         'Success',
         `The payment was confirmed successfully! currency: ${paymentIntent.currency}`
+      );
+    } catch (error) {
+      showError(error);
+      console.log(
+        'Payment confirmation error',
+        error instanceof Error ? error.message : String(error)
       );
     }
   };
 
   const handleCreatePaymentMethodPress = async () => {
-    const { paymentMethod, error } = await createPaymentMethod({
-      paymentMethodType: 'Affirm',
-    });
-
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      return;
-    } else {
+    try {
+      const paymentMethod = await createPaymentMethod({
+        paymentMethodType: 'Affirm',
+      });
       Alert.alert('Success', `Payment method id: ${paymentMethod?.id}`);
+    } catch (error) {
+      showError(error);
     }
   };
 
   return (
-    <PaymentScreen>
+    <>
       <TextInput
         autoCapitalize="none"
         placeholder="E-mail"
@@ -117,6 +121,14 @@ export default function AffirmScreen() {
         accessibilityLabel="Create payment method"
         loading={loading}
       />
+    </>
+  );
+}
+
+export default function AffirmScreen() {
+  return (
+    <PaymentScreen>
+      <AffirmScreenForm />
     </PaymentScreen>
   );
 }

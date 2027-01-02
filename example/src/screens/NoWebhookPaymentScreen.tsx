@@ -1,14 +1,23 @@
+import { PaymentMethod } from '@stripe/react-native-payments';
 import React, { useState } from 'react';
 import { Alert, StyleSheet } from 'react-native';
-import { CardField, useStripe } from '@stripe/stripe-react-native';
+import {
+  CardField,
+  PaymentIntent,
+  useCreatePaymentMethod,
+  useHandleNextAction,
+} from '@stripe/react-native-payments';
 import { confirmOnServer, createPaymentIntent } from '../api/backend';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
-import { BillingDetails, PaymentIntent } from '@stripe/stripe-react-native';
+import { showError } from '../showError';
 
-export default function NoWebhookPaymentScreen() {
+type BillingDetails = PaymentMethod.BillingDetails;
+
+function NoWebhookPaymentScreenForm() {
   const [loading, setLoading] = useState(false);
-  const { createPaymentMethod, handleNextAction } = useStripe();
+  const { createPaymentMethod } = useCreatePaymentMethod();
+  const { handleNextAction } = useHandleNextAction();
 
   const confirmIntent = async (clientSecret: string) => {
     // Call API to confirm intent
@@ -24,88 +33,84 @@ export default function NoWebhookPaymentScreen() {
 
   const handlePayPress = async () => {
     setLoading(true);
-    // 1. Gather customer billing information (ex. email)
-    const billingDetails: BillingDetails = {
-      email: 'email@stripe.com',
-      phone: '+48888000888',
-      address: {
-        city: 'Houston',
-        country: 'US',
-        line1: '1459  Circle Drive',
-        line2: 'Texas',
-        postalCode: '77063',
-      },
-    }; // mocked data for tests
+    try {
+      // 1. Gather customer billing information (ex. email)
+      const billingDetails: BillingDetails = {
+        email: 'email@stripe.com',
+        phone: '+48888000888',
+        address: {
+          city: 'Houston',
+          country: 'US',
+          line1: '1459  Circle Drive',
+          line2: 'Texas',
+          postalCode: '77063',
+        },
+      }; // mocked data for tests
 
-    // 2. Create payment method
-    const { paymentMethod, error } = await createPaymentMethod({
-      paymentMethodType: 'Card',
-      paymentMethodData: { billingDetails },
-    });
-
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      setLoading(false);
-      return;
-    }
-    if (!paymentMethod) {
-      setLoading(false);
-      return;
-    }
-
-    // 3. call API to create a PaymentIntent and confirm it on the server
-    const { clientSecret, error: createError } = await createPaymentIntent({
-      currency: 'usd', // mocked data
-      items: ['id-1'],
-      manualConfirmation: true,
-    });
-    const { status, error: confirmError } = createError
-      ? { status: undefined, error: createError }
-      : await confirmOnServer({
-          clientSecret,
-          paymentMethodId: paymentMethod.id,
-          useStripeSdk: true,
+      // 2. Create payment method
+      let paymentMethod;
+      try {
+        paymentMethod = await createPaymentMethod({
+          paymentMethodType: 'Card',
+          paymentMethodData: { billingDetails },
         });
-    const requiresAction = status === 'requires_action';
+      } catch (error) {
+        showError(error);
+        return;
+      }
 
-    if (confirmError) {
-      // Error during creating or confirming Intent
-      Alert.alert('Error', confirmError);
-      setLoading(false);
-      return;
-    }
+      // 3. call API to create a PaymentIntent and confirm it on the server
+      const { clientSecret, error: createError } = await createPaymentIntent({
+        currency: 'usd', // mocked data
+        items: ['id-1'],
+        manualConfirmation: true,
+      });
+      const { status, error: confirmError } = createError
+        ? { status: undefined, error: createError }
+        : await confirmOnServer({
+            clientSecret,
+            paymentMethodId: paymentMethod.id,
+            useStripeSdk: true,
+          });
+      const requiresAction = status === 'requires_action';
 
-    if (clientSecret && !requiresAction) {
-      // Payment succedeed
-      Alert.alert('Success', 'The payment was confirmed successfully!');
-    }
+      if (confirmError) {
+        // Error during creating or confirming Intent
+        Alert.alert('Error', confirmError);
+        return;
+      }
 
-    if (clientSecret && requiresAction) {
-      // 4. if payment requires action calling handleNextAction
-      const { error: nextActionError, paymentIntent } = await handleNextAction(
-        clientSecret,
-        'com.stripe.react.native://stripe-redirect'
-      );
+      if (clientSecret && !requiresAction) {
+        // Payment succedeed
+        Alert.alert('Success', 'The payment was confirmed successfully!');
+      }
 
-      if (nextActionError) {
-        Alert.alert(
-          `Error code: ${nextActionError.code}`,
-          nextActionError.message
-        );
-      } else if (paymentIntent) {
-        if (
-          paymentIntent.status === PaymentIntent.Status.RequiresConfirmation
-        ) {
-          // 5. Call API to confirm intent
-          await confirmIntent(clientSecret);
-        } else {
-          // Payment succedeed
-          Alert.alert('Success', 'The payment was confirmed successfully!');
+      if (clientSecret && requiresAction) {
+        // 4. if payment requires action calling handleNextAction
+        try {
+          const paymentIntent = await handleNextAction(
+            clientSecret,
+            'com.stripe.react.native://stripe-redirect'
+          );
+
+          if (
+            paymentIntent.status === PaymentIntent.Status.RequiresConfirmation
+          ) {
+            // 5. Call API to confirm intent
+            await confirmIntent(clientSecret);
+          } else {
+            // Payment succedeed
+            Alert.alert('Success', 'The payment was confirmed successfully!');
+          }
+        } catch (nextActionError) {
+          showError(nextActionError);
         }
       }
+    } catch (error) {
+      showError(error);
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   };
 
   const cardStyle = {
@@ -119,7 +124,7 @@ export default function NoWebhookPaymentScreen() {
   };
 
   return (
-    <PaymentScreen>
+    <>
       <CardField
         autofocus
         onCardChange={(cardDetails) => {
@@ -140,6 +145,14 @@ export default function NoWebhookPaymentScreen() {
         accessibilityLabel="Pay"
         loading={loading}
       />
+    </>
+  );
+}
+
+export default function NoWebhookPaymentScreen() {
+  return (
+    <PaymentScreen>
+      <NoWebhookPaymentScreenForm />
     </PaymentScreen>
   );
 }

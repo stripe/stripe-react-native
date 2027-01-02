@@ -1,15 +1,19 @@
-import type { BillingDetails } from '@stripe/stripe-react-native';
+import { PaymentMethod } from '@stripe/react-native-payments';
 import React, { useState } from 'react';
 import { Alert, StyleSheet, TextInput } from 'react-native';
-import { useConfirmPayment } from '@stripe/stripe-react-native';
+import { useConfirmPayment } from '@stripe/react-native-payments';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent } from '../api/backend';
 import { colors } from '../colors';
+import { showError } from '../showError';
 
-export default function PayByBankScreen() {
+type BillingDetails = PaymentMethod.BillingDetails;
+
+function PayByBankScreenForm() {
   const [email, setEmail] = useState('');
-  const { confirmPayment, loading: loadingPayment } = useConfirmPayment();
+  const { confirmPayment, status: paymentStatus } = useConfirmPayment();
+  const loadingPayment = paymentStatus === 'loading';
 
   const fetchClientSecret = async () => {
     const { clientSecret, error } = await createPaymentIntent({
@@ -39,27 +43,30 @@ export default function PayByBankScreen() {
     // DefaultReturnUrl and StripeBrowserProxyReturnActivity can relay the Custom Tab
     // result back to PaymentLauncher. Setting this routes `urlScheme://safepay`
     // directly to the React Native activity and bypasses that relay.
-    const { error, paymentIntent } = await confirmPayment(clientSecret, {
-      paymentMethodType: 'PayByBank',
-      paymentMethodData: {
-        billingDetails,
-      },
-    });
+    try {
+      const paymentIntent = await confirmPayment(clientSecret, {
+        paymentMethodType: 'PayByBank',
+        paymentMethodData: {
+          billingDetails,
+        },
+      });
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Payment confirmation error', error.message);
-    } else if (paymentIntent) {
       Alert.alert(
         'Success',
         `The payment was confirmed successfully! currency: ${paymentIntent.currency}`
       );
       console.log('Success from promise', paymentIntent);
+    } catch (error) {
+      showError(error);
+      console.log(
+        'Payment confirmation error',
+        error instanceof Error ? error.message : String(error)
+      );
     }
   };
 
   return (
-    <PaymentScreen paymentMethod="pay_by_bank">
+    <>
       <TextInput
         placeholder="E-mail"
         autoCapitalize="none"
@@ -75,6 +82,14 @@ export default function PayByBankScreen() {
         accessibilityLabel="Pay"
         loading={loadingPayment}
       />
+    </>
+  );
+}
+
+export default function PayByBankScreen() {
+  return (
+    <PaymentScreen paymentMethod="pay_by_bank">
+      <PayByBankScreenForm />
     </PaymentScreen>
   );
 }

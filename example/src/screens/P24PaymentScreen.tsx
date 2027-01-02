@@ -1,16 +1,20 @@
-import type { BillingDetails } from '@stripe/stripe-react-native';
+import { PaymentMethod } from '@stripe/react-native-payments';
 import React, { useState } from 'react';
 import { Alert, StyleSheet, TextInput } from 'react-native';
-import { useConfirmPayment } from '@stripe/stripe-react-native';
+import { useConfirmPayment } from '@stripe/react-native-payments';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent } from '../api/backend';
 import { colors } from '../colors';
 import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
+import { showError } from '../showError';
 
-export default function P24PaymentScreen() {
+type BillingDetails = PaymentMethod.BillingDetails;
+
+function P24PaymentScreenForm() {
   const [email, setEmail] = useState('');
-  const { confirmPayment, loading } = useConfirmPayment();
+  const { confirmPayment, status } = useConfirmPayment();
+  const loading = status === 'loading';
 
   const fetchPaymentIntentClientSecret = async () => {
     const { clientSecret, error } = await createPaymentIntent({
@@ -36,28 +40,31 @@ export default function P24PaymentScreen() {
       email,
     };
 
-    const { error, paymentIntent } = await confirmPayment(
-      clientSecret,
-      {
-        paymentMethodType: 'P24',
-        paymentMethodData: { billingDetails },
-      },
-      { returnURL: CONFIRM_RETURN_URL }
-    );
+    try {
+      const paymentIntent = await confirmPayment(
+        clientSecret,
+        {
+          paymentMethodType: 'P24',
+          paymentMethodData: { billingDetails },
+        },
+        { returnURL: CONFIRM_RETURN_URL }
+      );
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Payment confirmation error', error.message);
-    } else if (paymentIntent) {
       Alert.alert(
         'Success',
         `The payment was confirmed successfully! currency: ${paymentIntent.currency}`
+      );
+    } catch (error) {
+      showError(error);
+      console.log(
+        'Payment confirmation error',
+        error instanceof Error ? error.message : String(error)
       );
     }
   };
 
   return (
-    <PaymentScreen>
+    <>
       <TextInput
         autoCapitalize="none"
         placeholder="E-mail"
@@ -73,6 +80,14 @@ export default function P24PaymentScreen() {
         accessibilityLabel="Pay"
         loading={loading}
       />
+    </>
+  );
+}
+
+export default function P24PaymentScreen() {
+  return (
+    <PaymentScreen>
+      <P24PaymentScreenForm />
     </PaymentScreen>
   );
 }

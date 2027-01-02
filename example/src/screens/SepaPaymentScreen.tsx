@@ -1,15 +1,20 @@
-import { PaymentIntent, BillingDetails } from '@stripe/stripe-react-native';
+import { PaymentMethod } from '@stripe/react-native-payments';
+import { PaymentIntent } from '@stripe/react-native-payments';
 import React, { useState } from 'react';
 import { Alert, StyleSheet, TextInput, View, Text, Switch } from 'react-native';
-import { useConfirmPayment } from '@stripe/stripe-react-native';
+import { useConfirmPayment } from '@stripe/react-native-payments';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent } from '../api/backend';
 import { colors } from '../colors';
+import { showError } from '../showError';
 
-export default function SepaPaymentScreen() {
+type BillingDetails = PaymentMethod.BillingDetails;
+
+function SepaPaymentScreenForm() {
   const [email, setEmail] = useState('');
-  const { confirmPayment, loading } = useConfirmPayment();
+  const { confirmPayment, status } = useConfirmPayment();
+  const loading = status === 'loading';
   const [iban, setIban] = useState('');
   const [saveIban, setSaveIban] = useState(false);
   const [canPay, setCanPay] = useState(true);
@@ -39,18 +44,16 @@ export default function SepaPaymentScreen() {
       email: email,
     };
     setCanPay(false);
-    const { error, paymentIntent } = await confirmPayment(
-      clientSecret,
-      {
-        paymentMethodType: 'SepaDebit',
-        paymentMethodData: { billingDetails, iban },
-      },
-      { setupFutureUsage: saveIban ? 'OffSession' : undefined }
-    );
+    try {
+      const paymentIntent = await confirmPayment(
+        clientSecret,
+        {
+          paymentMethodType: 'SepaDebit',
+          paymentMethodData: { billingDetails, iban },
+        },
+        { setupFutureUsage: saveIban ? 'OffSession' : undefined }
+      );
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-    } else if (paymentIntent) {
       if (paymentIntent.status === PaymentIntent.Status.Processing) {
         Alert.alert(
           'Processing',
@@ -64,12 +67,15 @@ export default function SepaPaymentScreen() {
       } else {
         Alert.alert('Payment status:', paymentIntent.status);
       }
+    } catch (error) {
+      showError(error);
+    } finally {
+      setCanPay(true);
     }
-    setCanPay(true);
   };
 
   return (
-    <PaymentScreen>
+    <>
       <TextInput
         autoCapitalize="none"
         placeholder="E-mail"
@@ -98,6 +104,14 @@ export default function SepaPaymentScreen() {
         />
         <Text style={styles.text}>Save IBAN during payment</Text>
       </View>
+    </>
+  );
+}
+
+export default function SepaPaymentScreen() {
+  return (
+    <PaymentScreen>
+      <SepaPaymentScreenForm />
     </PaymentScreen>
   );
 }

@@ -3,17 +3,20 @@ import { Alert, StyleSheet, TextInput } from 'react-native';
 import {
   useConfirmPayment,
   useConfirmSetupIntent,
-} from '@stripe/stripe-react-native';
+} from '@stripe/react-native-payments';
 import Button from '../components/Button';
 import PaymentScreen from '../components/PaymentScreen';
 import { createPaymentIntent, createSetupIntent } from '../api/backend';
 import { colors } from '../colors';
 import { CONFIRM_RETURN_URL } from '../confirmReturnUrl';
+import { showError } from '../showError';
 
-export default function CashAppScreen() {
+function CashAppScreenForm() {
   const [email, setEmail] = useState('');
-  const { confirmPayment, loading: loadingPayment } = useConfirmPayment();
-  const { confirmSetupIntent, loading: loadingSetup } = useConfirmSetupIntent();
+  const { confirmPayment, status: paymentStatus } = useConfirmPayment();
+  const loadingPayment = paymentStatus === 'loading';
+  const { confirmSetupIntent, status: setupStatus } = useConfirmSetupIntent();
+  const loadingSetup = setupStatus === 'loading';
 
   const fetchClientSecret = async (intentType: 'setup' | 'payment') => {
     const { clientSecret, error } = await (
@@ -36,23 +39,26 @@ export default function CashAppScreen() {
       return;
     }
 
-    const { error, paymentIntent } = await confirmPayment(
-      clientSecret,
-      {
-        paymentMethodType: 'CashApp',
-      },
-      { returnURL: CONFIRM_RETURN_URL }
-    );
+    try {
+      const paymentIntent = await confirmPayment(
+        clientSecret,
+        {
+          paymentMethodType: 'CashApp',
+        },
+        { returnURL: CONFIRM_RETURN_URL }
+      );
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Payment confirmation error', error.message);
-    } else if (paymentIntent) {
       Alert.alert(
         'Success',
         `The payment was confirmed successfully! currency: ${paymentIntent.currency}`
       );
       console.log('Success from promise', paymentIntent);
+    } catch (error) {
+      showError(error);
+      console.log(
+        'Payment confirmation error',
+        error instanceof Error ? error.message : String(error)
+      );
     }
   };
 
@@ -65,25 +71,28 @@ export default function CashAppScreen() {
       return;
     }
 
-    const { error, setupIntent } = await confirmSetupIntent(
-      clientSecret,
-      {
-        paymentMethodType: 'CashApp',
-      },
-      { returnURL: CONFIRM_RETURN_URL }
-    );
+    try {
+      const setupIntent = await confirmSetupIntent(
+        clientSecret,
+        {
+          paymentMethodType: 'CashApp',
+        },
+        { returnURL: CONFIRM_RETURN_URL }
+      );
 
-    if (error) {
-      Alert.alert(`Error code: ${error.code}`, error.message);
-      console.log('Setup confirmation error', error.message);
-    } else if (setupIntent) {
       Alert.alert('Success', `Status: ${setupIntent.status}`);
       console.log('Success from promise', setupIntent);
+    } catch (error) {
+      showError(error);
+      console.log(
+        'Setup confirmation error',
+        error instanceof Error ? error.message : String(error)
+      );
     }
   };
 
   return (
-    <PaymentScreen paymentMethod="cashapp">
+    <>
       <TextInput
         placeholder="E-mail"
         autoCapitalize="none"
@@ -107,6 +116,14 @@ export default function CashAppScreen() {
         accessibilityLabel="Setup for later"
         loading={loadingSetup}
       />
+    </>
+  );
+}
+
+export default function CashAppScreen() {
+  return (
+    <PaymentScreen paymentMethod="cashapp">
+      <CashAppScreenForm />
     </PaymentScreen>
   );
 }
